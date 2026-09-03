@@ -200,6 +200,62 @@ pub fn AppLayout(
                         box-shadow: var(--elevation-1);
                     }
                     .empty-icon { font-size: 4rem; display: block; margin-bottom: 1rem; }
+                    @media (max-width: 640px) {
+                        body {
+                            padding: 0.75rem;
+                        }
+                        header {
+                            flex-direction: column;
+                            align-items: stretch;
+                            gap: 0.75rem;
+                            margin-bottom: 1.25rem;
+                            padding-bottom: 1rem;
+                        }
+                        .brand {
+                            text-align: center;
+                        }
+                        .upload-box form {
+                            width: 100%;
+                            flex-direction: column;
+                            align-items: stretch;
+                        }
+                        .upload-box input[type="file"] {
+                            font-size: 1rem;
+                            padding: 0.5rem 0;
+                        }
+                        .upload-box button {
+                            min-height: 44px;
+                            font-size: 1rem;
+                        }
+                        .search-container {
+                            margin-bottom: 1.25rem;
+                        }
+                        .search-input {
+                            font-size: 1rem;
+                            padding: 0.75rem;
+                        }
+                        .btn-search {
+                            min-width: 44px;
+                            min-height: 44px;
+                        }
+                        .book-grid {
+                            grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+                            gap: 0.75rem;
+                        }
+                        .cover-wrapper {
+                            height: 190px;
+                        }
+                        .book-details {
+                            padding: 0.75rem;
+                        }
+                        .btn-download {
+                            min-height: 40px;
+                            display: inline-flex;
+                            align-items: center;
+                            justify-content: center;
+                            width: 100%;
+                        }
+                    }
                     @media (prefers-reduced-motion: reduce) {
                         * {
                             transition: none !important;
