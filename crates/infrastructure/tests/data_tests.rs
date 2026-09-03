@@ -8,7 +8,9 @@ use infrastructure::sqlite::{
     init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
 };
 use infrastructure::storage::LocalFileStorage;
+use sqlx::Row;
 use tempfile::tempdir;
+use uuid::Uuid;
 
 #[tokio::test]
 async fn test_sqlite_repositories_full_flow() {
@@ -90,3 +92,39 @@ async fn test_local_file_storage_streaming_and_security() {
     }
     assert_eq!(read_bytes, content);
 }
+
+#[tokio::test]
+async fn test_sqlite_foreign_keys_and_connection_options() {
+    let dir = tempdir().expect("Create temp dir");
+    let db_path = dir.path().join("test.db");
+    let db_url = format!("sqlite://{}", db_path.to_str().expect("Path to str"));
+    let pool = init_sqlite_pool(&db_url).await.expect("Init sqlite pool");
+
+    let row = sqlx::query("PRAGMA foreign_keys")
+        .fetch_one(&pool)
+        .await
+        .expect("Query foreign keys");
+    let fk_enabled: i64 = row.get(0);
+    assert_eq!(fk_enabled, 1);
+
+    let row = sqlx::query("PRAGMA journal_mode")
+        .fetch_one(&pool)
+        .await
+        .expect("Query journal mode");
+    let journal_mode: String = row.get(0);
+    assert_eq!(journal_mode.to_lowercase(), "wal");
+
+    let row = sqlx::query("PRAGMA busy_timeout")
+        .fetch_one(&pool)
+        .await
+        .expect("Query busy timeout");
+    let busy_timeout: i64 = row.get(0);
+    assert_eq!(busy_timeout, 5000);
+
+    let book_repo = SqliteBookRepository::new(pool.clone());
+    let non_existent_author_id = Uuid::new_v4();
+    let orphan_book = Book::new("Orphan", non_existent_author_id, None, None).expect("Valid book");
+    let insert_result = book_repo.insert(&orphan_book).await;
+    assert!(insert_result.is_err());
+}
+

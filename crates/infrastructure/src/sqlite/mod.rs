@@ -7,16 +7,20 @@ pub use book_file_repo::SqliteBookFileRepository;
 pub use book_repo::SqliteBookRepository;
 
 use domain::DomainError;
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use sqlx::SqlitePool;
 use std::str::FromStr;
+use std::time::Duration;
 
 pub const INIT_MIGRATION_SQL: &str = include_str!("../../../../migrations/20240101000000_init.sql");
 
 pub async fn init_sqlite_pool(database_url: &str) -> Result<SqlitePool, DomainError> {
     let options = SqliteConnectOptions::from_str(database_url)
         .map_err(|e| DomainError::RepositoryError(format!("Invalid SQLite URL: {e}")))?
-        .create_if_missing(true);
+        .create_if_missing(true)
+        .foreign_keys(true)
+        .journal_mode(SqliteJournalMode::Wal)
+        .busy_timeout(Duration::from_secs(5));
 
     let pool = SqlitePoolOptions::new()
         .max_connections(5)
