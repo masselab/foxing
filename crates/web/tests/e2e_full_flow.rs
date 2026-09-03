@@ -170,11 +170,29 @@ async fn setup_test_application() -> (Router, TempDir, SqlitePool) {
         file_storage.clone(),
     ));
 
+    let plugin_config_repo = Arc::new(infrastructure::sqlite::SqlitePluginConfigRepository::new(pool.clone()));
+    let plugin_registry = Arc::new(application::plugins::PluginRegistry::new());
+    let list_plugins_use_case = Arc::new(application::use_cases::ListPluginsUseCase::new(
+        plugin_registry.clone(),
+        plugin_config_repo.clone(),
+    ));
+    let get_plugin_config_use_case = Arc::new(application::use_cases::GetPluginConfigUseCase::new(
+        plugin_registry.clone(),
+        plugin_config_repo.clone(),
+    ));
+    let save_plugin_config_use_case = Arc::new(application::use_cases::SavePluginConfigUseCase::new(
+        plugin_registry.clone(),
+        plugin_config_repo.clone(),
+    ));
+
     let app_state = AppState {
         upload_use_case,
         download_use_case,
         search_books_use_case,
         get_book_cover_use_case,
+        list_plugins_use_case,
+        get_plugin_config_use_case,
+        save_plugin_config_use_case,
         file_storage,
         book_repo,
     };

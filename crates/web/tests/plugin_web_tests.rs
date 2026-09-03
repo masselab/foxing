@@ -1,0 +1,156 @@
+use application::plugins::PluginRegistry;
+use application::use_cases::{
+    DownloadBookUseCase, GetBookCoverUseCase, GetPluginConfigUseCase, ListPluginsUseCase,
+    SavePluginConfigUseCase, SearchBooksUseCase, UploadBookUseCase,
+};
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use domain::{AuthorRepository, BookFileRepository, BookRepository, FileStorage, PluginConfigRepository};
+use http_body_util::BodyExt;
+use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry};
+use infrastructure::plugins::DeDrmPlugin;
+use infrastructure::sqlite::{
+    init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
+    SqlitePluginConfigRepository,
+};
+use infrastructure::storage::LocalFileStorage;
+use std::sync::Arc;
+use tempfile::tempdir;
+use tower::ServiceExt;
+use web::routes::app_router;
+use web::state::AppState;
+
+async fn setup_test_app() -> (axum::Router, tempfile::TempDir) {
+    let storage_dir = tempdir().unwrap();
+    let db_path = storage_dir.path().join("test.db");
+    let db_url = format!("sqlite://{}?mode=rwc", db_path.display());
+    let pool = init_sqlite_pool(&db_url).await.unwrap();
+
+    let file_storage = Arc::new(LocalFileStorage::new(storage_dir.path().to_str().unwrap())) as Arc<dyn FileStorage>;
+
+    let author_repo = Arc::new(SqliteAuthorRepository::new(pool.clone())) as Arc<dyn AuthorRepository>;
+    let book_repo = Arc::new(SqliteBookRepository::new(pool.clone())) as Arc<dyn BookRepository>;
+    let file_repo = Arc::new(SqliteBookFileRepository::new(pool.clone())) as Arc<dyn BookFileRepository>;
+    let plugin_config_repo = Arc::new(SqlitePluginConfigRepository::new(pool.clone())) as Arc<dyn PluginConfigRepository>;
+
+    let mut plugin_registry = PluginRegistry::new();
+    plugin_registry.register_preprocessor(Arc::new(DeDrmPlugin::new()));
+    let plugin_registry = Arc::new(plugin_registry);
+
+    let mut extractor_registry = MetadataExtractorRegistry::new();
+    extractor_registry.register(Arc::new(EpubExtractor::new()));
+    let extractor_service = Arc::new(extractor_registry);
+
+    let upload_use_case = Arc::new(
+        UploadBookUseCase::new(
+            author_repo,
+            book_repo.clone(),
+            file_repo.clone(),
+            file_storage.clone(),
+            extractor_service,
+        )
+        .with_plugins(plugin_registry.clone(), plugin_config_repo.clone()),
+    );
+    let download_use_case = Arc::new(DownloadBookUseCase::new(file_repo, file_storage.clone()));
+    let search_books_use_case = Arc::new(SearchBooksUseCase::new(book_repo.clone()));
+    let get_book_cover_use_case = Arc::new(GetBookCoverUseCase::new(
+        book_repo.clone(),
+        file_storage.clone(),
+    ));
+    let list_plugins_use_case = Arc::new(ListPluginsUseCase::new(
+        plugin_registry.clone(),
+        plugin_config_repo.clone(),
+    ));
+    let get_plugin_config_use_case = Arc::new(GetPluginConfigUseCase::new(
+        plugin_registry.clone(),
+        plugin_config_repo.clone(),
+    ));
+    let save_plugin_config_use_case = Arc::new(SavePluginConfigUseCase::new(
+        plugin_registry.clone(),
+        plugin_config_repo.clone(),
+    ));
+
+    let state = AppState {
+        upload_use_case,
+        download_use_case,
+        search_books_use_case,
+        get_book_cover_use_case,
+        list_plugins_use_case,
+        get_plugin_config_use_case,
+        save_plugin_config_use_case,
+        file_storage,
+        book_repo,
+    };
+
+    (app_router(state), storage_dir)
+}
+
+#[tokio::test]
+async fn test_plugins_api_lifecycle() {
+    let (app, _dir) = setup_test_app().await;
+
+    let req = Request::builder()
+        .uri("/api/plugins")
+        .method("GET")
+        .body(Body::empty())
+        .unwrap();
+
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert!(json.is_array());
+    assert_eq!(json.as_array().unwrap().len(), 1);
+    assert_eq!(json[0]["metadata"]["id"], "dedrm");
+
+    let save_payload = serde_json::json!({
+        "enabled": true,
+        "config": {
+            "auto_decrypt": true,
+            "kindle_serials": ["B001122334455667"]
+        }
+    });
+
+    let put_req = Request::builder()
+        .uri("/api/plugins/dedrm/config")
+        .method("PUT")
+        .header("Content-Type", "application/json")
+        .body(Body::from(serde_json::to_vec(&save_payload).unwrap()))
+        .unwrap();
+
+    let put_res = app.clone().oneshot(put_req).await.unwrap();
+    assert_eq!(put_res.status(), StatusCode::NO_CONTENT);
+
+    let get_req = Request::builder()
+        .uri("/api/plugins/dedrm/config")
+        .method("GET")
+        .body(Body::empty())
+        .unwrap();
+
+    let get_res = app.clone().oneshot(get_req).await.unwrap();
+    assert_eq!(get_res.status(), StatusCode::OK);
+    let get_bytes = get_res.into_body().collect().await.unwrap().to_bytes();
+    let get_json: serde_json::Value = serde_json::from_slice(&get_bytes).unwrap();
+    assert_eq!(get_json["enabled"], true);
+    assert_eq!(get_json["config"]["values"]["kindle_serials"], serde_json::json!(["B001122334455667"]));
+}
+
+#[tokio::test]
+async fn test_settings_page_ssr_rendering() {
+    let (app, _dir) = setup_test_app().await;
+
+    let req = Request::builder()
+        .uri("/settings/plugins")
+        .method("GET")
+        .body(Body::empty())
+        .unwrap();
+
+    let res = app.oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = String::from_utf8(res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    assert!(body.contains("Configuration des Plugins"));
+    assert!(body.contains("DeDRM Plugin"));
+    assert!(body.contains("Déchiffrement automatique"));
+    assert!(body.contains("Numéros de série Kindle"));
+    assert!(body.contains("Clé privée Adobe Adept"));
+}

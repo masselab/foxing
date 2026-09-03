@@ -57,6 +57,29 @@ pub fn AppLayout(
                         margin-bottom: 2rem;
                     }
                     .brand { font-size: 1.5rem; font-weight: 700; color: var(--accent); }
+                    .header-actions {
+                        display: flex;
+                        align-items: center;
+                        gap: 0.75rem;
+                        flex-wrap: wrap;
+                    }
+                    .btn-settings {
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 0.35rem;
+                        background: var(--card-bg);
+                        color: var(--text-primary);
+                        text-decoration: none;
+                        padding: 0.5rem 0.85rem;
+                        border-radius: var(--radius-sm);
+                        border: 1px solid var(--border);
+                        font-size: 0.85rem;
+                        min-height: 44px;
+                        transition: border-color 0.2s;
+                    }
+                    .btn-settings:hover {
+                        border-color: var(--accent);
+                    }
                     .upload-box form {
                         display: flex;
                         align-items: center;
@@ -279,17 +302,22 @@ pub fn AppLayout(
                 <div class="container">
                     <header>
                         <h1 class="brand">"📚 Ebook Server"</h1>
-                        <div class="upload-box">
-                            <form action="/api/books/upload" method="post" enctype="multipart/form-data">
-                                <input
-                                    type="file"
-                                    name="file"
-                                    accept=".epub,.pdf"
-                                    required
-                                    aria-label="Sélectionner un fichier ebook (EPUB ou PDF)"
-                                />
-                                <button type="submit">"Ajouter"</button>
-                            </form>
+                        <div class="header-actions">
+                            <a href="/settings/plugins" class="btn-settings" aria-label="Paramètres des plugins">
+                                "⚙️ Plugins"
+                            </a>
+                            <div class="upload-box">
+                                <form action="/api/books/upload" method="post" enctype="multipart/form-data">
+                                    <input
+                                        type="file"
+                                        name="file"
+                                        accept=".epub,.pdf"
+                                        required
+                                        aria-label="Sélectionner un fichier ebook (EPUB ou PDF)"
+                                    />
+                                    <button type="submit">"Ajouter"</button>
+                                </form>
+                            </div>
                         </div>
                     </header>
                     <main>
