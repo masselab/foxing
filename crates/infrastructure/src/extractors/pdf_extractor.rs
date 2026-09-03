@@ -265,9 +265,9 @@ impl FormatExtractor for PdfExtractor {
         }
 
         let (xmp_title, xmp_author, xmp_desc) = extract_xmp_metadata(&bytes);
-        let pdf_title = extract_pdf_info_entry(&bytes, b"/Title");
-        let pdf_author = extract_pdf_info_entry(&bytes, b"/Author");
-        let pdf_desc = extract_pdf_info_entry(&bytes, b"/Subject");
+        let pdf_title = extract_pdf_info_entry(&bytes, b"/Title".as_slice());
+        let pdf_author = extract_pdf_info_entry(&bytes, b"/Author".as_slice());
+        let pdf_desc = extract_pdf_info_entry(&bytes, b"/Subject".as_slice());
         let (fn_author, fn_title) = parse_filename_metadata(file_path);
 
         let title = pdf_title

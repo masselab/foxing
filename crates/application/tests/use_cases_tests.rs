@@ -159,7 +159,7 @@ impl FileStorage for MockStorage {
             .cloned()
             .ok_or_else(|| DomainError::NotFound(format!("File not found: {relative_path}")))?;
 
-        let stream = stream::once(async move { Ok(Bytes::from(data)) }).boxed();
+        let stream: StaticByteStream = stream::once(async move { Ok::<Bytes, std::io::Error>(Bytes::from(data)) }).boxed();
         Ok(stream)
     }
 

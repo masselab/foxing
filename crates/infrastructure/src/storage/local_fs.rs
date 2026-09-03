@@ -101,7 +101,7 @@ impl FileStorage for LocalFileStorage {
             .await
             .map_err(|e| DomainError::StorageError(format!("Failed to open file: {e}")))?;
 
-        let stream = FramedRead::new(file, BytesCodec::new())
+        let stream: StaticByteStream = FramedRead::new(file, BytesCodec::new())
             .map_ok(|bytes_mut| bytes_mut.freeze())
             .boxed();
 
