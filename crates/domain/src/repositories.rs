@@ -1,0 +1,28 @@
+use crate::entities::{Author, Book, BookFile, BookSummary};
+use crate::errors::DomainError;
+use async_trait::async_trait;
+use uuid::Uuid;
+
+#[async_trait]
+pub trait AuthorRepository: Send + Sync {
+    async fn get_or_create(&self, name: &str) -> Result<Author, DomainError>;
+    async fn get_by_id(&self, id: Uuid) -> Result<Option<Author>, DomainError>;
+    async fn list_all(&self) -> Result<Vec<Author>, DomainError>;
+}
+
+#[async_trait]
+pub trait BookRepository: Send + Sync {
+    async fn insert(&self, book: &Book) -> Result<(), DomainError>;
+    async fn get_by_id(&self, id: Uuid) -> Result<Option<Book>, DomainError>;
+    async fn list_summaries(&self) -> Result<Vec<BookSummary>, DomainError>;
+    async fn search(&self, query: &str) -> Result<Vec<BookSummary>, DomainError>;
+    async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
+}
+
+#[async_trait]
+pub trait BookFileRepository: Send + Sync {
+    async fn insert(&self, file: &BookFile) -> Result<(), DomainError>;
+    async fn get_by_id(&self, id: Uuid) -> Result<Option<BookFile>, DomainError>;
+    async fn get_by_book_id(&self, book_id: Uuid) -> Result<Vec<BookFile>, DomainError>;
+    async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
+}

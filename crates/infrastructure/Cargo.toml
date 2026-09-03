@@ -1,0 +1,17 @@
+[package]
+name = "infrastructure"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+domain = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { version = "0.7", features = ["codec", "io"] }
+async-trait = { workspace = true }
+futures-util = { workspace = true }
+bytes = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+epub = { workspace = true }
+tracing = { workspace = true }

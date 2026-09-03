@@ -1,0 +1,25 @@
+use thiserror::Error;
+
+#[derive(Error, Debug)]
+pub enum DomainError {
+    #[error("Database error: {0}")]
+    RepositoryError(String),
+
+    #[error("File storage error: {0}")]
+    StorageError(String),
+
+    #[error("Metadata extraction failed: {0}")]
+    ExtractionError(String),
+
+    #[error("Unsupported book format: {0}")]
+    UnsupportedFormat(String),
+
+    #[error("Entity not found: {0}")]
+    NotFound(String),
+
+    #[error("Security violation: {0}")]
+    SecurityError(String),
+
+    #[error("Validation error: {0}")]
+    ValidationError(String),
+}
