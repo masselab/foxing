@@ -1,4 +1,6 @@
-use application::{DownloadBookUseCase, SearchBooksUseCase, UploadBookUseCase};
+use application::{
+    DownloadBookUseCase, GetBookCoverUseCase, SearchBooksUseCase, UploadBookUseCase,
+};
 use domain::{AuthorRepository, BookFileRepository, BookRepository, FileStorage};
 use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry, PdfExtractor};
 use infrastructure::sqlite::{
@@ -54,11 +56,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     ));
     let download_use_case = Arc::new(DownloadBookUseCase::new(file_repo, file_storage.clone()));
     let search_books_use_case = Arc::new(SearchBooksUseCase::new(book_repo.clone()));
+    let get_book_cover_use_case = Arc::new(GetBookCoverUseCase::new(
+        book_repo.clone(),
+        file_storage.clone(),
+    ));
 
     let state = AppState {
         upload_use_case,
         download_use_case,
         search_books_use_case,
+        get_book_cover_use_case,
         file_storage,
         book_repo,
     };

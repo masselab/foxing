@@ -1,4 +1,6 @@
-use application::{DownloadBookUseCase, SearchBooksUseCase, UploadBookUseCase};
+use application::{
+    DownloadBookUseCase, GetBookCoverUseCase, SearchBooksUseCase, UploadBookUseCase,
+};
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use domain::{AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository, FileStorage};
@@ -39,11 +41,16 @@ async fn test_api_books_list_and_download_flow() {
 
     let download_use_case = Arc::new(DownloadBookUseCase::new(file_repo.clone(), file_storage.clone()));
     let search_books_use_case = Arc::new(SearchBooksUseCase::new(book_repo.clone()));
+    let get_book_cover_use_case = Arc::new(GetBookCoverUseCase::new(
+        book_repo.clone(),
+        file_storage.clone(),
+    ));
 
     let state = AppState {
         upload_use_case,
         download_use_case,
         search_books_use_case,
+        get_book_cover_use_case,
         file_storage: file_storage.clone(),
         book_repo: book_repo.clone(),
     };

@@ -57,7 +57,10 @@ pub async fn upload_book(
         .map_err(|e| io::Error::other(e.to_string()))
         .boxed();
 
-    let summary = state.upload_use_case.execute(format, byte_stream).await?;
+    let summary = state
+        .upload_use_case
+        .execute(format, byte_stream, Some(filename))
+        .await?;
 
     Ok((StatusCode::CREATED, Json(summary)))
 }
@@ -98,17 +101,7 @@ pub async fn get_book_cover(
     State(state): State<AppState>,
     Path(book_id): Path<Uuid>,
 ) -> Result<impl IntoResponse, AppError> {
-    let book = state
-        .book_repo
-        .get_by_id(book_id)
-        .await?
-        .ok_or_else(|| DomainError::NotFound(format!("Book '{book_id}' not found")))?;
-
-    let cover_path = book
-        .cover_path
-        .ok_or_else(|| DomainError::NotFound("Book has no cover image".to_string()))?;
-
-    let stream = state.file_storage.get_file_stream(&cover_path).await?;
+    let (cover_path, stream) = state.get_book_cover_use_case.execute(book_id).await?;
 
     let mime = if cover_path.ends_with(".png") {
         "image/png"

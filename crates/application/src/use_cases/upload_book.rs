@@ -34,10 +34,27 @@ impl UploadBookUseCase {
         &self,
         format: BookFormat,
         stream: ByteStream<'_>,
+        original_filename: Option<String>,
     ) -> Result<BookSummary, DomainError> {
-        let temp_filename = format!("tmp/{}.{}", Uuid::new_v4(), format.extension());
+        let temp_filename = match &original_filename {
+            Some(name) => {
+                let sanitized = self
+                    .file_storage
+                    .sanitize_path_component(name)
+                    .unwrap_or_else(|_| format!("{}.{}", Uuid::new_v4(), format.extension()));
+                format!("tmp/{}_{}", Uuid::new_v4(), sanitized)
+            }
+            None => format!("tmp/{}.{}", Uuid::new_v4(), format.extension()),
+        };
 
-        let bytes_saved = self.file_storage.save_file(&temp_filename, stream).await?;
+        let bytes_saved = match self.file_storage.save_file(&temp_filename, stream).await {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                let _ = self.file_storage.delete_file(&temp_filename).await;
+                return Err(e);
+            }
+        };
+
         if bytes_saved == 0 {
             let _ = self.file_storage.delete_file(&temp_filename).await;
             return Err(DomainError::ValidationError(
@@ -45,7 +62,14 @@ impl UploadBookUseCase {
             ));
         }
 
-        let local_temp_path = self.file_storage.get_local_path(&temp_filename)?;
+        let local_temp_path = match self.file_storage.get_local_path(&temp_filename) {
+            Ok(path) => path,
+            Err(e) => {
+                let _ = self.file_storage.delete_file(&temp_filename).await;
+                return Err(e);
+            }
+        };
+
         let metadata = match self.extractor_service.extract(format, &local_temp_path).await {
             Ok(meta) => meta,
             Err(e) => {
@@ -94,12 +118,54 @@ impl UploadBookUseCase {
             None
         };
 
-        let author = self.author_repo.get_or_create(&metadata.author).await?;
-        let book = Book::new(metadata.title, author.id, metadata.description, cover_path)?;
-        self.book_repo.insert(&book).await?;
+        let author = match self.author_repo.get_or_create(&metadata.author).await {
+            Ok(a) => a,
+            Err(e) => {
+                let _ = self.file_storage.delete_file(&final_file_path).await;
+                if let Some(ref cp) = cover_path {
+                    let _ = self.file_storage.delete_file(cp).await;
+                }
+                return Err(e);
+            }
+        };
 
-        let book_file = BookFile::new(book.id, format, final_file_path, bytes_saved)?;
-        self.book_file_repo.insert(&book_file).await?;
+        let book = match Book::new(metadata.title, author.id, metadata.description, cover_path.clone()) {
+            Ok(b) => b,
+            Err(e) => {
+                let _ = self.file_storage.delete_file(&final_file_path).await;
+                if let Some(ref cp) = cover_path {
+                    let _ = self.file_storage.delete_file(cp).await;
+                }
+                return Err(e);
+            }
+        };
+
+        if let Err(e) = self.book_repo.insert(&book).await {
+            let _ = self.file_storage.delete_file(&final_file_path).await;
+            if let Some(ref cp) = cover_path {
+                let _ = self.file_storage.delete_file(cp).await;
+            }
+            return Err(e);
+        }
+
+        let book_file = match BookFile::new(book.id, format, final_file_path.clone(), bytes_saved) {
+            Ok(bf) => bf,
+            Err(e) => {
+                let _ = self.file_storage.delete_file(&final_file_path).await;
+                if let Some(ref cp) = cover_path {
+                    let _ = self.file_storage.delete_file(cp).await;
+                }
+                return Err(e);
+            }
+        };
+
+        if let Err(e) = self.book_file_repo.insert(&book_file).await {
+            let _ = self.file_storage.delete_file(&final_file_path).await;
+            if let Some(ref cp) = cover_path {
+                let _ = self.file_storage.delete_file(cp).await;
+            }
+            return Err(e);
+        }
 
         Ok(BookSummary {
             id: book.id,

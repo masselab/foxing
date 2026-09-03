@@ -1,12 +1,15 @@
-use application::{DownloadBookUseCase, SearchBooksUseCase, UploadBookUseCase};
+use application::{
+    DownloadBookUseCase, GetBookCoverUseCase, SearchBooksUseCase, UploadBookUseCase,
+};
 use async_trait::async_trait;
 use bytes::Bytes;
 use domain::{
     Author, AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository,
-    BookSummary, ByteStream, DomainError, ExtractedMetadata, FileStorage, MetadataExtractorService,
-    StaticByteStream,
+    BookSummary, ByteStream, DomainError, ExtractedCover, ExtractedMetadata, FileStorage,
+    MetadataExtractorService, StaticByteStream,
 };
 use futures_util::stream;
+use futures_util::StreamExt;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -15,11 +18,17 @@ use uuid::Uuid;
 #[derive(Default)]
 struct MockAuthorRepo {
     authors: Mutex<HashMap<Uuid, Author>>,
+    fail_on_get_or_create: Mutex<bool>,
 }
 
 #[async_trait]
 impl AuthorRepository for MockAuthorRepo {
     async fn get_or_create(&self, name: &str) -> Result<Author, DomainError> {
+        if *self.fail_on_get_or_create.lock().unwrap() {
+            return Err(DomainError::RepositoryError(
+                "Simulated author repository failure".to_string(),
+            ));
+        }
         let mut map = self.authors.lock().unwrap();
         for author in map.values() {
             if author.name == name {
@@ -43,11 +52,17 @@ impl AuthorRepository for MockAuthorRepo {
 #[derive(Default)]
 struct MockBookRepo {
     books: Mutex<HashMap<Uuid, Book>>,
+    fail_on_insert: Mutex<bool>,
 }
 
 #[async_trait]
 impl BookRepository for MockBookRepo {
     async fn insert(&self, book: &Book) -> Result<(), DomainError> {
+        if *self.fail_on_insert.lock().unwrap() {
+            return Err(DomainError::RepositoryError(
+                "Simulated book repository insert failure".to_string(),
+            ));
+        }
         self.books.lock().unwrap().insert(book.id, book.clone());
         Ok(())
     }
@@ -120,7 +135,6 @@ struct MockStorage {
 #[async_trait]
 impl FileStorage for MockStorage {
     async fn save_file(&self, relative_path: &str, mut stream: ByteStream<'_>) -> Result<u64, DomainError> {
-        use futures_util::StreamExt;
         let mut buf = Vec::new();
         while let Some(chunk) = stream.next().await {
             let chunk = chunk.map_err(|e| DomainError::StorageError(e.to_string()))?;
@@ -137,14 +151,13 @@ impl FileStorage for MockStorage {
     }
 
     async fn get_file_stream(&self, relative_path: &str) -> Result<StaticByteStream, DomainError> {
-        use futures_util::StreamExt;
         let data = self
             .files
             .lock()
             .unwrap()
             .get(relative_path)
             .cloned()
-            .ok_or_else(|| DomainError::NotFound(relative_path.to_string()))?;
+            .ok_or_else(|| DomainError::NotFound(format!("File not found: {relative_path}")))?;
 
         let stream = stream::once(async move { Ok(Bytes::from(data)) }).boxed();
         Ok(stream)
@@ -178,7 +191,15 @@ impl FileStorage for MockStorage {
     }
 }
 
-struct MockMetadataExtractor;
+struct MockMetadataExtractor {
+    cover: Option<ExtractedCover>,
+}
+
+impl MockMetadataExtractor {
+    fn new(cover: Option<ExtractedCover>) -> Self {
+        Self { cover }
+    }
+}
 
 #[async_trait]
 impl MetadataExtractorService for MockMetadataExtractor {
@@ -187,7 +208,7 @@ impl MetadataExtractorService for MockMetadataExtractor {
             title: "Dune".to_string(),
             author: "Frank Herbert".to_string(),
             description: Some("Science fiction masterpiece".to_string()),
-            cover_image: None,
+            cover_image: self.cover.clone(),
         })
     }
 }
@@ -198,7 +219,7 @@ async fn test_upload_and_download_flow() {
     let book_repo = Arc::new(MockBookRepo::default());
     let book_file_repo = Arc::new(MockBookFileRepo::default());
     let file_storage = Arc::new(MockStorage::default());
-    let extractor = Arc::new(MockMetadataExtractor);
+    let extractor = Arc::new(MockMetadataExtractor::new(None));
 
     let upload_uc = UploadBookUseCase::new(
         author_repo,
@@ -211,7 +232,10 @@ async fn test_upload_and_download_flow() {
     let content = b"Dummy EPUB binary content";
     let stream = stream::once(async move { Ok::<_, std::io::Error>(Bytes::from_static(content)) }).boxed();
 
-    let summary = upload_uc.execute(BookFormat::Epub, stream).await.expect("Upload success");
+    let summary = upload_uc
+        .execute(BookFormat::Epub, stream, Some("Frank Herbert - Dune.epub".to_string()))
+        .await
+        .expect("Upload success");
     assert_eq!(summary.title, "Dune");
     assert_eq!(summary.author_name, "Frank Herbert");
     assert_eq!(summary.file_ids.len(), 1);
@@ -220,7 +244,6 @@ async fn test_upload_and_download_flow() {
     let (file, mut stream) = download_uc.execute(summary.file_ids[0]).await.expect("Download success");
     assert_eq!(file.format, BookFormat::Epub);
 
-    use futures_util::StreamExt;
     let mut downloaded_bytes = Vec::new();
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.expect("Read chunk");
@@ -231,4 +254,284 @@ async fn test_upload_and_download_flow() {
     let search_uc = SearchBooksUseCase::new(book_repo);
     let results = search_uc.execute(Some("Dune".to_string())).await.expect("Search success");
     assert_eq!(results.len(), 1);
+}
+
+#[tokio::test]
+async fn test_upload_empty_file_fails_validation_and_cleans_up() {
+    let author_repo = Arc::new(MockAuthorRepo::default());
+    let book_repo = Arc::new(MockBookRepo::default());
+    let book_file_repo = Arc::new(MockBookFileRepo::default());
+    let file_storage = Arc::new(MockStorage::default());
+    let extractor = Arc::new(MockMetadataExtractor::new(None));
+
+    let upload_uc = UploadBookUseCase::new(
+        author_repo,
+        book_repo,
+        book_file_repo,
+        file_storage.clone(),
+        extractor,
+    );
+
+    let empty_stream = stream::empty::<Result<Bytes, std::io::Error>>().boxed();
+    let result = upload_uc
+        .execute(BookFormat::Epub, empty_stream, Some("empty.epub".to_string()))
+        .await;
+
+    match result {
+        Err(DomainError::ValidationError(msg)) => {
+            assert!(msg.contains("empty"));
+        }
+        other => panic!("Expected ValidationError, got {other:?}"),
+    }
+
+    assert!(file_storage.files.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn test_upload_stream_error_cleans_up_storage() {
+    let author_repo = Arc::new(MockAuthorRepo::default());
+    let book_repo = Arc::new(MockBookRepo::default());
+    let book_file_repo = Arc::new(MockBookFileRepo::default());
+    let file_storage = Arc::new(MockStorage::default());
+    let extractor = Arc::new(MockMetadataExtractor::new(None));
+
+    let upload_uc = UploadBookUseCase::new(
+        author_repo,
+        book_repo,
+        book_file_repo,
+        file_storage.clone(),
+        extractor,
+    );
+
+    let error_stream = stream::once(async {
+        Err::<Bytes, std::io::Error>(std::io::Error::other("Simulated network stream abort"))
+    })
+    .boxed();
+
+    let result = upload_uc
+        .execute(BookFormat::Epub, error_stream, Some("broken.epub".to_string()))
+        .await;
+
+    match result {
+        Err(DomainError::StorageError(msg)) => {
+            assert!(msg.contains("Simulated network stream abort"));
+        }
+        other => panic!("Expected StorageError, got {other:?}"),
+    }
+
+    assert!(file_storage.files.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn test_upload_rollback_on_author_repo_failure() {
+    let author_repo = Arc::new(MockAuthorRepo::default());
+    *author_repo.fail_on_get_or_create.lock().unwrap() = true;
+
+    let book_repo = Arc::new(MockBookRepo::default());
+    let book_file_repo = Arc::new(MockBookFileRepo::default());
+    let file_storage = Arc::new(MockStorage::default());
+    let extractor = Arc::new(MockMetadataExtractor::new(None));
+
+    let upload_uc = UploadBookUseCase::new(
+        author_repo,
+        book_repo,
+        book_file_repo,
+        file_storage.clone(),
+        extractor,
+    );
+
+    let content = b"Valid content that will fail during author insertion";
+    let stream = stream::once(async move { Ok::<_, std::io::Error>(Bytes::from_static(content)) }).boxed();
+
+    let result = upload_uc
+        .execute(BookFormat::Epub, stream, Some("rollback.epub".to_string()))
+        .await;
+
+    match result {
+        Err(DomainError::RepositoryError(msg)) => {
+            assert!(msg.contains("Simulated author repository failure"));
+        }
+        other => panic!("Expected RepositoryError, got {other:?}"),
+    }
+
+    assert!(file_storage.files.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn test_upload_rollback_on_book_repo_failure_with_cover() {
+    let author_repo = Arc::new(MockAuthorRepo::default());
+    let book_repo = Arc::new(MockBookRepo::default());
+    *book_repo.fail_on_insert.lock().unwrap() = true;
+
+    let book_file_repo = Arc::new(MockBookFileRepo::default());
+    let file_storage = Arc::new(MockStorage::default());
+    let cover = ExtractedCover {
+        data: b"Cover image JPEG bytes".to_vec(),
+        mime_type: "image/jpeg".to_string(),
+        extension: "jpg".to_string(),
+    };
+    let extractor = Arc::new(MockMetadataExtractor::new(Some(cover)));
+
+    let upload_uc = UploadBookUseCase::new(
+        author_repo,
+        book_repo,
+        book_file_repo,
+        file_storage.clone(),
+        extractor,
+    );
+
+    let content = b"Valid content that will fail during book insertion";
+    let stream = stream::once(async move { Ok::<_, std::io::Error>(Bytes::from_static(content)) }).boxed();
+
+    let result = upload_uc
+        .execute(BookFormat::Epub, stream, Some("rollback_cover.epub".to_string()))
+        .await;
+
+    match result {
+        Err(DomainError::RepositoryError(msg)) => {
+            assert!(msg.contains("Simulated book repository insert failure"));
+        }
+        other => panic!("Expected RepositoryError, got {other:?}"),
+    }
+
+    assert!(file_storage.files.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn test_download_nonexistent_file_returns_not_found() {
+    let book_file_repo = Arc::new(MockBookFileRepo::default());
+    let file_storage = Arc::new(MockStorage::default());
+    let download_uc = DownloadBookUseCase::new(book_file_repo, file_storage);
+
+    let random_id = Uuid::new_v4();
+    let result = download_uc.execute(random_id).await;
+
+    match result {
+        Err(DomainError::NotFound(msg)) => {
+            assert!(msg.contains(&random_id.to_string()));
+        }
+        Err(e) => panic!("Expected NotFound, got {e:?}"),
+        Ok(_) => panic!("Expected NotFound, got Ok"),
+    }
+}
+
+#[tokio::test]
+async fn test_download_file_missing_from_storage_returns_not_found() {
+    let book_file_repo = Arc::new(MockBookFileRepo::default());
+    let file_storage = Arc::new(MockStorage::default());
+    let download_uc = DownloadBookUseCase::new(book_file_repo.clone(), file_storage);
+
+    let book_file = BookFile::new(
+        Uuid::new_v4(),
+        BookFormat::Epub,
+        "library/missing/book.epub".to_string(),
+        100,
+    )
+    .unwrap();
+    book_file_repo.insert(&book_file).await.unwrap();
+
+    let result = download_uc.execute(book_file.id).await;
+
+    match result {
+        Err(DomainError::NotFound(msg)) => {
+            assert!(msg.contains("library/missing/book.epub"));
+        }
+        Err(e) => panic!("Expected NotFound, got {e:?}"),
+        Ok(_) => panic!("Expected NotFound, got Ok"),
+    }
+}
+
+#[tokio::test]
+async fn test_search_books_query_variations() {
+    let book_repo = Arc::new(MockBookRepo::default());
+    let author_id = Uuid::new_v4();
+
+    let book1 = Book::new("Dune", author_id, None, None).unwrap();
+    let book2 = Book::new("Dune Messiah", author_id, None, None).unwrap();
+    let book3 = Book::new("Foundation", author_id, None, None).unwrap();
+
+    book_repo.insert(&book1).await.unwrap();
+    book_repo.insert(&book2).await.unwrap();
+    book_repo.insert(&book3).await.unwrap();
+
+    let search_uc = SearchBooksUseCase::new(book_repo);
+
+    let all_books = search_uc.execute(None).await.expect("List all");
+    assert_eq!(all_books.len(), 3);
+
+    let whitespace_query = search_uc.execute(Some("   ".to_string())).await.expect("List all on whitespace");
+    assert_eq!(whitespace_query.len(), 3);
+
+    let filtered = search_uc.execute(Some("Messiah".to_string())).await.expect("Search filtered");
+    assert_eq!(filtered.len(), 1);
+    assert_eq!(filtered[0].title, "Dune Messiah");
+
+    let no_match = search_uc.execute(Some("Hyperion".to_string())).await.expect("Search no match");
+    assert!(no_match.is_empty());
+}
+
+#[tokio::test]
+async fn test_get_book_cover_use_case_success_and_errors() {
+    let book_repo = Arc::new(MockBookRepo::default());
+    let file_storage = Arc::new(MockStorage::default());
+    let cover_uc = GetBookCoverUseCase::new(book_repo.clone(), file_storage.clone());
+
+    let author_id = Uuid::new_v4();
+    let cover_rel_path = "library/author/title/cover.jpg";
+    let cover_data = b"Binary JPEG cover image content";
+    file_storage.save_bytes(cover_rel_path, cover_data).await.unwrap();
+
+    let book_with_cover = Book::new(
+        "Book With Cover",
+        author_id,
+        None,
+        Some(cover_rel_path.to_string()),
+    )
+    .unwrap();
+    book_repo.insert(&book_with_cover).await.unwrap();
+
+    let (path, mut stream) = cover_uc.execute(book_with_cover.id).await.expect("Cover found");
+    assert_eq!(path, cover_rel_path);
+
+    let mut stream_bytes = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.expect("Read chunk");
+        stream_bytes.extend_from_slice(&chunk);
+    }
+    assert_eq!(stream_bytes, cover_data);
+
+    let nonexistent_id = Uuid::new_v4();
+    match cover_uc.execute(nonexistent_id).await {
+        Err(DomainError::NotFound(msg)) => {
+            assert!(msg.contains(&nonexistent_id.to_string()));
+        }
+        Err(e) => panic!("Expected NotFound for nonexistent book, got {e:?}"),
+        Ok(_) => panic!("Expected NotFound for nonexistent book, got Ok"),
+    }
+
+    let book_without_cover = Book::new("Book Without Cover", author_id, None, None).unwrap();
+    book_repo.insert(&book_without_cover).await.unwrap();
+    match cover_uc.execute(book_without_cover.id).await {
+        Err(DomainError::NotFound(msg)) => {
+            assert!(msg.contains("no cover image"));
+        }
+        Err(e) => panic!("Expected NotFound for book with no cover, got {e:?}"),
+        Ok(_) => panic!("Expected NotFound for book with no cover, got Ok"),
+    }
+
+    let book_with_missing_storage_cover = Book::new(
+        "Book Missing Cover",
+        author_id,
+        None,
+        Some("library/ghost/cover.png".to_string()),
+    )
+    .unwrap();
+    book_repo.insert(&book_with_missing_storage_cover).await.unwrap();
+    match cover_uc.execute(book_with_missing_storage_cover.id).await {
+        Err(DomainError::NotFound(msg)) => {
+            assert!(msg.contains("library/ghost/cover.png"));
+        }
+        Err(e) => panic!("Expected NotFound for missing cover file, got {e:?}"),
+        Ok(_) => panic!("Expected NotFound for missing cover file, got Ok"),
+    }
 }
