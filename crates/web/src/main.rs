@@ -1,10 +1,12 @@
 use application::{
-    DownloadBookUseCase, GetBookCoverUseCase, SearchBooksUseCase, UploadBookUseCase,
+    DownloadBookUseCase, GetBookCoverUseCase, GetPluginConfigUseCase, ListPluginsUseCase,
+    PluginRegistry, SavePluginConfigUseCase, SearchBooksUseCase, UploadBookUseCase,
 };
-use domain::{AuthorRepository, BookFileRepository, BookRepository, FileStorage};
+use domain::{AuthorRepository, BookFileRepository, BookRepository, FileStorage, PluginConfigRepository};
 use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry, PdfExtractor};
 use infrastructure::sqlite::{
     init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
+    SqlitePluginConfigRepository,
 };
 use infrastructure::storage::LocalFileStorage;
 use std::env;
@@ -41,24 +43,43 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let author_repo = Arc::new(SqliteAuthorRepository::new(pool.clone())) as Arc<dyn AuthorRepository>;
     let book_repo = Arc::new(SqliteBookRepository::new(pool.clone())) as Arc<dyn BookRepository>;
     let file_repo = Arc::new(SqliteBookFileRepository::new(pool.clone())) as Arc<dyn BookFileRepository>;
+    let plugin_config_repo = Arc::new(SqlitePluginConfigRepository::new(pool.clone())) as Arc<dyn PluginConfigRepository>;
+
+    let mut plugin_registry = PluginRegistry::new();
+    let plugin_registry = Arc::new(plugin_registry);
 
     let mut extractor_registry = MetadataExtractorRegistry::new();
     extractor_registry.register(Arc::new(EpubExtractor::new()));
     extractor_registry.register(Arc::new(PdfExtractor::new()));
     let extractor_service = Arc::new(extractor_registry);
 
-    let upload_use_case = Arc::new(UploadBookUseCase::new(
-        author_repo,
-        book_repo.clone(),
-        file_repo.clone(),
-        file_storage.clone(),
-        extractor_service,
-    ));
+    let upload_use_case = Arc::new(
+        UploadBookUseCase::new(
+            author_repo,
+            book_repo.clone(),
+            file_repo.clone(),
+            file_storage.clone(),
+            extractor_service,
+        )
+        .with_plugins(plugin_registry.clone(), plugin_config_repo.clone()),
+    );
     let download_use_case = Arc::new(DownloadBookUseCase::new(file_repo, file_storage.clone()));
     let search_books_use_case = Arc::new(SearchBooksUseCase::new(book_repo.clone()));
     let get_book_cover_use_case = Arc::new(GetBookCoverUseCase::new(
         book_repo.clone(),
         file_storage.clone(),
+    ));
+    let list_plugins_use_case = Arc::new(ListPluginsUseCase::new(
+        plugin_registry.clone(),
+        plugin_config_repo.clone(),
+    ));
+    let get_plugin_config_use_case = Arc::new(GetPluginConfigUseCase::new(
+        plugin_registry.clone(),
+        plugin_config_repo.clone(),
+    ));
+    let save_plugin_config_use_case = Arc::new(SavePluginConfigUseCase::new(
+        plugin_registry.clone(),
+        plugin_config_repo.clone(),
     ));
 
     let state = AppState {
@@ -66,6 +87,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         download_use_case,
         search_books_use_case,
         get_book_cover_use_case,
+        list_plugins_use_case,
+        get_plugin_config_use_case,
+        save_plugin_config_use_case,
         file_storage,
         book_repo,
     };
