@@ -1,0 +1,117 @@
+use async_trait::async_trait;
+use domain::{BookFile, BookFileRepository, BookFormat, DomainError};
+use sqlx::{Row, SqlitePool};
+use uuid::Uuid;
+
+#[derive(Clone)]
+pub struct SqliteBookFileRepository {
+    pool: SqlitePool,
+}
+
+impl SqliteBookFileRepository {
+    pub fn new(pool: SqlitePool) -> Self {
+        Self { pool }
+    }
+}
+
+#[async_trait]
+impl BookFileRepository for SqliteBookFileRepository {
+    async fn insert(&self, file: &BookFile) -> Result<(), DomainError> {
+        sqlx::query(
+            "INSERT INTO book_files (id, book_id, format, file_path, size_bytes) VALUES (?, ?, ?, ?, ?)"
+        )
+        .bind(file.id.to_string())
+        .bind(file.book_id.to_string())
+        .bind(file.format.extension())
+        .bind(&file.file_path)
+        .bind(file.size_bytes as i64)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+
+        Ok(())
+    }
+
+    async fn get_by_id(&self, id: Uuid) -> Result<Option<BookFile>, DomainError> {
+        let row = sqlx::query("SELECT id, book_id, format, file_path, size_bytes FROM book_files WHERE id = ?")
+            .bind(id.to_string())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+
+        row.map(|r| {
+            let id_str: String = r.get("id");
+            let id = Uuid::parse_str(&id_str)
+                .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID: {e}")))?;
+            let book_id_str: String = r.get("book_id");
+            let book_id = Uuid::parse_str(&book_id_str)
+                .map_err(|e| DomainError::RepositoryError(format!("Invalid book UUID: {e}")))?;
+            let format_str: String = r.get("format");
+            let format = BookFormat::from_extension(&format_str)?;
+            let file_path: String = r.get("file_path");
+            let size_bytes: i64 = r.get("size_bytes");
+
+            if size_bytes <= 0 {
+                return Err(DomainError::ValidationError(format!(
+                    "Invalid file size {size_bytes} stored for file {id}"
+                )));
+            }
+
+            Ok(BookFile {
+                id,
+                book_id,
+                format,
+                file_path,
+                size_bytes: size_bytes as u64,
+            })
+        })
+        .transpose()
+    }
+
+    async fn get_by_book_id(&self, book_id: Uuid) -> Result<Vec<BookFile>, DomainError> {
+        let rows = sqlx::query(
+            "SELECT id, book_id, format, file_path, size_bytes FROM book_files WHERE book_id = ? ORDER BY format ASC"
+        )
+        .bind(book_id.to_string())
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+
+        let mut files = Vec::with_capacity(rows.len());
+        for r in rows {
+            let id_str: String = r.get("id");
+            let id = Uuid::parse_str(&id_str)
+                .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID: {e}")))?;
+            let format_str: String = r.get("format");
+            let format = BookFormat::from_extension(&format_str)?;
+            let file_path: String = r.get("file_path");
+            let size_bytes: i64 = r.get("size_bytes");
+
+            if size_bytes <= 0 {
+                return Err(DomainError::ValidationError(format!(
+                    "Invalid file size {size_bytes} stored for file {id}"
+                )));
+            }
+
+            files.push(BookFile {
+                id,
+                book_id,
+                format,
+                file_path,
+                size_bytes: size_bytes as u64,
+            });
+        }
+
+        Ok(files)
+    }
+
+    async fn delete(&self, id: Uuid) -> Result<(), DomainError> {
+        sqlx::query("DELETE FROM book_files WHERE id = ?")
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await
+            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+
+        Ok(())
+    }
+}

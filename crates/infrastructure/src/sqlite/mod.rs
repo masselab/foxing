@@ -1,0 +1,33 @@
+pub mod author_repo;
+pub mod book_file_repo;
+pub mod book_repo;
+
+pub use author_repo::SqliteAuthorRepository;
+pub use book_file_repo::SqliteBookFileRepository;
+pub use book_repo::SqliteBookRepository;
+
+use domain::DomainError;
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
+use sqlx::SqlitePool;
+use std::str::FromStr;
+
+pub const INIT_MIGRATION_SQL: &str = include_str!("../../../../migrations/20240101000000_init.sql");
+
+pub async fn init_sqlite_pool(database_url: &str) -> Result<SqlitePool, DomainError> {
+    let options = SqliteConnectOptions::from_str(database_url)
+        .map_err(|e| DomainError::RepositoryError(format!("Invalid SQLite URL: {e}")))?
+        .create_if_missing(true);
+
+    let pool = SqlitePoolOptions::new()
+        .max_connections(5)
+        .connect_with(options)
+        .await
+        .map_err(|e| DomainError::RepositoryError(format!("Failed to connect to SQLite: {e}")))?;
+
+    sqlx::raw_sql(INIT_MIGRATION_SQL)
+        .execute(&pool)
+        .await
+        .map_err(|e| DomainError::RepositoryError(format!("Migration failed: {e}")))?;
+
+    Ok(pool)
+}

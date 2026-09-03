@@ -1,0 +1,92 @@
+use bytes::Bytes;
+use domain::{
+    AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository, FileStorage,
+};
+use futures_util::stream;
+use futures_util::StreamExt;
+use infrastructure::sqlite::{
+    init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
+};
+use infrastructure::storage::LocalFileStorage;
+use tempfile::tempdir;
+
+#[tokio::test]
+async fn test_sqlite_repositories_full_flow() {
+    let pool = init_sqlite_pool("sqlite::memory:").await.expect("Failed to init in-memory sqlite");
+
+    let author_repo = SqliteAuthorRepository::new(pool.clone());
+    let book_repo = SqliteBookRepository::new(pool.clone());
+    let file_repo = SqliteBookFileRepository::new(pool.clone());
+
+    let author1 = author_repo.get_or_create("Victor Hugo").await.expect("Create author");
+    let author2 = author_repo.get_or_create("Victor Hugo").await.expect("Get existing author");
+    assert_eq!(author1.id, author2.id);
+    assert_eq!(author1.name, "Victor Hugo");
+
+    let book = Book::new("Les Misérables", author1.id, Some("Un chef d'oeuvre".into()), None)
+        .expect("Valid book creation");
+    book_repo.insert(&book).await.expect("Insert book");
+
+    let fetched = book_repo.get_by_id(book.id).await.expect("Get book");
+    assert!(fetched.is_some());
+    assert_eq!(fetched.unwrap().title, "Les Misérables");
+
+    let book_file = BookFile::new(book.id, BookFormat::Epub, "Victor Hugo/Les Miserables/book.epub", 1024)
+        .expect("Valid book file creation");
+    file_repo.insert(&book_file).await.expect("Insert file");
+
+    let files = file_repo.get_by_book_id(book.id).await.expect("Get files by book id");
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].format, BookFormat::Epub);
+
+    let summaries = book_repo.list_summaries().await.expect("List summaries");
+    assert_eq!(summaries.len(), 1);
+    assert_eq!(summaries[0].title, "Les Misérables");
+    assert_eq!(summaries[0].author_name, "Victor Hugo");
+    assert_eq!(summaries[0].formats, vec![BookFormat::Epub]);
+
+    let search_res = book_repo.search("Hugo").await.expect("Search by author");
+    assert_eq!(search_res.len(), 1);
+
+    let search_title = book_repo.search("Misérables").await.expect("Search by title");
+    assert_eq!(search_title.len(), 1);
+
+    let search_none = book_repo.search("Zola").await.expect("Search no match");
+    assert_eq!(search_none.len(), 0);
+}
+
+#[tokio::test]
+async fn test_local_file_storage_streaming_and_security() {
+    let dir = tempdir().expect("Create temp dir");
+    let storage = LocalFileStorage::new(dir.path());
+
+    let sanitized = storage.sanitize_path_component("Victor / Hugo: The Master?*").expect("Sanitize");
+    assert_eq!(sanitized, "Victor _ Hugo_ The Master");
+
+    let invalid_sanitization = storage.sanitize_path_component("...////****");
+    assert!(invalid_sanitization.is_err());
+
+    let traversal = storage.get_file_stream("../../../etc/passwd").await;
+    assert!(traversal.is_err());
+
+    let content = b"Sample EPUB binary data stream";
+    let byte_stream = stream::once(async move { Ok::<_, std::io::Error>(Bytes::from_static(content)) }).boxed();
+
+    let bytes_saved = storage
+        .save_file("authors/test/book.epub", byte_stream)
+        .await
+        .expect("Save stream");
+    assert_eq!(bytes_saved, content.len() as u64);
+
+    let mut read_stream = storage
+        .get_file_stream("authors/test/book.epub")
+        .await
+        .expect("Get stream");
+
+    let mut read_bytes = Vec::new();
+    while let Some(chunk) = read_stream.next().await {
+        let chunk = chunk.expect("Read chunk");
+        read_bytes.extend_from_slice(&chunk);
+    }
+    assert_eq!(read_bytes, content);
+}
