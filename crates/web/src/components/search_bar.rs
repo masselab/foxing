@@ -12,12 +12,13 @@ pub fn SearchBar() -> impl IntoView {
                     name="q"
                     class="search-input"
                     placeholder="Rechercher un livre ou un auteur..."
+                    aria-label="Rechercher des ebooks par titre ou auteur"
                     prop:value=move || query.get()
                     on:input=move |ev| {
                         set_query.set(event_target_value(&ev));
                     }
                 />
-                <button type="submit" class="btn-search" aria-label="Rechercher">
+                <button type="submit" class="btn-search" aria-label="Lancer la recherche">
                     "🔍"
                 </button>
             </form>

@@ -4,7 +4,10 @@ use domain::BookSummary;
 use leptos::prelude::*;
 
 #[component]
-pub fn AppLayout(books: Vec<BookSummary>) -> impl IntoView {
+pub fn AppLayout(
+    books: Vec<BookSummary>,
+    #[prop(default = None)] query: Option<String>,
+) -> impl IntoView {
     view! {
         <!DOCTYPE html>
         <html lang="fr">
@@ -23,6 +26,11 @@ pub fn AppLayout(books: Vec<BookSummary>) -> impl IntoView {
                         --accent-hover: #0284c7;
                         --border: #334155;
                         --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                        --elevation-1: 0 4px 6px -1px rgba(0, 0, 0, 0.2), 0 2px 4px -2px rgba(0, 0, 0, 0.2);
+                        --elevation-2: 0 10px 15px -3px rgba(0, 0, 0, 0.3), 0 4px 6px -4px rgba(0, 0, 0, 0.3);
+                        --radius-sm: 6px;
+                        --radius-md: 10px;
+                        --radius-lg: 16px;
                     }
                     * { box-sizing: border-box; margin: 0; padding: 0; }
                     body {
@@ -31,6 +39,12 @@ pub fn AppLayout(books: Vec<BookSummary>) -> impl IntoView {
                         font-family: var(--font);
                         line-height: 1.5;
                         padding: 1.5rem;
+                    }
+                    button:focus-visible,
+                    input:focus-visible,
+                    a:focus-visible {
+                        outline: 2px solid var(--accent);
+                        outline-offset: 2px;
                     }
                     .container { max-width: 1200px; margin: 0 auto; }
                     header {
@@ -47,10 +61,11 @@ pub fn AppLayout(books: Vec<BookSummary>) -> impl IntoView {
                     .upload-box form {
                         display: flex;
                         align-items: center;
+                        flex-wrap: wrap;
                         gap: 0.5rem;
                         background: var(--card-bg);
                         padding: 0.5rem 1rem;
-                        border-radius: 8px;
+                        border-radius: var(--radius-sm);
                         border: 1px solid var(--border);
                     }
                     .upload-box input[type="file"] {
@@ -59,11 +74,11 @@ pub fn AppLayout(books: Vec<BookSummary>) -> impl IntoView {
                     }
                     .upload-box button {
                         background: var(--accent);
-                        color: #000;
+                        color: #0f172a;
                         font-weight: 600;
                         border: none;
                         padding: 0.4rem 0.8rem;
-                        border-radius: 6px;
+                        border-radius: var(--radius-sm);
                         cursor: pointer;
                         transition: background 0.2s;
                     }
@@ -75,7 +90,7 @@ pub fn AppLayout(books: Vec<BookSummary>) -> impl IntoView {
                         max-width: 600px;
                         background: var(--card-bg);
                         border: 1px solid var(--border);
-                        border-radius: 8px;
+                        border-radius: var(--radius-sm);
                         overflow: hidden;
                     }
                     .search-input {
@@ -85,7 +100,10 @@ pub fn AppLayout(books: Vec<BookSummary>) -> impl IntoView {
                         padding: 0.75rem 1rem;
                         color: var(--text-primary);
                         font-size: 1rem;
-                        outline: none;
+                    }
+                    .search-input:focus-visible {
+                        outline: 2px solid var(--accent);
+                        outline-offset: 2px;
                     }
                     .btn-search {
                         background: transparent;
@@ -102,15 +120,16 @@ pub fn AppLayout(books: Vec<BookSummary>) -> impl IntoView {
                     .book-card {
                         background: var(--card-bg);
                         border: 1px solid var(--border);
-                        border-radius: 10px;
+                        border-radius: var(--radius-md);
                         overflow: hidden;
                         display: flex;
                         flex-direction: column;
+                        box-shadow: var(--elevation-1);
                         transition: transform 0.2s, box-shadow 0.2s;
                     }
                     .book-card:hover {
                         transform: translateY(-4px);
-                        box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+                        box-shadow: var(--elevation-2);
                     }
                     .cover-wrapper {
                         height: 260px;
@@ -165,7 +184,7 @@ pub fn AppLayout(books: Vec<BookSummary>) -> impl IntoView {
                         color: var(--accent);
                         border: 1px solid rgba(56, 189, 248, 0.3);
                         padding: 0.35rem 0.65rem;
-                        border-radius: 6px;
+                        border-radius: var(--radius-sm);
                         text-decoration: none;
                         font-size: 0.8rem;
                         font-weight: 600;
@@ -177,9 +196,19 @@ pub fn AppLayout(books: Vec<BookSummary>) -> impl IntoView {
                         padding: 4rem 1rem;
                         background: var(--card-bg);
                         border: 1px dashed var(--border);
-                        border-radius: 12px;
+                        border-radius: var(--radius-lg);
+                        box-shadow: var(--elevation-1);
                     }
                     .empty-icon { font-size: 4rem; display: block; margin-bottom: 1rem; }
+                    @media (prefers-reduced-motion: reduce) {
+                        * {
+                            transition: none !important;
+                            animation: none !important;
+                        }
+                        .book-card:hover {
+                            transform: none;
+                        }
+                    }
                     footer {
                         text-align: center;
                         color: var(--text-secondary);
@@ -194,10 +223,16 @@ pub fn AppLayout(books: Vec<BookSummary>) -> impl IntoView {
             <body>
                 <div class="container">
                     <header>
-                        <div class="brand">"📚 Ebook Server"</div>
+                        <h1 class="brand">"📚 Ebook Server"</h1>
                         <div class="upload-box">
                             <form action="/api/books/upload" method="post" enctype="multipart/form-data">
-                                <input type="file" name="file" accept=".epub,.pdf" required />
+                                <input
+                                    type="file"
+                                    name="file"
+                                    accept=".epub,.pdf"
+                                    required
+                                    aria-label="Sélectionner un fichier ebook (EPUB ou PDF)"
+                                />
                                 <button type="submit">"Ajouter"</button>
                             </form>
                         </div>
@@ -206,7 +241,7 @@ pub fn AppLayout(books: Vec<BookSummary>) -> impl IntoView {
                         <div class="search-container">
                             <SearchBar />
                         </div>
-                        <BookGrid books=books />
+                        <BookGrid books=books query=query />
                     </main>
                     <footer>
                         <p>"Serveur d'Ebooks léger & réactif • Axum + Leptos"</p>

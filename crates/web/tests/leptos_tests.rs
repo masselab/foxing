@@ -30,7 +30,22 @@ fn test_leptos_app_layout_ssr_rendering() {
     assert!(html.contains(&format!("/api/covers/{book_id}")));
     assert!(html.contains(&format!("/api/books/{file_id}/download")));
     assert!(html.contains("search-island"));
-    assert!(html.contains("Ebook Server"));
+    assert!(html.contains("<h1 class=\"brand\">📚 Ebook Server</h1>"));
+    assert!(html.contains("<article class=\"book-card\">"));
+    assert!(html.contains("aria-label=\"Sélectionner un fichier ebook (EPUB ou PDF)\""));
+    assert!(html.contains("aria-label=\"Rechercher des ebooks par titre ou auteur\""));
+    assert!(html.contains("aria-label=\"Lancer la recherche\""));
+    assert!(html.contains("aria-label=\"Télécharger Le Comte de Monte-Cristo au format EPUB\""));
+    assert!(html.contains("aria-hidden=\"true\">📥 </span>"));
+    assert!(html.contains("--elevation-1"));
+    assert!(html.contains("--elevation-2"));
+    assert!(html.contains("--radius-sm"));
+    assert!(html.contains("--radius-md"));
+    assert!(html.contains("--radius-lg"));
+    assert!(html.contains(":focus-visible"));
+    assert!(html.contains("@media (prefers-reduced-motion: reduce)"));
+    assert!(html.contains("flex-wrap: wrap;"));
+    assert!(!html.contains("color: #000;"));
 }
 
 #[test]
@@ -41,5 +56,48 @@ fn test_leptos_empty_state_rendering() {
     .to_html();
 
     assert!(html.contains("Votre bibliothèque est vide"));
+    assert!(html.contains("role=\"status\""));
+    assert!(html.contains("aria-live=\"polite\""));
+    assert!(html.contains("aria-hidden=\"true\">📚</span>"));
     assert!(html.contains("search-island"));
+}
+
+#[test]
+fn test_leptos_search_empty_state_rendering() {
+    let html = view! {
+        <AppLayout books=vec![] query=Some("Fondation".to_string()) />
+    }
+    .to_html();
+
+    assert!(html.contains("Aucun résultat trouvé"));
+    assert!(html.contains("Aucun ebook ne correspond à votre recherche « Fondation »."));
+    assert!(html.contains("role=\"status\""));
+    assert!(html.contains("aria-live=\"polite\""));
+    assert!(html.contains("aria-hidden=\"true\">🔍</span>"));
+}
+
+#[test]
+fn test_leptos_placeholder_cover_rendering() {
+    let book_id = Uuid::new_v4();
+    let file_id = Uuid::new_v4();
+
+    let book = BookSummary {
+        id: book_id,
+        title: "Fondation".to_string(),
+        author_name: "Isaac Asimov".to_string(),
+        description: None,
+        cover_path: None,
+        formats: vec![BookFormat::Pdf],
+        file_ids: vec![file_id],
+        created_at: Utc::now(),
+    };
+
+    let html = view! {
+        <AppLayout books=vec![book] />
+    }
+    .to_html();
+
+    assert!(html.contains("placeholder-cover"));
+    assert!(html.contains("<span class=\"icon\" aria-hidden=\"true\">📖</span>"));
+    assert!(html.contains("aria-label=\"Télécharger Fondation au format PDF\""));
 }

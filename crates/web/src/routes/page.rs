@@ -10,9 +10,10 @@ pub async fn render_index_page(
     State(state): State<AppState>,
     Query(params): Query<SearchQuery>,
 ) -> Result<Html<String>, AppError> {
+    let query_param = params.q.clone();
     let books = state.search_books_use_case.execute(params.q).await?;
     let html = view! {
-        <AppLayout books=books />
+        <AppLayout books=books query=query_param />
     }
     .to_html();
 

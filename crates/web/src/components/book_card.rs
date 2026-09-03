@@ -10,6 +10,7 @@ pub fn BookCard(book: BookSummary) -> impl IntoView {
     };
     let has_cover = !cover_url.is_empty();
 
+    let title = book.title.clone();
     let download_links = book
         .file_ids
         .iter()
@@ -17,16 +18,18 @@ pub fn BookCard(book: BookSummary) -> impl IntoView {
         .map(|(file_id, format)| {
             let url = format!("/api/books/{file_id}/download");
             let label = format.to_string();
+            let aria_label = format!("Télécharger {} au format {}", title, label);
             view! {
-                <a href={url} class="btn-download" download>
-                    "📥 " {label}
+                <a href={url} class="btn-download" download aria-label={aria_label}>
+                    <span aria-hidden="true">"📥 "</span>
+                    {label}
                 </a>
             }
         })
         .collect::<Vec<_>>();
 
     view! {
-        <div class="book-card">
+        <article class="book-card">
             <div class="cover-wrapper">
                 {if has_cover {
                     view! {
@@ -35,7 +38,7 @@ pub fn BookCard(book: BookSummary) -> impl IntoView {
                 } else {
                     view! {
                         <div class="placeholder-cover">
-                            <span class="icon">"📖"</span>
+                            <span class="icon" aria-hidden="true">"📖"</span>
                             <span class="format-badge">"EBOOK"</span>
                         </div>
                     }.into_any()
@@ -48,6 +51,6 @@ pub fn BookCard(book: BookSummary) -> impl IntoView {
                     {download_links}
                 </div>
             </div>
-        </div>
+        </article>
     }
 }
