@@ -1,0 +1,218 @@
+use crate::components::book_grid::BookGrid;
+use crate::components::search_bar::SearchBar;
+use domain::BookSummary;
+use leptos::prelude::*;
+
+#[component]
+pub fn AppLayout(books: Vec<BookSummary>) -> impl IntoView {
+    view! {
+        <!DOCTYPE html>
+        <html lang="fr">
+            <head>
+                <meta charset="utf-8" />
+                <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+                <title>"Bibliothèque d'Ebooks"</title>
+                <style>
+                    r#"
+                    :root {
+                        --bg-color: #0f172a;
+                        --card-bg: #1e293b;
+                        --text-primary: #f8fafc;
+                        --text-secondary: #94a3b8;
+                        --accent: #38bdf8;
+                        --accent-hover: #0284c7;
+                        --border: #334155;
+                        --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                    }
+                    * { box-sizing: border-box; margin: 0; padding: 0; }
+                    body {
+                        background-color: var(--bg-color);
+                        color: var(--text-primary);
+                        font-family: var(--font);
+                        line-height: 1.5;
+                        padding: 1.5rem;
+                    }
+                    .container { max-width: 1200px; margin: 0 auto; }
+                    header {
+                        display: flex;
+                        justify-content: space-between;
+                        align-items: center;
+                        flex-wrap: wrap;
+                        gap: 1rem;
+                        padding-bottom: 1.5rem;
+                        border-bottom: 1px solid var(--border);
+                        margin-bottom: 2rem;
+                    }
+                    .brand { font-size: 1.5rem; font-weight: 700; color: var(--accent); }
+                    .upload-box form {
+                        display: flex;
+                        align-items: center;
+                        gap: 0.5rem;
+                        background: var(--card-bg);
+                        padding: 0.5rem 1rem;
+                        border-radius: 8px;
+                        border: 1px solid var(--border);
+                    }
+                    .upload-box input[type="file"] {
+                        color: var(--text-secondary);
+                        font-size: 0.85rem;
+                    }
+                    .upload-box button {
+                        background: var(--accent);
+                        color: #000;
+                        font-weight: 600;
+                        border: none;
+                        padding: 0.4rem 0.8rem;
+                        border-radius: 6px;
+                        cursor: pointer;
+                        transition: background 0.2s;
+                    }
+                    .upload-box button:hover { background: var(--accent-hover); }
+                    .search-container { margin-bottom: 2rem; display: flex; justify-content: center; }
+                    .search-form {
+                        display: flex;
+                        width: 100%;
+                        max-width: 600px;
+                        background: var(--card-bg);
+                        border: 1px solid var(--border);
+                        border-radius: 8px;
+                        overflow: hidden;
+                    }
+                    .search-input {
+                        flex: 1;
+                        background: transparent;
+                        border: none;
+                        padding: 0.75rem 1rem;
+                        color: var(--text-primary);
+                        font-size: 1rem;
+                        outline: none;
+                    }
+                    .btn-search {
+                        background: transparent;
+                        border: none;
+                        padding: 0.75rem 1rem;
+                        cursor: pointer;
+                        font-size: 1.1rem;
+                    }
+                    .book-grid {
+                        display: grid;
+                        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+                        gap: 1.5rem;
+                    }
+                    .book-card {
+                        background: var(--card-bg);
+                        border: 1px solid var(--border);
+                        border-radius: 10px;
+                        overflow: hidden;
+                        display: flex;
+                        flex-direction: column;
+                        transition: transform 0.2s, box-shadow 0.2s;
+                    }
+                    .book-card:hover {
+                        transform: translateY(-4px);
+                        box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+                    }
+                    .cover-wrapper {
+                        height: 260px;
+                        background: #090d16;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        overflow: hidden;
+                    }
+                    .book-cover {
+                        width: 100%;
+                        height: 100%;
+                        object-fit: cover;
+                    }
+                    .placeholder-cover {
+                        display: flex;
+                        flex-direction: column;
+                        align-items: center;
+                        gap: 0.5rem;
+                        color: var(--text-secondary);
+                    }
+                    .placeholder-cover .icon { font-size: 3rem; }
+                    .placeholder-cover .format-badge {
+                        font-size: 0.7rem;
+                        background: var(--border);
+                        padding: 0.2rem 0.5rem;
+                        border-radius: 4px;
+                    }
+                    .book-details {
+                        padding: 1rem;
+                        display: flex;
+                        flex-direction: column;
+                        flex: 1;
+                    }
+                    .book-title {
+                        font-size: 1rem;
+                        font-weight: 600;
+                        margin-bottom: 0.25rem;
+                        overflow: hidden;
+                        text-overflow: ellipsis;
+                        white-space: nowrap;
+                    }
+                    .book-author {
+                        color: var(--text-secondary);
+                        font-size: 0.85rem;
+                        margin-bottom: 1rem;
+                        flex: 1;
+                    }
+                    .download-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+                    .btn-download {
+                        background: rgba(56, 189, 248, 0.15);
+                        color: var(--accent);
+                        border: 1px solid rgba(56, 189, 248, 0.3);
+                        padding: 0.35rem 0.65rem;
+                        border-radius: 6px;
+                        text-decoration: none;
+                        font-size: 0.8rem;
+                        font-weight: 600;
+                        transition: background 0.2s;
+                    }
+                    .btn-download:hover { background: rgba(56, 189, 248, 0.3); }
+                    .empty-state {
+                        text-align: center;
+                        padding: 4rem 1rem;
+                        background: var(--card-bg);
+                        border: 1px dashed var(--border);
+                        border-radius: 12px;
+                    }
+                    .empty-icon { font-size: 4rem; display: block; margin-bottom: 1rem; }
+                    footer {
+                        text-align: center;
+                        color: var(--text-secondary);
+                        font-size: 0.85rem;
+                        margin-top: 3rem;
+                        padding-top: 1.5rem;
+                        border-top: 1px solid var(--border);
+                    }
+                    "#
+                </style>
+            </head>
+            <body>
+                <div class="container">
+                    <header>
+                        <div class="brand">"📚 Ebook Server"</div>
+                        <div class="upload-box">
+                            <form action="/api/books/upload" method="post" enctype="multipart/form-data">
+                                <input type="file" name="file" accept=".epub,.pdf" required />
+                                <button type="submit">"Ajouter"</button>
+                            </form>
+                        </div>
+                    </header>
+                    <main>
+                        <div class="search-container">
+                            <SearchBar />
+                        </div>
+                        <BookGrid books=books />
+                    </main>
+                    <footer>
+                        <p>"Serveur d'Ebooks léger & réactif • Axum + Leptos"</p>
+                    </footer>
+                </div>
+            </body>
+        </html>
+    }
+}

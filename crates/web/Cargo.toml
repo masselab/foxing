@@ -18,6 +18,10 @@ serde_json = { workspace = true }
 bytes = { workspace = true }
 futures-util = { workspace = true }
 uuid = { workspace = true }
+chrono = { workspace = true }
+
+leptos = { version = "0.8", features = ["islands", "ssr"] }
+leptos_axum = "0.8"
 
 [dev-dependencies]
 tempfile = "3.10"

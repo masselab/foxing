@@ -1,0 +1,74 @@
+use application::{DownloadBookUseCase, SearchBooksUseCase, UploadBookUseCase};
+use domain::{AuthorRepository, BookFileRepository, BookRepository, FileStorage};
+use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry, PdfExtractor};
+use infrastructure::sqlite::{
+    init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
+};
+use infrastructure::storage::LocalFileStorage;
+use std::env;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use tokio::net::TcpListener;
+use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+use web::routes::app_router;
+use web::state::AppState;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    tracing_subscriber::registry()
+        .with(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "info,web=debug,tower_http=debug".into()),
+        )
+        .with(tracing_subscriber::fmt::layer())
+        .init();
+
+    let db_url = env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite://library.db?mode=rwc".to_string());
+    let library_dir = env::var("LIBRARY_PATH").unwrap_or_else(|_| "./library".to_string());
+    let port: u16 = env::var("PORT")
+        .ok()
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(3000);
+
+    tracing::info!("Initializing SQLite database at '{}'...", db_url);
+    let pool = init_sqlite_pool(&db_url).await?;
+
+    tracing::info!("Initializing local file storage at '{}'...", library_dir);
+    let file_storage = Arc::new(LocalFileStorage::new(&library_dir)) as Arc<dyn FileStorage>;
+
+    let author_repo = Arc::new(SqliteAuthorRepository::new(pool.clone())) as Arc<dyn AuthorRepository>;
+    let book_repo = Arc::new(SqliteBookRepository::new(pool.clone())) as Arc<dyn BookRepository>;
+    let file_repo = Arc::new(SqliteBookFileRepository::new(pool.clone())) as Arc<dyn BookFileRepository>;
+
+    let mut extractor_registry = MetadataExtractorRegistry::new();
+    extractor_registry.register(Arc::new(EpubExtractor::new()));
+    extractor_registry.register(Arc::new(PdfExtractor::new()));
+    let extractor_service = Arc::new(extractor_registry);
+
+    let upload_use_case = Arc::new(UploadBookUseCase::new(
+        author_repo,
+        book_repo.clone(),
+        file_repo.clone(),
+        file_storage.clone(),
+        extractor_service,
+    ));
+    let download_use_case = Arc::new(DownloadBookUseCase::new(file_repo, file_storage.clone()));
+    let search_books_use_case = Arc::new(SearchBooksUseCase::new(book_repo.clone()));
+
+    let state = AppState {
+        upload_use_case,
+        download_use_case,
+        search_books_use_case,
+        file_storage,
+        book_repo,
+    };
+
+    let app = app_router(state);
+    let addr = SocketAddr::from(([0, 0, 0, 0], port));
+
+    tracing::info!("🚀 Ebook server running on http://127.0.0.1:{}", port);
+    let listener = TcpListener::bind(addr).await?;
+    axum::serve(listener, app).await?;
+
+    Ok(())
+}
