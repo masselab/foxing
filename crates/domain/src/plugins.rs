@@ -33,12 +33,12 @@ impl PluginConfigField {
         required: bool,
         default_value: Option<serde_json::Value>,
     ) -> Result<Self, DomainError> {
-        let name = name.into();
-        if name.trim().is_empty() {
+        let name: String = name.into();
+        if name.as_str().trim().is_empty() {
             return Err(DomainError::ValidationError("Field name cannot be empty".to_string()));
         }
-        let label = label.into();
-        if label.trim().is_empty() {
+        let label: String = label.into();
+        if label.as_str().trim().is_empty() {
             return Err(DomainError::ValidationError("Field label cannot be empty".to_string()));
         }
         Ok(Self {
