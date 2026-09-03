@@ -1,0 +1,37 @@
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::Json;
+use domain::DomainError;
+use serde::Serialize;
+
+#[derive(Serialize)]
+pub struct ErrorResponse {
+    pub error: String,
+}
+
+pub struct AppError(pub DomainError);
+
+impl From<DomainError> for AppError {
+    fn from(err: DomainError) -> Self {
+        AppError(err)
+    }
+}
+
+impl IntoResponse for AppError {
+    fn into_response(self) -> Response {
+        let (status, message) = match self.0 {
+            DomainError::NotFound(msg) => (StatusCode::NOT_FOUND, msg),
+            DomainError::ValidationError(msg) => (StatusCode::BAD_REQUEST, msg),
+            DomainError::UnsupportedFormat(msg) => (
+                StatusCode::BAD_REQUEST,
+                format!("Unsupported book format: {msg}"),
+            ),
+            DomainError::SecurityError(msg) => (StatusCode::FORBIDDEN, msg),
+            DomainError::ExtractionError(msg) => (StatusCode::UNPROCESSABLE_ENTITY, msg),
+            DomainError::RepositoryError(msg) => (StatusCode::INTERNAL_SERVER_ERROR, msg),
+            DomainError::StorageError(msg) => (StatusCode::INTERNAL_SERVER_ERROR, msg),
+        };
+
+        (status, Json(ErrorResponse { error: message })).into_response()
+    }
+}

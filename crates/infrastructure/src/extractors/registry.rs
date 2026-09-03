@@ -1,0 +1,31 @@
+use async_trait::async_trait;
+use domain::{BookFormat, DomainError, ExtractedMetadata, FormatExtractor, MetadataExtractorService};
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::Arc;
+
+#[derive(Default, Clone)]
+pub struct MetadataExtractorRegistry {
+    extractors: HashMap<BookFormat, Arc<dyn FormatExtractor>>,
+}
+
+impl MetadataExtractorRegistry {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn register(&mut self, extractor: Arc<dyn FormatExtractor>) {
+        self.extractors.insert(extractor.supported_format(), extractor);
+    }
+}
+
+#[async_trait]
+impl MetadataExtractorService for MetadataExtractorRegistry {
+    async fn extract(&self, format: BookFormat, file_path: &Path) -> Result<ExtractedMetadata, DomainError> {
+        let extractor = self.extractors.get(&format).ok_or_else(|| {
+            DomainError::UnsupportedFormat(format.to_string())
+        })?;
+
+        extractor.extract_from_path(file_path).await
+    }
+}

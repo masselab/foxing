@@ -31,8 +31,10 @@ name = "application"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "bytes",
  "chrono",
  "domain",
+ "futures-util",
  "serde",
  "tokio",
  "tracing",
@@ -2253,15 +2255,20 @@ version = "0.1.0"
 dependencies = [
  "application",
  "axum",
+ "bytes",
  "domain",
+ "futures-util",
+ "http-body-util",
  "infrastructure",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "tower",
  "tower-http",
  "tracing",
  "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]
