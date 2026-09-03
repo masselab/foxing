@@ -248,7 +248,7 @@ pub fn AppLayout(
                             padding: 0.75rem;
                         }
                         .btn-download {
-                            min-height: 40px;
+                            min-height: 44px;
                             display: inline-flex;
                             align-items: center;
                             justify-content: center;
@@ -294,7 +294,7 @@ pub fn AppLayout(
                     </header>
                     <main>
                         <div class="search-container">
-                            <SearchBar />
+                            <SearchBar initial_query=query.clone() />
                         </div>
                         <BookGrid books=books query=query />
                     </main>

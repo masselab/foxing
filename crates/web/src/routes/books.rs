@@ -28,6 +28,7 @@ pub async fn list_or_search_books(
 
 pub async fn upload_book(
     State(state): State<AppState>,
+    headers: HeaderMap,
     mut multipart: Multipart,
 ) -> Result<impl IntoResponse, AppError> {
     let field = multipart
@@ -62,7 +63,17 @@ pub async fn upload_book(
         .execute(format, byte_stream, Some(filename))
         .await?;
 
-    Ok((StatusCode::CREATED, Json(summary)))
+    let is_browser_form = headers
+        .get(axum::http::header::ACCEPT)
+        .and_then(|v| v.to_str().ok())
+        .map(|accept| accept.contains("text/html"))
+        .unwrap_or(false);
+
+    if is_browser_form {
+        Ok(axum::response::Redirect::to("/").into_response())
+    } else {
+        Ok((StatusCode::CREATED, Json(summary)).into_response())
+    }
 }
 
 pub async fn download_book_file(
