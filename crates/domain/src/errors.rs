@@ -22,4 +22,7 @@ pub enum DomainError {
 
     #[error("Validation error: {0}")]
     ValidationError(String),
+
+    #[error("DRM protection error: {0}")]
+    DrmError(String),
 }

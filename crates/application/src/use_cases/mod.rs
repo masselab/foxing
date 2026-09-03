@@ -1,10 +1,16 @@
 pub mod download_book;
 pub mod get_book_cover;
+pub mod get_plugin_config;
+pub mod list_plugins;
+pub mod save_plugin_config;
 pub mod search_books;
 pub mod upload_book;
 
 pub use download_book::DownloadBookUseCase;
 pub use get_book_cover::GetBookCoverUseCase;
+pub use get_plugin_config::{GetPluginConfigUseCase, PluginConfigDetail};
+pub use list_plugins::{ListPluginsUseCase, PluginSummary};
+pub use save_plugin_config::SavePluginConfigUseCase;
 pub use search_books::SearchBooksUseCase;
 pub use upload_book::UploadBookUseCase;
 

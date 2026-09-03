@@ -1,10 +1,12 @@
 pub mod author_repo;
 pub mod book_file_repo;
 pub mod book_repo;
+pub mod plugin_config_repo;
 
 pub use author_repo::SqliteAuthorRepository;
 pub use book_file_repo::SqliteBookFileRepository;
 pub use book_repo::SqliteBookRepository;
+pub use plugin_config_repo::SqlitePluginConfigRepository;
 
 use domain::DomainError;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};

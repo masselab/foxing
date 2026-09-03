@@ -59,6 +59,7 @@ dependencies = [
  "domain",
  "futures-util",
  "serde",
+ "serde_json",
  "tokio",
  "tracing",
  "uuid",
@@ -523,6 +524,7 @@ dependencies = [
  "chrono",
  "futures-util",
  "serde",
+ "serde_json",
  "thiserror 1.0.69",
  "uuid",
 ]
@@ -1173,6 +1175,7 @@ dependencies = [
  "domain",
  "epub",
  "futures-util",
+ "serde_json",
  "sqlx",
  "tempfile",
  "tokio",
