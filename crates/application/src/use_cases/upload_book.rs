@@ -1,6 +1,7 @@
+use crate::plugins::PluginRegistry;
 use domain::{
     AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository, BookSummary,
-    ByteStream, DomainError, FileStorage, MetadataExtractorService,
+    ByteStream, DomainError, FileStorage, MetadataExtractorService, PluginConfigRepository,
 };
 use std::sync::Arc;
 use uuid::Uuid;
@@ -11,6 +12,8 @@ pub struct UploadBookUseCase {
     book_file_repo: Arc<dyn BookFileRepository>,
     file_storage: Arc<dyn FileStorage>,
     extractor_service: Arc<dyn MetadataExtractorService>,
+    plugin_registry: Option<Arc<PluginRegistry>>,
+    plugin_config_repo: Option<Arc<dyn PluginConfigRepository>>,
 }
 
 impl UploadBookUseCase {
@@ -27,7 +30,19 @@ impl UploadBookUseCase {
             book_file_repo,
             file_storage,
             extractor_service,
+            plugin_registry: None,
+            plugin_config_repo: None,
         }
+    }
+
+    pub fn with_plugins(
+        mut self,
+        registry: Arc<PluginRegistry>,
+        config_repo: Arc<dyn PluginConfigRepository>,
+    ) -> Self {
+        self.plugin_registry = Some(registry);
+        self.plugin_config_repo = Some(config_repo);
+        self
     }
 
     pub async fn execute(
@@ -69,6 +84,54 @@ impl UploadBookUseCase {
                 return Err(e);
             }
         };
+
+        if let (Some(registry), Some(config_repo)) = (&self.plugin_registry, &self.plugin_config_repo) {
+            let mut header_sample = [0u8; 1024];
+            let sample_len = match tokio::fs::File::open(&local_temp_path).await {
+                Ok(mut f) => {
+                    use tokio::io::AsyncReadExt;
+                    f.read(&mut header_sample).await.unwrap_or(0)
+                }
+                Err(_) => 0,
+            };
+
+            for preprocessor in registry.preprocessors() {
+                let id = preprocessor.id();
+                let (enabled, config) = match config_repo.get_config(id).await {
+                    Ok(Some((en, cfg))) => (en, cfg),
+                    Ok(None) => (true, domain::PluginConfig::default()),
+                    Err(e) => {
+                        let _ = self.file_storage.delete_file(&temp_filename).await;
+                        return Err(e);
+                    }
+                };
+
+                if enabled && preprocessor.can_handle(format, &header_sample[..sample_len]) {
+                    let processed_rel_path = format!("{}.processed", temp_filename);
+                    let processed_local_path = match self.file_storage.get_local_path(&processed_rel_path) {
+                        Ok(p) => p,
+                        Err(e) => {
+                            let _ = self.file_storage.delete_file(&temp_filename).await;
+                            return Err(e);
+                        }
+                    };
+
+                    match preprocessor.process(format, &local_temp_path, &processed_local_path, &config).await {
+                        Ok(domain::BookPreprocessorResult::Processed(_)) => {
+                            let _ = tokio::fs::rename(&processed_local_path, &local_temp_path).await;
+                        }
+                        Ok(domain::BookPreprocessorResult::Untouched) => {
+                            let _ = tokio::fs::remove_file(&processed_local_path).await;
+                        }
+                        Err(e) => {
+                            let _ = self.file_storage.delete_file(&temp_filename).await;
+                            let _ = tokio::fs::remove_file(&processed_local_path).await;
+                            return Err(e);
+                        }
+                    }
+                }
+            }
+        }
 
         let metadata = match self.extractor_service.extract(format, &local_temp_path).await {
             Ok(meta) => meta,

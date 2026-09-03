@@ -23,3 +23,10 @@ CREATE TABLE IF NOT EXISTS book_files (
 CREATE INDEX IF NOT EXISTS idx_books_author_id ON books(author_id);
 CREATE INDEX IF NOT EXISTS idx_books_title ON books(title);
 CREATE INDEX IF NOT EXISTS idx_book_files_book_id ON book_files(book_id);
+
+CREATE TABLE IF NOT EXISTS plugin_configs (
+    plugin_id TEXT PRIMARY KEY NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    config_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
