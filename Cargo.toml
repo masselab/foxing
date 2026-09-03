@@ -12,14 +12,12 @@ domain = { path = "crates/domain" }
 application = { path = "crates/application" }
 infrastructure = { path = "crates/infrastructure" }
 
-# Async & Runtime
 tokio = { version = "1.40", features = ["full"] }
 async-trait = "0.1"
 futures = "0.3"
 futures-util = "0.3"
 bytes = "1.7"
 
-# Utilities & Serialization
 uuid = { version = "1.10", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 serde = { version = "1.0", features = ["derive"] }
@@ -30,13 +28,10 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 sha2 = "0.10"
 
-# Database
 sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "sqlite", "uuid", "chrono", "migrate"] }
 
-# Web / Server
 axum = { version = "0.7", features = ["multipart"] }
 tower = "0.5"
 tower-http = { version = "0.5", features = ["cors", "trace", "fs"] }
 
-# Ebook Parsing
 epub = "2.1"

@@ -9,14 +9,13 @@ pub fn AppLayout(
     #[prop(default = None)] query: Option<String>,
 ) -> impl IntoView {
     view! {
-        <!DOCTYPE html>
         <html lang="fr">
             <head>
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <title>"Bibliothèque d'Ebooks"</title>
                 <style>
-                    r#"
+                    {r#"
                     :root {
                         --bg-color: #0f172a;
                         --card-bg: #1e293b;
@@ -273,7 +272,7 @@ pub fn AppLayout(
                         padding-top: 1.5rem;
                         border-top: 1px solid var(--border);
                     }
-                    "#
+                    "#}
                 </style>
             </head>
             <body>
