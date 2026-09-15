@@ -15,6 +15,9 @@ pub fn BookGrid(
                     <span class="empty-icon" aria-hidden="true">"🔍"</span>
                     <h2>"Aucun résultat trouvé"</h2>
                     <p>{format!("Aucun ebook ne correspond à votre recherche « {} ».", q)}</p>
+                    <div class="empty-actions">
+                        <a href="/" class="btn btn-ghost btn-sm">"Réinitialiser la recherche"</a>
+                    </div>
                 </div>
             }
             .into_any()
@@ -24,6 +27,9 @@ pub fn BookGrid(
                     <span class="empty-icon" aria-hidden="true">"📂"</span>
                     <h2>"Aucun ebook pour ce format"</h2>
                     <p>{format!("Aucun livre n'est actuellement disponible au format {}.", f.to_uppercase())}</p>
+                    <div class="empty-actions">
+                        <a href="/" class="btn btn-ghost btn-sm">"Afficher tous les formats"</a>
+                    </div>
                 </div>
             }
             .into_any()
@@ -33,6 +39,17 @@ pub fn BookGrid(
                     <span class="empty-icon" aria-hidden="true">"📚"</span>
                     <h2>"Votre bibliothèque est vide"</h2>
                     <p>"Téléversez votre premier ebook (EPUB ou PDF) ci-dessus pour démarrer."</p>
+                    <div class="empty-actions">
+                        <button
+                            type="button"
+                            class="btn btn-primary"
+                            onclick="document.getElementById('hidden-file-input').click()"
+                            aria-label="Ajouter un premier ebook"
+                        >
+                            <span aria-hidden="true">"＋"</span>
+                            "Ajouter un livre"
+                        </button>
+                    </div>
                 </div>
             }
             .into_any()
