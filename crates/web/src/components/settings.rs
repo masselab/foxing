@@ -138,13 +138,14 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                         <p class="plugin-desc">{plugin.metadata.description}</p>
                     </div>
 
-                    <form action={action_url} method="post" class="plugin-config-form">
+                    <form action={action_url} method="post">
                         <div class="plugin-toggle">
                             <div class="checkbox-wrapper">
                                 <input
                                     type="checkbox"
                                     id={format!("{}_enable", id)}
                                     name="enabled"
+                                    value="true"
                                     checked=enabled
                                 />
                                 <label for={format!("{}_enable", id)}>
@@ -157,7 +158,7 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                             {rendered_fields}
                         </div>
 
-                        <button type="submit" class="btn-save">
+                        <button type="submit" class="btn btn-primary btn-save">
                             "Enregistrer la configuration"
                         </button>
                     </form>
@@ -175,15 +176,29 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                 <style>
                     {r#"
                     :root {
-                        --bg-color: #0f172a;
-                        --card-bg: #1e293b;
+                        --bg-primary: #0b0f19;
+                        --bg-surface: #151e2e;
+                        --bg-surface-elevated: #1e293b;
+                        --border-subtle: #243044;
+                        --border-default: #334155;
+                        --border-focus: #38bdf8;
                         --text-primary: #f8fafc;
                         --text-secondary: #94a3b8;
+                        --text-muted: #64748b;
                         --accent: #38bdf8;
                         --accent-hover: #0284c7;
-                        --border: #334155;
+                        --accent-subtle: rgba(56, 189, 248, 0.12);
+                        --accent-border: rgba(56, 189, 248, 0.3);
                         --success: #10b981;
-                        --radius: 8px;
+                        --radius-xs: 4px;
+                        --radius-sm: 8px;
+                        --radius-md: 12px;
+                        --radius-lg: 16px;
+                        --radius-full: 9999px;
+                        --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.25);
+                        --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -2px rgba(0, 0, 0, 0.3);
+                        --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -4px rgba(0, 0, 0, 0.4);
+                        --font: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
                     }
                     * {
                         box-sizing: border-box;
@@ -191,11 +206,19 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                         padding: 0;
                     }
                     body {
-                        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-                        background-color: var(--bg-color);
+                        font-family: var(--font);
+                        background-color: var(--bg-primary);
                         color: var(--text-primary);
                         line-height: 1.5;
                         padding: 1.5rem;
+                        -webkit-font-smoothing: antialiased;
+                    }
+                    button:focus-visible,
+                    input:focus-visible,
+                    textarea:focus-visible,
+                    a:focus-visible {
+                        outline: 2px solid var(--accent);
+                        outline-offset: 2px;
                     }
                     .container {
                         max-width: 900px;
@@ -206,68 +229,98 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                         justify-content: space-between;
                         align-items: center;
                         margin-bottom: 2rem;
-                        padding-bottom: 1rem;
-                        border-bottom: 1px solid var(--border);
+                        padding-bottom: 1.5rem;
+                        border-bottom: 1px solid var(--border-subtle);
+                        flex-wrap: wrap;
+                        gap: 1rem;
                     }
                     .brand-title {
                         font-size: 1.5rem;
-                        font-weight: 700;
+                        font-weight: 800;
                         color: var(--accent);
+                        letter-spacing: -0.025em;
                     }
-                    .btn-back {
+                    .btn {
                         display: inline-flex;
                         align-items: center;
-                        background: var(--card-bg);
-                        color: var(--text-primary);
-                        text-decoration: none;
-                        padding: 0.5rem 1rem;
-                        border-radius: var(--radius);
-                        border: 1px solid var(--border);
-                        font-size: 0.9rem;
+                        justify-content: center;
+                        gap: 0.5rem;
+                        font-family: inherit;
+                        font-size: 0.875rem;
+                        font-weight: 600;
+                        line-height: 1;
+                        border-radius: var(--radius-sm);
                         min-height: 44px;
-                        transition: border-color 0.2s;
+                        padding: 0.625rem 1.125rem;
+                        cursor: pointer;
+                        text-decoration: none;
+                        border: 1px solid transparent;
+                        transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
                     }
-                    .btn-back:hover {
+                    .btn-primary {
+                        background: var(--accent);
+                        color: #0b0f19;
                         border-color: var(--accent);
+                        box-shadow: var(--shadow-sm);
+                    }
+                    .btn-primary:hover {
+                        background: var(--accent-hover);
+                        border-color: var(--accent-hover);
+                        transform: translateY(-1px);
+                    }
+                    .btn-ghost {
+                        background: var(--bg-surface-elevated);
+                        color: var(--text-primary);
+                        border-color: var(--border-default);
+                    }
+                    .btn-ghost:hover {
+                        border-color: var(--accent);
+                        color: var(--accent);
                     }
                     .plugin-card {
-                        background: var(--card-bg);
-                        border: 1px solid var(--border);
-                        border-radius: var(--radius);
+                        background: var(--bg-surface);
+                        border: 1px solid var(--border-subtle);
+                        border-radius: var(--radius-lg);
                         padding: 1.5rem;
                         margin-bottom: 2rem;
+                        box-shadow: var(--shadow-sm);
                     }
                     .plugin-header {
                         margin-bottom: 1.25rem;
                         padding-bottom: 1rem;
-                        border-bottom: 1px solid var(--border);
+                        border-bottom: 1px solid var(--border-subtle);
                     }
                     .plugin-title-row {
                         display: flex;
                         align-items: center;
                         gap: 0.75rem;
-                        margin-bottom: 0.25rem;
+                        margin-bottom: 0.35rem;
                     }
                     .plugin-name {
                         font-size: 1.25rem;
+                        font-weight: 700;
                         color: var(--text-primary);
+                        letter-spacing: -0.015em;
                     }
                     .plugin-version {
                         font-size: 0.75rem;
-                        background: rgba(56, 189, 248, 0.15);
+                        background: var(--accent-subtle);
                         color: var(--accent);
+                        border: 1px solid var(--accent-border);
                         padding: 0.15rem 0.5rem;
-                        border-radius: 4px;
-                        font-weight: 600;
+                        border-radius: var(--radius-full);
+                        font-weight: 700;
+                        letter-spacing: 0.05em;
                     }
                     .plugin-author {
                         font-size: 0.85rem;
-                        color: var(--text-secondary);
+                        color: var(--text-muted);
                         margin-bottom: 0.5rem;
                     }
                     .plugin-desc {
                         font-size: 0.95rem;
                         color: var(--text-secondary);
+                        line-height: 1.5;
                     }
                     .plugin-toggle {
                         margin-bottom: 1.25rem;
@@ -275,7 +328,7 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                     .checkbox-wrapper {
                         display: flex;
                         align-items: center;
-                        gap: 0.5rem;
+                        gap: 0.6rem;
                         font-size: 1rem;
                     }
                     .checkbox-wrapper input[type="checkbox"] {
@@ -289,7 +342,7 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                     }
                     .form-group label {
                         display: block;
-                        font-size: 0.9rem;
+                        font-size: 0.875rem;
                         font-weight: 600;
                         margin-bottom: 0.35rem;
                         color: var(--text-primary);
@@ -297,51 +350,52 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                     .form-control {
                         width: 100%;
                         padding: 0.75rem;
-                        background: #090d16;
-                        border: 1px solid var(--border);
-                        border-radius: var(--radius);
+                        background: var(--bg-primary);
+                        border: 1px solid var(--border-subtle);
+                        border-radius: var(--radius-sm);
                         color: var(--text-primary);
                         font-size: 1rem;
                         font-family: inherit;
-                        transition: border-color 0.2s;
+                        transition: border-color 0.2s, box-shadow 0.2s;
                     }
-                    .form-control:focus-visible {
-                        outline: 2px solid var(--accent);
+                    .form-control:focus {
                         border-color: var(--accent);
+                        outline: none;
+                        box-shadow: 0 0 0 2px var(--accent-subtle);
                     }
                     .form-control.textarea {
                         resize: vertical;
                         min-height: 80px;
+                        line-height: 1.5;
                     }
                     .field-desc {
                         display: block;
                         font-size: 0.8rem;
-                        color: var(--text-secondary);
+                        color: var(--text-muted);
                         margin-top: 0.25rem;
                     }
                     .btn-save {
-                        display: inline-flex;
-                        align-items: center;
-                        justify-content: center;
-                        background: var(--accent);
-                        color: #0f172a;
-                        font-weight: 600;
-                        border: none;
-                        border-radius: var(--radius);
-                        padding: 0.75rem 1.5rem;
-                        font-size: 1rem;
-                        min-height: 44px;
-                        cursor: pointer;
-                        transition: background-color 0.2s;
-                        margin-top: 0.5rem;
                         width: 100%;
-                    }
-                    .btn-save:hover {
-                        background: var(--accent-hover);
+                        margin-top: 0.5rem;
                     }
                     @media (min-width: 640px) {
                         .btn-save {
                             width: auto;
+                        }
+                    }
+                    @media (max-width: 640px) {
+                        body {
+                            padding: 0.75rem;
+                        }
+                        .header {
+                            flex-direction: column;
+                            align-items: stretch;
+                        }
+                        .btn-back {
+                            width: 100%;
+                        }
+                        .form-control {
+                            font-size: 1rem;
                         }
                     }
                     "#}
@@ -351,7 +405,7 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                 <div class="container">
                     <header class="header">
                         <h1 class="brand-title">"⚙️ Configuration des Plugins"</h1>
-                        <a href="/" class="btn-back">"← Retour au Catalogue"</a>
+                        <a href="/" class="btn btn-ghost btn-back">"← Retour au Catalogue"</a>
                     </header>
                     <main>
                         {plugin_cards}

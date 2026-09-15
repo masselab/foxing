@@ -34,7 +34,7 @@ pub fn BookModal(book: BookSummary) -> impl IntoView {
             let label = format.to_string();
             let aria_label = format!("Télécharger {} au format {}", title, label);
             view! {
-                <a href={url} class="btn-download btn-download-modal" download aria-label={aria_label}>
+                <a href={url} class="btn btn-primary btn-download-modal" download aria-label={aria_label}>
                     <span aria-hidden="true">"📥 "</span>
                     {format!("Télécharger ({label})")}
                 </a>
