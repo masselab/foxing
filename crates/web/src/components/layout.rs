@@ -93,7 +93,8 @@ pub fn AppLayout(
                         --radius-xs: 4px;
                         --radius-sm: 8px;
                         --radius-md: 12px;
-                        --radius-lg: 16px;
+                        --radius-lg: 20px;
+                        --radius-xl: 24px;
                         --radius-full: 9999px;
                         --shadow-sm: 0 1px 3px 0 rgba(0, 0, 0, 0.3);
                         --shadow-md: 0 4px 12px -2px rgba(0, 0, 0, 0.4), 0 2px 6px -1px rgba(0, 0, 0, 0.3);
@@ -160,7 +161,7 @@ pub fn AppLayout(
                     }
                     .header-center {
                         flex: 1;
-                        max-width: 460px;
+                        max-width: 480px;
                         min-width: 240px;
                     }
                     .header-actions {
@@ -246,7 +247,7 @@ pub fn AppLayout(
                     .dropzone-modal {
                         background: var(--bg-surface);
                         border: 2px dashed var(--accent);
-                        border-radius: var(--radius-lg);
+                        border-radius: var(--radius-xl);
                         padding: 3.5rem 2.5rem;
                         text-align: center;
                         display: flex;
@@ -254,7 +255,7 @@ pub fn AppLayout(
                         align-items: center;
                         gap: 1rem;
                         box-shadow: var(--shadow-xl);
-                        max-width: 480px;
+                        max-width: 500px;
                         width: 100%;
                     }
                     .dropzone-icon {
@@ -270,6 +271,7 @@ pub fn AppLayout(
                     .dropzone-desc {
                         font-size: 0.95rem;
                         color: var(--text-secondary);
+                        max-width: 45ch;
                     }
                     .dropzone-pill {
                         display: inline-block;
@@ -303,6 +305,7 @@ pub fn AppLayout(
                     .search-icon {
                         font-size: 0.95rem;
                         color: var(--text-muted);
+                        margin-right: 0.25rem;
                     }
                     .search-input {
                         flex: 1;
@@ -320,18 +323,34 @@ pub fn AppLayout(
                     .btn-search {
                         background: transparent;
                         border: none;
-                        padding: 0 1rem;
+                        padding: 0 0.85rem;
                         cursor: pointer;
                         font-size: 1rem;
                         color: var(--text-secondary);
                         min-height: 44px;
                         display: inline-flex;
                         align-items: center;
-                        justify-content: center;
+                        gap: 0.35rem;
                         transition: color 0.15s;
                     }
                     .btn-search:hover {
                         color: var(--accent);
+                    }
+                    .kbd-hint {
+                        display: inline-flex;
+                        align-items: center;
+                        justify-content: center;
+                        font-size: 0.7rem;
+                        font-family: inherit;
+                        font-weight: 700;
+                        color: var(--text-muted);
+                        background: var(--bg-surface-elevated);
+                        border: 1px solid var(--border-default);
+                        border-radius: var(--radius-xs);
+                        padding: 0.1rem 0.35rem;
+                        min-width: 18px;
+                        height: 18px;
+                        line-height: 1;
                     }
                     .catalog-controls {
                         display: flex;
@@ -426,18 +445,19 @@ pub fn AppLayout(
                         box-shadow: var(--shadow-sm);
                         transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.2s;
                         padding: 0.75rem;
+                        cursor: pointer;
                     }
                     .book-card:hover {
                         transform: translateY(-4px);
                         box-shadow: var(--shadow-lg);
-                        border-color: var(--border-default);
+                        border-color: rgba(56, 189, 248, 0.4);
                     }
                     .cover-wrapper {
                         width: 100%;
                         aspect-ratio: 2 / 3;
                         max-height: 280px;
                         background: #060911;
-                        border-radius: var(--radius-md);
+                        border-radius: var(--radius-sm);
                         display: flex;
                         align-items: center;
                         justify-content: center;
@@ -502,6 +522,7 @@ pub fn AppLayout(
                         -webkit-line-clamp: 2;
                         -webkit-box-orient: vertical;
                         overflow: hidden;
+                        min-height: 2.7em;
                         transition: color 0.15s;
                     }
                     .book-title:hover {
@@ -521,6 +542,7 @@ pub fn AppLayout(
                         color: var(--text-muted);
                         line-height: 1.45;
                         margin-bottom: 0.75rem;
+                        max-width: 65ch;
                         display: -webkit-box;
                         -webkit-line-clamp: 2;
                         -webkit-box-orient: vertical;
@@ -528,6 +550,7 @@ pub fn AppLayout(
                     }
                     .card-actions {
                         display: flex;
+                        align-items: center;
                         gap: 0.5rem;
                         margin-top: auto;
                         padding-top: 0.5rem;
@@ -539,28 +562,30 @@ pub fn AppLayout(
                     .download-actions {
                         display: flex;
                         gap: 0.35rem;
+                        flex: 1;
                     }
                     .download-actions .btn {
                         flex: 1;
+                        min-width: 0;
                     }
                     .book-modal-dialog {
                         border: none;
-                        border-radius: var(--radius-lg);
+                        border-radius: var(--radius-xl);
                         background: transparent;
                         padding: 0;
-                        max-width: 660px;
+                        max-width: 680px;
                         width: 92%;
                         margin: auto;
                         box-shadow: var(--shadow-xl);
                     }
                     .book-modal-dialog::backdrop {
                         background: rgba(11, 15, 25, 0.85);
-                        backdrop-filter: blur(6px);
+                        backdrop-filter: blur(8px);
                     }
                     .modal-card {
                         background: var(--bg-surface);
                         border: 1px solid var(--border-default);
-                        border-radius: var(--radius-lg);
+                        border-radius: var(--radius-xl);
                         overflow: hidden;
                         color: var(--text-primary);
                     }
@@ -582,14 +607,16 @@ pub fn AppLayout(
                         background: transparent;
                         border: none;
                         color: var(--text-muted);
-                        font-size: 1.25rem;
+                        font-size: 1rem;
                         cursor: pointer;
                         min-width: 44px;
                         min-height: 44px;
                         display: flex;
                         align-items: center;
+                        gap: 0.4rem;
                         justify-content: center;
                         border-radius: var(--radius-sm);
+                        padding: 0.4rem 0.6rem;
                         transition: color 0.15s, background-color 0.15s;
                     }
                     .btn-modal-close:hover {
@@ -610,14 +637,14 @@ pub fn AppLayout(
                         width: 100%;
                         height: 235px;
                         object-fit: cover;
-                        border-radius: var(--radius-md);
+                        border-radius: var(--radius-sm);
                         box-shadow: var(--shadow-md);
                     }
                     .modal-placeholder-cover {
                         width: 100%;
                         height: 235px;
                         background: #060911;
-                        border-radius: var(--radius-md);
+                        border-radius: var(--radius-sm);
                         display: flex;
                         flex-direction: column;
                         align-items: center;
@@ -664,6 +691,7 @@ pub fn AppLayout(
                         line-height: 1.6;
                         color: var(--text-secondary);
                         white-space: pre-line;
+                        max-width: 65ch;
                     }
                     .modal-synopsis-empty p {
                         font-size: 0.85rem;
@@ -699,6 +727,7 @@ pub fn AppLayout(
                     .empty-state p {
                         color: var(--text-secondary);
                         font-size: 0.95rem;
+                        max-width: 50ch;
                     }
                     .empty-actions {
                         margin-top: 0.5rem;
@@ -843,6 +872,7 @@ pub fn AppLayout(
                                 class="btn btn-primary btn-upload-trigger"
                                 onclick="document.getElementById('hidden-file-input').click()"
                                 aria-label="Ajouter un livre (EPUB ou PDF)"
+                                title="Formats acceptés : EPUB, PDF"
                             >
                                 <span aria-hidden="true">"＋"</span>
                                 <span>"Ajouter un livre"</span>

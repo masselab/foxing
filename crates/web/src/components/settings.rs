@@ -159,6 +159,7 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                         </div>
 
                         <button type="submit" class="btn btn-primary btn-save">
+                            <span aria-hidden="true">"✓ "</span>
                             "Enregistrer la configuration"
                         </button>
                     </form>
@@ -177,9 +178,9 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                     {r#"
                     :root {
                         --bg-primary: #0b0f19;
-                        --bg-surface: #151e2e;
+                        --bg-surface: #141c2e;
                         --bg-surface-elevated: #1e293b;
-                        --border-subtle: #243044;
+                        --border-subtle: #222f46;
                         --border-default: #334155;
                         --border-focus: #38bdf8;
                         --text-primary: #f8fafc;
@@ -188,16 +189,17 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                         --accent: #38bdf8;
                         --accent-hover: #0284c7;
                         --accent-subtle: rgba(56, 189, 248, 0.12);
-                        --accent-border: rgba(56, 189, 248, 0.3);
+                        --accent-border: rgba(56, 189, 248, 0.28);
                         --success: #10b981;
                         --radius-xs: 4px;
                         --radius-sm: 8px;
                         --radius-md: 12px;
-                        --radius-lg: 16px;
+                        --radius-lg: 20px;
+                        --radius-xl: 24px;
                         --radius-full: 9999px;
-                        --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.25);
-                        --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -2px rgba(0, 0, 0, 0.3);
-                        --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -4px rgba(0, 0, 0, 0.4);
+                        --shadow-sm: 0 1px 3px 0 rgba(0, 0, 0, 0.3);
+                        --shadow-md: 0 4px 12px -2px rgba(0, 0, 0, 0.4), 0 2px 6px -1px rgba(0, 0, 0, 0.3);
+                        --shadow-lg: 0 12px 24px -4px rgba(0, 0, 0, 0.5), 0 4px 10px -2px rgba(0, 0, 0, 0.4);
                         --font: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
                     }
                     * {
@@ -229,15 +231,15 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                         justify-content: space-between;
                         align-items: center;
                         margin-bottom: 2rem;
-                        padding-bottom: 1.5rem;
+                        padding-bottom: 1.25rem;
                         border-bottom: 1px solid var(--border-subtle);
                         flex-wrap: wrap;
                         gap: 1rem;
                     }
                     .brand-title {
-                        font-size: 1.5rem;
+                        font-size: 1.45rem;
                         font-weight: 800;
-                        color: var(--accent);
+                        color: var(--text-primary);
                         letter-spacing: -0.025em;
                     }
                     .btn {
@@ -251,11 +253,12 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                         line-height: 1;
                         border-radius: var(--radius-sm);
                         min-height: 44px;
-                        padding: 0.625rem 1.125rem;
+                        padding: 0.625rem 1.25rem;
                         cursor: pointer;
                         text-decoration: none;
                         border: 1px solid transparent;
                         transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+                        white-space: nowrap;
                     }
                     .btn-primary {
                         background: var(--accent);
@@ -266,7 +269,9 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                     .btn-primary:hover {
                         background: var(--accent-hover);
                         border-color: var(--accent-hover);
+                        color: #ffffff;
                         transform: translateY(-1px);
+                        box-shadow: var(--shadow-md);
                     }
                     .btn-ghost {
                         background: var(--bg-surface-elevated);
@@ -281,7 +286,7 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                         background: var(--bg-surface);
                         border: 1px solid var(--border-subtle);
                         border-radius: var(--radius-lg);
-                        padding: 1.5rem;
+                        padding: 1.75rem;
                         margin-bottom: 2rem;
                         box-shadow: var(--shadow-sm);
                     }
@@ -321,6 +326,7 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                         font-size: 0.95rem;
                         color: var(--text-secondary);
                         line-height: 1.5;
+                        max-width: 65ch;
                     }
                     .plugin-toggle {
                         margin-bottom: 1.25rem;
@@ -373,6 +379,7 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                         font-size: 0.8rem;
                         color: var(--text-muted);
                         margin-top: 0.25rem;
+                        max-width: 65ch;
                     }
                     .btn-save {
                         width: 100%;
@@ -405,7 +412,10 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                 <div class="container">
                     <header class="header">
                         <h1 class="brand-title">"⚙️ Configuration des Plugins"</h1>
-                        <a href="/" class="btn btn-ghost btn-back">"← Retour au Catalogue"</a>
+                        <a href="/" class="btn btn-ghost btn-back">
+                            <span aria-hidden="true">"← "</span>
+                            <span>"Retour au Catalogue"</span>
+                        </a>
                     </header>
                     <main>
                         {plugin_cards}
