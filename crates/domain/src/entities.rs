@@ -213,3 +213,98 @@ pub struct CompressionSummary {
     pub bytes_saved: u64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UserRole {
+    Admin,
+    Member,
+}
+
+impl std::fmt::Display for UserRole {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Admin => write!(f, "admin"),
+            Self::Member => write!(f, "member"),
+        }
+    }
+}
+
+impl std::str::FromStr for UserRole {
+    type Err = DomainError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_lowercase().as_str() {
+            "admin" => Ok(Self::Admin),
+            "member" => Ok(Self::Member),
+            other => Err(DomainError::ValidationError(format!(
+                "Invalid user role: {other}"
+            ))),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct User {
+    pub id: Uuid,
+    pub username: String,
+    pub password_hash: String,
+    pub role: UserRole,
+    pub created_at: DateTime<Utc>,
+}
+
+impl User {
+    pub fn new(
+        username: impl Into<String>,
+        password_hash: impl Into<String>,
+        role: UserRole,
+    ) -> Result<Self, DomainError> {
+        let username = username.into();
+        let trimmed_name = username.trim();
+        if trimmed_name.len() < 3 || trimmed_name.len() > 50 {
+            return Err(DomainError::ValidationError(
+                "Username must be between 3 and 50 characters".to_string(),
+            ));
+        }
+        if !trimmed_name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') {
+            return Err(DomainError::ValidationError(
+                "Username can only contain alphanumeric characters, underscores, and dashes".to_string(),
+            ));
+        }
+
+        let password_hash = password_hash.into();
+        let trimmed_hash = password_hash.trim();
+        if trimmed_hash.is_empty() {
+            return Err(DomainError::ValidationError(
+                "Password hash cannot be empty".to_string(),
+            ));
+        }
+
+        Ok(Self {
+            id: Uuid::new_v4(),
+            username: trimmed_name.to_string(),
+            password_hash: trimmed_hash.to_string(),
+            role,
+            created_at: Utc::now(),
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UserPublicProfile {
+    pub id: Uuid,
+    pub username: String,
+    pub role: UserRole,
+    pub created_at: DateTime<Utc>,
+}
+
+impl From<&User> for UserPublicProfile {
+    fn from(user: &User) -> Self {
+        Self {
+            id: user.id,
+            username: user.username.clone(),
+            role: user.role,
+            created_at: user.created_at,
+        }
+    }
+}
+

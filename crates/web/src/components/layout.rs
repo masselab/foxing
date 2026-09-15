@@ -1,3 +1,4 @@
+use crate::components::auth_modal::AuthModal;
 use crate::components::book_grid::BookGrid;
 use crate::components::search_bar::SearchBar;
 use domain::BookSummary;
@@ -987,6 +988,7 @@ pub fn AppLayout(
                         <span class="dropzone-pill">"Relâchez pour ajouter à votre bibliothèque"</span>
                     </div>
                 </div>
+                <AuthModal />
                 <div class="container">
                     <header>
                         <div class="brand-row">
@@ -1023,6 +1025,21 @@ pub fn AppLayout(
                                 <span aria-hidden="true">"⚙️"</span>
                                 <span>"Plugins"</span>
                             </a>
+                            <a href="/opds" class="btn btn-ghost btn-settings" aria-label="Catalogue OPDS pour liseuses" title="Catalogue OPDS pour Moon+ Reader, FBReader, Thorium">
+                                <span aria-hidden="true">"📡"</span>
+                                <span>"OPDS"</span>
+                            </a>
+                            <button
+                                type="button"
+                                id="global-auth-btn"
+                                class="btn btn-ghost btn-settings"
+                                onclick="window.openAuthModal()"
+                                aria-label="Espace compte utilisateur"
+                                title="Connexion ou gestion du compte"
+                            >
+                                <span id="auth-btn-icon" aria-hidden="true">"👤"</span>
+                                <span id="auth-btn-label">"Connexion"</span>
+                            </button>
                             <button
                                 type="button"
                                 id="global-theme-toggle"
@@ -1513,6 +1530,153 @@ pub fn AppLayout(
                             localStorage.setItem('calibre-theme', next);
                             updateBtn(next);
                         });
+                    })();
+
+                    (function() {
+                        var isRegisterMode = false;
+                        var usersExist = false;
+
+                        window.openAuthModal = function() {
+                            var dlg = document.getElementById('auth-modal-dialog');
+                            if (dlg) dlg.showModal();
+                        };
+
+                        window.toggleAuthMode = function() {
+                            isRegisterMode = !isRegisterMode;
+                            updateAuthFormMode();
+                        };
+
+                        function updateAuthFormMode() {
+                            var title = document.getElementById('auth-modal-title');
+                            var submitLabel = document.getElementById('auth-submit-label');
+                            var toggleBtn = document.getElementById('auth-toggle-mode-btn');
+                            var indicator = document.getElementById('auth-mode-indicator');
+                            var errBanner = document.getElementById('auth-error-banner');
+                            if (errBanner) errBanner.style.display = 'none';
+
+                            if (isRegisterMode) {
+                                if (title) title.textContent = usersExist ? 'Créer un compte' : 'Initialiser l\'administrateur';
+                                if (submitLabel) submitLabel.textContent = usersExist ? 'Créer le compte' : 'Créer l\'administrateur';
+                                if (toggleBtn) {
+                                    var sp = toggleBtn.querySelector('span');
+                                    if (sp) sp.textContent = 'Se connecter à un compte existant';
+                                }
+                                if (indicator) indicator.textContent = usersExist ? 'Créez un nouveau profil de lecture pour votre bibliothèque.' : 'Aucun utilisateur configuré. Créez le compte administrateur initial.';
+                            } else {
+                                if (title) title.textContent = 'Espace Utilisateur';
+                                if (submitLabel) submitLabel.textContent = 'Se connecter';
+                                if (toggleBtn) {
+                                    var sp = toggleBtn.querySelector('span');
+                                    if (sp) sp.textContent = usersExist ? 'Créer un compte' : 'Initialiser l\'administrateur';
+                                }
+                                if (indicator) indicator.textContent = 'Connectez-vous pour gérer votre bibliothèque et synchroniser vos liseuses.';
+                            }
+                        }
+
+                        window.checkAuthStatus = function() {
+                            fetch('/api/auth/me')
+                                .then(function(r) { return r.json(); })
+                                .then(function(data) {
+                                    usersExist = !!data.users_exist;
+                                    var btnLabel = document.getElementById('auth-btn-label');
+                                    var loggedOutView = document.getElementById('auth-logged-out-view');
+                                    var loggedInView = document.getElementById('auth-logged-in-view');
+                                    var displayUser = document.getElementById('auth-display-username');
+                                    var displayRole = document.getElementById('auth-display-role');
+
+                                    if (data.authenticated && data.user) {
+                                        if (btnLabel) btnLabel.textContent = data.user.username;
+                                        if (loggedOutView) loggedOutView.style.display = 'none';
+                                        if (loggedInView) loggedInView.style.display = 'block';
+                                        if (displayUser) displayUser.textContent = data.user.username;
+                                        if (displayRole) displayRole.textContent = data.user.role === 'admin' ? 'Administrateur' : 'Membre';
+                                    } else {
+                                        if (btnLabel) btnLabel.textContent = usersExist ? 'Connexion' : 'Initialiser';
+                                        if (loggedOutView) loggedOutView.style.display = 'block';
+                                        if (loggedInView) loggedInView.style.display = 'none';
+                                        if (!usersExist) {
+                                            isRegisterMode = true;
+                                        }
+                                        updateAuthFormMode();
+                                    }
+                                })
+                                .catch(function() {});
+                        };
+
+                        window.handleAuthSubmit = function() {
+                            var usernameInp = document.getElementById('auth-username-input');
+                            var passwordInp = document.getElementById('auth-password-input');
+                            var errBanner = document.getElementById('auth-error-banner');
+                            var submitBtn = document.getElementById('auth-submit-btn');
+
+                            var username = usernameInp ? usernameInp.value.trim() : '';
+                            var password = passwordInp ? passwordInp.value : '';
+
+                            if (!username || !password) return;
+
+                            var url = isRegisterMode ? '/api/auth/register' : '/api/auth/login';
+                            var origText = submitBtn ? submitBtn.innerHTML : '';
+                            if (submitBtn) {
+                                submitBtn.disabled = true;
+                                submitBtn.innerHTML = '<span>Chargement...</span>';
+                            }
+                            if (errBanner) errBanner.style.display = 'none';
+
+                            fetch(url, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ username: username, password: password })
+                            })
+                            .then(function(r) {
+                                if (!r.ok) {
+                                    return r.json().then(function(err) {
+                                        throw new Error(err.error || 'Erreur lors de la requête');
+                                    });
+                                }
+                                return r.json();
+                            })
+                            .then(function() {
+                                if (isRegisterMode && !usersExist) {
+                                    return fetch('/api/auth/login', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ username: username, password: password })
+                                    }).then(function() {
+                                        window.checkAuthStatus();
+                                        var dlg = document.getElementById('auth-modal-dialog');
+                                        if (dlg) dlg.close();
+                                    });
+                                } else {
+                                    window.checkAuthStatus();
+                                    var dlg = document.getElementById('auth-modal-dialog');
+                                    if (dlg) dlg.close();
+                                }
+                            })
+                            .catch(function(err) {
+                                if (errBanner) {
+                                    errBanner.textContent = err.message;
+                                    errBanner.style.display = 'block';
+                                }
+                            })
+                            .finally(function() {
+                                if (submitBtn) {
+                                    submitBtn.disabled = false;
+                                    submitBtn.innerHTML = origText;
+                                }
+                            });
+                        };
+
+                        window.handleAuthLogout = function() {
+                            fetch('/api/auth/logout', { method: 'POST' })
+                                .then(function() {
+                                    window.checkAuthStatus();
+                                    var dlg = document.getElementById('auth-modal-dialog');
+                                    if (dlg) dlg.close();
+                                })
+                                .catch(function() {});
+                        };
+
+                        window.checkAuthStatus();
                     })();
                     "#}
                 </script>

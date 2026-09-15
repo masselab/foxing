@@ -3,12 +3,13 @@ use application::{
 };
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use domain::{AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository, FileStorage};
+use domain::{AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository, FileStorage, UserRepository};
 use futures_util::StreamExt;
 use http_body_util::BodyExt;
 use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry};
 use infrastructure::sqlite::{
     init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
+    SqliteUserRepository,
 };
 use infrastructure::storage::LocalFileStorage;
 use std::sync::Arc;
@@ -83,6 +84,17 @@ async fn test_api_books_list_and_download_flow() {
         book_repo.clone(),
     ));
 
+    let user_repo = Arc::new(SqliteUserRepository::new(pool.clone())) as Arc<dyn UserRepository>;
+    let password_hasher = Arc::new(infrastructure::auth::Sha256PasswordHasher::new());
+    let authenticate_user_use_case = Arc::new(application::use_cases::AuthenticateUserUseCase::new(
+        user_repo.clone(),
+        password_hasher.clone(),
+    ));
+    let create_user_use_case = Arc::new(application::use_cases::CreateUserUseCase::new(
+        user_repo.clone(),
+        password_hasher,
+    ));
+
     let state = AppState {
         upload_use_case,
         download_use_case,
@@ -95,6 +107,9 @@ async fn test_api_books_list_and_download_flow() {
         compress_book_use_case,
         update_book_metadata_use_case,
         generate_opds_feed_use_case,
+        authenticate_user_use_case,
+        create_user_use_case,
+        user_repo,
         file_storage: file_storage.clone(),
         book_repo: book_repo.clone(),
         file_repo: file_repo.clone(),
@@ -238,6 +253,17 @@ async fn test_api_books_filtering_and_sorting() {
         book_repo.clone(),
     ));
 
+    let user_repo = Arc::new(SqliteUserRepository::new(pool.clone())) as Arc<dyn UserRepository>;
+    let password_hasher = Arc::new(infrastructure::auth::Sha256PasswordHasher::new());
+    let authenticate_user_use_case = Arc::new(application::use_cases::AuthenticateUserUseCase::new(
+        user_repo.clone(),
+        password_hasher.clone(),
+    ));
+    let create_user_use_case = Arc::new(application::use_cases::CreateUserUseCase::new(
+        user_repo.clone(),
+        password_hasher,
+    ));
+
     let state = AppState {
         upload_use_case,
         download_use_case,
@@ -250,6 +276,9 @@ async fn test_api_books_filtering_and_sorting() {
         compress_book_use_case,
         update_book_metadata_use_case,
         generate_opds_feed_use_case,
+        authenticate_user_use_case,
+        create_user_use_case,
+        user_repo,
         file_storage: file_storage.clone(),
         book_repo: book_repo.clone(),
         file_repo: file_repo.clone(),

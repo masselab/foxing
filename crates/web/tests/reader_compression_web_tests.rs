@@ -1,18 +1,23 @@
 use application::{
-    CompressBookUseCase, DownloadBookUseCase, GenerateOpdsFeedUseCase, GetBookCoverUseCase,
-    GetPluginConfigUseCase, ListPluginsUseCase, ReadBookChapterUseCase, SavePluginConfigUseCase,
-    SearchBooksUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
+    AuthenticateUserUseCase, CompressBookUseCase, CreateUserUseCase, DownloadBookUseCase,
+    GenerateOpdsFeedUseCase, GetBookCoverUseCase, GetPluginConfigUseCase, ListPluginsUseCase,
+    ReadBookChapterUseCase, SavePluginConfigUseCase, SearchBooksUseCase,
+    UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use domain::{AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository, FileStorage};
+use domain::{
+    AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository, FileStorage,
+    UserRepository,
+};
 use http_body_util::BodyExt;
+use infrastructure::auth::Sha256PasswordHasher;
 use infrastructure::compressor::EpubCompressor;
 use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry};
 use infrastructure::reader::EpubContentReader;
 use infrastructure::sqlite::{
     init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
-    SqlitePluginConfigRepository,
+    SqlitePluginConfigRepository, SqliteUserRepository,
 };
 use infrastructure::storage::LocalFileStorage;
 use std::fs::File;
@@ -137,6 +142,17 @@ async fn setup_app() -> (axum::Router, tempfile::TempDir, BookFile, uuid::Uuid) 
         book_repo.clone(),
     ));
 
+    let user_repo = Arc::new(SqliteUserRepository::new(pool.clone())) as Arc<dyn UserRepository>;
+    let password_hasher = Arc::new(Sha256PasswordHasher::new());
+    let authenticate_user_use_case = Arc::new(AuthenticateUserUseCase::new(
+        user_repo.clone(),
+        password_hasher.clone(),
+    ));
+    let create_user_use_case = Arc::new(CreateUserUseCase::new(
+        user_repo.clone(),
+        password_hasher,
+    ));
+
     let state = AppState {
         upload_use_case,
         download_use_case,
@@ -149,6 +165,9 @@ async fn setup_app() -> (axum::Router, tempfile::TempDir, BookFile, uuid::Uuid) 
         compress_book_use_case,
         update_book_metadata_use_case,
         generate_opds_feed_use_case,
+        authenticate_user_use_case,
+        create_user_use_case,
+        user_repo,
         file_storage,
         book_repo: book_repo.clone(),
         file_repo: file_repo.clone(),

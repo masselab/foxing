@@ -27,6 +27,8 @@ impl IntoResponse for AppError {
                 format!("Unsupported book format: {msg}"),
             ),
             DomainError::SecurityError(msg) => (StatusCode::FORBIDDEN, msg),
+            DomainError::AuthenticationError(msg) => (StatusCode::UNAUTHORIZED, msg),
+            DomainError::AuthorizationError(msg) => (StatusCode::FORBIDDEN, msg),
             DomainError::ExtractionError(msg) => (StatusCode::UNPROCESSABLE_ENTITY, msg),
             DomainError::DrmError(msg) => (StatusCode::UNPROCESSABLE_ENTITY, msg),
             DomainError::RepositoryError(msg) => (StatusCode::INTERNAL_SERVER_ERROR, msg),

@@ -25,4 +25,10 @@ pub enum DomainError {
 
     #[error("DRM protection error: {0}")]
     DrmError(String),
+
+    #[error("Authentication failed: {0}")]
+    AuthenticationError(String),
+
+    #[error("Authorization forbidden: {0}")]
+    AuthorizationError(String),
 }

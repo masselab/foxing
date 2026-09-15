@@ -1177,6 +1177,7 @@ dependencies = [
  "futures-util",
  "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "tempfile",
  "tokio",
@@ -3254,6 +3255,7 @@ version = "0.1.0"
 dependencies = [
  "application",
  "axum",
+ "base64",
  "bytes",
  "chrono",
  "domain",
