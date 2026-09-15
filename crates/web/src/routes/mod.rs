@@ -3,7 +3,7 @@ pub mod page;
 pub mod plugins;
 
 use crate::state::AppState;
-use axum::routing::{get, post};
+use axum::routing::{get, patch, post};
 use axum::Router;
 
 pub fn app_router(state: AppState) -> Router {
@@ -12,6 +12,7 @@ pub fn app_router(state: AppState) -> Router {
         .route("/reader/:file_id", get(page::render_reader_page))
         .route("/settings/plugins", get(page::render_settings_page))
         .route("/api/books", get(books::list_or_search_books))
+        .route("/api/books/:id", patch(books::update_book_metadata))
         .route("/api/books/upload", post(books::upload_book))
         .route("/api/books/:file_id/download", get(books::download_book_file))
         .route("/api/books/:file_id/stream", get(books::stream_book_file))

@@ -7,6 +7,7 @@ pub mod search_books;
 pub mod upload_book;
 pub mod read_book_chapter;
 pub mod compress_book;
+pub mod update_book_metadata;
 
 pub use download_book::DownloadBookUseCase;
 pub use get_book_cover::GetBookCoverUseCase;
@@ -17,4 +18,5 @@ pub use search_books::SearchBooksUseCase;
 pub use upload_book::UploadBookUseCase;
 pub use read_book_chapter::ReadBookChapterUseCase;
 pub use compress_book::CompressBookUseCase;
+pub use update_book_metadata::UpdateBookMetadataUseCase;
 

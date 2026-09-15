@@ -119,6 +119,11 @@ impl BookRepository for MockBookRepo {
         Ok(list)
     }
 
+    async fn update(&self, book: &Book) -> Result<(), DomainError> {
+        self.books.lock().unwrap().insert(book.id, book.clone());
+        Ok(())
+    }
+
     async fn delete(&self, id: Uuid) -> Result<(), DomainError> {
         self.books.lock().unwrap().remove(&id);
         Ok(())
@@ -592,3 +597,53 @@ async fn test_get_book_cover_use_case_success_and_errors() {
         Ok(_) => panic!("Expected NotFound for missing cover file, got Ok"),
     }
 }
+
+#[tokio::test]
+async fn test_update_book_metadata_use_case() {
+    let author_repo = Arc::new(MockAuthorRepo::default());
+    let book_repo = Arc::new(MockBookRepo::default());
+
+    let author = author_repo.get_or_create("Initial Author").await.unwrap();
+    let book = Book::new("Initial Title", author.id, Some("Initial Desc".to_string()), None).unwrap();
+    book_repo.insert(&book).await.unwrap();
+
+    let uc = application::use_cases::UpdateBookMetadataUseCase::new(
+        author_repo.clone(),
+        book_repo.clone(),
+    );
+
+    let updated = uc
+        .execute(
+            book.id,
+            "Updated Title".to_string(),
+            "New Author".to_string(),
+            Some("Updated Desc".to_string()),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(updated.title, "Updated Title");
+    assert_eq!(updated.description, Some("Updated Desc".to_string()));
+
+    let updated_author = author_repo.get_by_id(updated.author_id).await.unwrap().unwrap();
+    assert_eq!(updated_author.name, "New Author");
+
+    let persisted = book_repo.get_by_id(book.id).await.unwrap().unwrap();
+    assert_eq!(persisted.title, "Updated Title");
+
+    let empty_title_res = uc
+        .execute(book.id, "   ".to_string(), "New Author".to_string(), None)
+        .await;
+    assert!(matches!(empty_title_res, Err(DomainError::ValidationError(_))));
+
+    let not_found_res = uc
+        .execute(
+            Uuid::new_v4(),
+            "Title".to_string(),
+            "Author".to_string(),
+            None,
+        )
+        .await;
+    assert!(matches!(not_found_res, Err(DomainError::NotFound(_))));
+}
+

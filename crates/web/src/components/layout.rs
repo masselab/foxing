@@ -88,6 +88,16 @@ pub fn AppLayout(
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <title>"Bibliothèque d'Ebooks • Material Design 3"</title>
+                <script>
+                    {r#"
+                    (function() {
+                        var t = localStorage.getItem('calibre-theme') || 'dark';
+                        if (t !== 'dark') {
+                            document.documentElement.setAttribute('data-theme', t);
+                        }
+                    })();
+                    "#}
+                </script>
                 <style>
                     {r#"
                     :root {
@@ -144,6 +154,49 @@ pub fn AppLayout(
                         --elevation-3: 0 4px 8px 3px rgba(0, 0, 0, 0.15), 0 1px 3px 0 rgba(0, 0, 0, 0.3);
 
                         --font: Roboto, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+                    }
+                    [data-theme="light"] {
+                        --md-sys-color-primary: #005fb0;
+                        --md-sys-color-on-primary: #ffffff;
+                        --md-sys-color-primary-container: #d4e3ff;
+                        --md-sys-color-on-primary-container: #001c3b;
+                        --md-sys-color-surface: #fdfbf7;
+                        --md-sys-color-surface-dim: #ded8cf;
+                        --md-sys-color-surface-bright: #ffffff;
+                        --md-sys-color-surface-container-lowest: #ffffff;
+                        --md-sys-color-surface-container-low: #f7f3eb;
+                        --md-sys-color-surface-container: #f1ede3;
+                        --md-sys-color-surface-container-high: #eae5db;
+                        --md-sys-color-surface-container-highest: #e4dfd5;
+                        --md-sys-color-on-surface: #1d1b16;
+                        --md-sys-color-on-surface-variant: #45474d;
+                        --md-sys-color-outline: #75777e;
+                        --md-sys-color-outline-variant: #c5c6d0;
+                        --md-sys-color-secondary-container: #d9e3f8;
+                        --md-sys-color-on-secondary-container: #101c2b;
+                        --accent-hover: #004d91;
+                        --accent-subtle: rgba(0, 95, 176, 0.12);
+                        --accent-border: rgba(0, 95, 176, 0.28);
+                    }
+                    [data-theme="black"] {
+                        --md-sys-color-primary: #a8c7fa;
+                        --md-sys-color-on-primary: #000000;
+                        --md-sys-color-primary-container: #162a45;
+                        --md-sys-color-on-primary-container: #d3e3fd;
+                        --md-sys-color-surface: #000000;
+                        --md-sys-color-surface-dim: #000000;
+                        --md-sys-color-surface-bright: #202020;
+                        --md-sys-color-surface-container-lowest: #000000;
+                        --md-sys-color-surface-container-low: #080808;
+                        --md-sys-color-surface-container: #121212;
+                        --md-sys-color-surface-container-high: #1a1a1a;
+                        --md-sys-color-surface-container-highest: #242424;
+                        --md-sys-color-on-surface: #f0f0f0;
+                        --md-sys-color-on-surface-variant: #b0b0b0;
+                        --md-sys-color-outline: #606060;
+                        --md-sys-color-outline-variant: #282828;
+                        --md-sys-color-secondary-container: #1e2838;
+                        --md-sys-color-on-secondary-container: #d2e4ff;
                     }
                     * { box-sizing: border-box; margin: 0; padding: 0; }
                     body {
@@ -772,6 +825,27 @@ pub fn AppLayout(
                         gap: 0.75rem;
                         flex-wrap: wrap;
                     }
+                    .btn-compress-modal, .btn-edit-toggle {
+                        font-size: 0.85rem;
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 0.35rem;
+                    }
+                    .modal-edit-pane input, .modal-edit-pane textarea {
+                        width: 100%;
+                        border-radius: var(--md-sys-shape-corner-medium);
+                        border: 1px solid var(--md-sys-color-outline-variant);
+                        background: var(--md-sys-color-surface-container);
+                        color: var(--md-sys-color-on-surface);
+                        padding: 0.6rem 0.85rem;
+                        font-size: 1rem;
+                        font-family: inherit;
+                        transition: border-color 0.15s;
+                    }
+                    .modal-edit-pane input:focus, .modal-edit-pane textarea:focus {
+                        border-color: var(--md-sys-color-primary);
+                        outline: none;
+                    }
                     .empty-state {
                         text-align: center;
                         padding: 4rem 1.5rem;
@@ -949,6 +1023,16 @@ pub fn AppLayout(
                                 <span aria-hidden="true">"⚙️"</span>
                                 <span>"Plugins"</span>
                             </a>
+                            <button
+                                type="button"
+                                id="global-theme-toggle"
+                                class="btn btn-ghost btn-settings"
+                                aria-label="Changer de thème visuel"
+                                title="Changer de thème (Sombre / Clair / Noir OLED)"
+                            >
+                                <span id="theme-toggle-icon" aria-hidden="true">"🎨"</span>
+                                <span id="theme-toggle-label">"Thème"</span>
+                            </button>
                         </div>
                     </header>
                     <main>
@@ -1083,9 +1167,10 @@ pub fn AppLayout(
                                     downloadLinks += '<a href="/reader/' + fileId + '" class="btn btn-secondary btn-sm btn-read" aria-label="Lire ' + title + '"><span aria-hidden="true">📖 </span>Lire</a>';
                                 }
                                 downloadLinks += '<a href="/api/books/' + fileId + '/download" class="btn btn-secondary btn-sm btn-download" download aria-label="Télécharger ' + title + ' au format ' + format + '"><span aria-hidden="true">📥 </span>' + format + '</a>';
-                                modalActionLinks += '<div class="modal-file-action-row" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">' +
+                                modalActionLinks += '<div class="modal-file-action-row" style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">' +
                                     '<a href="/reader/' + fileId + '" class="btn btn-primary btn-read-modal" aria-label="Lire ' + title + ' en ligne"><span aria-hidden="true">📖 </span>Lire (' + format + ')</a>' +
                                     '<a href="/api/books/' + fileId + '/download" class="btn btn-ghost btn-download-modal" download aria-label="Télécharger ' + title + ' au format ' + format + '"><span aria-hidden="true">📥 </span>Télécharger (' + format + ')</a>' +
+                                    '<button type="button" class="btn btn-ghost btn-sm btn-compress-modal" onclick="compressBookFile(\'' + fileId + '\', this)" title="Optimiser et réduire la taille"><span aria-hidden="true">🗜️ </span>Optimiser</button>' +
                                     '</div>';
                             }
 
@@ -1100,7 +1185,7 @@ pub fn AppLayout(
                             var modalScript = "document.getElementById('" + modalId + "').showModal()";
                             var closeScript = "document.getElementById('" + modalId + "').close()";
 
-                            return '<article class="book-card">' +
+                            return '<article class="book-card" data-book-id="' + book.id + '">' +
                                 '<div class="cover-wrapper" onclick="' + modalScript + '" style="cursor: pointer;">' + coverHtml + '</div>' +
                                 '<div class="book-details">' +
                                     '<div class="card-format-tags">' + formatBadges + '</div>' +
@@ -1116,15 +1201,26 @@ pub fn AppLayout(
                                     '<div class="modal-card">' +
                                         '<div class="modal-header">' +
                                             '<h3 class="modal-title">' + title + '</h3>' +
-                                            '<button type="button" class="btn-modal-close" onclick="' + closeScript + '" aria-label="Fermer la fiche détaillée" title="Fermer (Échap)"><span aria-hidden="true">✕</span><kbd class="kbd-hint">Échap</kbd></button>' +
+                                            '<div class="modal-header-actions" style="display: flex; align-items: center; gap: 0.5rem;">' +
+                                                '<button type="button" class="btn btn-ghost btn-sm btn-edit-toggle" onclick="toggleBookEdit(\'' + book.id + '\')" aria-label="Modifier les métadonnées" title="Modifier le titre, l\'auteur ou le résumé"><span aria-hidden="true">✏️ </span>Éditer</button>' +
+                                                '<button type="button" class="btn-modal-close" onclick="' + closeScript + '" aria-label="Fermer la fiche détaillée" title="Fermer (Échap)"><span aria-hidden="true">✕</span><kbd class="kbd-hint">Échap</kbd></button>' +
+                                            '</div>' +
                                         '</div>' +
                                         '<div class="modal-body">' +
                                             '<div class="modal-media">' + modalCoverHtml + '</div>' +
                                             '<div class="modal-info">' +
-                                                '<p class="modal-meta"><span class="meta-label">Auteur : </span><span class="meta-value">' + author + '</span></p>' +
-                                                '<p class="modal-meta"><span class="meta-label">Ajouté le : </span><span class="meta-value">' + dateStr + '</span></p>' +
-                                                modalDescHtml +
-                                                '<div class="modal-actions">' + modalActionLinks + '</div>' +
+                                                '<div id="modal-view-' + book.id + '" class="modal-view-pane">' +
+                                                    '<p class="modal-meta"><span class="meta-label">Auteur : </span><span class="meta-value">' + author + '</span></p>' +
+                                                    '<p class="modal-meta"><span class="meta-label">Ajouté le : </span><span class="meta-value">' + dateStr + '</span></p>' +
+                                                    modalDescHtml +
+                                                    '<div class="modal-actions">' + modalActionLinks + '</div>' +
+                                                '</div>' +
+                                                '<div id="modal-edit-' + book.id + '" class="modal-edit-pane" style="display: none; flex-direction: column; gap: 0.85rem;">' +
+                                                    '<div class="form-group" style="display: flex; flex-direction: column; gap: 0.35rem;"><label class="form-label" style="font-size: 0.875rem; font-weight: 600; color: var(--md-sys-color-on-surface-variant);">Titre :</label><input type="text" id="edit-title-' + book.id + '" value="' + title + '" class="search-input" style="width: 100%; border-radius: var(--md-sys-shape-corner-medium); border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); padding: 0.6rem 0.85rem; font-size: 1rem;" required /></div>' +
+                                                    '<div class="form-group" style="display: flex; flex-direction: column; gap: 0.35rem;"><label class="form-label" style="font-size: 0.875rem; font-weight: 600; color: var(--md-sys-color-on-surface-variant);">Auteur :</label><input type="text" id="edit-author-' + book.id + '" value="' + author + '" class="search-input" style="width: 100%; border-radius: var(--md-sys-shape-corner-medium); border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); padding: 0.6rem 0.85rem; font-size: 1rem;" required /></div>' +
+                                                    '<div class="form-group" style="display: flex; flex-direction: column; gap: 0.35rem;"><label class="form-label" style="font-size: 0.875rem; font-weight: 600; color: var(--md-sys-color-on-surface-variant);">Résumé :</label><textarea id="edit-desc-' + book.id + '" class="search-input" rows="4" style="width: 100%; border-radius: var(--md-sys-shape-corner-medium); border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); padding: 0.6rem 0.85rem; font-size: 1rem; resize: vertical;">' + (desc || '') + '</textarea></div>' +
+                                                    '<div class="edit-actions" style="display: flex; gap: 0.75rem; align-items: center; margin-top: 0.5rem;"><button type="button" class="btn btn-primary" onclick="saveBookMetadata(\'' + book.id + '\')" style="min-height: 44px;"><span aria-hidden="true">💾 </span>Enregistrer</button><button type="button" class="btn btn-ghost" onclick="toggleBookEdit(\'' + book.id + '\')" style="min-height: 44px;">Annuler</button></div>' +
+                                                '</div>' +
                                             '</div>' +
                                         '</div>' +
                                     '</div>' +
@@ -1294,6 +1390,129 @@ pub fn AppLayout(
                                 searchInput.focus();
                             });
                         }
+                    })();
+
+                    window.toggleBookEdit = function(bookId) {
+                        var viewPane = document.getElementById('modal-view-' + bookId);
+                        var editPane = document.getElementById('modal-edit-' + bookId);
+                        if (!viewPane || !editPane) return;
+                        if (editPane.style.display === 'none' || editPane.style.display === '') {
+                            viewPane.style.display = 'none';
+                            editPane.style.display = 'flex';
+                            var inp = document.getElementById('edit-title-' + bookId);
+                            if (inp) inp.focus();
+                        } else {
+                            editPane.style.display = 'none';
+                            viewPane.style.display = 'block';
+                        }
+                    };
+
+                    window.saveBookMetadata = function(bookId) {
+                        var titleInp = document.getElementById('edit-title-' + bookId);
+                        var authorInp = document.getElementById('edit-author-' + bookId);
+                        var descInp = document.getElementById('edit-desc-' + bookId);
+                        if (!titleInp || !authorInp) return;
+                        var title = titleInp.value.trim();
+                        var author = authorInp.value.trim();
+                        var desc = descInp ? descInp.value.trim() : null;
+                        if (!title) { alert('Le titre ne peut pas être vide.'); return; }
+                        if (!author) { alert("L'auteur ne peut pas être vide."); return; }
+
+                        fetch('/api/books/' + bookId, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ title: title, author_name: author, description: desc || null })
+                        })
+                        .then(function(res) {
+                            if (!res.ok) throw new Error('Erreur lors de la mise à jour des métadonnées');
+                            return res.json();
+                        })
+                        .then(function(updated) {
+                            var modalTitle = document.querySelector('#modal-' + bookId + ' .modal-title');
+                            if (modalTitle) modalTitle.textContent = updated.title;
+                            var modalAuthor = document.querySelector('#modal-view-' + bookId + ' .meta-value');
+                            if (modalAuthor) modalAuthor.textContent = author;
+                            var modalDesc = document.querySelector('#modal-view-' + bookId + ' .synopsis-text');
+                            if (modalDesc) {
+                                modalDesc.textContent = updated.description || 'Aucun résumé disponible.';
+                            }
+                            var card = document.querySelector('.book-card[data-book-id="' + bookId + '"]');
+                            if (card) {
+                                var cardTitle = card.querySelector('.book-title');
+                                if (cardTitle) {
+                                    cardTitle.textContent = updated.title;
+                                    cardTitle.title = updated.title;
+                                }
+                                var cardAuthor = card.querySelector('.book-author');
+                                if (cardAuthor) cardAuthor.textContent = author;
+                                var cardDesc = card.querySelector('.book-desc-preview');
+                                if (cardDesc && updated.description) {
+                                    var trunc = updated.description.length > 100 ? updated.description.slice(0, 100) + '…' : updated.description;
+                                    cardDesc.textContent = trunc;
+                                    cardDesc.title = updated.description;
+                                }
+                            }
+                            window.toggleBookEdit(bookId);
+                        })
+                        .catch(function(err) {
+                            alert(err.message);
+                        });
+                    };
+
+                    window.compressBookFile = function(fileId, btn) {
+                        if (!btn) return;
+                        var orig = btn.innerHTML;
+                        btn.disabled = true;
+                        btn.innerHTML = '<span aria-hidden="true">⏳ </span>Compression...';
+                        fetch('/api/books/' + fileId + '/compress', { method: 'POST' })
+                        .then(function(res) {
+                            if (!res.ok) throw new Error('Erreur lors de la compression');
+                            return res.json();
+                        })
+                        .then(function(summary) {
+                            var saved = summary.bytes_saved;
+                            var savedStr = saved > 1048576
+                                ? (saved / 1048576).toFixed(1) + ' MB'
+                                : saved > 1024
+                                ? Math.round(saved / 1024) + ' KB'
+                                : saved + ' B';
+                            btn.innerHTML = '<span aria-hidden="true">✅ </span>-' + savedStr;
+                            btn.style.color = '#86efac';
+                        })
+                        .catch(function(err) {
+                            btn.disabled = false;
+                            btn.innerHTML = orig;
+                            alert(err.message);
+                        });
+                    };
+
+                    (function() {
+                        var themeBtn = document.getElementById('global-theme-toggle');
+                        if (!themeBtn) return;
+                        var themes = ['dark', 'light', 'black'];
+                        var themeLabels = { dark: 'Sombre', light: 'Clair', black: 'OLED' };
+                        var themeIcons = { dark: '🌙', light: '☀️', black: '🌑' };
+                        function updateBtn(t) {
+                            var icon = document.getElementById('theme-toggle-icon');
+                            var label = document.getElementById('theme-toggle-label');
+                            if (icon) icon.textContent = themeIcons[t] || '🎨';
+                            if (label) label.textContent = themeLabels[t] || 'Thème';
+                        }
+                        var initial = localStorage.getItem('calibre-theme') || 'dark';
+                        updateBtn(initial);
+
+                        themeBtn.addEventListener('click', function() {
+                            var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+                            var nextIdx = (themes.indexOf(cur) + 1) % themes.length;
+                            var next = themes[nextIdx];
+                            if (next === 'dark') {
+                                document.documentElement.removeAttribute('data-theme');
+                            } else {
+                                document.documentElement.setAttribute('data-theme', next);
+                            }
+                            localStorage.setItem('calibre-theme', next);
+                            updateBtn(next);
+                        });
                     })();
                     "#}
                 </script>

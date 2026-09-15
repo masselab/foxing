@@ -44,7 +44,7 @@ async fn setup_test_app() -> (axum::Router, tempfile::TempDir) {
 
     let upload_use_case = Arc::new(
         UploadBookUseCase::new(
-            author_repo,
+            author_repo.clone(),
             book_repo.clone(),
             file_repo.clone(),
             file_storage.clone(),
@@ -82,6 +82,10 @@ async fn setup_test_app() -> (axum::Router, tempfile::TempDir) {
         file_storage.clone(),
         compressor,
     ));
+    let update_book_metadata_use_case = Arc::new(application::use_cases::UpdateBookMetadataUseCase::new(
+        author_repo,
+        book_repo.clone(),
+    ));
 
     let state = AppState {
         upload_use_case,
@@ -93,6 +97,7 @@ async fn setup_test_app() -> (axum::Router, tempfile::TempDir) {
         save_plugin_config_use_case,
         read_book_chapter_use_case,
         compress_book_use_case,
+        update_book_metadata_use_case,
         file_storage,
         book_repo,
         file_repo,

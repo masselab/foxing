@@ -1,7 +1,7 @@
 use application::{
     CompressBookUseCase, DownloadBookUseCase, GetBookCoverUseCase, GetPluginConfigUseCase,
     ListPluginsUseCase, ReadBookChapterUseCase, SavePluginConfigUseCase, SearchBooksUseCase,
-    UploadBookUseCase,
+    UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -78,7 +78,7 @@ fn build_test_epub(file_path: &std::path::Path) {
     zip.finish().unwrap();
 }
 
-async fn setup_app() -> (axum::Router, tempfile::TempDir, BookFile) {
+async fn setup_app() -> (axum::Router, tempfile::TempDir, BookFile, uuid::Uuid) {
     let dir = tempdir().unwrap();
     let pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
 
@@ -129,6 +129,10 @@ async fn setup_app() -> (axum::Router, tempfile::TempDir, BookFile) {
         file_storage.clone(),
         compressor,
     ));
+    let update_book_metadata_use_case = Arc::new(UpdateBookMetadataUseCase::new(
+        author_repo.clone(),
+        book_repo.clone(),
+    ));
 
     let state = AppState {
         upload_use_case,
@@ -140,6 +144,7 @@ async fn setup_app() -> (axum::Router, tempfile::TempDir, BookFile) {
         save_plugin_config_use_case,
         read_book_chapter_use_case,
         compress_book_use_case,
+        update_book_metadata_use_case,
         file_storage,
         book_repo: book_repo.clone(),
         file_repo: file_repo.clone(),
@@ -158,12 +163,12 @@ async fn setup_app() -> (axum::Router, tempfile::TempDir, BookFile) {
     let book_file = BookFile::new(book.id, BookFormat::Epub, storage_rel_path, size).unwrap();
     file_repo.insert(&book_file).await.unwrap();
 
-    (app_router(state), dir, book_file)
+    (app_router(state), dir, book_file, book.id)
 }
 
 #[tokio::test]
 async fn test_reader_page_and_stream_and_chapter() {
-    let (app, _dir, book_file) = setup_app().await;
+    let (app, _dir, book_file, _book_id) = setup_app().await;
 
     let reader_req = Request::builder()
         .uri(format!("/reader/{}", book_file.id))
@@ -212,7 +217,7 @@ async fn test_reader_page_and_stream_and_chapter() {
 
 #[tokio::test]
 async fn test_book_compression_endpoint() {
-    let (app, _dir, book_file) = setup_app().await;
+    let (app, _dir, book_file, _book_id) = setup_app().await;
 
     let compress_req = Request::builder()
         .uri(format!("/api/books/{}/compress", book_file.id))
@@ -234,5 +239,38 @@ async fn test_book_compression_endpoint() {
         .body(Body::empty())
         .unwrap();
     let res = app.clone().oneshot(bad_compress_req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn test_update_book_metadata_endpoint() {
+    let (app, _dir, _book_file, book_id) = setup_app().await;
+
+    let patch_payload = serde_json::json!({
+        "title": "Voyage au Centre de la Terre",
+        "author_name": "Jules Gabriel Verne",
+        "description": "Exploration des profondeurs souterraines"
+    });
+
+    let patch_req = Request::builder()
+        .uri(format!("/api/books/{}", book_id))
+        .method("PATCH")
+        .header("Content-Type", "application/json")
+        .body(Body::from(serde_json::to_vec(&patch_payload).unwrap()))
+        .unwrap();
+    let res = app.clone().oneshot(patch_req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body_bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let json: serde_json::Value = serde_json::from_slice(&body_bytes).unwrap();
+    assert_eq!(json["title"], "Voyage au Centre de la Terre");
+    assert_eq!(json["description"], "Exploration des profondeurs souterraines");
+
+    let bad_patch_req = Request::builder()
+        .uri(format!("/api/books/{}", uuid::Uuid::new_v4()))
+        .method("PATCH")
+        .header("Content-Type", "application/json")
+        .body(Body::from(serde_json::to_vec(&patch_payload).unwrap()))
+        .unwrap();
+    let res = app.clone().oneshot(bad_patch_req).await.unwrap();
     assert_eq!(res.status(), StatusCode::NOT_FOUND);
 }

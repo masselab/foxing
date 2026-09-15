@@ -1,7 +1,7 @@
 use application::{
     CompressBookUseCase, DownloadBookUseCase, GetBookCoverUseCase, GetPluginConfigUseCase,
     ListPluginsUseCase, PluginRegistry, ReadBookChapterUseCase, SavePluginConfigUseCase,
-    SearchBooksUseCase, UploadBookUseCase,
+    SearchBooksUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{AuthorRepository, BookFileRepository, BookRepository, FileStorage, PluginConfigRepository};
 use infrastructure::compressor::EpubCompressor;
@@ -70,7 +70,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let upload_use_case = Arc::new(
         UploadBookUseCase::new(
-            author_repo,
+            author_repo.clone(),
             book_repo.clone(),
             file_repo.clone(),
             file_storage.clone(),
@@ -108,6 +108,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         file_storage.clone(),
         compressor,
     ));
+    let update_book_metadata_use_case = Arc::new(UpdateBookMetadataUseCase::new(
+        author_repo.clone(),
+        book_repo.clone(),
+    ));
 
     let state = AppState {
         upload_use_case,
@@ -119,6 +123,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         save_plugin_config_use_case,
         read_book_chapter_use_case,
         compress_book_use_case,
+        update_book_metadata_use_case,
         file_storage,
         book_repo,
         file_repo: file_repo.clone(),

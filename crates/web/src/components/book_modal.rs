@@ -50,11 +50,11 @@ pub fn BookModal(book: BookSummary) -> impl IntoView {
         })
         .collect::<Vec<_>>();
 
-    let description_view = if let Some(desc) = book.description {
+    let description_view = if let Some(ref desc) = book.description {
         view! {
             <div class="modal-synopsis">
                 <h4>"Résumé"</h4>
-                <p class="synopsis-text">{desc}</p>
+                <p class="synopsis-text">{desc.clone()}</p>
             </div>
         }
         .into_any()
@@ -73,34 +73,100 @@ pub fn BookModal(book: BookSummary) -> impl IntoView {
         <dialog id={modal_id} class="book-modal-dialog" onclick="if (event.target === this) this.close()">
             <div class="modal-card">
                 <div class="modal-header">
-                    <h3 class="modal-title">{title}</h3>
-                    <button
-                        type="button"
-                        class="btn-modal-close"
-                        onclick={close_script}
-                        aria-label="Fermer la fiche détaillée"
-                        title="Fermer (Échap)"
-                    >
-                        <span aria-hidden="true">"✕"</span>
-                        <kbd class="kbd-hint">"Échap"</kbd>
-                    </button>
+                    <h3 class="modal-title">{title.clone()}</h3>
+                    <div class="modal-header-actions" style="display: flex; align-items: center; gap: 0.5rem;">
+                        <button
+                            type="button"
+                            class="btn btn-ghost btn-sm btn-edit-toggle"
+                            onclick={format!("toggleBookEdit('{}')", book.id)}
+                            aria-label="Modifier les métadonnées"
+                            title="Modifier le titre, l'auteur ou le résumé"
+                        >
+                            <span aria-hidden="true">"✏️ "</span>
+                            "Éditer"
+                        </button>
+                        <button
+                            type="button"
+                            class="btn-modal-close"
+                            onclick={close_script}
+                            aria-label="Fermer la fiche détaillée"
+                            title="Fermer (Échap)"
+                        >
+                            <span aria-hidden="true">"✕"</span>
+                            <kbd class="kbd-hint">"Échap"</kbd>
+                        </button>
+                    </div>
                 </div>
                 <div class="modal-body">
                     <div class="modal-media">
                         {cover_view}
                     </div>
                     <div class="modal-info">
-                        <p class="modal-meta">
-                            <span class="meta-label">"Auteur : "</span>
-                            <span class="meta-value">{author}</span>
-                        </p>
-                        <p class="modal-meta">
-                            <span class="meta-label">"Ajouté le : "</span>
-                            <span class="meta-value">{date_str}</span>
-                        </p>
-                        {description_view}
-                        <div class="modal-actions">
-                            {action_links}
+                        <div id={format!("modal-view-{}", book.id)} class="modal-view-pane">
+                            <p class="modal-meta">
+                                <span class="meta-label">"Auteur : "</span>
+                                <span class="meta-value">{author.clone()}</span>
+                            </p>
+                            <p class="modal-meta">
+                                <span class="meta-label">"Ajouté le : "</span>
+                                <span class="meta-value">{date_str}</span>
+                            </p>
+                            {description_view}
+                            <div class="modal-actions">
+                                {action_links}
+                            </div>
+                        </div>
+                        <div id={format!("modal-edit-{}", book.id)} class="modal-edit-pane" style="display: none; flex-direction: column; gap: 0.85rem;">
+                            <div class="form-group" style="display: flex; flex-direction: column; gap: 0.35rem;">
+                                <label for={format!("edit-title-{}", book.id)} class="form-label" style="font-size: 0.875rem; font-weight: 600; color: var(--md-sys-color-on-surface-variant);">"Titre :"</label>
+                                <input
+                                    type="text"
+                                    id={format!("edit-title-{}", book.id)}
+                                    value={title}
+                                    class="search-input"
+                                    style="width: 100%; border-radius: var(--md-sys-shape-corner-medium); border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); padding: 0.6rem 0.85rem; font-size: 1rem;"
+                                    required
+                                />
+                            </div>
+                            <div class="form-group" style="display: flex; flex-direction: column; gap: 0.35rem;">
+                                <label for={format!("edit-author-{}", book.id)} class="form-label" style="font-size: 0.875rem; font-weight: 600; color: var(--md-sys-color-on-surface-variant);">"Auteur :"</label>
+                                <input
+                                    type="text"
+                                    id={format!("edit-author-{}", book.id)}
+                                    value={author}
+                                    class="search-input"
+                                    style="width: 100%; border-radius: var(--md-sys-shape-corner-medium); border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); padding: 0.6rem 0.85rem; font-size: 1rem;"
+                                    required
+                                />
+                            </div>
+                            <div class="form-group" style="display: flex; flex-direction: column; gap: 0.35rem;">
+                                <label for={format!("edit-desc-{}", book.id)} class="form-label" style="font-size: 0.875rem; font-weight: 600; color: var(--md-sys-color-on-surface-variant);">"Résumé :"</label>
+                                <textarea
+                                    id={format!("edit-desc-{}", book.id)}
+                                    class="search-input"
+                                    rows="4"
+                                    style="width: 100%; border-radius: var(--md-sys-shape-corner-medium); border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); padding: 0.6rem 0.85rem; font-size: 1rem; resize: vertical;"
+                                >{book.description.clone().unwrap_or_default()}</textarea>
+                            </div>
+                            <div class="edit-actions" style="display: flex; gap: 0.75rem; align-items: center; margin-top: 0.5rem;">
+                                <button
+                                    type="button"
+                                    class="btn btn-primary"
+                                    onclick={format!("saveBookMetadata('{}')", book.id)}
+                                    style="min-height: 44px;"
+                                >
+                                    <span aria-hidden="true">"💾 "</span>
+                                    "Enregistrer"
+                                </button>
+                                <button
+                                    type="button"
+                                    class="btn btn-ghost"
+                                    onclick={format!("toggleBookEdit('{}')", book.id)}
+                                    style="min-height: 44px;"
+                                >
+                                    "Annuler"
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
