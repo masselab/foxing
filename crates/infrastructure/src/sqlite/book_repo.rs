@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use domain::{Book, BookFormat, BookRepository, BookSummary, DomainError};
+use domain::{Book, BookFormat, BookRepository, BookSortOrder, BookSummary, DomainError};
 use sqlx::{Row, SqlitePool};
 use uuid::Uuid;
 
@@ -69,34 +69,53 @@ impl BookRepository for SqliteBookRepository {
     }
 
     async fn list_summaries(&self) -> Result<Vec<BookSummary>, DomainError> {
-        let sql = r#"
-            SELECT 
-                b.id as book_id,
-                b.title as book_title,
-                b.description as book_description,
-                b.cover_path as book_cover_path,
-                b.created_at as book_created_at,
-                a.name as author_name,
-                COALESCE(GROUP_CONCAT(f.format, ','), '') as formats_concat,
-                COALESCE(GROUP_CONCAT(f.id, ','), '') as file_ids_concat
-            FROM books b
-            JOIN authors a ON b.author_id = a.id
-            LEFT JOIN book_files f ON b.id = f.book_id
-            GROUP BY b.id
-            ORDER BY b.created_at DESC
-        "#;
-
-        let rows = sqlx::query(sql)
-            .fetch_all(&self.pool)
+        self.search_with_filter(None, None, BookSortOrder::Recent)
             .await
-            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
-
-        map_summary_rows(rows)
     }
 
     async fn search(&self, query: &str) -> Result<Vec<BookSummary>, DomainError> {
-        let pattern = format!("%{}%", query.trim());
-        let sql = r#"
+        self.search_with_filter(Some(query), None, BookSortOrder::TitleAsc)
+            .await
+    }
+
+    async fn search_with_filter(
+        &self,
+        query: Option<&str>,
+        format: Option<BookFormat>,
+        sort: BookSortOrder,
+    ) -> Result<Vec<BookSummary>, DomainError> {
+        let mut where_clauses = Vec::new();
+        let mut bindings: Vec<String> = Vec::new();
+
+        if let Some(q) = query.filter(|s| !s.trim().is_empty()) {
+            where_clauses.push("(b.title LIKE ? OR a.name LIKE ?)");
+            let pattern = format!("%{}%", q.trim());
+            bindings.push(pattern.clone());
+            bindings.push(pattern);
+        }
+
+        if let Some(fmt) = format {
+            where_clauses.push(
+                "EXISTS (SELECT 1 FROM book_files bf WHERE bf.book_id = b.id AND bf.format = ?)",
+            );
+            bindings.push(fmt.extension().to_string());
+        }
+
+        let where_sql = if where_clauses.is_empty() {
+            String::new()
+        } else {
+            format!("WHERE {}", where_clauses.join(" AND "))
+        };
+
+        let order_sql = match sort {
+            BookSortOrder::Recent => "b.created_at DESC",
+            BookSortOrder::TitleAsc => "b.title COLLATE NOCASE ASC",
+            BookSortOrder::TitleDesc => "b.title COLLATE NOCASE DESC",
+            BookSortOrder::AuthorAsc => "a.name COLLATE NOCASE ASC",
+        };
+
+        let sql = format!(
+            r#"
             SELECT 
                 b.id as book_id,
                 b.title as book_title,
@@ -109,14 +128,18 @@ impl BookRepository for SqliteBookRepository {
             FROM books b
             JOIN authors a ON b.author_id = a.id
             LEFT JOIN book_files f ON b.id = f.book_id
-            WHERE b.title LIKE ? OR a.name LIKE ?
+            {where_sql}
             GROUP BY b.id
-            ORDER BY b.title ASC
-        "#;
+            ORDER BY {order_sql}
+            "#
+        );
 
-        let rows = sqlx::query(sql)
-            .bind(&pattern)
-            .bind(&pattern)
+        let mut query_builder = sqlx::query(&sql);
+        for bind in &bindings {
+            query_builder = query_builder.bind(bind);
+        }
+
+        let rows = query_builder
             .fetch_all(&self.pool)
             .await
             .map_err(|e| DomainError::RepositoryError(e.to_string()))?;

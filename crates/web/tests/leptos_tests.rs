@@ -101,3 +101,55 @@ fn test_leptos_placeholder_cover_rendering() {
     assert!(html.contains("<span class=\"icon\" aria-hidden=\"true\">📖</span>"));
     assert!(html.contains("aria-label=\"Télécharger Fondation au format PDF\""));
 }
+
+#[test]
+fn test_leptos_catalog_controls_and_modal_rendering() {
+    let book_id = Uuid::new_v4();
+    let file_id = Uuid::new_v4();
+
+    let book = BookSummary {
+        id: book_id,
+        title: "Dune".to_string(),
+        author_name: "Frank Herbert".to_string(),
+        description: Some("Une épopée spatiale sur Arrakis".to_string()),
+        cover_path: None,
+        formats: vec![BookFormat::Epub],
+        file_ids: vec![file_id],
+        created_at: Utc::now(),
+    };
+
+    let html = view! {
+        <AppLayout
+            books=vec![book]
+            query=Some("Dune".to_string())
+            current_format=Some("epub".to_string())
+            current_sort=Some("title_asc".to_string())
+        />
+    }
+    .to_html();
+
+    assert!(html.contains("id=\"upload-dropzone\""));
+    assert!(html.contains("class=\"catalog-controls\""));
+    assert!(html.contains("class=\"chip active\""));
+    assert!(html.contains("EPUB"));
+    assert!(html.contains("PDF"));
+    assert!(html.contains("id=\"sort-select\""));
+    assert!(html.contains("btn-details"));
+    assert!(html.contains("Voir les détails de Dune"));
+    assert!(html.contains(&format!("id=\"modal-{book_id}\"")));
+    assert!(html.contains("class=\"book-modal-dialog\""));
+    assert!(html.contains("Une épopée spatiale sur Arrakis"));
+    assert!(html.contains("Frank Herbert"));
+}
+
+#[test]
+fn test_leptos_format_empty_state_rendering() {
+    let html = view! {
+        <AppLayout books=vec![] current_format=Some("pdf".to_string()) />
+    }
+    .to_html();
+
+    assert!(html.contains("Aucun ebook pour ce format"));
+    assert!(html.contains("Aucun livre n'est actuellement disponible au format PDF."));
+}
+

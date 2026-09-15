@@ -144,3 +144,108 @@ async fn test_api_books_list_and_download_flow() {
     }
     assert_eq!(downloaded_bytes, book_content);
 }
+
+#[tokio::test]
+async fn test_api_books_filtering_and_sorting() {
+    let dir = tempdir().expect("Create temp dir");
+    let pool = init_sqlite_pool("sqlite::memory:").await.expect("Init sqlite");
+
+    let author_repo = Arc::new(SqliteAuthorRepository::new(pool.clone())) as Arc<dyn AuthorRepository>;
+    let book_repo = Arc::new(SqliteBookRepository::new(pool.clone())) as Arc<dyn BookRepository>;
+    let file_repo = Arc::new(SqliteBookFileRepository::new(pool.clone())) as Arc<dyn BookFileRepository>;
+    let file_storage = Arc::new(LocalFileStorage::new(dir.path())) as Arc<dyn FileStorage>;
+
+    let mut registry = MetadataExtractorRegistry::new();
+    registry.register(Arc::new(EpubExtractor::new()));
+    let extractor_service = Arc::new(registry);
+
+    let upload_use_case = Arc::new(UploadBookUseCase::new(
+        author_repo.clone(),
+        book_repo.clone(),
+        file_repo.clone(),
+        file_storage.clone(),
+        extractor_service,
+    ));
+
+    let download_use_case = Arc::new(DownloadBookUseCase::new(file_repo.clone(), file_storage.clone()));
+    let search_books_use_case = Arc::new(SearchBooksUseCase::new(book_repo.clone()));
+    let get_book_cover_use_case = Arc::new(GetBookCoverUseCase::new(
+        book_repo.clone(),
+        file_storage.clone(),
+    ));
+
+    let plugin_config_repo = Arc::new(infrastructure::sqlite::SqlitePluginConfigRepository::new(pool.clone()));
+    let plugin_registry = Arc::new(application::plugins::PluginRegistry::new());
+    let list_plugins_use_case = Arc::new(application::use_cases::ListPluginsUseCase::new(
+        plugin_registry.clone(),
+        plugin_config_repo.clone(),
+    ));
+    let get_plugin_config_use_case = Arc::new(application::use_cases::GetPluginConfigUseCase::new(
+        plugin_registry.clone(),
+        plugin_config_repo.clone(),
+    ));
+    let save_plugin_config_use_case = Arc::new(application::use_cases::SavePluginConfigUseCase::new(
+        plugin_registry.clone(),
+        plugin_config_repo.clone(),
+    ));
+
+    let state = AppState {
+        upload_use_case,
+        download_use_case,
+        search_books_use_case,
+        get_book_cover_use_case,
+        list_plugins_use_case,
+        get_plugin_config_use_case,
+        save_plugin_config_use_case,
+        file_storage: file_storage.clone(),
+        book_repo: book_repo.clone(),
+    };
+
+    let app = app_router(state);
+
+    let author_a = author_repo.get_or_create("Camus").await.unwrap();
+    let author_b = author_repo.get_or_create("Zola").await.unwrap();
+
+    let book1 = Book::new("La Peste", author_a.id, None, None).unwrap();
+    let book2 = Book::new("Germinal", author_b.id, None, None).unwrap();
+    book_repo.insert(&book1).await.unwrap();
+    book_repo.insert(&book2).await.unwrap();
+
+    let file1 = BookFile::new(book1.id, BookFormat::Epub, "path1.epub", 500).unwrap();
+    let file2 = BookFile::new(book2.id, BookFormat::Pdf, "path2.pdf", 600).unwrap();
+    file_repo.insert(&file1).await.unwrap();
+    file_repo.insert(&file2).await.unwrap();
+
+    let res_epub = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/books?format=epub")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res_epub.status(), StatusCode::OK);
+    let bytes = res_epub.into_body().collect().await.unwrap().to_bytes();
+    let json_str = String::from_utf8(bytes.to_vec()).unwrap();
+    assert!(json_str.contains("La Peste"));
+    assert!(!json_str.contains("Germinal"));
+
+    let res_sort = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/books?sort=title_asc")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res_sort.status(), StatusCode::OK);
+    let bytes = res_sort.into_body().collect().await.unwrap().to_bytes();
+    let json_str = String::from_utf8(bytes.to_vec()).unwrap();
+    let germinal_pos = json_str.find("Germinal").unwrap();
+    let peste_pos = json_str.find("La Peste").unwrap();
+    assert!(germinal_pos < peste_pos);
+}

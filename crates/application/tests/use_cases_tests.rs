@@ -5,8 +5,8 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use domain::{
     Author, AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository,
-    BookSummary, ByteStream, DomainError, ExtractedCover, ExtractedMetadata, FileStorage,
-    MetadataExtractorService, StaticByteStream,
+    BookSortOrder, BookSummary, ByteStream, DomainError, ExtractedCover, ExtractedMetadata,
+    FileStorage, MetadataExtractorService, StaticByteStream,
 };
 use futures_util::stream;
 use futures_util::StreamExt;
@@ -92,6 +92,31 @@ impl BookRepository for MockBookRepo {
     async fn search(&self, query: &str) -> Result<Vec<BookSummary>, DomainError> {
         let list = self.list_summaries().await?;
         Ok(list.into_iter().filter(|b| b.title.contains(query)).collect())
+    }
+
+    async fn search_with_filter(
+        &self,
+        query: Option<&str>,
+        format: Option<BookFormat>,
+        sort: BookSortOrder,
+    ) -> Result<Vec<BookSummary>, DomainError> {
+        let mut list = self.list_summaries().await?;
+        if let Some(q) = query.filter(|s| !s.trim().is_empty()) {
+            list.retain(|b| {
+                b.title.to_lowercase().contains(&q.to_lowercase())
+                    || b.author_name.to_lowercase().contains(&q.to_lowercase())
+            });
+        }
+        if let Some(fmt) = format {
+            list.retain(|b| b.formats.contains(&fmt));
+        }
+        match sort {
+            BookSortOrder::Recent => list.sort_by(|a, b| b.created_at.cmp(&a.created_at)),
+            BookSortOrder::TitleAsc => list.sort_by(|a, b| a.title.cmp(&b.title)),
+            BookSortOrder::TitleDesc => list.sort_by(|a, b| b.title.cmp(&a.title)),
+            BookSortOrder::AuthorAsc => list.sort_by(|a, b| a.author_name.cmp(&b.author_name)),
+        }
+        Ok(list)
     }
 
     async fn delete(&self, id: Uuid) -> Result<(), DomainError> {
@@ -252,7 +277,10 @@ async fn test_upload_and_download_flow() {
     assert_eq!(downloaded_bytes, content);
 
     let search_uc = SearchBooksUseCase::new(book_repo);
-    let results = search_uc.execute(Some("Dune".to_string())).await.expect("Search success");
+    let results = search_uc
+        .execute(Some("Dune".to_string()), None, None)
+        .await
+        .expect("Search success");
     assert_eq!(results.len(), 1);
 }
 
@@ -456,18 +484,39 @@ async fn test_search_books_query_variations() {
 
     let search_uc = SearchBooksUseCase::new(book_repo);
 
-    let all_books = search_uc.execute(None).await.expect("List all");
+    let all_books = search_uc.execute(None, None, None).await.expect("List all");
     assert_eq!(all_books.len(), 3);
 
-    let whitespace_query = search_uc.execute(Some("   ".to_string())).await.expect("List all on whitespace");
+    let whitespace_query = search_uc
+        .execute(Some("   ".to_string()), None, None)
+        .await
+        .expect("List all on whitespace");
     assert_eq!(whitespace_query.len(), 3);
 
-    let filtered = search_uc.execute(Some("Messiah".to_string())).await.expect("Search filtered");
+    let filtered = search_uc
+        .execute(Some("Messiah".to_string()), None, None)
+        .await
+        .expect("Search filtered");
     assert_eq!(filtered.len(), 1);
     assert_eq!(filtered[0].title, "Dune Messiah");
 
-    let no_match = search_uc.execute(Some("Hyperion".to_string())).await.expect("Search no match");
+    let no_match = search_uc
+        .execute(Some("Hyperion".to_string()), None, None)
+        .await
+        .expect("Search no match");
     assert!(no_match.is_empty());
+
+    let sorted_desc = search_uc
+        .execute(None, None, Some(BookSortOrder::TitleDesc))
+        .await
+        .expect("Search sorted desc");
+    assert_eq!(sorted_desc[0].title, "Foundation");
+
+    let filtered_format = search_uc
+        .execute(None, Some(BookFormat::Epub), None)
+        .await
+        .expect("Filter format");
+    assert_eq!(filtered_format.len(), 3);
 }
 
 #[tokio::test]

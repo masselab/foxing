@@ -1,9 +1,13 @@
+use crate::components::BookModal;
 use domain::BookSummary;
 use leptos::prelude::*;
 
 #[component]
 pub fn BookCard(book: BookSummary) -> impl IntoView {
     let title = book.title.clone();
+    let modal_trigger_script = format!("document.getElementById('modal-{}').showModal()", book.id);
+    let modal_aria_label = format!("Voir les détails de {}", title);
+
     let cover_view = if book.cover_path.is_some() {
         let cover_url = format!("/api/covers/{}", book.id);
         let img_title = title.clone();
@@ -38,18 +42,62 @@ pub fn BookCard(book: BookSummary) -> impl IntoView {
         })
         .collect::<Vec<_>>();
 
+    let format_badges = book
+        .formats
+        .iter()
+        .map(|f| {
+            view! {
+                <span class="card-format-tag">{f.to_string()}</span>
+            }
+        })
+        .collect::<Vec<_>>();
+
+    let desc_preview = book.description.as_ref().map(|desc| {
+        let text = if desc.len() > 100 {
+            format!(
+                "{}…",
+                &desc[..desc
+                    .char_indices()
+                    .nth(100)
+                    .map(|(i, _)| i)
+                    .unwrap_or(desc.len())]
+            )
+        } else {
+            desc.clone()
+        };
+        view! {
+            <p class="book-desc-preview" title={desc.clone()}>{text}</p>
+        }
+    });
+
     view! {
         <article class="book-card">
-            <div class="cover-wrapper">
+            <div class="cover-wrapper" onclick={modal_trigger_script.clone()} style="cursor: pointer;">
                 {cover_view}
             </div>
             <div class="book-details">
-                <h3 class="book-title" title=book.title.clone()>{book.title.clone()}</h3>
-                <p class="book-author">{book.author_name}</p>
-                <div class="download-actions">
-                    {download_links}
+                <div class="card-format-tags">
+                    {format_badges}
+                </div>
+                <h3 class="book-title" title=book.title.clone() onclick={modal_trigger_script.clone()} style="cursor: pointer;">{book.title.clone()}</h3>
+                <p class="book-author">{book.author_name.clone()}</p>
+                {desc_preview}
+                <div class="card-actions">
+                    <button
+                        type="button"
+                        class="btn-details"
+                        onclick={modal_trigger_script}
+                        aria-label={modal_aria_label}
+                    >
+                        <span aria-hidden="true">"ℹ️ "</span>
+                        "Détails"
+                    </button>
+                    <div class="download-actions">
+                        {download_links}
+                    </div>
                 </div>
             </div>
+            <BookModal book=book />
         </article>
     }
 }
