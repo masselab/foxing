@@ -34,7 +34,7 @@ pub fn BookCard(book: BookSummary) -> impl IntoView {
             let label = format.to_string();
             let aria_label = format!("Télécharger {} au format {}", title, label);
             view! {
-                <a href={url} class="btn-download" download aria-label={aria_label}>
+                <a href={url} class="btn btn-secondary btn-sm btn-download" download aria-label={aria_label}>
                     <span aria-hidden="true">"📥 "</span>
                     {label}
                 </a>
@@ -85,7 +85,7 @@ pub fn BookCard(book: BookSummary) -> impl IntoView {
                 <div class="card-actions">
                     <button
                         type="button"
-                        class="btn-details"
+                        class="btn btn-ghost btn-sm btn-details"
                         onclick={modal_trigger_script}
                         aria-label={modal_aria_label}
                     >
