@@ -6,6 +6,7 @@ pub mod storage;
 pub mod plugins;
 pub mod opds;
 pub mod auth;
+pub mod delivery;
 
 pub use entities::*;
 pub use errors::*;
@@ -15,3 +16,4 @@ pub use storage::*;
 pub use plugins::*;
 pub use opds::*;
 pub use auth::*;
+pub use delivery::*;

@@ -95,6 +95,16 @@ async fn test_api_books_list_and_download_flow() {
         password_hasher,
     ));
 
+    let delivery_service = Arc::new(infrastructure::delivery::LocalDeviceDeliveryService::new(
+        dir.path().join("outgoing"),
+    ));
+    let send_book_to_device_use_case = Arc::new(application::use_cases::SendBookToDeviceUseCase::new(
+        book_repo.clone(),
+        file_repo.clone(),
+        file_storage.clone(),
+        delivery_service,
+    ));
+
     let state = AppState {
         upload_use_case,
         download_use_case,
@@ -109,6 +119,7 @@ async fn test_api_books_list_and_download_flow() {
         generate_opds_feed_use_case,
         authenticate_user_use_case,
         create_user_use_case,
+        send_book_to_device_use_case,
         user_repo,
         file_storage: file_storage.clone(),
         book_repo: book_repo.clone(),
@@ -264,6 +275,16 @@ async fn test_api_books_filtering_and_sorting() {
         password_hasher,
     ));
 
+    let delivery_service = Arc::new(infrastructure::delivery::LocalDeviceDeliveryService::new(
+        dir.path().join("outgoing"),
+    ));
+    let send_book_to_device_use_case = Arc::new(application::use_cases::SendBookToDeviceUseCase::new(
+        book_repo.clone(),
+        file_repo.clone(),
+        file_storage.clone(),
+        delivery_service,
+    ));
+
     let state = AppState {
         upload_use_case,
         download_use_case,
@@ -278,6 +299,7 @@ async fn test_api_books_filtering_and_sorting() {
         generate_opds_feed_use_case,
         authenticate_user_use_case,
         create_user_use_case,
+        send_book_to_device_use_case,
         user_repo,
         file_storage: file_storage.clone(),
         book_repo: book_repo.clone(),

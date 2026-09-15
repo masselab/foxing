@@ -35,8 +35,10 @@ pub fn BookModal(book: BookSummary) -> impl IntoView {
             let label = format.to_string();
             let read_aria = format!("Lire {} en ligne au format {}", title, label);
             let dl_aria = format!("Télécharger {} au format {}", title, label);
+            let send_aria = format!("Envoyer {} vers une liseuse", title);
+            let escaped_title = title.replace('\'', "\\'");
             view! {
-                <div class="modal-file-action-row" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                <div class="modal-file-action-row" style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
                     <a href={read_url} class="btn btn-primary btn-read-modal" aria-label={read_aria}>
                         <span aria-hidden="true">"📖 "</span>
                         {format!("Lire ({label})")}
@@ -45,6 +47,25 @@ pub fn BookModal(book: BookSummary) -> impl IntoView {
                         <span aria-hidden="true">"📥 "</span>
                         {format!("Télécharger ({label})")}
                     </a>
+                    <button
+                        type="button"
+                        class="btn btn-ghost btn-sm btn-compress-modal"
+                        onclick={format!("compressBookFile('{file_id}', this)")}
+                        title="Optimiser et réduire la taille"
+                    >
+                        <span aria-hidden="true">"🗜️ "</span>
+                        "Optimiser"
+                    </button>
+                    <button
+                        type="button"
+                        class="btn btn-ghost btn-sm btn-send-modal"
+                        onclick={format!("sendBookToDevice('{file_id}', '{escaped_title}', this)")}
+                        aria-label={send_aria}
+                        title="Envoyer vers une liseuse Kindle ou Kobo"
+                    >
+                        <span aria-hidden="true">"📱 "</span>
+                        "Liseuse"
+                    </button>
                 </div>
             }
         })

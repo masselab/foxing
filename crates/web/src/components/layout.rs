@@ -1188,6 +1188,7 @@ pub fn AppLayout(
                                     '<a href="/reader/' + fileId + '" class="btn btn-primary btn-read-modal" aria-label="Lire ' + title + ' en ligne"><span aria-hidden="true">📖 </span>Lire (' + format + ')</a>' +
                                     '<a href="/api/books/' + fileId + '/download" class="btn btn-ghost btn-download-modal" download aria-label="Télécharger ' + title + ' au format ' + format + '"><span aria-hidden="true">📥 </span>Télécharger (' + format + ')</a>' +
                                     '<button type="button" class="btn btn-ghost btn-sm btn-compress-modal" onclick="compressBookFile(\'' + fileId + '\', this)" title="Optimiser et réduire la taille"><span aria-hidden="true">🗜️ </span>Optimiser</button>' +
+                                    '<button type="button" class="btn btn-ghost btn-sm btn-send-modal" onclick="sendBookToDevice(\'' + fileId + '\', \'' + title.replace(/'/g, "\\'") + '\', this)" title="Envoyer vers une liseuse Kindle ou Kobo"><span aria-hidden="true">📱 </span>Liseuse</button>' +
                                     '</div>';
                             }
 
@@ -1500,6 +1501,38 @@ pub fn AppLayout(
                             btn.disabled = false;
                             btn.innerHTML = orig;
                             alert(err.message);
+                        });
+                    };
+
+                    window.sendBookToDevice = function(fileId, title, btn) {
+                        if (!btn) return;
+                        var defaultEmail = localStorage.getItem('calibre-device-email') || '';
+                        var email = prompt('Adresse e-mail de la liseuse (Kindle, Kobo, etc.) :', defaultEmail);
+                        if (!email || !email.trim()) return;
+                        email = email.trim();
+                        localStorage.setItem('calibre-device-email', email);
+                        var orig = btn.innerHTML;
+                        btn.disabled = true;
+                        btn.innerHTML = '<span aria-hidden="true">⏳ </span>Envoi...';
+                        fetch('/api/books/' + fileId + '/send-to-device', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ recipient_email: email })
+                        })
+                        .then(function(res) {
+                            if (!res.ok) {
+                                return res.text().then(function(t) { throw new Error(t || 'Erreur lors de l\'envoi'); });
+                            }
+                            return res.json();
+                        })
+                        .then(function(summary) {
+                            btn.innerHTML = '<span aria-hidden="true">✅ </span>Envoyé !';
+                            btn.style.color = '#86efac';
+                        })
+                        .catch(function(err) {
+                            btn.disabled = false;
+                            btn.innerHTML = orig;
+                            alert('Échec de l\'envoi : ' + err.message);
                         });
                     };
 

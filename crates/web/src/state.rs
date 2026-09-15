@@ -1,7 +1,7 @@
 use application::{
     AuthenticateUserUseCase, CompressBookUseCase, CreateUserUseCase, DownloadBookUseCase,
     GenerateOpdsFeedUseCase, GetBookCoverUseCase, GetPluginConfigUseCase, ListPluginsUseCase,
-    ReadBookChapterUseCase, SavePluginConfigUseCase, SearchBooksUseCase,
+    ReadBookChapterUseCase, SavePluginConfigUseCase, SearchBooksUseCase, SendBookToDeviceUseCase,
     UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{BookFileRepository, BookRepository, FileStorage, UserRepository};
@@ -22,6 +22,7 @@ pub struct AppState {
     pub generate_opds_feed_use_case: Arc<GenerateOpdsFeedUseCase>,
     pub authenticate_user_use_case: Arc<AuthenticateUserUseCase>,
     pub create_user_use_case: Arc<CreateUserUseCase>,
+    pub send_book_to_device_use_case: Arc<SendBookToDeviceUseCase>,
     pub user_repo: Arc<dyn UserRepository>,
     pub file_storage: Arc<dyn FileStorage>,
     pub book_repo: Arc<dyn BookRepository>,

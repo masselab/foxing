@@ -103,6 +103,16 @@ async fn create_test_app() -> (
         password_hasher,
     ));
 
+    let delivery_service = Arc::new(infrastructure::delivery::LocalDeviceDeliveryService::new(
+        dir.path().join("outgoing"),
+    ));
+    let send_book_to_device_use_case = Arc::new(application::use_cases::SendBookToDeviceUseCase::new(
+        book_repo.clone(),
+        file_repo.clone(),
+        file_storage.clone(),
+        delivery_service,
+    ));
+
     let state = AppState {
         upload_use_case,
         download_use_case,
@@ -117,6 +127,7 @@ async fn create_test_app() -> (
         generate_opds_feed_use_case,
         authenticate_user_use_case,
         create_user_use_case,
+        send_book_to_device_use_case,
         user_repo: user_repo.clone(),
         file_storage,
         book_repo: book_repo.clone(),

@@ -2,7 +2,7 @@ use application::{
     AuthenticateUserUseCase, CompressBookUseCase, CreateUserUseCase, DownloadBookUseCase,
     GenerateOpdsFeedUseCase, GetBookCoverUseCase, GetPluginConfigUseCase, ListPluginsUseCase,
     PluginRegistry, ReadBookChapterUseCase, SavePluginConfigUseCase, SearchBooksUseCase,
-    UpdateBookMetadataUseCase, UploadBookUseCase,
+    SendBookToDeviceUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
     AuthorRepository, BookFileRepository, BookRepository, FileStorage, PluginConfigRepository,
@@ -10,6 +10,7 @@ use domain::{
 };
 use infrastructure::auth::Sha256PasswordHasher;
 use infrastructure::compressor::EpubCompressor;
+use infrastructure::delivery::LocalDeviceDeliveryService;
 use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry, PdfExtractor};
 use infrastructure::plugins::discover_external_plugins;
 use infrastructure::reader::EpubContentReader;
@@ -130,6 +131,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         password_hasher,
     ));
 
+    let delivery_service = Arc::new(LocalDeviceDeliveryService::new(
+        std::path::Path::new(&library_dir).join("outgoing"),
+    ));
+    let send_book_to_device_use_case = Arc::new(SendBookToDeviceUseCase::new(
+        book_repo.clone(),
+        file_repo.clone(),
+        file_storage.clone(),
+        delivery_service,
+    ));
+
     let state = AppState {
         upload_use_case,
         download_use_case,
@@ -144,6 +155,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         generate_opds_feed_use_case,
         authenticate_user_use_case,
         create_user_use_case,
+        send_book_to_device_use_case,
         user_repo,
         file_storage,
         book_repo,
