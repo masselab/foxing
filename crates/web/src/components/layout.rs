@@ -882,7 +882,7 @@ pub fn AppLayout(
                         header {
                             flex-direction: column;
                             align-items: stretch;
-                            gap: 1rem;
+                            gap: 0.85rem;
                             margin-bottom: 1.25rem;
                             padding-bottom: 1rem;
                         }
@@ -894,14 +894,29 @@ pub fn AppLayout(
                             min-width: 100%;
                         }
                         .header-actions {
-                            display: flex;
+                            display: grid;
+                            grid-template-columns: repeat(4, 1fr);
                             gap: 0.5rem;
+                            width: 100%;
                         }
                         .btn-upload-trigger {
-                            flex: 2;
+                            grid-column: 1 / -1;
+                            width: 100%;
+                            justify-content: center;
+                            min-height: 48px;
+                            font-size: 0.95rem;
                         }
                         .btn-settings {
-                            flex: 1;
+                            min-height: 48px;
+                            padding: 0.5rem 0.25rem;
+                            font-size: 0.75rem;
+                            flex-direction: column;
+                            gap: 0.25rem;
+                            justify-content: center;
+                            border-radius: var(--md-sys-shape-corner-medium);
+                            background: var(--md-sys-color-surface-container);
+                            border: 1px solid var(--md-sys-color-outline-variant);
+                            text-align: center;
                         }
                         .catalog-controls {
                             flex-direction: column;
@@ -915,41 +930,95 @@ pub fn AppLayout(
                             flex: 1;
                             justify-content: center;
                         }
+                        .chip {
+                            min-height: 44px;
+                            padding: 0.5rem 1rem;
+                        }
                         .sort-group {
                             justify-content: space-between;
                         }
                         .sort-select {
                             flex: 1;
+                            min-height: 44px;
                         }
                         .book-grid {
                             grid-template-columns: repeat(2, minmax(0, 1fr));
                             gap: 0.75rem;
                         }
                         .cover-wrapper {
-                            max-height: 220px;
+                            max-height: 200px;
+                        }
+                        .card-actions .btn-details {
+                            display: none;
                         }
                         .card-actions {
-                            flex-direction: column;
-                            align-items: stretch;
+                            border-top: none;
+                            padding-top: 0.35rem;
+                            margin-top: auto;
                         }
                         .download-actions {
                             width: 100%;
+                            display: flex;
+                            gap: 0.35rem;
                         }
                         .download-actions .btn {
                             flex: 1;
+                            padding: 0.4rem 0.35rem;
+                            font-size: 0.75rem;
+                            min-height: 44px;
+                            justify-content: center;
+                        }
+                        .book-desc-preview {
+                            display: none;
                         }
                         .btn {
                             min-height: 44px;
                         }
+                        .book-modal-dialog {
+                            width: 95%;
+                            max-height: 92vh;
+                            margin: auto;
+                        }
+                        .modal-card {
+                            max-height: 92vh;
+                            display: flex;
+                            flex-direction: column;
+                        }
+                        .modal-header {
+                            padding: 1rem 1.25rem;
+                        }
                         .modal-body {
                             flex-direction: column;
                             align-items: center;
+                            padding: 1rem 1.25rem;
+                            overflow-y: auto;
+                            -webkit-overflow-scrolling: touch;
                         }
                         .modal-media {
-                            width: 130px;
+                            width: 120px;
                         }
                         .modal-cover, .modal-placeholder-cover {
-                            height: 180px;
+                            height: 165px;
+                        }
+                        .modal-actions {
+                            width: 100%;
+                            margin-top: 1rem;
+                        }
+                        .modal-file-action-row {
+                            width: 100%;
+                            display: grid !important;
+                            grid-template-columns: 1fr 1fr;
+                            gap: 0.5rem;
+                        }
+                        .modal-file-action-row .btn {
+                            min-height: 44px;
+                            width: 100%;
+                            justify-content: center;
+                            font-size: 0.775rem;
+                            padding: 0.45rem 0.25rem;
+                        }
+                        .modal-synopsis {
+                            max-height: 140px;
                         }
                     }
                     @media (prefers-reduced-motion: reduce) {
