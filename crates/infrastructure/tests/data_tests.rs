@@ -56,6 +56,16 @@ async fn test_sqlite_repositories_full_flow() {
 
     let search_none = book_repo.search("Zola").await.expect("Search no match");
     assert_eq!(search_none.len(), 0);
+
+    let mut updated_book = book.clone();
+    let author_zola = author_repo.get_or_create("Émile Zola").await.expect("Create Zola");
+    updated_book.update_metadata("Germinal", author_zola.id, Some("Roman naturaliste".to_string())).expect("Update valid");
+    book_repo.update(&updated_book).await.expect("Persist update");
+
+    let reloaded = book_repo.get_by_id(book.id).await.expect("Get book").expect("Book exists");
+    assert_eq!(reloaded.title, "Germinal");
+    assert_eq!(reloaded.author_id, author_zola.id);
+    assert_eq!(reloaded.description, Some("Roman naturaliste".to_string()));
 }
 
 #[tokio::test]

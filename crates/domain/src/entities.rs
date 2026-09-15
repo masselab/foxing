@@ -60,6 +60,26 @@ impl Book {
             created_at: Utc::now(),
         })
     }
+
+    pub fn update_metadata(
+        &mut self,
+        title: impl Into<String>,
+        author_id: Uuid,
+        description: Option<String>,
+    ) -> Result<(), DomainError> {
+        let title = title.into();
+        let trimmed_title = title.trim();
+        if trimmed_title.is_empty() {
+            return Err(DomainError::ValidationError(
+                "Book title cannot be empty or whitespace".to_string(),
+            ));
+        }
+
+        self.title = trimmed_title.to_string();
+        self.author_id = author_id;
+        self.description = description.map(|d| d.trim().to_string()).filter(|d| !d.is_empty());
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

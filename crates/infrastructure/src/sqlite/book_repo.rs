@@ -147,6 +147,26 @@ impl BookRepository for SqliteBookRepository {
         map_summary_rows(rows)
     }
 
+    async fn update(&self, book: &Book) -> Result<(), DomainError> {
+        sqlx::query(
+            r#"
+            UPDATE books
+            SET title = ?, author_id = ?, description = ?, cover_path = ?
+            WHERE id = ?
+            "#,
+        )
+        .bind(&book.title)
+        .bind(book.author_id.to_string())
+        .bind(&book.description)
+        .bind(&book.cover_path)
+        .bind(book.id.to_string())
+        .execute(&self.pool)
+        .await
+        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+
+        Ok(())
+    }
+
     async fn delete(&self, id: Uuid) -> Result<(), DomainError> {
         sqlx::query("DELETE FROM books WHERE id = ?")
             .bind(id.to_string())

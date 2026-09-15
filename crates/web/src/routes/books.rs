@@ -192,3 +192,27 @@ pub async fn compress_book(
     Ok(Json(summary))
 }
 
+#[derive(Debug, serde::Deserialize)]
+pub struct UpdateBookMetadataRequest {
+    pub title: String,
+    pub author_name: String,
+    pub description: Option<String>,
+}
+
+pub async fn update_book_metadata(
+    State(state): State<AppState>,
+    Path(book_id): Path<Uuid>,
+    Json(payload): Json<UpdateBookMetadataRequest>,
+) -> Result<impl IntoResponse, AppError> {
+    let updated = state
+        .update_book_metadata_use_case
+        .execute(
+            book_id,
+            payload.title,
+            payload.author_name,
+            payload.description,
+        )
+        .await?;
+    Ok(Json(updated))
+}
+

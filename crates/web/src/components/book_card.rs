@@ -5,6 +5,7 @@ use leptos::prelude::*;
 #[component]
 pub fn BookCard(book: BookSummary) -> impl IntoView {
     let title = book.title.clone();
+    let book_id_str = book.id.to_string();
     let modal_trigger_script = format!("document.getElementById('modal-{}').showModal()", book.id);
     let modal_aria_label = format!("Voir les détails de {}", title);
 
@@ -83,7 +84,7 @@ pub fn BookCard(book: BookSummary) -> impl IntoView {
     });
 
     view! {
-        <article class="book-card">
+        <article class="book-card" data-book-id=book_id_str>
             <div class="cover-wrapper" onclick={modal_trigger_script.clone()} style="cursor: pointer;">
                 {cover_view}
             </div>

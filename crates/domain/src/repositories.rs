@@ -22,6 +22,7 @@ pub trait BookRepository: Send + Sync {
         format: Option<BookFormat>,
         sort: BookSortOrder,
     ) -> Result<Vec<BookSummary>, DomainError>;
+    async fn update(&self, book: &Book) -> Result<(), DomainError>;
     async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
 }
 
