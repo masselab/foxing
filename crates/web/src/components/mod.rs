@@ -6,6 +6,7 @@ pub mod search_bar;
 pub mod settings;
 pub mod reader;
 pub mod auth_modal;
+pub mod opds_portal;
 
 pub use book_card::BookCard;
 pub use book_grid::BookGrid;
@@ -15,4 +16,5 @@ pub use search_bar::SearchBar;
 pub use settings::SettingsPage;
 pub use reader::ReaderPage;
 pub use auth_modal::AuthModal;
+pub use opds_portal::OpdsPortalPage;
 
