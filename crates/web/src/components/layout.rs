@@ -61,6 +61,22 @@ pub fn AppLayout(
         "chip"
     };
 
+    let label_all = if active_format == "all" || active_format.is_empty() {
+        "✓ Tous"
+    } else {
+        "Tous"
+    };
+    let label_epub = if active_format == "epub" {
+        "✓ EPUB"
+    } else {
+        "EPUB"
+    };
+    let label_pdf = if active_format == "pdf" {
+        "✓ PDF"
+    } else {
+        "PDF"
+    };
+
     let sort_url_recent = make_catalog_url(query.as_deref(), current_format.as_deref(), Some("recent"));
     let sort_url_title_asc = make_catalog_url(query.as_deref(), current_format.as_deref(), Some("title_asc"));
     let sort_url_title_desc = make_catalog_url(query.as_deref(), current_format.as_deref(), Some("title_desc"));
@@ -71,44 +87,68 @@ pub fn AppLayout(
             <head>
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-                <title>"Bibliothèque d'Ebooks"</title>
+                <title>"Bibliothèque d'Ebooks • Material Design 3"</title>
                 <style>
                     {r#"
                     :root {
-                        --bg-primary: #0b0f19;
-                        --bg-surface: #141c2e;
-                        --bg-surface-elevated: #1e293b;
-                        --bg-card: #131b2e;
-                        --border-subtle: #222f46;
-                        --border-default: #334155;
-                        --border-focus: #38bdf8;
-                        --text-primary: #f8fafc;
-                        --text-secondary: #94a3b8;
-                        --text-muted: #64748b;
-                        --accent: #38bdf8;
-                        --accent-hover: #0284c7;
-                        --accent-subtle: rgba(56, 189, 248, 0.12);
-                        --accent-border: rgba(56, 189, 248, 0.28);
-                        --success: #10b981;
-                        --radius-xs: 4px;
-                        --radius-sm: 8px;
-                        --radius-md: 12px;
-                        --radius-lg: 20px;
-                        --radius-xl: 24px;
-                        --radius-full: 9999px;
-                        --shadow-sm: 0 1px 3px 0 rgba(0, 0, 0, 0.3);
-                        --shadow-md: 0 4px 12px -2px rgba(0, 0, 0, 0.4), 0 2px 6px -1px rgba(0, 0, 0, 0.3);
-                        --shadow-lg: 0 12px 24px -4px rgba(0, 0, 0, 0.5), 0 4px 10px -2px rgba(0, 0, 0, 0.4);
-                        --shadow-xl: 0 24px 38px -6px rgba(0, 0, 0, 0.6), 0 8px 16px -4px rgba(0, 0, 0, 0.4);
-                        --elevation-1: var(--shadow-sm);
-                        --elevation-2: var(--shadow-md);
-                        --elevation-3: var(--shadow-xl);
-                        --font: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                        --md-sys-color-primary: #a8c7fa;
+                        --md-sys-color-on-primary: #083063;
+                        --md-sys-color-primary-container: #23477b;
+                        --md-sys-color-on-primary-container: #d3e3fd;
+                        --md-sys-color-surface: #111318;
+                        --md-sys-color-surface-dim: #111318;
+                        --md-sys-color-surface-bright: #37393e;
+                        --md-sys-color-surface-container-lowest: #0c0e13;
+                        --md-sys-color-surface-container-low: #191c20;
+                        --md-sys-color-surface-container: #1d2024;
+                        --md-sys-color-surface-container-high: #282a2f;
+                        --md-sys-color-surface-container-highest: #33353a;
+                        --md-sys-color-on-surface: #e2e2e9;
+                        --md-sys-color-on-surface-variant: #c4c6d0;
+                        --md-sys-color-outline: #8e9099;
+                        --md-sys-color-outline-variant: #44474f;
+                        --md-sys-color-secondary-container: #33435c;
+                        --md-sys-color-on-secondary-container: #d2e4ff;
+
+                        --bg-primary: var(--md-sys-color-surface);
+                        --bg-surface: var(--md-sys-color-surface-container-low);
+                        --bg-surface-elevated: var(--md-sys-color-surface-container-high);
+                        --bg-card: var(--md-sys-color-surface-container);
+                        --text-primary: var(--md-sys-color-on-surface);
+                        --text-secondary: var(--md-sys-color-on-surface-variant);
+                        --text-muted: var(--md-sys-color-outline);
+                        --accent: var(--md-sys-color-primary);
+                        --accent-hover: #b8d3ff;
+                        --accent-subtle: rgba(168, 199, 250, 0.14);
+                        --accent-border: rgba(168, 199, 250, 0.32);
+                        --border-subtle: var(--md-sys-color-outline-variant);
+                        --border-default: var(--md-sys-color-outline);
+                        --border-focus: var(--md-sys-color-primary);
+
+                        --md-sys-shape-corner-extra-small: 4px;
+                        --md-sys-shape-corner-small: 8px;
+                        --md-sys-shape-corner-medium: 12px;
+                        --md-sys-shape-corner-large: 16px;
+                        --md-sys-shape-corner-extra-large: 28px;
+                        --md-sys-shape-corner-full: 9999px;
+
+                        --radius-xs: var(--md-sys-shape-corner-extra-small);
+                        --radius-sm: var(--md-sys-shape-corner-small);
+                        --radius-md: var(--md-sys-shape-corner-medium);
+                        --radius-lg: var(--md-sys-shape-corner-large);
+                        --radius-xl: var(--md-sys-shape-corner-extra-large);
+                        --radius-full: var(--md-sys-shape-corner-full);
+
+                        --elevation-1: 0 1px 3px 1px rgba(0, 0, 0, 0.15), 0 1px 2px 0 rgba(0, 0, 0, 0.3);
+                        --elevation-2: 0 2px 6px 2px rgba(0, 0, 0, 0.15), 0 1px 2px 0 rgba(0, 0, 0, 0.3);
+                        --elevation-3: 0 4px 8px 3px rgba(0, 0, 0, 0.15), 0 1px 3px 0 rgba(0, 0, 0, 0.3);
+
+                        --font: Roboto, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
                     }
                     * { box-sizing: border-box; margin: 0; padding: 0; }
                     body {
-                        background-color: var(--bg-primary);
-                        color: var(--text-primary);
+                        background-color: var(--md-sys-color-surface);
+                        color: var(--md-sys-color-on-surface);
                         font-family: var(--font);
                         line-height: 1.5;
                         padding: 1.5rem;
@@ -121,7 +161,7 @@ pub fn AppLayout(
                     input:focus-visible,
                     select:focus-visible,
                     a:focus-visible {
-                        outline: 2px solid var(--accent);
+                        outline: 2px solid var(--md-sys-color-primary);
                         outline-offset: 2px;
                     }
                     .container {
@@ -138,7 +178,7 @@ pub fn AppLayout(
                         align-items: center;
                         gap: 1.5rem;
                         padding-bottom: 1.25rem;
-                        border-bottom: 1px solid var(--border-subtle);
+                        border-bottom: 1px solid var(--md-sys-color-outline-variant);
                         margin-bottom: 1.75rem;
                         flex-wrap: wrap;
                     }
@@ -153,7 +193,7 @@ pub fn AppLayout(
                     .brand {
                         font-size: 1.45rem;
                         font-weight: 800;
-                        color: var(--text-primary);
+                        color: var(--md-sys-color-on-surface);
                         letter-spacing: -0.025em;
                         display: flex;
                         align-items: center;
@@ -161,7 +201,7 @@ pub fn AppLayout(
                     }
                     .header-center {
                         flex: 1;
-                        max-width: 480px;
+                        max-width: 500px;
                         min-width: 240px;
                     }
                     .header-actions {
@@ -179,49 +219,48 @@ pub fn AppLayout(
                         font-size: 0.875rem;
                         font-weight: 600;
                         line-height: 1;
-                        border-radius: var(--radius-sm);
+                        border-radius: var(--md-sys-shape-corner-full);
                         min-height: 44px;
-                        padding: 0.625rem 1.25rem;
+                        padding: 0.625rem 1.35rem;
                         cursor: pointer;
                         text-decoration: none;
                         border: 1px solid transparent;
-                        transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+                        transition: all 0.2s cubic-bezier(0.2, 0, 0, 1);
                         white-space: nowrap;
                     }
                     .btn-primary {
-                        background: var(--accent);
-                        color: #0b0f19;
-                        border-color: var(--accent);
-                        box-shadow: var(--shadow-sm);
+                        background: var(--md-sys-color-primary);
+                        color: var(--md-sys-color-on-primary);
+                        border-color: var(--md-sys-color-primary);
+                        box-shadow: var(--elevation-1);
                     }
                     .btn-primary:hover {
                         background: var(--accent-hover);
                         border-color: var(--accent-hover);
-                        color: #ffffff;
+                        box-shadow: var(--elevation-2);
                         transform: translateY(-1px);
-                        box-shadow: var(--shadow-md);
                     }
                     .btn-secondary {
-                        background: var(--accent-subtle);
-                        color: var(--accent);
-                        border-color: var(--accent-border);
+                        background: var(--md-sys-color-secondary-container);
+                        color: var(--md-sys-color-on-secondary-container);
+                        border-color: transparent;
                     }
                     .btn-secondary:hover {
-                        background: rgba(56, 189, 248, 0.2);
-                        border-color: var(--accent);
+                        background: var(--md-sys-color-primary-container);
+                        color: var(--md-sys-color-on-primary-container);
                     }
                     .btn-ghost {
-                        background: var(--bg-surface-elevated);
-                        color: var(--text-primary);
-                        border-color: var(--border-default);
+                        background: var(--md-sys-color-surface-container-high);
+                        color: var(--md-sys-color-on-surface);
+                        border-color: var(--md-sys-color-outline-variant);
                     }
                     .btn-ghost:hover {
-                        border-color: var(--accent);
-                        color: var(--accent);
+                        border-color: var(--md-sys-color-primary);
+                        color: var(--md-sys-color-primary);
                     }
                     .btn-sm {
                         min-height: 44px;
-                        padding: 0.45rem 0.85rem;
+                        padding: 0.45rem 1rem;
                         font-size: 0.825rem;
                     }
                     .hidden-form {
@@ -235,9 +274,9 @@ pub fn AppLayout(
                         bottom: 0;
                         width: 100vw;
                         height: 100vh;
-                        background: rgba(11, 15, 25, 0.88);
-                        backdrop-filter: blur(8px);
-                        -webkit-backdrop-filter: blur(8px);
+                        background: rgba(17, 19, 24, 0.88);
+                        backdrop-filter: blur(10px);
+                        -webkit-backdrop-filter: blur(10px);
                         z-index: 9999;
                         display: flex;
                         align-items: center;
@@ -245,17 +284,17 @@ pub fn AppLayout(
                         padding: 2rem;
                     }
                     .dropzone-modal {
-                        background: var(--bg-surface);
-                        border: 2px dashed var(--accent);
-                        border-radius: var(--radius-xl);
+                        background: var(--md-sys-color-surface-container-high);
+                        border: 2px dashed var(--md-sys-color-primary);
+                        border-radius: var(--md-sys-shape-corner-extra-large);
                         padding: 3.5rem 2.5rem;
                         text-align: center;
                         display: flex;
                         flex-direction: column;
                         align-items: center;
                         gap: 1rem;
-                        box-shadow: var(--shadow-xl);
-                        max-width: 500px;
+                        box-shadow: var(--elevation-3);
+                        max-width: 520px;
                         width: 100%;
                     }
                     .dropzone-icon {
@@ -263,25 +302,25 @@ pub fn AppLayout(
                         line-height: 1;
                     }
                     .dropzone-title {
-                        font-size: 1.4rem;
+                        font-size: 1.45rem;
                         font-weight: 700;
-                        color: var(--text-primary);
+                        color: var(--md-sys-color-on-surface);
                         letter-spacing: -0.015em;
                     }
                     .dropzone-desc {
                         font-size: 0.95rem;
-                        color: var(--text-secondary);
+                        color: var(--md-sys-color-on-surface-variant);
                         max-width: 45ch;
                     }
                     .dropzone-pill {
                         display: inline-block;
-                        padding: 0.35rem 0.85rem;
-                        background: var(--accent-subtle);
+                        padding: 0.4rem 1rem;
+                        background: var(--md-sys-color-secondary-container);
                         border: 1px solid var(--accent-border);
-                        color: var(--accent);
-                        font-size: 0.8rem;
+                        color: var(--md-sys-color-on-secondary-container);
+                        font-size: 0.825rem;
                         font-weight: 600;
-                        border-radius: var(--radius-full);
+                        border-radius: var(--md-sys-shape-corner-full);
                     }
                     .search-island {
                         width: 100%;
@@ -290,29 +329,30 @@ pub fn AppLayout(
                         display: flex;
                         align-items: center;
                         width: 100%;
-                        background: var(--bg-surface);
-                        border: 1px solid var(--border-default);
-                        border-radius: var(--radius-full);
+                        background: var(--md-sys-color-surface-container-high);
+                        border: 1px solid var(--md-sys-color-outline-variant);
+                        border-radius: var(--md-sys-shape-corner-full);
                         overflow: hidden;
-                        box-shadow: var(--shadow-sm);
-                        transition: border-color 0.2s, box-shadow 0.2s;
-                        padding-left: 0.85rem;
+                        box-shadow: var(--elevation-1);
+                        transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s;
+                        padding-left: 1rem;
                     }
                     .search-form:focus-within {
-                        border-color: var(--accent);
+                        background: var(--md-sys-color-surface-container-highest);
+                        border-color: var(--md-sys-color-primary);
                         box-shadow: 0 0 0 3px var(--accent-subtle);
                     }
                     .search-icon {
-                        font-size: 0.95rem;
-                        color: var(--text-muted);
-                        margin-right: 0.25rem;
+                        font-size: 1rem;
+                        color: var(--md-sys-color-on-surface-variant);
+                        margin-right: 0.35rem;
                     }
                     .search-input {
                         flex: 1;
                         background: transparent;
                         border: none;
-                        padding: 0.65rem 0.75rem;
-                        color: var(--text-primary);
+                        padding: 0.7rem 0.75rem;
+                        color: var(--md-sys-color-on-surface);
                         font-size: 1rem;
                         font-family: inherit;
                         min-height: 44px;
@@ -323,10 +363,10 @@ pub fn AppLayout(
                     .btn-search {
                         background: transparent;
                         border: none;
-                        padding: 0 0.85rem;
+                        padding: 0 1rem;
                         cursor: pointer;
                         font-size: 1rem;
-                        color: var(--text-secondary);
+                        color: var(--md-sys-color-on-surface-variant);
                         min-height: 44px;
                         display: inline-flex;
                         align-items: center;
@@ -334,7 +374,7 @@ pub fn AppLayout(
                         transition: color 0.15s;
                     }
                     .btn-search:hover {
-                        color: var(--accent);
+                        color: var(--md-sys-color-primary);
                     }
                     .kbd-hint {
                         display: inline-flex;
@@ -343,13 +383,13 @@ pub fn AppLayout(
                         font-size: 0.7rem;
                         font-family: inherit;
                         font-weight: 700;
-                        color: var(--text-muted);
-                        background: var(--bg-surface-elevated);
-                        border: 1px solid var(--border-default);
-                        border-radius: var(--radius-xs);
-                        padding: 0.1rem 0.35rem;
-                        min-width: 18px;
-                        height: 18px;
+                        color: var(--md-sys-color-outline);
+                        background: var(--md-sys-color-surface-container-highest);
+                        border: 1px solid var(--md-sys-color-outline-variant);
+                        border-radius: var(--md-sys-shape-corner-extra-small);
+                        padding: 0.15rem 0.4rem;
+                        min-width: 20px;
+                        height: 20px;
                         line-height: 1;
                     }
                     .catalog-controls {
@@ -369,40 +409,42 @@ pub fn AppLayout(
                     }
                     .filter-label, .sort-label {
                         font-size: 0.85rem;
-                        color: var(--text-muted);
+                        color: var(--md-sys-color-on-surface-variant);
                         font-weight: 600;
                     }
                     .filter-chips {
                         display: inline-flex;
-                        background: var(--bg-surface);
+                        background: var(--md-sys-color-surface-container-low);
                         padding: 4px;
-                        border-radius: var(--radius-full);
-                        border: 1px solid var(--border-subtle);
-                        gap: 3px;
+                        border-radius: var(--md-sys-shape-corner-full);
+                        border: 1px solid var(--md-sys-color-outline-variant);
+                        gap: 4px;
                     }
                     .chip {
                         display: inline-flex;
                         align-items: center;
                         justify-content: center;
-                        padding: 0.35rem 0.95rem;
-                        border-radius: var(--radius-full);
+                        padding: 0.4rem 1.1rem;
+                        border-radius: var(--md-sys-shape-corner-full);
                         font-size: 0.825rem;
                         font-weight: 600;
                         text-decoration: none;
-                        color: var(--text-secondary);
+                        color: var(--md-sys-color-on-surface-variant);
                         background: transparent;
                         border: 1px solid transparent;
-                        transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+                        transition: all 0.2s cubic-bezier(0.2, 0, 0, 1);
                         min-height: 36px;
                     }
                     .chip:hover {
-                        color: var(--text-primary);
+                        color: var(--md-sys-color-on-surface);
+                        background: var(--md-sys-color-surface-container-high);
                     }
                     .chip.active {
-                        color: #0b0f19;
-                        background: var(--accent);
+                        color: var(--md-sys-color-on-secondary-container);
+                        background: var(--md-sys-color-secondary-container);
+                        border-color: var(--accent-border);
                         font-weight: 700;
-                        box-shadow: var(--shadow-sm);
+                        box-shadow: var(--elevation-1);
                     }
                     .sort-group {
                         display: flex;
@@ -410,10 +452,10 @@ pub fn AppLayout(
                         gap: 0.6rem;
                     }
                     .sort-select {
-                        background: var(--bg-surface);
-                        color: var(--text-primary);
-                        border: 1px solid var(--border-default);
-                        border-radius: var(--radius-sm);
+                        background: var(--md-sys-color-surface-container-high);
+                        color: var(--md-sys-color-on-surface);
+                        border: 1px solid var(--md-sys-color-outline-variant);
+                        border-radius: var(--md-sys-shape-corner-small);
                         padding: 0.45rem 1rem;
                         font-size: 0.85rem;
                         font-family: inherit;
@@ -423,53 +465,54 @@ pub fn AppLayout(
                         transition: border-color 0.2s, box-shadow 0.2s;
                     }
                     .sort-select:hover {
-                        border-color: var(--accent);
+                        border-color: var(--md-sys-color-primary);
                     }
                     .sort-select:focus {
-                        border-color: var(--accent);
+                        border-color: var(--md-sys-color-primary);
                         outline: none;
                         box-shadow: 0 0 0 2px var(--accent-subtle);
                     }
                     .book-grid {
                         display: grid;
-                        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+                        grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
                         gap: 1.5rem;
                     }
                     .book-card {
-                        background: var(--bg-card);
-                        border: 1px solid var(--border-subtle);
-                        border-radius: var(--radius-lg);
+                        background: var(--md-sys-color-surface-container-low);
+                        border: 1px solid var(--md-sys-color-outline-variant);
+                        border-radius: var(--md-sys-shape-corner-large);
                         overflow: hidden;
                         display: flex;
                         flex-direction: column;
-                        box-shadow: var(--shadow-sm);
-                        transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.2s;
+                        box-shadow: var(--elevation-1);
+                        transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.2s cubic-bezier(0.2, 0, 0, 1), background-color 0.2s;
                         padding: 0.75rem;
                         cursor: pointer;
                     }
                     .book-card:hover {
                         transform: translateY(-4px);
-                        box-shadow: var(--shadow-lg);
-                        border-color: rgba(56, 189, 248, 0.4);
+                        background: var(--md-sys-color-surface-container-high);
+                        box-shadow: var(--elevation-2);
+                        border-color: var(--md-sys-color-outline);
                     }
                     .cover-wrapper {
                         width: 100%;
                         aspect-ratio: 2 / 3;
                         max-height: 280px;
-                        background: #060911;
-                        border-radius: var(--radius-sm);
+                        background: var(--md-sys-color-surface-container-lowest);
+                        border-radius: var(--md-sys-shape-corner-medium);
                         display: flex;
                         align-items: center;
                         justify-content: center;
                         overflow: hidden;
                         margin-bottom: 0.75rem;
-                        box-shadow: var(--shadow-sm);
+                        box-shadow: var(--elevation-1);
                     }
                     .book-cover {
                         width: 100%;
                         height: 100%;
                         object-fit: cover;
-                        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+                        transition: transform 0.3s cubic-bezier(0.2, 0, 0, 1);
                     }
                     .book-card:hover .book-cover {
                         transform: scale(1.03);
@@ -479,16 +522,16 @@ pub fn AppLayout(
                         flex-direction: column;
                         align-items: center;
                         gap: 0.5rem;
-                        color: var(--text-muted);
+                        color: var(--md-sys-color-outline);
                     }
                     .placeholder-cover .icon { font-size: 3rem; }
                     .placeholder-cover .format-badge {
                         font-size: 0.7rem;
                         font-weight: 700;
-                        background: var(--border-subtle);
-                        color: var(--text-secondary);
+                        background: var(--md-sys-color-surface-container-highest);
+                        color: var(--md-sys-color-on-surface-variant);
                         padding: 0.2rem 0.5rem;
-                        border-radius: var(--radius-xs);
+                        border-radius: var(--md-sys-shape-corner-extra-small);
                         letter-spacing: 0.05em;
                     }
                     .card-format-tags {
@@ -499,10 +542,10 @@ pub fn AppLayout(
                     .card-format-tag {
                         font-size: 0.65rem;
                         font-weight: 700;
-                        padding: 0.18rem 0.5rem;
-                        border-radius: var(--radius-full);
-                        background: var(--accent-subtle);
-                        color: var(--accent);
+                        padding: 0.2rem 0.55rem;
+                        border-radius: var(--md-sys-shape-corner-full);
+                        background: var(--md-sys-color-secondary-container);
+                        color: var(--md-sys-color-on-secondary-container);
                         border: 1px solid var(--accent-border);
                         letter-spacing: 0.04em;
                         text-transform: uppercase;
@@ -517,7 +560,7 @@ pub fn AppLayout(
                         font-weight: 700;
                         line-height: 1.35;
                         margin-bottom: 0.25rem;
-                        color: var(--text-primary);
+                        color: var(--md-sys-color-on-surface);
                         display: -webkit-box;
                         -webkit-line-clamp: 2;
                         -webkit-box-orient: vertical;
@@ -526,10 +569,10 @@ pub fn AppLayout(
                         transition: color 0.15s;
                     }
                     .book-title:hover {
-                        color: var(--accent);
+                        color: var(--md-sys-color-primary);
                     }
                     .book-author {
-                        color: var(--text-secondary);
+                        color: var(--md-sys-color-on-surface-variant);
                         font-size: 0.825rem;
                         font-weight: 500;
                         margin-bottom: 0.5rem;
@@ -539,7 +582,7 @@ pub fn AppLayout(
                     }
                     .book-desc-preview {
                         font-size: 0.8rem;
-                        color: var(--text-muted);
+                        color: var(--md-sys-color-outline);
                         line-height: 1.45;
                         margin-bottom: 0.75rem;
                         max-width: 65ch;
@@ -554,7 +597,7 @@ pub fn AppLayout(
                         gap: 0.5rem;
                         margin-top: auto;
                         padding-top: 0.5rem;
-                        border-top: 1px solid var(--border-subtle);
+                        border-top: 1px solid var(--md-sys-color-outline-variant);
                     }
                     .card-actions .btn-details {
                         flex: 1;
@@ -570,43 +613,43 @@ pub fn AppLayout(
                     }
                     .book-modal-dialog {
                         border: none;
-                        border-radius: var(--radius-xl);
+                        border-radius: var(--md-sys-shape-corner-extra-large);
                         background: transparent;
                         padding: 0;
                         max-width: 680px;
                         width: 92%;
                         margin: auto;
-                        box-shadow: var(--shadow-xl);
+                        box-shadow: var(--elevation-3);
                     }
                     .book-modal-dialog::backdrop {
-                        background: rgba(11, 15, 25, 0.85);
-                        backdrop-filter: blur(8px);
+                        background: rgba(12, 14, 19, 0.85);
+                        backdrop-filter: blur(10px);
                     }
                     .modal-card {
-                        background: var(--bg-surface);
-                        border: 1px solid var(--border-default);
-                        border-radius: var(--radius-xl);
+                        background: var(--md-sys-color-surface-container-high);
+                        border: 1px solid var(--md-sys-color-outline-variant);
+                        border-radius: var(--md-sys-shape-corner-extra-large);
                         overflow: hidden;
-                        color: var(--text-primary);
+                        color: var(--md-sys-color-on-surface);
                     }
                     .modal-header {
                         display: flex;
                         justify-content: space-between;
                         align-items: center;
-                        padding: 1.25rem 1.5rem;
-                        border-bottom: 1px solid var(--border-subtle);
+                        padding: 1.25rem 1.75rem;
+                        border-bottom: 1px solid var(--md-sys-color-outline-variant);
                     }
                     .modal-title {
-                        font-size: 1.25rem;
+                        font-size: 1.35rem;
                         font-weight: 700;
-                        color: var(--text-primary);
+                        color: var(--md-sys-color-on-surface);
                         margin: 0;
                         letter-spacing: -0.015em;
                     }
                     .btn-modal-close {
                         background: transparent;
                         border: none;
-                        color: var(--text-muted);
+                        color: var(--md-sys-color-on-surface-variant);
                         font-size: 1rem;
                         cursor: pointer;
                         min-width: 44px;
@@ -615,19 +658,19 @@ pub fn AppLayout(
                         align-items: center;
                         gap: 0.4rem;
                         justify-content: center;
-                        border-radius: var(--radius-sm);
+                        border-radius: var(--md-sys-shape-corner-full);
                         padding: 0.4rem 0.6rem;
                         transition: color 0.15s, background-color 0.15s;
                     }
                     .btn-modal-close:hover {
-                        color: var(--text-primary);
-                        background-color: var(--bg-surface-elevated);
+                        color: var(--md-sys-color-on-surface);
+                        background-color: var(--md-sys-color-surface-container-highest);
                     }
                     .modal-body {
                         display: flex;
                         flex-direction: row;
                         gap: 1.5rem;
-                        padding: 1.5rem;
+                        padding: 1.75rem;
                     }
                     .modal-media {
                         width: 170px;
@@ -637,20 +680,20 @@ pub fn AppLayout(
                         width: 100%;
                         height: 235px;
                         object-fit: cover;
-                        border-radius: var(--radius-sm);
-                        box-shadow: var(--shadow-md);
+                        border-radius: var(--md-sys-shape-corner-medium);
+                        box-shadow: var(--elevation-2);
                     }
                     .modal-placeholder-cover {
                         width: 100%;
                         height: 235px;
-                        background: #060911;
-                        border-radius: var(--radius-sm);
+                        background: var(--md-sys-color-surface-container-lowest);
+                        border-radius: var(--md-sys-shape-corner-medium);
                         display: flex;
                         flex-direction: column;
                         align-items: center;
                         justify-content: center;
                         gap: 0.5rem;
-                        color: var(--text-muted);
+                        color: var(--md-sys-color-outline);
                     }
                     .modal-placeholder-cover .icon { font-size: 3rem; }
                     .modal-info {
@@ -663,24 +706,24 @@ pub fn AppLayout(
                         margin-bottom: 0.4rem;
                     }
                     .meta-label {
-                        color: var(--text-muted);
+                        color: var(--md-sys-color-on-surface-variant);
                     }
                     .meta-value {
-                        color: var(--text-primary);
+                        color: var(--md-sys-color-on-surface);
                         font-weight: 600;
                     }
                     .modal-synopsis {
                         margin-top: 0.85rem;
-                        padding: 0.85rem;
-                        background: var(--bg-primary);
-                        border: 1px solid var(--border-subtle);
-                        border-radius: var(--radius-sm);
+                        padding: 1rem;
+                        background: var(--md-sys-color-surface-container);
+                        border: 1px solid var(--md-sys-color-outline-variant);
+                        border-radius: var(--md-sys-shape-corner-medium);
                         max-height: 180px;
                         overflow-y: auto;
                     }
                     .modal-synopsis h4 {
                         font-size: 0.75rem;
-                        color: var(--accent);
+                        color: var(--md-sys-color-primary);
                         margin-bottom: 0.4rem;
                         text-transform: uppercase;
                         letter-spacing: 0.05em;
@@ -689,17 +732,17 @@ pub fn AppLayout(
                     .synopsis-text {
                         font-size: 0.875rem;
                         line-height: 1.6;
-                        color: var(--text-secondary);
+                        color: var(--md-sys-color-on-surface-variant);
                         white-space: pre-line;
                         max-width: 65ch;
                     }
                     .modal-synopsis-empty p {
                         font-size: 0.85rem;
-                        color: var(--text-muted);
+                        color: var(--md-sys-color-outline);
                         font-style: italic;
                     }
                     .modal-actions {
-                        margin-top: 1.25rem;
+                        margin-top: 1.5rem;
                         display: flex;
                         gap: 0.75rem;
                         flex-wrap: wrap;
@@ -707,10 +750,10 @@ pub fn AppLayout(
                     .empty-state {
                         text-align: center;
                         padding: 4rem 1.5rem;
-                        background: var(--bg-surface);
-                        border: 1px dashed var(--border-default);
-                        border-radius: var(--radius-lg);
-                        box-shadow: var(--shadow-sm);
+                        background: var(--md-sys-color-surface-container-low);
+                        border: 1px dashed var(--md-sys-color-outline-variant);
+                        border-radius: var(--md-sys-shape-corner-large);
+                        box-shadow: var(--elevation-1);
                         display: flex;
                         flex-direction: column;
                         align-items: center;
@@ -720,17 +763,17 @@ pub fn AppLayout(
                     }
                     .empty-icon { font-size: 3.5rem; display: block; }
                     .empty-state h2 {
-                        font-size: 1.25rem;
+                        font-size: 1.35rem;
                         font-weight: 700;
-                        color: var(--text-primary);
+                        color: var(--md-sys-color-on-surface);
                     }
                     .empty-state p {
-                        color: var(--text-secondary);
+                        color: var(--md-sys-color-on-surface-variant);
                         font-size: 0.95rem;
                         max-width: 50ch;
                     }
                     .empty-actions {
-                        margin-top: 0.5rem;
+                        margin-top: 0.75rem;
                     }
                     @media (max-width: 640px) {
                         body {
@@ -820,11 +863,11 @@ pub fn AppLayout(
                     }
                     footer {
                         text-align: center;
-                        color: var(--text-muted);
+                        color: var(--md-sys-color-outline);
                         font-size: 0.85rem;
                         margin-top: auto;
                         padding-top: 2.5rem;
-                        border-top: 1px solid var(--border-subtle);
+                        border-top: 1px solid var(--md-sys-color-outline-variant);
                     }
                     "#}
                 </style>
@@ -888,9 +931,9 @@ pub fn AppLayout(
                             <div class="filter-group" role="group" aria-label="Filtrer par format">
                                 <span class="filter-label">"Format :"</span>
                                 <div class="filter-chips">
-                                    <a href={url_all} class={class_all} aria-label="Tous les formats">"Tous"</a>
-                                    <a href={url_epub} class={class_epub} aria-label="Format EPUB uniquement">"EPUB"</a>
-                                    <a href={url_pdf} class={class_pdf} aria-label="Format PDF uniquement">"PDF"</a>
+                                    <a href={url_all} class={class_all} aria-label="Tous les formats">{label_all}</a>
+                                    <a href={url_epub} class={class_epub} aria-label="Format EPUB uniquement">{label_epub}</a>
+                                    <a href={url_pdf} class={class_pdf} aria-label="Format PDF uniquement">{label_pdf}</a>
                                 </div>
                             </div>
                             <div class="sort-group">
