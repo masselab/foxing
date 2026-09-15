@@ -308,3 +308,125 @@ async fn test_opds_basic_auth_protection() {
         .unwrap();
     assert_eq!(valid_resp.status(), StatusCode::OK);
 }
+
+#[tokio::test]
+async fn test_opds_html_portal_and_content_negotiation() {
+    let (app, book_repo, author_repo, _, _) = create_test_app().await;
+
+    let author = author_repo.get_or_create("Test Author").await.unwrap();
+    let book = Book::new(
+        "Kindle Reader Guide".to_string(),
+        author.id,
+        None,
+        None,
+    )
+    .unwrap();
+    book_repo.insert(&book).await.unwrap();
+
+    let html_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/opds")
+                .header("Accept", "text/html,application/xhtml+xml")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(html_resp.status(), StatusCode::OK);
+    let html_content_type = html_resp
+        .headers()
+        .get("content-type")
+        .unwrap()
+        .to_str()
+        .unwrap();
+    assert!(html_content_type.contains("text/html"));
+    let html_body = String::from_utf8(
+        html_resp
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(html_body.contains("Guide Amazon Kindle"));
+    assert!(html_body.contains("Kindle Reader Guide"));
+
+    let xml_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/opds")
+                .header("Accept", "application/atom+xml")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(xml_resp.status(), StatusCode::OK);
+    let xml_content_type = xml_resp
+        .headers()
+        .get("content-type")
+        .unwrap()
+        .to_str()
+        .unwrap();
+    assert!(xml_content_type.contains("application/atom+xml"));
+    let xml_body = String::from_utf8(
+        xml_resp
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(xml_body.contains("<feed xmlns=\"http://www.w3.org/2005/Atom\""));
+
+    let query_xml_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/opds?format=xml")
+                .header("Accept", "text/html")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(query_xml_resp.status(), StatusCode::OK);
+    let query_content_type = query_xml_resp
+        .headers()
+        .get("content-type")
+        .unwrap()
+        .to_str()
+        .unwrap();
+    assert!(query_content_type.contains("application/atom+xml"));
+
+    let kindle_resp = app
+        .oneshot(
+            Request::builder()
+                .uri("/kindle")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(kindle_resp.status(), StatusCode::OK);
+    let kindle_body = String::from_utf8(
+        kindle_resp
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(kindle_body.contains("Guide Amazon Kindle"));
+    assert!(kindle_body.contains("Kindle Reader Guide"));
+}
+

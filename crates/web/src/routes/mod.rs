@@ -14,6 +14,8 @@ pub fn app_router(state: AppState) -> Router {
         .route("/reader/:file_id", get(page::render_reader_page))
         .route("/settings/plugins", get(page::render_settings_page))
         .route("/opds", get(opds::root_opds_catalog))
+        .route("/opds/portal", get(opds::kindle_portal))
+        .route("/kindle", get(opds::kindle_portal))
         .route("/opds/books", get(opds::all_books_opds))
         .route("/opds/recent", get(opds::recent_books_opds))
         .route("/opds/search", get(opds::search_books_opds))

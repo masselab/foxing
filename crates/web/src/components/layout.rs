@@ -670,25 +670,52 @@ pub fn AppLayout(
                         -webkit-box-orient: vertical;
                         overflow: hidden;
                     }
-                    .card-actions {
+                    .card-meta-row {
                         display: flex;
+                        justify-content: space-between;
                         align-items: center;
-                        gap: 0.5rem;
+                        width: 100%;
+                        margin-bottom: 0.25rem;
+                    }
+                    .btn-card-info {
+                        background: transparent;
+                        border: none;
+                        color: var(--md-sys-color-on-surface-variant);
+                        font-size: 0.95rem;
+                        cursor: pointer;
+                        padding: 0.25rem 0.4rem;
+                        border-radius: var(--md-sys-shape-corner-full);
+                        display: inline-flex;
+                        align-items: center;
+                        justify-content: center;
+                        min-width: 36px;
+                        min-height: 36px;
+                        transition: color 0.15s, background-color 0.15s;
+                    }
+                    .btn-card-info:hover {
+                        color: var(--md-sys-color-primary);
+                        background-color: var(--md-sys-color-surface-container-highest);
+                    }
+                    .card-actions {
+                        display: grid;
+                        grid-template-columns: 1fr 1fr;
+                        gap: 0.4rem;
+                        width: 100%;
                         margin-top: auto;
                         padding-top: 0.5rem;
                         border-top: 1px solid var(--md-sys-color-outline-variant);
                     }
-                    .card-actions .btn-details {
-                        flex: 1;
+                    .card-actions-single {
+                        grid-template-columns: 1fr;
                     }
-                    .download-actions {
-                        display: flex;
-                        gap: 0.35rem;
-                        flex: 1;
-                    }
-                    .download-actions .btn {
-                        flex: 1;
+                    .card-actions .btn {
                         min-width: 0;
+                        width: 100%;
+                        justify-content: center;
+                        text-align: center;
+                        padding: 0.45rem 0.5rem;
+                        font-size: 0.8rem;
+                        min-height: 44px;
                     }
                     .book-modal-dialog {
                         border: none;
@@ -948,21 +975,21 @@ pub fn AppLayout(
                         .cover-wrapper {
                             max-height: 200px;
                         }
-                        .card-actions .btn-details {
-                            display: none;
-                        }
                         .card-actions {
+                            display: grid;
+                            grid-template-columns: 1fr 1fr;
+                            gap: 0.35rem;
+                            width: 100%;
                             border-top: none;
                             padding-top: 0.35rem;
                             margin-top: auto;
                         }
-                        .download-actions {
-                            width: 100%;
-                            display: flex;
-                            gap: 0.35rem;
+                        .card-actions-single {
+                            grid-template-columns: 1fr;
                         }
-                        .download-actions .btn {
-                            flex: 1;
+                        .card-actions .btn {
+                            min-width: 0;
+                            width: 100%;
                             padding: 0.4rem 0.35rem;
                             font-size: 0.75rem;
                             min-height: 44px;
@@ -1094,9 +1121,9 @@ pub fn AppLayout(
                                 <span aria-hidden="true">"⚙️"</span>
                                 <span>"Plugins"</span>
                             </a>
-                            <a href="/opds" class="btn btn-ghost btn-settings" aria-label="Catalogue OPDS pour liseuses" title="Catalogue OPDS pour Moon+ Reader, FBReader, Thorium">
-                                <span aria-hidden="true">"📡"</span>
-                                <span>"OPDS"</span>
+                            <a href="/opds" class="btn btn-ghost btn-settings" aria-label="Synchroniser avec une liseuse Kindle ou OPDS" title="Guide et synchronisation Kindle, Kobo, Moon+ Reader">
+                                <span aria-hidden="true">"📖"</span>
+                                <span>"Liseuse / Kindle"</span>
                             </a>
                             <button
                                 type="button"
@@ -1242,22 +1269,31 @@ pub fn AppLayout(
                             }
 
                             var formatBadges = '';
-                            var downloadLinks = '';
                             var modalActionLinks = '';
 
                             for (var i = 0; i < book.file_ids.length; i++) {
                                 var fileId = book.file_ids[i];
                                 var format = book.formats[i] || 'EBOOK';
                                 formatBadges += '<span class="card-format-tag">' + format + '</span>';
-                                if (i === 0) {
-                                    downloadLinks += '<a href="/reader/' + fileId + '" class="btn btn-secondary btn-sm btn-read" aria-label="Lire ' + title + '"><span aria-hidden="true">📖 </span>Lire</a>';
-                                }
-                                downloadLinks += '<a href="/api/books/' + fileId + '/download" class="btn btn-secondary btn-sm btn-download" download aria-label="Télécharger ' + title + ' au format ' + format + '"><span aria-hidden="true">📥 </span>' + format + '</a>';
                                 modalActionLinks += '<div class="modal-file-action-row" style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">' +
                                     '<a href="/reader/' + fileId + '" class="btn btn-primary btn-read-modal" aria-label="Lire ' + title + ' en ligne"><span aria-hidden="true">📖 </span>Lire (' + format + ')</a>' +
                                     '<a href="/api/books/' + fileId + '/download" class="btn btn-ghost btn-download-modal" download aria-label="Télécharger ' + title + ' au format ' + format + '"><span aria-hidden="true">📥 </span>Télécharger (' + format + ')</a>' +
                                     '<button type="button" class="btn btn-ghost btn-sm btn-compress-modal" onclick="compressBookFile(\'' + fileId + '\', this)" title="Optimiser et réduire la taille"><span aria-hidden="true">🗜️ </span>Optimiser</button>' +
                                     '<button type="button" class="btn btn-ghost btn-sm btn-send-modal" onclick="sendBookToDevice(\'' + fileId + '\', \'' + title.replace(/'/g, "\\'") + '\', this)" title="Envoyer vers une liseuse Kindle ou Kobo"><span aria-hidden="true">📱 </span>Liseuse</button>' +
+                                    '</div>';
+                            }
+
+                            var primaryFileId = book.file_ids && book.file_ids.length > 0 ? book.file_ids[0] : null;
+                            var primaryFormat = book.formats && book.formats.length > 0 ? book.formats[0] : 'EBOOK';
+                            var cardActionRow = '';
+                            if (primaryFileId) {
+                                cardActionRow = '<div class="card-actions">' +
+                                    '<a href="/reader/' + primaryFileId + '" class="btn btn-secondary btn-sm btn-read" aria-label="Lire ' + title + '"><span aria-hidden="true">📖 </span>Lire</a>' +
+                                    '<a href="/api/books/' + primaryFileId + '/download" class="btn btn-secondary btn-sm btn-download" download aria-label="Télécharger ' + title + ' au format ' + primaryFormat + '"><span aria-hidden="true">📥 </span>' + primaryFormat + '</a>' +
+                                    '</div>';
+                            } else {
+                                cardActionRow = '<div class="card-actions card-actions-single">' +
+                                    '<button type="button" class="btn btn-ghost btn-sm btn-details" onclick="' + modalScript + '" aria-label="Voir les détails de ' + title + '"><span aria-hidden="true">ℹ️ </span>Détails</button>' +
                                     '</div>';
                             }
 
@@ -1275,14 +1311,14 @@ pub fn AppLayout(
                             return '<article class="book-card" data-book-id="' + book.id + '">' +
                                 '<div class="cover-wrapper" onclick="' + modalScript + '" style="cursor: pointer;">' + coverHtml + '</div>' +
                                 '<div class="book-details">' +
-                                    '<div class="card-format-tags">' + formatBadges + '</div>' +
+                                    '<div class="card-meta-row">' +
+                                        '<div class="card-format-tags">' + formatBadges + '</div>' +
+                                        '<button type="button" class="btn-card-info" onclick="' + modalScript + '" aria-label="Voir la fiche détaillée de ' + title + '" title="Voir la fiche détaillée"><span aria-hidden="true">ℹ️</span></button>' +
+                                    '</div>' +
                                     '<h3 class="book-title" title="' + title + '" onclick="' + modalScript + '" style="cursor: pointer;">' + title + '</h3>' +
                                     '<p class="book-author">' + author + '</p>' +
                                     descPreview +
-                                    '<div class="card-actions">' +
-                                        '<button type="button" class="btn btn-ghost btn-sm btn-details" onclick="' + modalScript + '" aria-label="Voir les détails de ' + title + '"><span aria-hidden="true">ℹ️ </span>Détails</button>' +
-                                        '<div class="download-actions">' + downloadLinks + '</div>' +
-                                    '</div>' +
+                                    cardActionRow +
                                 '</div>' +
                                 '<dialog id="' + modalId + '" class="book-modal-dialog" onclick="if (event.target === this) this.close()">' +
                                     '<div class="modal-card">' +

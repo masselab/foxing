@@ -178,3 +178,32 @@ fn test_leptos_live_search_markup_rendering() {
     assert!(html_with_query.contains("value=\"test\""));
 }
 
+#[test]
+fn test_leptos_book_card_balanced_layout() {
+    let book_id = Uuid::new_v4();
+    let file_id = Uuid::new_v4();
+
+    let book = BookSummary {
+        id: book_id,
+        title: "Dune".to_string(),
+        author_name: "Frank Herbert".to_string(),
+        description: Some("Chef-d'oeuvre SF".to_string()),
+        cover_path: None,
+        formats: vec![BookFormat::Epub],
+        file_ids: vec![file_id],
+        created_at: Utc::now(),
+    };
+
+    let html = view! {
+        <AppLayout books=vec![book] />
+    }
+    .to_html();
+
+    assert!(html.contains("class=\"card-meta-row\""));
+    assert!(html.contains("class=\"btn-card-info\""));
+    assert!(html.contains("class=\"card-actions\""));
+    assert!(html.contains("class=\"btn btn-secondary btn-sm btn-read\""));
+    assert!(html.contains("grid-template-columns: 1fr 1fr;"));
+}
+
+

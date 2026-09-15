@@ -26,34 +26,45 @@ pub fn BookCard(book: BookSummary) -> impl IntoView {
         .into_any()
     };
 
-    let download_links = book
-        .file_ids
-        .iter()
-        .zip(book.formats.iter())
-        .map(|(file_id, format)| {
-            let url = format!("/api/books/{file_id}/download");
-            let label = format.to_string();
-            let aria_label = format!("Télécharger {} au format {}", title, label);
-            view! {
-                <a href={url} class="btn btn-secondary btn-sm btn-download" download aria-label={aria_label}>
-                    <span aria-hidden="true">"📥 "</span>
-                    {label}
-                </a>
-            }
-        })
-        .collect::<Vec<_>>();
-
     let primary_file_id = book.file_ids.first().copied();
-    let read_link = primary_file_id.map(|fid| {
+    let primary_format = book.formats.first().copied();
+
+    let action_row = if let (Some(fid), Some(fmt)) = (primary_file_id, primary_format) {
         let read_url = format!("/reader/{fid}");
-        let read_aria_label = format!("Lire {}", title);
+        let read_aria = format!("Lire {}", title);
+        let dl_url = format!("/api/books/{fid}/download");
+        let dl_aria = format!("Télécharger {} au format {}", title, fmt);
+        let dl_title = format!("Télécharger ({fmt})");
+        let dl_label = fmt.to_string();
         view! {
-            <a href={read_url} class="btn btn-secondary btn-sm btn-read" aria-label={read_aria_label} title="Lire dans le lecteur web">
-                <span aria-hidden="true">"📖 "</span>
-                "Lire"
-            </a>
+            <div class="card-actions">
+                <a href={read_url} class="btn btn-secondary btn-sm btn-read" aria-label={read_aria} title="Lire dans le lecteur web">
+                    <span aria-hidden="true">"📖 "</span>
+                    "Lire"
+                </a>
+                <a href={dl_url} class="btn btn-secondary btn-sm btn-download" download aria-label={dl_aria} title={dl_title}>
+                    <span aria-hidden="true">"📥 "</span>
+                    {dl_label}
+                </a>
+            </div>
         }
-    });
+        .into_any()
+    } else {
+        view! {
+            <div class="card-actions card-actions-single">
+                <button
+                    type="button"
+                    class="btn btn-ghost btn-sm btn-details"
+                    onclick={modal_trigger_script.clone()}
+                    aria-label={modal_aria_label.clone()}
+                >
+                    <span aria-hidden="true">"ℹ️ "</span>
+                    "Détails"
+                </button>
+            </div>
+        }
+        .into_any()
+    };
 
     let format_badges = book
         .formats
@@ -89,27 +100,24 @@ pub fn BookCard(book: BookSummary) -> impl IntoView {
                 {cover_view}
             </div>
             <div class="book-details">
-                <div class="card-format-tags">
-                    {format_badges}
+                <div class="card-meta-row">
+                    <div class="card-format-tags">
+                        {format_badges}
+                    </div>
+                    <button
+                        type="button"
+                        class="btn-card-info"
+                        onclick={modal_trigger_script.clone()}
+                        aria-label={modal_aria_label}
+                        title="Voir la fiche détaillée"
+                    >
+                        <span aria-hidden="true">"ℹ️"</span>
+                    </button>
                 </div>
                 <h3 class="book-title" title=book.title.clone() onclick={modal_trigger_script.clone()} style="cursor: pointer;">{book.title.clone()}</h3>
                 <p class="book-author">{book.author_name.clone()}</p>
                 {desc_preview}
-                <div class="card-actions">
-                    <button
-                        type="button"
-                        class="btn btn-ghost btn-sm btn-details"
-                        onclick={modal_trigger_script}
-                        aria-label={modal_aria_label}
-                    >
-                        <span aria-hidden="true">"ℹ️ "</span>
-                        "Détails"
-                    </button>
-                    <div class="download-actions">
-                        {read_link}
-                        {download_links}
-                    </div>
-                </div>
+                {action_row}
             </div>
             <BookModal book=book />
         </article>
