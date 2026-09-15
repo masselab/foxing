@@ -1,7 +1,7 @@
 use application::{
-    CompressBookUseCase, DownloadBookUseCase, GetBookCoverUseCase, GetPluginConfigUseCase,
-    ListPluginsUseCase, ReadBookChapterUseCase, SavePluginConfigUseCase, SearchBooksUseCase,
-    UpdateBookMetadataUseCase, UploadBookUseCase,
+    CompressBookUseCase, DownloadBookUseCase, GenerateOpdsFeedUseCase, GetBookCoverUseCase,
+    GetPluginConfigUseCase, ListPluginsUseCase, ReadBookChapterUseCase, SavePluginConfigUseCase,
+    SearchBooksUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -133,6 +133,9 @@ async fn setup_app() -> (axum::Router, tempfile::TempDir, BookFile, uuid::Uuid) 
         author_repo.clone(),
         book_repo.clone(),
     ));
+    let generate_opds_feed_use_case = Arc::new(GenerateOpdsFeedUseCase::new(
+        book_repo.clone(),
+    ));
 
     let state = AppState {
         upload_use_case,
@@ -145,6 +148,7 @@ async fn setup_app() -> (axum::Router, tempfile::TempDir, BookFile, uuid::Uuid) 
         read_book_chapter_use_case,
         compress_book_use_case,
         update_book_metadata_use_case,
+        generate_opds_feed_use_case,
         file_storage,
         book_repo: book_repo.clone(),
         file_repo: file_repo.clone(),

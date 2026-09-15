@@ -1,0 +1,102 @@
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpdsLink {
+    pub href: String,
+    pub rel: String,
+    pub mime_type: String,
+    pub title: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpdsEntry {
+    pub id: String,
+    pub title: String,
+    pub updated: DateTime<Utc>,
+    pub author_name: Option<String>,
+    pub summary: Option<String>,
+    pub links: Vec<OpdsLink>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpdsFeed {
+    pub id: String,
+    pub title: String,
+    pub updated: DateTime<Utc>,
+    pub links: Vec<OpdsLink>,
+    pub entries: Vec<OpdsEntry>,
+}
+
+fn escape_xml(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+impl OpdsFeed {
+    pub fn new(id: impl Into<String>, title: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            updated: Utc::now(),
+            links: Vec::new(),
+            entries: Vec::new(),
+        }
+    }
+
+    pub fn to_xml(&self) -> String {
+        let mut xml = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
+        xml.push_str("<feed xmlns=\"http://www.w3.org/2005/Atom\" xmlns:opds=\"http://opds-spec.org/2010/catalog\">\n");
+        xml.push_str(&format!("  <id>{}</id>\n", escape_xml(&self.id)));
+        xml.push_str(&format!("  <title>{}</title>\n", escape_xml(&self.title)));
+        xml.push_str(&format!("  <updated>{}</updated>\n", self.updated.to_rfc3339()));
+        xml.push_str("  <author><name>Calibre Server</name></author>\n");
+
+        for link in &self.links {
+            let title_attr = match &link.title {
+                Some(t) => format!(" title=\"{}\"", escape_xml(t)),
+                None => String::new(),
+            };
+            xml.push_str(&format!(
+                "  <link rel=\"{}\" href=\"{}\" type=\"{}\"{}/>\n",
+                escape_xml(&link.rel),
+                escape_xml(&link.href),
+                escape_xml(&link.mime_type),
+                title_attr
+            ));
+        }
+
+        for entry in &self.entries {
+            xml.push_str("  <entry>\n");
+            xml.push_str(&format!("    <title>{}</title>\n", escape_xml(&entry.title)));
+            xml.push_str(&format!("    <id>{}</id>\n", escape_xml(&entry.id)));
+            xml.push_str(&format!("    <updated>{}</updated>\n", entry.updated.to_rfc3339()));
+            if let Some(author) = &entry.author_name {
+                xml.push_str(&format!("    <author><name>{}</name></author>\n", escape_xml(author)));
+            }
+            if let Some(summary) = &entry.summary {
+                xml.push_str(&format!("    <summary>{}</summary>\n", escape_xml(summary)));
+            }
+            for link in &entry.links {
+                let title_attr = match &link.title {
+                    Some(t) => format!(" title=\"{}\"", escape_xml(t)),
+                    None => String::new(),
+                };
+                xml.push_str(&format!(
+                    "    <link rel=\"{}\" href=\"{}\" type=\"{}\"{}/>\n",
+                    escape_xml(&link.rel),
+                    escape_xml(&link.href),
+                    escape_xml(&link.mime_type),
+                    title_attr
+                ));
+            }
+            xml.push_str("  </entry>\n");
+        }
+
+        xml.push_str("</feed>\n");
+        xml
+    }
+}

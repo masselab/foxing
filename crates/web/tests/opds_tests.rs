@@ -1,0 +1,219 @@
+use application::{
+    CompressBookUseCase, DownloadBookUseCase, GenerateOpdsFeedUseCase, GetBookCoverUseCase,
+    GetPluginConfigUseCase, ListPluginsUseCase, ReadBookChapterUseCase, SavePluginConfigUseCase,
+    SearchBooksUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
+};
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use domain::{AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository, FileStorage};
+use http_body_util::BodyExt;
+use infrastructure::compressor::EpubCompressor;
+use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry};
+use infrastructure::reader::EpubContentReader;
+use infrastructure::sqlite::{
+    init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
+    SqlitePluginConfigRepository,
+};
+use infrastructure::storage::LocalFileStorage;
+use std::sync::Arc;
+use tempfile::tempdir;
+use tower::ServiceExt;
+use web::routes::app_router;
+use web::state::AppState;
+
+async fn create_test_app() -> (axum::Router, Arc<dyn BookRepository>, Arc<dyn AuthorRepository>, Arc<dyn BookFileRepository>) {
+    let dir = tempdir().expect("tempdir");
+    let pool = init_sqlite_pool("sqlite::memory:").await.expect("sqlite pool");
+
+    let author_repo = Arc::new(SqliteAuthorRepository::new(pool.clone())) as Arc<dyn AuthorRepository>;
+    let book_repo = Arc::new(SqliteBookRepository::new(pool.clone())) as Arc<dyn BookRepository>;
+    let file_repo = Arc::new(SqliteBookFileRepository::new(pool.clone())) as Arc<dyn BookFileRepository>;
+    let file_storage = Arc::new(LocalFileStorage::new(dir.path())) as Arc<dyn FileStorage>;
+
+    let mut registry = MetadataExtractorRegistry::new();
+    registry.register(Arc::new(EpubExtractor::new()));
+    let extractor_service = Arc::new(registry);
+
+    let upload_use_case = Arc::new(UploadBookUseCase::new(
+        author_repo.clone(),
+        book_repo.clone(),
+        file_repo.clone(),
+        file_storage.clone(),
+        extractor_service,
+    ));
+    let download_use_case = Arc::new(DownloadBookUseCase::new(file_repo.clone(), file_storage.clone()));
+    let search_books_use_case = Arc::new(SearchBooksUseCase::new(book_repo.clone()));
+    let get_book_cover_use_case = Arc::new(GetBookCoverUseCase::new(book_repo.clone(), file_storage.clone()));
+
+    let plugin_config_repo = Arc::new(SqlitePluginConfigRepository::new(pool.clone()));
+    let plugin_registry = Arc::new(application::plugins::PluginRegistry::new());
+    let list_plugins_use_case = Arc::new(ListPluginsUseCase::new(
+        plugin_registry.clone(),
+        plugin_config_repo.clone(),
+    ));
+    let get_plugin_config_use_case = Arc::new(GetPluginConfigUseCase::new(
+        plugin_registry.clone(),
+        plugin_config_repo.clone(),
+    ));
+    let save_plugin_config_use_case = Arc::new(SavePluginConfigUseCase::new(
+        plugin_registry.clone(),
+        plugin_config_repo.clone(),
+    ));
+
+    let reader = Arc::new(EpubContentReader::new());
+    let compressor = Arc::new(EpubCompressor::new());
+    let read_book_chapter_use_case = Arc::new(ReadBookChapterUseCase::new(
+        file_repo.clone(),
+        file_storage.clone(),
+        reader,
+    ));
+    let compress_book_use_case = Arc::new(CompressBookUseCase::new(
+        file_repo.clone(),
+        file_storage.clone(),
+        compressor,
+    ));
+    let update_book_metadata_use_case = Arc::new(UpdateBookMetadataUseCase::new(
+        author_repo.clone(),
+        book_repo.clone(),
+    ));
+    let generate_opds_feed_use_case = Arc::new(GenerateOpdsFeedUseCase::new(
+        book_repo.clone(),
+    ));
+
+    let state = AppState {
+        upload_use_case,
+        download_use_case,
+        search_books_use_case,
+        get_book_cover_use_case,
+        list_plugins_use_case,
+        get_plugin_config_use_case,
+        save_plugin_config_use_case,
+        read_book_chapter_use_case,
+        compress_book_use_case,
+        update_book_metadata_use_case,
+        generate_opds_feed_use_case,
+        file_storage,
+        book_repo: book_repo.clone(),
+        file_repo: file_repo.clone(),
+    };
+
+    let router = app_router(state);
+    (router, book_repo, author_repo, file_repo)
+}
+
+#[tokio::test]
+async fn test_opds_root_feed() {
+    let (app, _, _, _) = create_test_app().await;
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/opds")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let content_type = response
+        .headers()
+        .get("content-type")
+        .expect("content-type")
+        .to_str()
+        .expect("to_str");
+    assert!(content_type.contains("application/atom+xml"));
+
+    let body_bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let body_str = String::from_utf8(body_bytes.to_vec()).unwrap();
+
+    assert!(body_str.contains("<feed xmlns=\"http://www.w3.org/2005/Atom\""));
+    assert!(body_str.contains("<title>Bibliothèque Calibre</title>"));
+    assert!(body_str.contains("/opds/books"));
+    assert!(body_str.contains("/opds/recent"));
+    assert!(body_str.contains("/opds/search"));
+}
+
+#[tokio::test]
+async fn test_opds_books_and_recent_and_search_feeds() {
+    let (app, book_repo, author_repo, file_repo) = create_test_app().await;
+
+    let author = author_repo.get_or_create("Steve Klabnik").await.unwrap();
+
+    let book = Book::new(
+        "The Rust Programming Language".to_string(),
+        author.id,
+        None,
+        Some("covers/rust.jpg".to_string()),
+    )
+    .unwrap();
+    book_repo.insert(&book).await.unwrap();
+
+    let book_file = BookFile::new(
+        book.id,
+        BookFormat::Epub,
+        "books/rust.epub".to_string(),
+        1024,
+    )
+    .unwrap();
+    file_repo.insert(&book_file).await.unwrap();
+
+    let res_books = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/opds/books")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res_books.status(), StatusCode::OK);
+    let books_xml = String::from_utf8(res_books.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    assert!(books_xml.contains("<title>The Rust Programming Language</title>"));
+    assert!(books_xml.contains("<name>Steve Klabnik</name>"));
+    assert!(books_xml.contains(&format!("/api/books/{}/download", book_file.id)));
+    assert!(books_xml.contains(&format!("/api/covers/{}", book.id)));
+
+    let res_recent = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/opds/recent")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res_recent.status(), StatusCode::OK);
+    let recent_xml = String::from_utf8(res_recent.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    assert!(recent_xml.contains("<title>The Rust Programming Language</title>"));
+
+    let res_search_hit = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/opds/search?q=Rust")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res_search_hit.status(), StatusCode::OK);
+    let search_hit_xml = String::from_utf8(res_search_hit.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    assert!(search_hit_xml.contains("<title>The Rust Programming Language</title>"));
+
+    let res_search_miss = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/opds/search?q=NonExistent")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res_search_miss.status(), StatusCode::OK);
+    let search_miss_xml = String::from_utf8(res_search_miss.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    assert!(!search_miss_xml.contains("<title>The Rust Programming Language</title>"));
+}
