@@ -1,7 +1,8 @@
 use application::plugins::PluginRegistry;
 use application::use_cases::{
-    DownloadBookUseCase, GetBookCoverUseCase, GetPluginConfigUseCase, ListPluginsUseCase,
-    SavePluginConfigUseCase, SearchBooksUseCase, UploadBookUseCase,
+    CompressBookUseCase, DownloadBookUseCase, GetBookCoverUseCase, GetPluginConfigUseCase,
+    ListPluginsUseCase, ReadBookChapterUseCase, SavePluginConfigUseCase, SearchBooksUseCase,
+    UploadBookUseCase,
 };
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -51,7 +52,7 @@ async fn setup_test_app() -> (axum::Router, tempfile::TempDir) {
         )
         .with_plugins(plugin_registry.clone(), plugin_config_repo.clone()),
     );
-    let download_use_case = Arc::new(DownloadBookUseCase::new(file_repo, file_storage.clone()));
+    let download_use_case = Arc::new(DownloadBookUseCase::new(file_repo.clone(), file_storage.clone()));
     let search_books_use_case = Arc::new(SearchBooksUseCase::new(book_repo.clone()));
     let get_book_cover_use_case = Arc::new(GetBookCoverUseCase::new(
         book_repo.clone(),
@@ -69,6 +70,18 @@ async fn setup_test_app() -> (axum::Router, tempfile::TempDir) {
         plugin_registry.clone(),
         plugin_config_repo.clone(),
     ));
+    let reader = Arc::new(infrastructure::reader::EpubContentReader::new());
+    let compressor = Arc::new(infrastructure::compressor::EpubCompressor::new());
+    let read_book_chapter_use_case = Arc::new(ReadBookChapterUseCase::new(
+        file_repo.clone(),
+        file_storage.clone(),
+        reader,
+    ));
+    let compress_book_use_case = Arc::new(CompressBookUseCase::new(
+        file_repo.clone(),
+        file_storage.clone(),
+        compressor,
+    ));
 
     let state = AppState {
         upload_use_case,
@@ -78,8 +91,11 @@ async fn setup_test_app() -> (axum::Router, tempfile::TempDir) {
         list_plugins_use_case,
         get_plugin_config_use_case,
         save_plugin_config_use_case,
+        read_book_chapter_use_case,
+        compress_book_use_case,
         file_storage,
         book_repo,
+        file_repo,
     };
 
     (app_router(state), storage_dir)

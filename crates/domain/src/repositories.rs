@@ -30,5 +30,6 @@ pub trait BookFileRepository: Send + Sync {
     async fn insert(&self, file: &BookFile) -> Result<(), DomainError>;
     async fn get_by_id(&self, id: Uuid) -> Result<Option<BookFile>, DomainError>;
     async fn get_by_book_id(&self, book_id: Uuid) -> Result<Vec<BookFile>, DomainError>;
+    async fn update_size(&self, id: Uuid, size_bytes: u64) -> Result<(), DomainError>;
     async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
 }

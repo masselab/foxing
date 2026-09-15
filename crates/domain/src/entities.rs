@@ -177,3 +177,19 @@ impl BookSortOrder {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EpubChapter {
+    pub page_index: usize,
+    pub total_pages: usize,
+    pub title: Option<String>,
+    pub html_content: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CompressionSummary {
+    pub file_id: Uuid,
+    pub original_size_bytes: u64,
+    pub compressed_size_bytes: u64,
+    pub bytes_saved: u64,
+}
+

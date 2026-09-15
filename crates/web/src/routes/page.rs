@@ -55,3 +55,41 @@ pub async fn render_settings_page(
 
     Ok(Html(html))
 }
+
+pub async fn render_reader_page(
+    State(state): State<AppState>,
+    axum::extract::Path(file_id): axum::extract::Path<uuid::Uuid>,
+) -> Result<Html<String>, AppError> {
+    let book_file = state
+        .file_repo
+        .get_by_id(file_id)
+        .await?
+        .ok_or_else(|| domain::DomainError::NotFound(format!("File '{file_id}' not found")))?;
+
+    let summary = state
+        .search_books_use_case
+        .execute(None, None, None)
+        .await?
+        .into_iter()
+        .find(|s| s.file_ids.contains(&file_id))
+        .ok_or_else(|| domain::DomainError::NotFound(format!("Book for file '{file_id}' not found")))?;
+
+    let initial_chapter = if book_file.format == BookFormat::Epub {
+        state.read_book_chapter_use_case.execute(file_id, 0).await.ok()
+    } else {
+        None
+    };
+
+    let rendered_html = view! {
+        <crate::components::ReaderPage
+            book=summary
+            file=book_file
+            initial_chapter=initial_chapter
+        />
+    }
+    .to_html();
+    let html = format!("<!DOCTYPE html>\n{rendered_html}");
+
+    Ok(Html(html))
+}
+

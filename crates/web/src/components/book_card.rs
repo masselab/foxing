@@ -42,6 +42,18 @@ pub fn BookCard(book: BookSummary) -> impl IntoView {
         })
         .collect::<Vec<_>>();
 
+    let primary_file_id = book.file_ids.first().copied();
+    let read_link = primary_file_id.map(|fid| {
+        let read_url = format!("/reader/{fid}");
+        let read_aria_label = format!("Lire {}", title);
+        view! {
+            <a href={read_url} class="btn btn-secondary btn-sm btn-read" aria-label={read_aria_label} title="Lire dans le lecteur web">
+                <span aria-hidden="true">"📖 "</span>
+                "Lire"
+            </a>
+        }
+    });
+
     let format_badges = book
         .formats
         .iter()
@@ -93,6 +105,7 @@ pub fn BookCard(book: BookSummary) -> impl IntoView {
                         "Détails"
                     </button>
                     <div class="download-actions">
+                        {read_link}
                         {download_links}
                     </div>
                 </div>

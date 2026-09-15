@@ -61,6 +61,19 @@ async fn test_api_books_list_and_download_flow() {
         plugin_config_repo.clone(),
     ));
 
+    let reader = Arc::new(infrastructure::reader::EpubContentReader::new());
+    let compressor = Arc::new(infrastructure::compressor::EpubCompressor::new());
+    let read_book_chapter_use_case = Arc::new(application::use_cases::ReadBookChapterUseCase::new(
+        file_repo.clone(),
+        file_storage.clone(),
+        reader,
+    ));
+    let compress_book_use_case = Arc::new(application::use_cases::CompressBookUseCase::new(
+        file_repo.clone(),
+        file_storage.clone(),
+        compressor,
+    ));
+
     let state = AppState {
         upload_use_case,
         download_use_case,
@@ -69,8 +82,11 @@ async fn test_api_books_list_and_download_flow() {
         list_plugins_use_case,
         get_plugin_config_use_case,
         save_plugin_config_use_case,
+        read_book_chapter_use_case,
+        compress_book_use_case,
         file_storage: file_storage.clone(),
         book_repo: book_repo.clone(),
+        file_repo: file_repo.clone(),
     };
 
     let app = app_router(state);
@@ -189,6 +205,19 @@ async fn test_api_books_filtering_and_sorting() {
         plugin_config_repo.clone(),
     ));
 
+    let reader = Arc::new(infrastructure::reader::EpubContentReader::new());
+    let compressor = Arc::new(infrastructure::compressor::EpubCompressor::new());
+    let read_book_chapter_use_case = Arc::new(application::use_cases::ReadBookChapterUseCase::new(
+        file_repo.clone(),
+        file_storage.clone(),
+        reader,
+    ));
+    let compress_book_use_case = Arc::new(application::use_cases::CompressBookUseCase::new(
+        file_repo.clone(),
+        file_storage.clone(),
+        compressor,
+    ));
+
     let state = AppState {
         upload_use_case,
         download_use_case,
@@ -197,8 +226,11 @@ async fn test_api_books_filtering_and_sorting() {
         list_plugins_use_case,
         get_plugin_config_use_case,
         save_plugin_config_use_case,
+        read_book_chapter_use_case,
+        compress_book_use_case,
         file_storage: file_storage.clone(),
         book_repo: book_repo.clone(),
+        file_repo: file_repo.clone(),
     };
 
     let app = app_router(state);
