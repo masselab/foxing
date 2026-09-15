@@ -1,18 +1,24 @@
 use application::{
-    CompressBookUseCase, DownloadBookUseCase, GenerateOpdsFeedUseCase, GetBookCoverUseCase,
-    GetPluginConfigUseCase, ListPluginsUseCase, ReadBookChapterUseCase, SavePluginConfigUseCase,
-    SearchBooksUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
+    AuthenticateUserUseCase, CompressBookUseCase, CreateUserUseCase, DownloadBookUseCase,
+    GenerateOpdsFeedUseCase, GetBookCoverUseCase, GetPluginConfigUseCase, ListPluginsUseCase,
+    ReadBookChapterUseCase, SavePluginConfigUseCase, SearchBooksUseCase,
+    UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use domain::{AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository, FileStorage};
+use base64::prelude::*;
+use domain::{
+    AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository, FileStorage,
+    User, UserRepository, UserRole,
+};
 use http_body_util::BodyExt;
+use infrastructure::auth::{hash_password, Sha256PasswordHasher};
 use infrastructure::compressor::EpubCompressor;
 use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry};
 use infrastructure::reader::EpubContentReader;
 use infrastructure::sqlite::{
     init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
-    SqlitePluginConfigRepository,
+    SqlitePluginConfigRepository, SqliteUserRepository,
 };
 use infrastructure::storage::LocalFileStorage;
 use std::sync::Arc;
@@ -21,13 +27,20 @@ use tower::ServiceExt;
 use web::routes::app_router;
 use web::state::AppState;
 
-async fn create_test_app() -> (axum::Router, Arc<dyn BookRepository>, Arc<dyn AuthorRepository>, Arc<dyn BookFileRepository>) {
+async fn create_test_app() -> (
+    axum::Router,
+    Arc<dyn BookRepository>,
+    Arc<dyn AuthorRepository>,
+    Arc<dyn BookFileRepository>,
+    Arc<dyn UserRepository>,
+) {
     let dir = tempdir().expect("tempdir");
     let pool = init_sqlite_pool("sqlite::memory:").await.expect("sqlite pool");
 
     let author_repo = Arc::new(SqliteAuthorRepository::new(pool.clone())) as Arc<dyn AuthorRepository>;
     let book_repo = Arc::new(SqliteBookRepository::new(pool.clone())) as Arc<dyn BookRepository>;
     let file_repo = Arc::new(SqliteBookFileRepository::new(pool.clone())) as Arc<dyn BookFileRepository>;
+    let user_repo = Arc::new(SqliteUserRepository::new(pool.clone())) as Arc<dyn UserRepository>;
     let file_storage = Arc::new(LocalFileStorage::new(dir.path())) as Arc<dyn FileStorage>;
 
     let mut registry = MetadataExtractorRegistry::new();
@@ -80,6 +93,16 @@ async fn create_test_app() -> (axum::Router, Arc<dyn BookRepository>, Arc<dyn Au
         book_repo.clone(),
     ));
 
+    let password_hasher = Arc::new(Sha256PasswordHasher::new());
+    let authenticate_user_use_case = Arc::new(AuthenticateUserUseCase::new(
+        user_repo.clone(),
+        password_hasher.clone(),
+    ));
+    let create_user_use_case = Arc::new(CreateUserUseCase::new(
+        user_repo.clone(),
+        password_hasher,
+    ));
+
     let state = AppState {
         upload_use_case,
         download_use_case,
@@ -92,18 +115,21 @@ async fn create_test_app() -> (axum::Router, Arc<dyn BookRepository>, Arc<dyn Au
         compress_book_use_case,
         update_book_metadata_use_case,
         generate_opds_feed_use_case,
+        authenticate_user_use_case,
+        create_user_use_case,
+        user_repo: user_repo.clone(),
         file_storage,
         book_repo: book_repo.clone(),
         file_repo: file_repo.clone(),
     };
 
     let router = app_router(state);
-    (router, book_repo, author_repo, file_repo)
+    (router, book_repo, author_repo, file_repo, user_repo)
 }
 
 #[tokio::test]
 async fn test_opds_root_feed() {
-    let (app, _, _, _) = create_test_app().await;
+    let (app, _, _, _, _) = create_test_app().await;
 
     let response = app
         .oneshot(
@@ -136,7 +162,7 @@ async fn test_opds_root_feed() {
 
 #[tokio::test]
 async fn test_opds_books_and_recent_and_search_feeds() {
-    let (app, book_repo, author_repo, file_repo) = create_test_app().await;
+    let (app, book_repo, author_repo, file_repo, _) = create_test_app().await;
 
     let author = author_repo.get_or_create("Steve Klabnik").await.unwrap();
 
@@ -216,4 +242,58 @@ async fn test_opds_books_and_recent_and_search_feeds() {
     assert_eq!(res_search_miss.status(), StatusCode::OK);
     let search_miss_xml = String::from_utf8(res_search_miss.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
     assert!(!search_miss_xml.contains("<title>The Rust Programming Language</title>"));
+}
+
+#[tokio::test]
+async fn test_opds_basic_auth_protection() {
+    let (app, _, _, _, user_repo) = create_test_app().await;
+
+    let user = User::new(
+        "ereader_user",
+        hash_password("readersecret123"),
+        UserRole::Member,
+    )
+    .unwrap();
+    user_repo.save(&user).await.unwrap();
+
+    let unauth_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/opds")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(unauth_resp.status(), StatusCode::UNAUTHORIZED);
+    let auth_header = unauth_resp.headers().get("www-authenticate").unwrap().to_str().unwrap();
+    assert!(auth_header.contains("Basic realm=\"Calibre Library\""));
+
+    let wrong_auth = BASE64_STANDARD.encode("ereader_user:wrongpassword");
+    let wrong_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/opds")
+                .header("Authorization", format!("Basic {wrong_auth}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(wrong_resp.status(), StatusCode::UNAUTHORIZED);
+
+    let valid_auth = BASE64_STANDARD.encode("ereader_user:readersecret123");
+    let valid_resp = app
+        .oneshot(
+            Request::builder()
+                .uri("/opds")
+                .header("Authorization", format!("Basic {valid_auth}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(valid_resp.status(), StatusCode::OK);
 }

@@ -1,3 +1,4 @@
+pub mod auth;
 pub mod books;
 pub mod opds;
 pub mod page;
@@ -16,6 +17,10 @@ pub fn app_router(state: AppState) -> Router {
         .route("/opds/books", get(opds::all_books_opds))
         .route("/opds/recent", get(opds::recent_books_opds))
         .route("/opds/search", get(opds::search_books_opds))
+        .route("/api/auth/login", post(auth::login))
+        .route("/api/auth/logout", post(auth::logout))
+        .route("/api/auth/me", get(auth::current_user))
+        .route("/api/auth/register", post(auth::register))
         .route("/api/books", get(books::list_or_search_books))
         .route("/api/books/:id", patch(books::update_book_metadata))
         .route("/api/books/upload", post(books::upload_book))

@@ -205,6 +205,18 @@ async fn setup_test_application() -> (Router, TempDir, SqlitePool) {
         book_repo.clone(),
     ));
 
+    let user_repo = Arc::new(infrastructure::sqlite::SqliteUserRepository::new(pool.clone()))
+        as Arc<dyn domain::UserRepository>;
+    let password_hasher = Arc::new(infrastructure::auth::Sha256PasswordHasher::new());
+    let authenticate_user_use_case = Arc::new(application::use_cases::AuthenticateUserUseCase::new(
+        user_repo.clone(),
+        password_hasher.clone(),
+    ));
+    let create_user_use_case = Arc::new(application::use_cases::CreateUserUseCase::new(
+        user_repo.clone(),
+        password_hasher,
+    ));
+
     let app_state = AppState {
         upload_use_case,
         download_use_case,
@@ -217,6 +229,9 @@ async fn setup_test_application() -> (Router, TempDir, SqlitePool) {
         compress_book_use_case,
         update_book_metadata_use_case,
         generate_opds_feed_use_case,
+        authenticate_user_use_case,
+        create_user_use_case,
+        user_repo,
         file_storage,
         book_repo,
         file_repo,

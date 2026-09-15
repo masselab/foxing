@@ -6,13 +6,17 @@ use application::use_cases::{
 };
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use domain::{AuthorRepository, BookFileRepository, BookRepository, FileStorage, PluginConfigRepository};
+use domain::{
+    AuthorRepository, BookFileRepository, BookRepository, FileStorage, PluginConfigRepository,
+    UserRepository,
+};
 use http_body_util::BodyExt;
+use infrastructure::auth::Sha256PasswordHasher;
 use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry};
 use infrastructure::plugins::DeDrmPlugin;
 use infrastructure::sqlite::{
     init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
-    SqlitePluginConfigRepository,
+    SqlitePluginConfigRepository, SqliteUserRepository,
 };
 use infrastructure::storage::LocalFileStorage;
 use std::sync::Arc;
@@ -90,6 +94,17 @@ async fn setup_test_app() -> (axum::Router, tempfile::TempDir) {
         book_repo.clone(),
     ));
 
+    let user_repo = Arc::new(SqliteUserRepository::new(pool.clone())) as Arc<dyn UserRepository>;
+    let password_hasher = Arc::new(Sha256PasswordHasher::new());
+    let authenticate_user_use_case = Arc::new(application::use_cases::AuthenticateUserUseCase::new(
+        user_repo.clone(),
+        password_hasher.clone(),
+    ));
+    let create_user_use_case = Arc::new(application::use_cases::CreateUserUseCase::new(
+        user_repo.clone(),
+        password_hasher,
+    ));
+
     let state = AppState {
         upload_use_case,
         download_use_case,
@@ -102,6 +117,9 @@ async fn setup_test_app() -> (axum::Router, tempfile::TempDir) {
         compress_book_use_case,
         update_book_metadata_use_case,
         generate_opds_feed_use_case,
+        authenticate_user_use_case,
+        create_user_use_case,
+        user_repo,
         file_storage,
         book_repo,
         file_repo,

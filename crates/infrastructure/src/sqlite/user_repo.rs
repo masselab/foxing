@@ -1,0 +1,150 @@
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+use domain::{DomainError, User, UserRepository, UserRole};
+use sqlx::{Row, SqlitePool};
+use std::str::FromStr;
+use uuid::Uuid;
+
+#[derive(Clone)]
+pub struct SqliteUserRepository {
+    pool: SqlitePool,
+}
+
+impl SqliteUserRepository {
+    pub fn new(pool: SqlitePool) -> Self {
+        Self { pool }
+    }
+}
+
+#[async_trait]
+impl UserRepository for SqliteUserRepository {
+    async fn save(&self, user: &User) -> Result<(), DomainError> {
+        let id_str = user.id.to_string();
+        let role_str = user.role.to_string();
+        let created_at_str = user.created_at.to_rfc3339();
+
+        sqlx::query(
+            "INSERT INTO users (id, username, password_hash, role, created_at) \
+             VALUES (?, ?, ?, ?, ?) \
+             ON CONFLICT(id) DO UPDATE SET \
+                 username = excluded.username, \
+                 password_hash = excluded.password_hash, \
+                 role = excluded.role"
+        )
+        .bind(id_str)
+        .bind(&user.username)
+        .bind(&user.password_hash)
+        .bind(role_str)
+        .bind(created_at_str)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+
+        Ok(())
+    }
+
+    async fn get_by_id(&self, id: Uuid) -> Result<Option<User>, DomainError> {
+        let row = sqlx::query("SELECT id, username, password_hash, role, created_at FROM users WHERE id = ?")
+            .bind(id.to_string())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+
+        if let Some(r) = row {
+            let id_str: String = r.get("id");
+            let user_id = Uuid::parse_str(&id_str)
+                .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID: {e}")))?;
+            let username: String = r.get("username");
+            let password_hash: String = r.get("password_hash");
+            let role_str: String = r.get("role");
+            let role = UserRole::from_str(&role_str)?;
+            let created_at_str: String = r.get("created_at");
+            let created_at = DateTime::parse_from_rfc3339(&created_at_str)
+                .map_err(|e| DomainError::RepositoryError(format!("Invalid timestamp: {e}")))?
+                .with_timezone(&Utc);
+
+            Ok(Some(User {
+                id: user_id,
+                username,
+                password_hash,
+                role,
+                created_at,
+            }))
+        } else {
+            Ok(None)
+        }
+    }
+
+    async fn get_by_username(&self, username: &str) -> Result<Option<User>, DomainError> {
+        let row = sqlx::query("SELECT id, username, password_hash, role, created_at FROM users WHERE username = ?")
+            .bind(username)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+
+        if let Some(r) = row {
+            let id_str: String = r.get("id");
+            let user_id = Uuid::parse_str(&id_str)
+                .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID: {e}")))?;
+            let username: String = r.get("username");
+            let password_hash: String = r.get("password_hash");
+            let role_str: String = r.get("role");
+            let role = UserRole::from_str(&role_str)?;
+            let created_at_str: String = r.get("created_at");
+            let created_at = DateTime::parse_from_rfc3339(&created_at_str)
+                .map_err(|e| DomainError::RepositoryError(format!("Invalid timestamp: {e}")))?
+                .with_timezone(&Utc);
+
+            Ok(Some(User {
+                id: user_id,
+                username,
+                password_hash,
+                role,
+                created_at,
+            }))
+        } else {
+            Ok(None)
+        }
+    }
+
+    async fn list_all(&self) -> Result<Vec<User>, DomainError> {
+        let rows = sqlx::query("SELECT id, username, password_hash, role, created_at FROM users ORDER BY username ASC")
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+
+        let mut users = Vec::with_capacity(rows.len());
+        for r in rows {
+            let id_str: String = r.get("id");
+            let user_id = Uuid::parse_str(&id_str)
+                .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID: {e}")))?;
+            let username: String = r.get("username");
+            let password_hash: String = r.get("password_hash");
+            let role_str: String = r.get("role");
+            let role = UserRole::from_str(&role_str)?;
+            let created_at_str: String = r.get("created_at");
+            let created_at = DateTime::parse_from_rfc3339(&created_at_str)
+                .map_err(|e| DomainError::RepositoryError(format!("Invalid timestamp: {e}")))?
+                .with_timezone(&Utc);
+
+            users.push(User {
+                id: user_id,
+                username,
+                password_hash,
+                role,
+                created_at,
+            });
+        }
+        Ok(users)
+    }
+
+    async fn count(&self) -> Result<usize, DomainError> {
+        let row = sqlx::query("SELECT COUNT(*) as count FROM users")
+            .fetch_one(&self.pool)
+            .await
+            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+
+        let count: i64 = row.get("count");
+        Ok(count as usize)
+    }
+}
