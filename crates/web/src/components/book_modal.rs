@@ -71,8 +71,10 @@ pub fn BookModal(book: BookSummary) -> impl IntoView {
                         class="btn-modal-close"
                         onclick={close_script}
                         aria-label="Fermer la fiche détaillée"
+                        title="Fermer (Échap)"
                     >
-                        "✕"
+                        <span aria-hidden="true">"✕"</span>
+                        <kbd class="kbd-hint">"Échap"</kbd>
                     </button>
                 </div>
                 <div class="modal-body">
