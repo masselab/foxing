@@ -18,3 +18,14 @@ pub trait FileStorage: Send + Sync {
     fn sanitize_path_component(&self, name: &str) -> Result<String, DomainError>;
     fn get_local_path(&self, relative_path: &str) -> Result<PathBuf, DomainError>;
 }
+
+#[async_trait]
+pub trait BookContentReader: Send + Sync {
+    async fn read_chapter(&self, local_path: &std::path::Path, page_index: usize) -> Result<crate::entities::EpubChapter, DomainError>;
+}
+
+#[async_trait]
+pub trait BookCompressor: Send + Sync {
+    async fn compress_book(&self, local_path: &std::path::Path) -> Result<(u64, u64), DomainError>;
+}
+

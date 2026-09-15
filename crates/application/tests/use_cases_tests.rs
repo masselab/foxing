@@ -146,6 +146,14 @@ impl BookFileRepository for MockBookFileRepo {
         Ok(map.values().filter(|f| f.book_id == book_id).cloned().collect())
     }
 
+    async fn update_size(&self, id: Uuid, size_bytes: u64) -> Result<(), DomainError> {
+        let mut map = self.files.lock().unwrap();
+        if let Some(f) = map.get_mut(&id) {
+            f.size_bytes = size_bytes;
+        }
+        Ok(())
+    }
+
     async fn delete(&self, id: Uuid) -> Result<(), DomainError> {
         self.files.lock().unwrap().remove(&id);
         Ok(())

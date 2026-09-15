@@ -5,6 +5,8 @@ pub mod list_plugins;
 pub mod save_plugin_config;
 pub mod search_books;
 pub mod upload_book;
+pub mod read_book_chapter;
+pub mod compress_book;
 
 pub use download_book::DownloadBookUseCase;
 pub use get_book_cover::GetBookCoverUseCase;
@@ -13,4 +15,6 @@ pub use list_plugins::{ListPluginsUseCase, PluginSummary};
 pub use save_plugin_config::SavePluginConfigUseCase;
 pub use search_books::SearchBooksUseCase;
 pub use upload_book::UploadBookUseCase;
+pub use read_book_chapter::ReadBookChapterUseCase;
+pub use compress_book::CompressBookUseCase;
 

@@ -105,6 +105,23 @@ impl BookFileRepository for SqliteBookFileRepository {
         Ok(files)
     }
 
+    async fn update_size(&self, id: Uuid, size_bytes: u64) -> Result<(), DomainError> {
+        if size_bytes == 0 {
+            return Err(DomainError::ValidationError(
+                "File size cannot be zero".to_string(),
+            ));
+        }
+
+        sqlx::query("UPDATE book_files SET size_bytes = ? WHERE id = ?")
+            .bind(size_bytes as i64)
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await
+            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+
+        Ok(())
+    }
+
     async fn delete(&self, id: Uuid) -> Result<(), DomainError> {
         sqlx::query("DELETE FROM book_files WHERE id = ?")
             .bind(id.to_string())

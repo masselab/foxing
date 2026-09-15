@@ -1,0 +1,238 @@
+use application::{
+    CompressBookUseCase, DownloadBookUseCase, GetBookCoverUseCase, GetPluginConfigUseCase,
+    ListPluginsUseCase, ReadBookChapterUseCase, SavePluginConfigUseCase, SearchBooksUseCase,
+    UploadBookUseCase,
+};
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use domain::{AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository, FileStorage};
+use http_body_util::BodyExt;
+use infrastructure::compressor::EpubCompressor;
+use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry};
+use infrastructure::reader::EpubContentReader;
+use infrastructure::sqlite::{
+    init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
+    SqlitePluginConfigRepository,
+};
+use infrastructure::storage::LocalFileStorage;
+use std::fs::File;
+use std::io::Write;
+use std::sync::Arc;
+use tempfile::tempdir;
+use tower::ServiceExt;
+use web::routes::app_router;
+use web::state::AppState;
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipWriter};
+
+fn build_test_epub(file_path: &std::path::Path) {
+    let file = File::create(file_path).unwrap();
+    let mut zip = ZipWriter::new(file);
+
+    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+
+    zip.start_file("mimetype", stored).unwrap();
+    zip.write_all(b"application/epub+zip").unwrap();
+
+    zip.start_file("META-INF/container.xml", deflated).unwrap();
+    zip.write_all(
+        b"<?xml version=\"1.0\"?>\n\
+        <container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\">\n\
+            <rootfiles>\n\
+                <rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/>\n\
+            </rootfiles>\n\
+        </container>",
+    )
+    .unwrap();
+
+    zip.start_file("OEBPS/content.opf", deflated).unwrap();
+    zip.write_all(
+        b"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n\
+        <package xmlns=\"http://www.idpf.org/2007/opf\" unique-identifier=\"BookId\" version=\"2.0\">\n\
+            <metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n\
+                <dc:title>Roman d'Aventure</dc:title>\n\
+                <dc:creator>Jules Verne</dc:creator>\n\
+                <dc:language>fr</dc:language>\n\
+            </metadata>\n\
+            <manifest>\n\
+                <item id=\"c1\" href=\"c1.xhtml\" media-type=\"application/xhtml+xml\"/>\n\
+            </manifest>\n\
+            <spine>\n\
+                <itemref idref=\"c1\"/>\n\
+            </spine>\n\
+        </package>",
+    )
+    .unwrap();
+
+    zip.start_file("OEBPS/c1.xhtml", stored).unwrap();
+    zip.write_all(
+        b"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n\
+        <html xmlns=\"http://www.w3.org/1999/xhtml\">\n\
+        <head><title>Chapitre Premier</title></head>\n\
+        <body><h1>Le Depart</h1><p>En l'annee 1872, la maison portant le numero 7 de Saville-row...</p></body>\n\
+        </html>",
+    )
+    .unwrap();
+
+    zip.finish().unwrap();
+}
+
+async fn setup_app() -> (axum::Router, tempfile::TempDir, BookFile) {
+    let dir = tempdir().unwrap();
+    let pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+
+    let author_repo = Arc::new(SqliteAuthorRepository::new(pool.clone())) as Arc<dyn AuthorRepository>;
+    let book_repo = Arc::new(SqliteBookRepository::new(pool.clone())) as Arc<dyn BookRepository>;
+    let file_repo = Arc::new(SqliteBookFileRepository::new(pool.clone())) as Arc<dyn BookFileRepository>;
+    let file_storage = Arc::new(LocalFileStorage::new(dir.path())) as Arc<dyn FileStorage>;
+
+    let mut registry = MetadataExtractorRegistry::new();
+    registry.register(Arc::new(EpubExtractor::new()));
+    let extractor_service = Arc::new(registry);
+
+    let upload_use_case = Arc::new(UploadBookUseCase::new(
+        author_repo.clone(),
+        book_repo.clone(),
+        file_repo.clone(),
+        file_storage.clone(),
+        extractor_service,
+    ));
+    let download_use_case = Arc::new(DownloadBookUseCase::new(file_repo.clone(), file_storage.clone()));
+    let search_books_use_case = Arc::new(SearchBooksUseCase::new(book_repo.clone()));
+    let get_book_cover_use_case = Arc::new(GetBookCoverUseCase::new(book_repo.clone(), file_storage.clone()));
+
+    let plugin_config_repo = Arc::new(SqlitePluginConfigRepository::new(pool.clone()));
+    let plugin_registry = Arc::new(application::plugins::PluginRegistry::new());
+    let list_plugins_use_case = Arc::new(ListPluginsUseCase::new(
+        plugin_registry.clone(),
+        plugin_config_repo.clone(),
+    ));
+    let get_plugin_config_use_case = Arc::new(GetPluginConfigUseCase::new(
+        plugin_registry.clone(),
+        plugin_config_repo.clone(),
+    ));
+    let save_plugin_config_use_case = Arc::new(SavePluginConfigUseCase::new(
+        plugin_registry.clone(),
+        plugin_config_repo.clone(),
+    ));
+
+    let reader = Arc::new(EpubContentReader::new());
+    let compressor = Arc::new(EpubCompressor::new());
+    let read_book_chapter_use_case = Arc::new(ReadBookChapterUseCase::new(
+        file_repo.clone(),
+        file_storage.clone(),
+        reader,
+    ));
+    let compress_book_use_case = Arc::new(CompressBookUseCase::new(
+        file_repo.clone(),
+        file_storage.clone(),
+        compressor,
+    ));
+
+    let state = AppState {
+        upload_use_case,
+        download_use_case,
+        search_books_use_case,
+        get_book_cover_use_case,
+        list_plugins_use_case,
+        get_plugin_config_use_case,
+        save_plugin_config_use_case,
+        read_book_chapter_use_case,
+        compress_book_use_case,
+        file_storage,
+        book_repo: book_repo.clone(),
+        file_repo: file_repo.clone(),
+    };
+
+    let author = author_repo.get_or_create("Jules Verne").await.unwrap();
+    let book = Book::new("Roman d'Aventure", author.id, None, None).unwrap();
+    book_repo.insert(&book).await.unwrap();
+
+    let storage_rel_path = "books/verne.epub";
+    let full_path = dir.path().join(storage_rel_path);
+    std::fs::create_dir_all(full_path.parent().unwrap()).unwrap();
+    build_test_epub(&full_path);
+    let size = std::fs::metadata(&full_path).unwrap().len();
+
+    let book_file = BookFile::new(book.id, BookFormat::Epub, storage_rel_path, size).unwrap();
+    file_repo.insert(&book_file).await.unwrap();
+
+    (app_router(state), dir, book_file)
+}
+
+#[tokio::test]
+async fn test_reader_page_and_stream_and_chapter() {
+    let (app, _dir, book_file) = setup_app().await;
+
+    let reader_req = Request::builder()
+        .uri(format!("/reader/{}", book_file.id))
+        .method("GET")
+        .body(Body::empty())
+        .unwrap();
+    let res = app.clone().oneshot(reader_req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body_bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let html = String::from_utf8(body_bytes.to_vec()).unwrap();
+    assert!(html.contains("Calibre Reader"));
+    assert!(html.contains("reader-header"));
+    assert!(html.contains("Aventure"));
+    assert!(html.contains("Jules Verne"));
+
+    let stream_req = Request::builder()
+        .uri(format!("/api/books/{}/stream", book_file.id))
+        .method("GET")
+        .body(Body::empty())
+        .unwrap();
+    let res = app.clone().oneshot(stream_req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers().get("content-type").unwrap(), "application/epub+zip");
+    assert!(res.headers().get("content-disposition").unwrap().to_str().unwrap().contains("inline"));
+
+    let chapter_req = Request::builder()
+        .uri(format!("/api/books/{}/chapter/0", book_file.id))
+        .method("GET")
+        .body(Body::empty())
+        .unwrap();
+    let res = app.clone().oneshot(chapter_req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body_bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let json: serde_json::Value = serde_json::from_slice(&body_bytes).unwrap();
+    assert_eq!(json["total_pages"], 1);
+    assert!(json["html_content"].as_str().unwrap().contains("Saville-row"));
+
+    let non_existent_req = Request::builder()
+        .uri(format!("/api/books/{}/chapter/0", uuid::Uuid::new_v4()))
+        .method("GET")
+        .body(Body::empty())
+        .unwrap();
+    let res = app.clone().oneshot(non_existent_req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn test_book_compression_endpoint() {
+    let (app, _dir, book_file) = setup_app().await;
+
+    let compress_req = Request::builder()
+        .uri(format!("/api/books/{}/compress", book_file.id))
+        .method("POST")
+        .body(Body::empty())
+        .unwrap();
+    let res = app.clone().oneshot(compress_req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body_bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let json: serde_json::Value = serde_json::from_slice(&body_bytes).unwrap();
+
+    assert!(json["original_size_bytes"].as_u64().unwrap() > 0);
+    assert!(json["compressed_size_bytes"].as_u64().unwrap() > 0);
+    assert!(json["original_size_bytes"].as_u64().unwrap() >= json["compressed_size_bytes"].as_u64().unwrap());
+
+    let bad_compress_req = Request::builder()
+        .uri(format!("/api/books/{}/compress", uuid::Uuid::new_v4()))
+        .method("POST")
+        .body(Body::empty())
+        .unwrap();
+    let res = app.clone().oneshot(bad_compress_req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::NOT_FOUND);
+}

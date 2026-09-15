@@ -1,8 +1,9 @@
 use application::{
-    DownloadBookUseCase, GetBookCoverUseCase, GetPluginConfigUseCase, ListPluginsUseCase,
-    SavePluginConfigUseCase, SearchBooksUseCase, UploadBookUseCase,
+    CompressBookUseCase, DownloadBookUseCase, GetBookCoverUseCase, GetPluginConfigUseCase,
+    ListPluginsUseCase, ReadBookChapterUseCase, SavePluginConfigUseCase, SearchBooksUseCase,
+    UploadBookUseCase,
 };
-use domain::{BookRepository, FileStorage};
+use domain::{BookFileRepository, BookRepository, FileStorage};
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -14,7 +15,9 @@ pub struct AppState {
     pub list_plugins_use_case: Arc<ListPluginsUseCase>,
     pub get_plugin_config_use_case: Arc<GetPluginConfigUseCase>,
     pub save_plugin_config_use_case: Arc<SavePluginConfigUseCase>,
+    pub read_book_chapter_use_case: Arc<ReadBookChapterUseCase>,
+    pub compress_book_use_case: Arc<CompressBookUseCase>,
     pub file_storage: Arc<dyn FileStorage>,
     pub book_repo: Arc<dyn BookRepository>,
+    pub file_repo: Arc<dyn BookFileRepository>,
 }
-

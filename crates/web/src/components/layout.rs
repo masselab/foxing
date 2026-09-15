@@ -1073,14 +1073,20 @@ pub fn AppLayout(
 
                             var formatBadges = '';
                             var downloadLinks = '';
-                            var modalDownloadLinks = '';
+                            var modalActionLinks = '';
 
                             for (var i = 0; i < book.file_ids.length; i++) {
                                 var fileId = book.file_ids[i];
                                 var format = book.formats[i] || 'EBOOK';
                                 formatBadges += '<span class="card-format-tag">' + format + '</span>';
+                                if (i === 0) {
+                                    downloadLinks += '<a href="/reader/' + fileId + '" class="btn btn-secondary btn-sm btn-read" aria-label="Lire ' + title + '"><span aria-hidden="true">📖 </span>Lire</a>';
+                                }
                                 downloadLinks += '<a href="/api/books/' + fileId + '/download" class="btn btn-secondary btn-sm btn-download" download aria-label="Télécharger ' + title + ' au format ' + format + '"><span aria-hidden="true">📥 </span>' + format + '</a>';
-                                modalDownloadLinks += '<a href="/api/books/' + fileId + '/download" class="btn btn-primary btn-download-modal" download aria-label="Télécharger ' + title + ' au format ' + format + '"><span aria-hidden="true">📥 </span>Télécharger (' + format + ')</a>';
+                                modalActionLinks += '<div class="modal-file-action-row" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">' +
+                                    '<a href="/reader/' + fileId + '" class="btn btn-primary btn-read-modal" aria-label="Lire ' + title + ' en ligne"><span aria-hidden="true">📖 </span>Lire (' + format + ')</a>' +
+                                    '<a href="/api/books/' + fileId + '/download" class="btn btn-ghost btn-download-modal" download aria-label="Télécharger ' + title + ' au format ' + format + '"><span aria-hidden="true">📥 </span>Télécharger (' + format + ')</a>' +
+                                    '</div>';
                             }
 
                             var modalDescHtml = '';
@@ -1118,7 +1124,7 @@ pub fn AppLayout(
                                                 '<p class="modal-meta"><span class="meta-label">Auteur : </span><span class="meta-value">' + author + '</span></p>' +
                                                 '<p class="modal-meta"><span class="meta-label">Ajouté le : </span><span class="meta-value">' + dateStr + '</span></p>' +
                                                 modalDescHtml +
-                                                '<div class="modal-actions">' + modalDownloadLinks + '</div>' +
+                                                '<div class="modal-actions">' + modalActionLinks + '</div>' +
                                             '</div>' +
                                         '</div>' +
                                     '</div>' +

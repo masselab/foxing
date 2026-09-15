@@ -25,19 +25,27 @@ pub fn BookModal(book: BookSummary) -> impl IntoView {
         .into_any()
     };
 
-    let download_links = book
+    let action_links = book
         .file_ids
         .iter()
         .zip(book.formats.iter())
         .map(|(file_id, format)| {
-            let url = format!("/api/books/{file_id}/download");
+            let read_url = format!("/reader/{file_id}");
+            let download_url = format!("/api/books/{file_id}/download");
             let label = format.to_string();
-            let aria_label = format!("Télécharger {} au format {}", title, label);
+            let read_aria = format!("Lire {} en ligne au format {}", title, label);
+            let dl_aria = format!("Télécharger {} au format {}", title, label);
             view! {
-                <a href={url} class="btn btn-primary btn-download-modal" download aria-label={aria_label}>
-                    <span aria-hidden="true">"📥 "</span>
-                    {format!("Télécharger ({label})")}
-                </a>
+                <div class="modal-file-action-row" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                    <a href={read_url} class="btn btn-primary btn-read-modal" aria-label={read_aria}>
+                        <span aria-hidden="true">"📖 "</span>
+                        {format!("Lire ({label})")}
+                    </a>
+                    <a href={download_url} class="btn btn-ghost btn-download-modal" download aria-label={dl_aria}>
+                        <span aria-hidden="true">"📥 "</span>
+                        {format!("Télécharger ({label})")}
+                    </a>
+                </div>
             }
         })
         .collect::<Vec<_>>();
@@ -92,7 +100,7 @@ pub fn BookModal(book: BookSummary) -> impl IntoView {
                         </p>
                         {description_view}
                         <div class="modal-actions">
-                            {download_links}
+                            {action_links}
                         </div>
                     </div>
                 </div>

@@ -143,3 +143,52 @@ pub async fn get_book_cover(
     let body = Body::from_stream(stream);
     Ok((headers, body))
 }
+
+pub async fn stream_book_file(
+    State(state): State<AppState>,
+    Path(file_id): Path<Uuid>,
+) -> Result<impl IntoResponse, AppError> {
+    let (book_file, stream) = state.download_use_case.execute(file_id).await?;
+
+    let filename = FilePath::new(&book_file.file_path)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("book.bin");
+
+    let mime = match book_file.format {
+        BookFormat::Epub => "application/epub+zip",
+        BookFormat::Pdf => "application/pdf",
+    };
+
+    let safe_filename = filename.replace('"', "\\\"");
+    let mut headers = HeaderMap::new();
+    if let Ok(val) = mime.parse() {
+        headers.insert(CONTENT_TYPE, val);
+    }
+    if let Ok(val) = format!("inline; filename=\"{safe_filename}\"").parse() {
+        headers.insert(CONTENT_DISPOSITION, val);
+    }
+    if let Ok(val) = book_file.size_bytes.to_string().parse() {
+        headers.insert(CONTENT_LENGTH, val);
+    }
+
+    let body = Body::from_stream(stream);
+    Ok((headers, body))
+}
+
+pub async fn read_book_chapter(
+    State(state): State<AppState>,
+    Path((file_id, page)): Path<(Uuid, usize)>,
+) -> Result<impl IntoResponse, AppError> {
+    let chapter = state.read_book_chapter_use_case.execute(file_id, page).await?;
+    Ok(Json(chapter))
+}
+
+pub async fn compress_book(
+    State(state): State<AppState>,
+    Path(file_id): Path<Uuid>,
+) -> Result<impl IntoResponse, AppError> {
+    let summary = state.compress_book_use_case.execute(file_id).await?;
+    Ok(Json(summary))
+}
+

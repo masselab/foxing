@@ -1,10 +1,13 @@
 use application::{
-    DownloadBookUseCase, GetBookCoverUseCase, GetPluginConfigUseCase, ListPluginsUseCase,
-    PluginRegistry, SavePluginConfigUseCase, SearchBooksUseCase, UploadBookUseCase,
+    CompressBookUseCase, DownloadBookUseCase, GetBookCoverUseCase, GetPluginConfigUseCase,
+    ListPluginsUseCase, PluginRegistry, ReadBookChapterUseCase, SavePluginConfigUseCase,
+    SearchBooksUseCase, UploadBookUseCase,
 };
 use domain::{AuthorRepository, BookFileRepository, BookRepository, FileStorage, PluginConfigRepository};
+use infrastructure::compressor::EpubCompressor;
 use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry, PdfExtractor};
 use infrastructure::plugins::discover_external_plugins;
+use infrastructure::reader::EpubContentReader;
 use infrastructure::sqlite::{
     init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
     SqlitePluginConfigRepository,
@@ -75,7 +78,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .with_plugins(plugin_registry.clone(), plugin_config_repo.clone()),
     );
-    let download_use_case = Arc::new(DownloadBookUseCase::new(file_repo, file_storage.clone()));
+    let download_use_case = Arc::new(DownloadBookUseCase::new(file_repo.clone(), file_storage.clone()));
     let search_books_use_case = Arc::new(SearchBooksUseCase::new(book_repo.clone()));
     let get_book_cover_use_case = Arc::new(GetBookCoverUseCase::new(
         book_repo.clone(),
@@ -93,6 +96,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         plugin_registry.clone(),
         plugin_config_repo.clone(),
     ));
+    let reader = Arc::new(EpubContentReader::new());
+    let compressor = Arc::new(EpubCompressor::new());
+    let read_book_chapter_use_case = Arc::new(ReadBookChapterUseCase::new(
+        file_repo.clone(),
+        file_storage.clone(),
+        reader,
+    ));
+    let compress_book_use_case = Arc::new(CompressBookUseCase::new(
+        file_repo.clone(),
+        file_storage.clone(),
+        compressor,
+    ));
 
     let state = AppState {
         upload_use_case,
@@ -102,8 +117,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         list_plugins_use_case,
         get_plugin_config_use_case,
         save_plugin_config_use_case,
+        read_book_chapter_use_case,
+        compress_book_use_case,
         file_storage,
         book_repo,
+        file_repo: file_repo.clone(),
     };
 
     let app = app_router(state);
