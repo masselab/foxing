@@ -4,7 +4,7 @@ use application::{
 };
 use domain::{AuthorRepository, BookFileRepository, BookRepository, FileStorage, PluginConfigRepository};
 use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry, PdfExtractor};
-use infrastructure::plugins::DeDrmPlugin;
+use infrastructure::plugins::discover_external_plugins;
 use infrastructure::sqlite::{
     init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
     SqlitePluginConfigRepository,
@@ -46,8 +46,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let file_repo = Arc::new(SqliteBookFileRepository::new(pool.clone())) as Arc<dyn BookFileRepository>;
     let plugin_config_repo = Arc::new(SqlitePluginConfigRepository::new(pool.clone())) as Arc<dyn PluginConfigRepository>;
 
+    let plugins_dir = env::var("PLUGINS_PATH").unwrap_or_else(|_| "./plugins".to_string());
+    tracing::info!("Discovering external plugins in '{}'...", plugins_dir);
     let mut plugin_registry = PluginRegistry::new();
-    plugin_registry.register_preprocessor(Arc::new(DeDrmPlugin::new()));
+    let external_plugins = discover_external_plugins(std::path::Path::new(&plugins_dir))?;
+    if external_plugins.is_empty() {
+        tracing::info!("No external plugins found in '{}'.", plugins_dir);
+    } else {
+        for plugin in external_plugins {
+            tracing::info!("Loaded external plugin: {} ({})", plugin.id(), plugin.metadata().name);
+            plugin_registry.register_preprocessor(plugin);
+        }
+    }
     let plugin_registry = Arc::new(plugin_registry);
 
     let mut extractor_registry = MetadataExtractorRegistry::new();

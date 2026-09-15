@@ -153,7 +153,7 @@ pub struct PluginMetadata {
 }
 
 pub trait Plugin: Send + Sync {
-    fn id(&self) -> &'static str;
+    fn id(&self) -> &str;
     fn metadata(&self) -> PluginMetadata;
     fn config_schema(&self) -> PluginConfigSchema;
     fn validate_config(&self, config: &PluginConfig) -> Result<(), DomainError>;

@@ -1,0 +1,93 @@
+use domain::{BookFormat, BookPreprocessorResult, PluginConfig};
+use infrastructure::plugins::{discover_external_plugins, PluginManifest};
+use std::fs::{self, File};
+use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
+use tempfile::tempdir;
+
+#[tokio::test]
+async fn test_discover_external_plugins_empty_and_created() {
+    let dir = tempdir().unwrap();
+    let plugins_path = dir.path().join("non_existent_sub");
+    let discovered = discover_external_plugins(&plugins_path).unwrap();
+    assert!(discovered.is_empty());
+    assert!(plugins_path.is_dir());
+}
+
+#[tokio::test]
+async fn test_external_plugin_execution_flow() {
+    let dir = tempdir().unwrap();
+    let plugin_dir = dir.path().join("mock_plugin");
+    fs::create_dir_all(&plugin_dir).unwrap();
+
+    let script_path = plugin_dir.join("run.sh");
+    {
+        let mut script_file = File::create(&script_path).unwrap();
+        writeln!(
+            script_file,
+            "#!/usr/bin/env bash\n\
+            set -euo pipefail\n\
+            FORMAT=\"$1\"\n\
+            INPUT=\"$2\"\n\
+            OUTPUT=\"$3\"\n\
+            if [ \"$FORMAT\" = \"epub\" ]; then\n\
+                echo \"MODIFIED\" > \"$OUTPUT\"\n\
+                exit 0\n\
+            else\n\
+                echo \"UNTOUCHED\"\n\
+                exit 0\n\
+            fi"
+        )
+        .unwrap();
+    }
+    let mut perms = fs::metadata(&script_path).unwrap().permissions();
+    perms.set_mode(0o755);
+    fs::set_permissions(&script_path, perms).unwrap();
+
+    let manifest = PluginManifest {
+        id: "mock".to_string(),
+        name: "Mock Plugin".to_string(),
+        version: "0.1.0".to_string(),
+        description: "Test mock plugin".to_string(),
+        author: "Tester".to_string(),
+        r#type: "preprocessor".to_string(),
+        formats: vec!["epub".to_string(), "pdf".to_string()],
+        entrypoint: Some("run.sh".to_string()),
+        config_schema: None,
+    };
+
+    let manifest_json = serde_json::to_string(&manifest).unwrap();
+    fs::write(plugin_dir.join("plugin.json"), manifest_json).unwrap();
+
+    let discovered = discover_external_plugins(dir.path()).unwrap();
+    assert_eq!(discovered.len(), 1);
+    let plugin = &discovered[0];
+    assert_eq!(plugin.id(), "mock");
+    assert_eq!(plugin.metadata().name, "Mock Plugin");
+
+    let input_path = dir.path().join("input.epub");
+    fs::write(&input_path, b"dummy epub content").unwrap();
+    let output_path = dir.path().join("output.epub");
+
+    let config = PluginConfig::default();
+    let result = plugin
+        .process(BookFormat::Epub, &input_path, &output_path, &config)
+        .await
+        .unwrap();
+
+    match result {
+        BookPreprocessorResult::Processed(p) => {
+            assert_eq!(p, output_path);
+            let content = fs::read_to_string(&output_path).unwrap();
+            assert_eq!(content.trim(), "MODIFIED");
+        }
+        BookPreprocessorResult::Untouched => panic!("Expected processed result"),
+    }
+
+    let pdf_output = dir.path().join("output.pdf");
+    let untouched_res = plugin
+        .process(BookFormat::Pdf, &input_path, &pdf_output, &config)
+        .await
+        .unwrap();
+    assert_eq!(untouched_res, BookPreprocessorResult::Untouched);
+}
