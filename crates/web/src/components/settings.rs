@@ -173,34 +173,56 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
             <head>
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-                <title>"Configuration des Plugins • Ebook Server"</title>
+                <title>"Configuration des Plugins • Material Design 3"</title>
                 <style>
                     {r#"
                     :root {
-                        --bg-primary: #0b0f19;
-                        --bg-surface: #141c2e;
-                        --bg-surface-elevated: #1e293b;
-                        --border-subtle: #222f46;
-                        --border-default: #334155;
-                        --border-focus: #38bdf8;
-                        --text-primary: #f8fafc;
-                        --text-secondary: #94a3b8;
-                        --text-muted: #64748b;
-                        --accent: #38bdf8;
-                        --accent-hover: #0284c7;
-                        --accent-subtle: rgba(56, 189, 248, 0.12);
-                        --accent-border: rgba(56, 189, 248, 0.28);
+                        --md-sys-color-primary: #a8c7fa;
+                        --md-sys-color-on-primary: #083063;
+                        --md-sys-color-primary-container: #23477b;
+                        --md-sys-color-on-primary-container: #d3e3fd;
+                        --md-sys-color-surface: #111318;
+                        --md-sys-color-surface-dim: #111318;
+                        --md-sys-color-surface-bright: #37393e;
+                        --md-sys-color-surface-container-lowest: #0c0e13;
+                        --md-sys-color-surface-container-low: #191c20;
+                        --md-sys-color-surface-container: #1d2024;
+                        --md-sys-color-surface-container-high: #282a2f;
+                        --md-sys-color-surface-container-highest: #33353a;
+                        --md-sys-color-on-surface: #e2e2e9;
+                        --md-sys-color-on-surface-variant: #c4c6d0;
+                        --md-sys-color-outline: #8e9099;
+                        --md-sys-color-outline-variant: #44474f;
+                        --md-sys-color-secondary-container: #33435c;
+                        --md-sys-color-on-secondary-container: #d2e4ff;
+
+                        --bg-primary: var(--md-sys-color-surface);
+                        --bg-surface: var(--md-sys-color-surface-container-low);
+                        --bg-surface-elevated: var(--md-sys-color-surface-container-high);
+                        --border-subtle: var(--md-sys-color-outline-variant);
+                        --border-default: var(--md-sys-color-outline);
+                        --border-focus: var(--md-sys-color-primary);
+                        --text-primary: var(--md-sys-color-on-surface);
+                        --text-secondary: var(--md-sys-color-on-surface-variant);
+                        --text-muted: var(--md-sys-color-outline);
+                        --accent: var(--md-sys-color-primary);
+                        --accent-hover: #b8d3ff;
+                        --accent-subtle: rgba(168, 199, 250, 0.14);
+                        --accent-border: rgba(168, 199, 250, 0.32);
                         --success: #10b981;
+
                         --radius-xs: 4px;
                         --radius-sm: 8px;
                         --radius-md: 12px;
-                        --radius-lg: 20px;
-                        --radius-xl: 24px;
+                        --radius-lg: 16px;
+                        --radius-xl: 28px;
                         --radius-full: 9999px;
-                        --shadow-sm: 0 1px 3px 0 rgba(0, 0, 0, 0.3);
-                        --shadow-md: 0 4px 12px -2px rgba(0, 0, 0, 0.4), 0 2px 6px -1px rgba(0, 0, 0, 0.3);
-                        --shadow-lg: 0 12px 24px -4px rgba(0, 0, 0, 0.5), 0 4px 10px -2px rgba(0, 0, 0, 0.4);
-                        --font: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+                        --elevation-1: 0 1px 3px 1px rgba(0, 0, 0, 0.15), 0 1px 2px 0 rgba(0, 0, 0, 0.3);
+                        --elevation-2: 0 2px 6px 2px rgba(0, 0, 0, 0.15), 0 1px 2px 0 rgba(0, 0, 0, 0.3);
+                        --elevation-3: 0 4px 8px 3px rgba(0, 0, 0, 0.15), 0 1px 3px 0 rgba(0, 0, 0, 0.3);
+
+                        --font: Roboto, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
                     }
                     * {
                         box-sizing: border-box;
@@ -209,8 +231,8 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                     }
                     body {
                         font-family: var(--font);
-                        background-color: var(--bg-primary);
-                        color: var(--text-primary);
+                        background-color: var(--md-sys-color-surface);
+                        color: var(--md-sys-color-on-surface);
                         line-height: 1.5;
                         padding: 1.5rem;
                         -webkit-font-smoothing: antialiased;
@@ -219,7 +241,7 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                     input:focus-visible,
                     textarea:focus-visible,
                     a:focus-visible {
-                        outline: 2px solid var(--accent);
+                        outline: 2px solid var(--md-sys-color-primary);
                         outline-offset: 2px;
                     }
                     .container {
@@ -232,14 +254,14 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                         align-items: center;
                         margin-bottom: 2rem;
                         padding-bottom: 1.25rem;
-                        border-bottom: 1px solid var(--border-subtle);
+                        border-bottom: 1px solid var(--md-sys-color-outline-variant);
                         flex-wrap: wrap;
                         gap: 1rem;
                     }
                     .brand-title {
                         font-size: 1.45rem;
                         font-weight: 800;
-                        color: var(--text-primary);
+                        color: var(--md-sys-color-on-surface);
                         letter-spacing: -0.025em;
                     }
                     .btn {
@@ -251,49 +273,48 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                         font-size: 0.875rem;
                         font-weight: 600;
                         line-height: 1;
-                        border-radius: var(--radius-sm);
+                        border-radius: var(--radius-full);
                         min-height: 44px;
-                        padding: 0.625rem 1.25rem;
+                        padding: 0.625rem 1.35rem;
                         cursor: pointer;
                         text-decoration: none;
                         border: 1px solid transparent;
-                        transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+                        transition: all 0.2s cubic-bezier(0.2, 0, 0, 1);
                         white-space: nowrap;
                     }
                     .btn-primary {
-                        background: var(--accent);
-                        color: #0b0f19;
-                        border-color: var(--accent);
-                        box-shadow: var(--shadow-sm);
+                        background: var(--md-sys-color-primary);
+                        color: var(--md-sys-color-on-primary);
+                        border-color: var(--md-sys-color-primary);
+                        box-shadow: var(--elevation-1);
                     }
                     .btn-primary:hover {
                         background: var(--accent-hover);
                         border-color: var(--accent-hover);
-                        color: #ffffff;
+                        box-shadow: var(--elevation-2);
                         transform: translateY(-1px);
-                        box-shadow: var(--shadow-md);
                     }
                     .btn-ghost {
-                        background: var(--bg-surface-elevated);
-                        color: var(--text-primary);
-                        border-color: var(--border-default);
+                        background: var(--md-sys-color-surface-container-high);
+                        color: var(--md-sys-color-on-surface);
+                        border-color: var(--md-sys-color-outline-variant);
                     }
                     .btn-ghost:hover {
-                        border-color: var(--accent);
-                        color: var(--accent);
+                        border-color: var(--md-sys-color-primary);
+                        color: var(--md-sys-color-primary);
                     }
                     .plugin-card {
-                        background: var(--bg-surface);
-                        border: 1px solid var(--border-subtle);
+                        background: var(--md-sys-color-surface-container-low);
+                        border: 1px solid var(--md-sys-color-outline-variant);
                         border-radius: var(--radius-lg);
                         padding: 1.75rem;
                         margin-bottom: 2rem;
-                        box-shadow: var(--shadow-sm);
+                        box-shadow: var(--elevation-1);
                     }
                     .plugin-header {
                         margin-bottom: 1.25rem;
                         padding-bottom: 1rem;
-                        border-bottom: 1px solid var(--border-subtle);
+                        border-bottom: 1px solid var(--md-sys-color-outline-variant);
                     }
                     .plugin-title-row {
                         display: flex;
@@ -304,27 +325,27 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                     .plugin-name {
                         font-size: 1.25rem;
                         font-weight: 700;
-                        color: var(--text-primary);
+                        color: var(--md-sys-color-on-surface);
                         letter-spacing: -0.015em;
                     }
                     .plugin-version {
                         font-size: 0.75rem;
-                        background: var(--accent-subtle);
-                        color: var(--accent);
+                        background: var(--md-sys-color-secondary-container);
+                        color: var(--md-sys-color-on-secondary-container);
                         border: 1px solid var(--accent-border);
-                        padding: 0.15rem 0.5rem;
+                        padding: 0.2rem 0.6rem;
                         border-radius: var(--radius-full);
                         font-weight: 700;
                         letter-spacing: 0.05em;
                     }
                     .plugin-author {
                         font-size: 0.85rem;
-                        color: var(--text-muted);
+                        color: var(--md-sys-color-outline);
                         margin-bottom: 0.5rem;
                     }
                     .plugin-desc {
                         font-size: 0.95rem;
-                        color: var(--text-secondary);
+                        color: var(--md-sys-color-on-surface-variant);
                         line-height: 1.5;
                         max-width: 65ch;
                     }
@@ -340,7 +361,7 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                     .checkbox-wrapper input[type="checkbox"] {
                         width: 20px;
                         height: 20px;
-                        accent-color: var(--accent);
+                        accent-color: var(--md-sys-color-primary);
                         cursor: pointer;
                     }
                     .form-group {
@@ -351,21 +372,21 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                         font-size: 0.875rem;
                         font-weight: 600;
                         margin-bottom: 0.35rem;
-                        color: var(--text-primary);
+                        color: var(--md-sys-color-on-surface);
                     }
                     .form-control {
                         width: 100%;
                         padding: 0.75rem;
-                        background: var(--bg-primary);
-                        border: 1px solid var(--border-subtle);
+                        background: var(--md-sys-color-surface-container);
+                        border: 1px solid var(--md-sys-color-outline-variant);
                         border-radius: var(--radius-sm);
-                        color: var(--text-primary);
+                        color: var(--md-sys-color-on-surface);
                         font-size: 1rem;
                         font-family: inherit;
                         transition: border-color 0.2s, box-shadow 0.2s;
                     }
                     .form-control:focus {
-                        border-color: var(--accent);
+                        border-color: var(--md-sys-color-primary);
                         outline: none;
                         box-shadow: 0 0 0 2px var(--accent-subtle);
                     }
@@ -377,7 +398,7 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                     .field-desc {
                         display: block;
                         font-size: 0.8rem;
-                        color: var(--text-muted);
+                        color: var(--md-sys-color-outline);
                         margin-top: 0.25rem;
                         max-width: 65ch;
                     }
