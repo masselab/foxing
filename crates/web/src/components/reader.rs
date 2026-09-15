@@ -218,18 +218,41 @@ pub fn ReaderPage(
                         line-height: 1.3;
                     }
 
+                    .reader-bottom-bar {
+                        display: flex;
+                        justify-content: space-between;
+                        align-items: center;
+                        padding: 0.5rem 1rem;
+                        background: var(--md-sys-color-surface-container-high);
+                        border-top: 1px solid var(--md-sys-color-outline-variant);
+                        min-height: 56px;
+                        gap: 0.75rem;
+                    }
+                    @media (min-width: 601px) {
+                        .reader-bottom-bar {
+                            display: none;
+                        }
+                    }
                     @media (max-width: 600px) {
                         .reader-book-title {
-                            max-width: 160px;
+                            max-width: 140px;
+                            font-size: 0.9rem;
                         }
                         .reader-book-author {
                             display: none;
                         }
                         .reader-header {
                             padding: 0.35rem 0.5rem;
+                            gap: 0.35rem;
+                        }
+                        #prev-btn, #next-btn, #chapter-label {
+                            display: none;
+                        }
+                        .btn-reader-back-text, .btn-reader-dl-text {
+                            display: none;
                         }
                         .epub-viewport {
-                            padding: 1rem 0.75rem 3rem 0.75rem;
+                            padding: 1rem 0.75rem 3.5rem 0.75rem;
                         }
                     }
                     "#}
@@ -238,7 +261,10 @@ pub fn ReaderPage(
             <body>
                 <header class="reader-header">
                     <div class="reader-title-group">
-                        <a href="/" class="btn btn-ghost" aria-label="Retour au catalogue">"← Bibliothèque"</a>
+                        <a href="/" class="btn btn-ghost" aria-label="Retour au catalogue">
+                            <span aria-hidden="true">"← "</span>
+                            <span class="btn-reader-back-text">"Bibliothèque"</span>
+                        </a>
                         <div class="reader-heading">
                             <h1 class="reader-book-title">{title}</h1>
                             <p class="reader-book-author">{author}</p>
@@ -259,7 +285,10 @@ pub fn ReaderPage(
                                 <span class="chapter-indicator">"Document PDF"</span>
                             }.into_any()
                         }}
-                        <a href={download_url} class="btn btn-primary" download aria-label="Télécharger le fichier">"📥 Télécharger"</a>
+                        <a href={download_url} class="btn btn-primary" download aria-label="Télécharger le fichier">
+                            <span aria-hidden="true">"📥"</span>
+                            <span class="btn-reader-dl-text">" Télécharger"</span>
+                        </a>
                     </div>
                 </header>
                 <main class="reader-main">
@@ -275,6 +304,21 @@ pub fn ReaderPage(
                         }.into_any()
                     }}
                 </main>
+                {(!is_pdf).then(|| {
+                    view! {
+                        <nav class="reader-bottom-bar" aria-label="Navigation mobile des chapitres">
+                            <button type="button" id="prev-bottom-btn" class="btn btn-ghost" aria-label="Chapitre précédent" style="min-height: 44px; padding: 0.5rem 1rem; flex: 1;">
+                                <span aria-hidden="true">"← "</span>
+                                "Précédent"
+                            </button>
+                            <span id="chapter-label-bottom" class="chapter-indicator" style="white-space: nowrap;">{format!("{} / {}", initial_page + 1, total_pages)}</span>
+                            <button type="button" id="next-bottom-btn" class="btn btn-primary" aria-label="Chapitre suivant" style="min-height: 44px; padding: 0.5rem 1rem; flex: 1;">
+                                "Suivant"
+                                <span aria-hidden="true">" →"</span>
+                            </button>
+                        </nav>
+                    }
+                })}
                 <script>
                     {format!(
                         r#"
@@ -287,7 +331,10 @@ pub fn ReaderPage(
 
                             var prevBtn = document.getElementById('prev-btn');
                             var nextBtn = document.getElementById('next-btn');
+                            var prevBottomBtn = document.getElementById('prev-bottom-btn');
+                            var nextBottomBtn = document.getElementById('next-bottom-btn');
                             var chapterLabel = document.getElementById('chapter-label');
+                            var chapterLabelBottom = document.getElementById('chapter-label-bottom');
                             var viewport = document.getElementById('epub-viewport');
                             var article = document.getElementById('epub-article');
                             var themeBtn = document.getElementById('theme-btn');
@@ -316,6 +363,7 @@ pub fn ReaderPage(
                                         }}
                                         if (viewport) viewport.scrollTop = 0;
                                         if (chapterLabel) chapterLabel.textContent = (currentPage + 1) + ' / ' + totalPages;
+                                        if (chapterLabelBottom) chapterLabelBottom.textContent = (currentPage + 1) + ' / ' + totalPages;
                                     }})
                                     .catch(function() {{
                                         if (article) article.style.opacity = '1';
@@ -328,10 +376,46 @@ pub fn ReaderPage(
                                 }});
                             }}
 
+                            if (prevBottomBtn) {{
+                                prevBottomBtn.addEventListener('click', function() {{
+                                    if (currentPage > 0) loadChapter(currentPage - 1);
+                                }});
+                            }}
+
                             if (nextBtn) {{
                                 nextBtn.addEventListener('click', function() {{
                                     if (currentPage + 1 < totalPages) loadChapter(currentPage + 1);
                                 }});
+                            }}
+
+                            if (nextBottomBtn) {{
+                                nextBottomBtn.addEventListener('click', function() {{
+                                    if (currentPage + 1 < totalPages) loadChapter(currentPage + 1);
+                                }});
+                            }}
+
+                            var touchStartX = 0;
+                            var touchStartY = 0;
+                            if (viewport) {{
+                                viewport.addEventListener('touchstart', function(e) {{
+                                    if (e.changedTouches && e.changedTouches.length > 0) {{
+                                        touchStartX = e.changedTouches[0].clientX;
+                                        touchStartY = e.changedTouches[0].clientY;
+                                    }}
+                                }}, {{ passive: true }});
+
+                                viewport.addEventListener('touchend', function(e) {{
+                                    if (!e.changedTouches || e.changedTouches.length === 0) return;
+                                    var diffX = e.changedTouches[0].clientX - touchStartX;
+                                    var diffY = e.changedTouches[0].clientY - touchStartY;
+                                    if (Math.abs(diffX) > 50 && Math.abs(diffX) > Math.abs(diffY) * 1.5) {{
+                                        if (diffX < 0) {{
+                                            if (currentPage + 1 < totalPages) loadChapter(currentPage + 1);
+                                        }} else {{
+                                            if (currentPage > 0) loadChapter(currentPage - 1);
+                                        }}
+                                    }}
+                                }}, {{ passive: true }});
                             }}
 
                             window.addEventListener('keydown', function(e) {{

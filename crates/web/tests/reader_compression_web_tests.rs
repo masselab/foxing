@@ -217,6 +217,11 @@ async fn test_reader_page_and_stream_and_chapter() {
     assert!(html.contains("reader-header"));
     assert!(html.contains("Aventure"));
     assert!(html.contains("Jules Verne"));
+    assert!(html.contains("reader-bottom-bar"));
+    assert!(html.contains("prev-bottom-btn"));
+    assert!(html.contains("next-bottom-btn"));
+    assert!(html.contains("touchstart"));
+    assert!(html.contains("touchend"));
 
     let stream_req = Request::builder()
         .uri(format!("/api/books/{}/stream", book_file.id))
