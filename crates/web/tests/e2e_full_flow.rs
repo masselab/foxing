@@ -201,6 +201,9 @@ async fn setup_test_application() -> (Router, TempDir, SqlitePool) {
         author_repo,
         book_repo.clone(),
     ));
+    let generate_opds_feed_use_case = Arc::new(application::use_cases::GenerateOpdsFeedUseCase::new(
+        book_repo.clone(),
+    ));
 
     let app_state = AppState {
         upload_use_case,
@@ -213,6 +216,7 @@ async fn setup_test_application() -> (Router, TempDir, SqlitePool) {
         read_book_chapter_use_case,
         compress_book_use_case,
         update_book_metadata_use_case,
+        generate_opds_feed_use_case,
         file_storage,
         book_repo,
         file_repo,

@@ -8,6 +8,7 @@ pub mod upload_book;
 pub mod read_book_chapter;
 pub mod compress_book;
 pub mod update_book_metadata;
+pub mod generate_opds_feed;
 
 pub use download_book::DownloadBookUseCase;
 pub use get_book_cover::GetBookCoverUseCase;
@@ -19,4 +20,5 @@ pub use upload_book::UploadBookUseCase;
 pub use read_book_chapter::ReadBookChapterUseCase;
 pub use compress_book::CompressBookUseCase;
 pub use update_book_metadata::UpdateBookMetadataUseCase;
+pub use generate_opds_feed::{GenerateOpdsFeedUseCase, OpdsFeedType};
 

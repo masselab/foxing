@@ -1,4 +1,5 @@
 pub mod books;
+pub mod opds;
 pub mod page;
 pub mod plugins;
 
@@ -11,6 +12,10 @@ pub fn app_router(state: AppState) -> Router {
         .route("/", get(page::render_index_page))
         .route("/reader/:file_id", get(page::render_reader_page))
         .route("/settings/plugins", get(page::render_settings_page))
+        .route("/opds", get(opds::root_opds_catalog))
+        .route("/opds/books", get(opds::all_books_opds))
+        .route("/opds/recent", get(opds::recent_books_opds))
+        .route("/opds/search", get(opds::search_books_opds))
         .route("/api/books", get(books::list_or_search_books))
         .route("/api/books/:id", patch(books::update_book_metadata))
         .route("/api/books/upload", post(books::upload_book))
