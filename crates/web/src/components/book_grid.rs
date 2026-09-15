@@ -6,6 +6,7 @@ use leptos::prelude::*;
 pub fn BookGrid(
     books: Vec<BookSummary>,
     #[prop(default = None)] query: Option<String>,
+    #[prop(default = None)] format_filter: Option<String>,
 ) -> impl IntoView {
     let content = if books.is_empty() {
         if let Some(q) = query.filter(|q| !q.trim().is_empty()) {
@@ -14,6 +15,15 @@ pub fn BookGrid(
                     <span class="empty-icon" aria-hidden="true">"🔍"</span>
                     <h2>"Aucun résultat trouvé"</h2>
                     <p>{format!("Aucun ebook ne correspond à votre recherche « {} ».", q)}</p>
+                </div>
+            }
+            .into_any()
+        } else if let Some(f) = format_filter.filter(|f| !f.trim().is_empty() && f != "all") {
+            view! {
+                <div class="empty-state" role="status" aria-live="polite">
+                    <span class="empty-icon" aria-hidden="true">"📂"</span>
+                    <h2>"Aucun ebook pour ce format"</h2>
+                    <p>{format!("Aucun livre n'est actuellement disponible au format {}.", f.to_uppercase())}</p>
                 </div>
             }
             .into_any()

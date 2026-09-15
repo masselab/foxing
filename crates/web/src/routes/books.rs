@@ -6,23 +6,36 @@ use axum::http::header::{CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_TYPE};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum::Json;
-use domain::{BookFormat, DomainError};
+use domain::{BookFormat, BookSortOrder, DomainError};
 use futures_util::{StreamExt, TryStreamExt};
 use serde::Deserialize;
 use std::io;
 use std::path::Path as FilePath;
 use uuid::Uuid;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Debug, Default, Clone)]
 pub struct SearchQuery {
     pub q: Option<String>,
+    pub format: Option<String>,
+    pub sort: Option<String>,
 }
 
 pub async fn list_or_search_books(
     State(state): State<AppState>,
     Query(params): Query<SearchQuery>,
 ) -> Result<impl IntoResponse, AppError> {
-    let books = state.search_books_use_case.execute(params.q).await?;
+    let format_filter = match &params.format {
+        Some(f) if !f.trim().is_empty() && f != "all" => Some(BookFormat::from_extension(f)?),
+        _ => None,
+    };
+    let sort_order = match &params.sort {
+        Some(s) if !s.trim().is_empty() => Some(BookSortOrder::from_str_opt(s)?),
+        _ => None,
+    };
+    let books = state
+        .search_books_use_case
+        .execute(params.q, format_filter, sort_order)
+        .await?;
     Ok(Json(books))
 }
 

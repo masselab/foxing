@@ -1,6 +1,7 @@
 use bytes::Bytes;
 use domain::{
-    AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository, FileStorage,
+    AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository,
+    BookSortOrder, FileStorage,
 };
 use futures_util::stream;
 use futures_util::StreamExt;
@@ -126,5 +127,64 @@ async fn test_sqlite_foreign_keys_and_connection_options() {
     let orphan_book = Book::new("Orphan", non_existent_author_id, None, None).expect("Valid book");
     let insert_result = book_repo.insert(&orphan_book).await;
     assert!(insert_result.is_err());
+}
+
+#[tokio::test]
+async fn test_sqlite_search_with_filter() {
+    let pool = init_sqlite_pool("sqlite::memory:").await.expect("Failed to init in-memory sqlite");
+    let author_repo = SqliteAuthorRepository::new(pool.clone());
+    let book_repo = SqliteBookRepository::new(pool.clone());
+    let file_repo = SqliteBookFileRepository::new(pool.clone());
+
+    let author_a = author_repo.get_or_create("Albert Camus").await.unwrap();
+    let author_z = author_repo.get_or_create("Stefan Zweig").await.unwrap();
+
+    let book1 = Book::new("La Peste", author_a.id, Some("Un roman".into()), None).unwrap();
+    let book2 = Book::new("L'Étranger", author_a.id, Some("Absurde".into()), None).unwrap();
+    let book3 = Book::new("Le Joueur d'échecs", author_z.id, Some("Échecs".into()), None).unwrap();
+
+    book_repo.insert(&book1).await.unwrap();
+    book_repo.insert(&book2).await.unwrap();
+    book_repo.insert(&book3).await.unwrap();
+
+    let file1 = BookFile::new(book1.id, BookFormat::Epub, "a/peste.epub", 100).unwrap();
+    let file2 = BookFile::new(book2.id, BookFormat::Pdf, "a/etranger.pdf", 200).unwrap();
+    let file3 = BookFile::new(book3.id, BookFormat::Epub, "z/echecs.epub", 300).unwrap();
+
+    file_repo.insert(&file1).await.unwrap();
+    file_repo.insert(&file2).await.unwrap();
+    file_repo.insert(&file3).await.unwrap();
+
+    let epubs = book_repo
+        .search_with_filter(None, Some(BookFormat::Epub), BookSortOrder::Recent)
+        .await
+        .unwrap();
+    assert_eq!(epubs.len(), 2);
+
+    let pdfs = book_repo
+        .search_with_filter(None, Some(BookFormat::Pdf), BookSortOrder::Recent)
+        .await
+        .unwrap();
+    assert_eq!(pdfs.len(), 1);
+    assert_eq!(pdfs[0].title, "L'Étranger");
+
+    let sorted_title = book_repo
+        .search_with_filter(None, None, BookSortOrder::TitleAsc)
+        .await
+        .unwrap();
+    assert_eq!(sorted_title[0].title, "L'Étranger");
+
+    let sorted_author = book_repo
+        .search_with_filter(None, None, BookSortOrder::AuthorAsc)
+        .await
+        .unwrap();
+    assert_eq!(sorted_author[0].author_name, "Albert Camus");
+
+    let search_and_filter = book_repo
+        .search_with_filter(Some("Camus"), Some(BookFormat::Pdf), BookSortOrder::Recent)
+        .await
+        .unwrap();
+    assert_eq!(search_and_filter.len(), 1);
+    assert_eq!(search_and_filter[0].title, "L'Étranger");
 }
 

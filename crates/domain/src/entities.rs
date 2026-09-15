@@ -144,3 +144,36 @@ pub struct BookSummary {
     pub file_ids: Vec<Uuid>,
     pub created_at: DateTime<Utc>,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum BookSortOrder {
+    #[default]
+    Recent,
+    TitleAsc,
+    TitleDesc,
+    AuthorAsc,
+}
+
+impl BookSortOrder {
+    pub fn from_str_opt(s: &str) -> Result<Self, DomainError> {
+        match s.trim().to_lowercase().as_str() {
+            "recent" | "date" | "latest" => Ok(Self::Recent),
+            "title" | "title_asc" => Ok(Self::TitleAsc),
+            "title_desc" => Ok(Self::TitleDesc),
+            "author" | "author_asc" => Ok(Self::AuthorAsc),
+            other => Err(DomainError::ValidationError(format!(
+                "Invalid sort order: {other}"
+            ))),
+        }
+    }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Recent => "recent",
+            Self::TitleAsc => "title_asc",
+            Self::TitleDesc => "title_desc",
+            Self::AuthorAsc => "author_asc",
+        }
+    }
+}
+
