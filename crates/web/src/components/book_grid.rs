@@ -68,7 +68,7 @@ pub fn BookGrid(
     };
 
     view! {
-        <section class="catalog-section">
+        <section id="catalog-section" class="catalog-section">
             {content}
         </section>
     }

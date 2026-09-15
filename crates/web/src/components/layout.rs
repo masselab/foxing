@@ -360,6 +360,24 @@ pub fn AppLayout(
                     .search-input:focus {
                         outline: none;
                     }
+                    .btn-search-clear {
+                        background: transparent;
+                        border: none;
+                        padding: 0 0.5rem;
+                        cursor: pointer;
+                        font-size: 0.9rem;
+                        color: var(--md-sys-color-on-surface-variant);
+                        min-height: 44px;
+                        min-width: 44px;
+                        align-items: center;
+                        justify-content: center;
+                        border-radius: var(--md-sys-shape-corner-full);
+                        transition: color 0.15s, transform 0.15s;
+                    }
+                    .btn-search-clear:hover {
+                        color: var(--md-sys-color-primary);
+                        transform: scale(1.1);
+                    }
                     .btn-search {
                         background: transparent;
                         border: none;
@@ -471,6 +489,13 @@ pub fn AppLayout(
                         border-color: var(--md-sys-color-primary);
                         outline: none;
                         box-shadow: 0 0 0 2px var(--accent-subtle);
+                    }
+                    .catalog-section {
+                        transition: opacity 0.15s ease-in-out;
+                    }
+                    .catalog-section.is-searching {
+                        opacity: 0.5;
+                        pointer-events: none;
                     }
                     .book-grid {
                         display: grid;
@@ -990,6 +1015,279 @@ pub fn AppLayout(
                                 }
                             }
                         });
+                    })();
+
+                    (function() {
+                        var searchInput = document.getElementById('search-input');
+                        var clearBtn = document.getElementById('search-clear-btn');
+                        var catalogSection = document.getElementById('catalog-section');
+                        if (!searchInput || !catalogSection) return;
+
+                        var debounceTimer = null;
+                        var abortController = null;
+
+                        function escapeHtml(str) {
+                            if (!str) return '';
+                            return String(str)
+                                .replace(/&/g, '&amp;')
+                                .replace(/</g, '&lt;')
+                                .replace(/>/g, '&gt;')
+                                .replace(/"/g, '&quot;')
+                                .replace(/'/g, '&#39;');
+                        }
+
+                        function formatDate(isoStr) {
+                            if (!isoStr) return '';
+                            var d = new Date(isoStr);
+                            if (isNaN(d.getTime())) return '';
+                            var dd = String(d.getDate()).padStart(2, '0');
+                            var mm = String(d.getMonth() + 1).padStart(2, '0');
+                            var yyyy = d.getFullYear();
+                            return dd + '/' + mm + '/' + yyyy;
+                        }
+
+                        function renderBookCard(book) {
+                            var modalId = 'modal-' + book.id;
+                            var title = escapeHtml(book.title);
+                            var author = escapeHtml(book.author_name);
+                            var desc = book.description ? escapeHtml(book.description) : null;
+                            var descPreview = '';
+                            if (desc) {
+                                var truncated = desc.length > 100 ? desc.slice(0, 100) + '…' : desc;
+                                descPreview = '<p class="book-desc-preview" title="' + desc + '">' + truncated + '</p>';
+                            }
+
+                            var coverHtml = '';
+                            if (book.cover_path) {
+                                coverHtml = '<img src="/api/covers/' + book.id + '" alt="' + title + '" class="book-cover" loading="lazy" />';
+                            } else {
+                                coverHtml = '<div class="placeholder-cover"><span class="icon" aria-hidden="true">📖</span><span class="format-badge">EBOOK</span></div>';
+                            }
+
+                            var modalCoverHtml = '';
+                            if (book.cover_path) {
+                                modalCoverHtml = '<img src="/api/covers/' + book.id + '" alt="Couverture de ' + title + '" class="modal-cover" loading="lazy" />';
+                            } else {
+                                modalCoverHtml = '<div class="modal-placeholder-cover"><span class="icon" aria-hidden="true">📖</span><span class="format-badge">EBOOK</span></div>';
+                            }
+
+                            var formatBadges = '';
+                            var downloadLinks = '';
+                            var modalDownloadLinks = '';
+
+                            for (var i = 0; i < book.file_ids.length; i++) {
+                                var fileId = book.file_ids[i];
+                                var format = book.formats[i] || 'EBOOK';
+                                formatBadges += '<span class="card-format-tag">' + format + '</span>';
+                                downloadLinks += '<a href="/api/books/' + fileId + '/download" class="btn btn-secondary btn-sm btn-download" download aria-label="Télécharger ' + title + ' au format ' + format + '"><span aria-hidden="true">📥 </span>' + format + '</a>';
+                                modalDownloadLinks += '<a href="/api/books/' + fileId + '/download" class="btn btn-primary btn-download-modal" download aria-label="Télécharger ' + title + ' au format ' + format + '"><span aria-hidden="true">📥 </span>Télécharger (' + format + ')</a>';
+                            }
+
+                            var modalDescHtml = '';
+                            if (desc) {
+                                modalDescHtml = '<div class="modal-synopsis"><h4>Résumé</h4><p class="synopsis-text">' + desc + '</p></div>';
+                            } else {
+                                modalDescHtml = '<div class="modal-synopsis modal-synopsis-empty"><p>Aucun résumé disponible pour cet ebook.</p></div>';
+                            }
+
+                            var dateStr = formatDate(book.created_at);
+                            var modalScript = "document.getElementById('" + modalId + "').showModal()";
+                            var closeScript = "document.getElementById('" + modalId + "').close()";
+
+                            return '<article class="book-card">' +
+                                '<div class="cover-wrapper" onclick="' + modalScript + '" style="cursor: pointer;">' + coverHtml + '</div>' +
+                                '<div class="book-details">' +
+                                    '<div class="card-format-tags">' + formatBadges + '</div>' +
+                                    '<h3 class="book-title" title="' + title + '" onclick="' + modalScript + '" style="cursor: pointer;">' + title + '</h3>' +
+                                    '<p class="book-author">' + author + '</p>' +
+                                    descPreview +
+                                    '<div class="card-actions">' +
+                                        '<button type="button" class="btn btn-ghost btn-sm btn-details" onclick="' + modalScript + '" aria-label="Voir les détails de ' + title + '"><span aria-hidden="true">ℹ️ </span>Détails</button>' +
+                                        '<div class="download-actions">' + downloadLinks + '</div>' +
+                                    '</div>' +
+                                '</div>' +
+                                '<dialog id="' + modalId + '" class="book-modal-dialog" onclick="if (event.target === this) this.close()">' +
+                                    '<div class="modal-card">' +
+                                        '<div class="modal-header">' +
+                                            '<h3 class="modal-title">' + title + '</h3>' +
+                                            '<button type="button" class="btn-modal-close" onclick="' + closeScript + '" aria-label="Fermer la fiche détaillée" title="Fermer (Échap)"><span aria-hidden="true">✕</span><kbd class="kbd-hint">Échap</kbd></button>' +
+                                        '</div>' +
+                                        '<div class="modal-body">' +
+                                            '<div class="modal-media">' + modalCoverHtml + '</div>' +
+                                            '<div class="modal-info">' +
+                                                '<p class="modal-meta"><span class="meta-label">Auteur : </span><span class="meta-value">' + author + '</span></p>' +
+                                                '<p class="modal-meta"><span class="meta-label">Ajouté le : </span><span class="meta-value">' + dateStr + '</span></p>' +
+                                                modalDescHtml +
+                                                '<div class="modal-actions">' + modalDownloadLinks + '</div>' +
+                                            '</div>' +
+                                        '</div>' +
+                                    '</div>' +
+                                '</dialog>' +
+                            '</article>';
+                        }
+
+                        function renderEmptyState(query, format) {
+                            if (query && query.trim()) {
+                                return '<div class="empty-state" role="status" aria-live="polite">' +
+                                    '<span class="empty-icon" aria-hidden="true">🔍</span>' +
+                                    '<h2>Aucun résultat trouvé</h2>' +
+                                    '<p>Aucun ebook ne correspond à votre recherche « ' + escapeHtml(query.trim()) + ' ».</p>' +
+                                    '<div class="empty-actions">' +
+                                        '<button type="button" class="btn btn-ghost btn-sm" id="reset-search-btn">Réinitialiser la recherche</button>' +
+                                    '</div>' +
+                                '</div>';
+                            } else if (format && format !== 'all') {
+                                return '<div class="empty-state" role="status" aria-live="polite">' +
+                                    '<span class="empty-icon" aria-hidden="true">📂</span>' +
+                                    '<h2>Aucun ebook pour ce format</h2>' +
+                                    '<p>Aucun livre n\'est actuellement disponible au format ' + escapeHtml(format.toUpperCase()) + '.</p>' +
+                                    '<div class="empty-actions">' +
+                                        '<a href="/" class="btn btn-ghost btn-sm">Afficher tous les formats</a>' +
+                                    '</div>' +
+                                '</div>';
+                            } else {
+                                return '<div class="empty-state" role="status" aria-live="polite">' +
+                                    '<span class="empty-icon" aria-hidden="true">📚</span>' +
+                                    '<h2>Votre bibliothèque est vide</h2>' +
+                                    '<p>Téléversez votre premier ebook (EPUB ou PDF) ci-dessus pour démarrer.</p>' +
+                                    '<div class="empty-actions">' +
+                                        '<button type="button" class="btn btn-primary" onclick="document.getElementById(\'hidden-file-input\').click()" aria-label="Ajouter un premier ebook"><span aria-hidden="true">＋</span>Ajouter un livre</button>' +
+                                    '</div>' +
+                                '</div>';
+                            }
+                        }
+
+                        function getParam(key) {
+                            var params = new URLSearchParams(window.location.search);
+                            return params.get(key) || '';
+                        }
+
+                        function updateUrl(q) {
+                            var params = new URLSearchParams(window.location.search);
+                            if (q && q.trim()) {
+                                params.set('q', q.trim());
+                            } else {
+                                params.delete('q');
+                            }
+                            var newSearch = params.toString();
+                            var newUrl = window.location.pathname + (newSearch ? '?' + newSearch : '');
+                            window.history.replaceState(null, '', newUrl);
+
+                            document.querySelectorAll('.filter-chips a').forEach(function(chip) {
+                                try {
+                                    var u = new URL(chip.href, window.location.origin);
+                                    if (q && q.trim()) {
+                                        u.searchParams.set('q', q.trim());
+                                    } else {
+                                        u.searchParams.delete('q');
+                                    }
+                                    chip.href = u.pathname + (u.searchParams.toString() ? '?' + u.searchParams.toString() : '');
+                                } catch (e) {}
+                            });
+
+                            var select = document.getElementById('sort-select');
+                            if (select) {
+                                for (var i = 0; i < select.options.length; i++) {
+                                    try {
+                                        var opt = select.options[i];
+                                        var u = new URL(opt.value, window.location.origin);
+                                        if (q && q.trim()) {
+                                            u.searchParams.set('q', q.trim());
+                                        } else {
+                                            u.searchParams.delete('q');
+                                        }
+                                        opt.value = u.pathname + (u.searchParams.toString() ? '?' + u.searchParams.toString() : '');
+                                    } catch (e) {}
+                                }
+                            }
+                        }
+
+                        function executeSearch(query) {
+                            if (abortController) {
+                                abortController.abort();
+                            }
+                            abortController = new AbortController();
+
+                            var format = getParam('format');
+                            var sort = getParam('sort');
+                            var apiUrl = '/api/books?';
+                            var params = [];
+                            if (query && query.trim()) params.push('q=' + encodeURIComponent(query.trim()));
+                            if (format && format !== 'all') params.push('format=' + encodeURIComponent(format));
+                            if (sort) params.push('sort=' + encodeURIComponent(sort));
+                            apiUrl += params.join('&');
+
+                            catalogSection.classList.add('is-searching');
+
+                            fetch(apiUrl, { signal: abortController.signal })
+                                .then(function(res) {
+                                    if (!res.ok) throw new Error('Search failed');
+                                    return res.json();
+                                })
+                                .then(function(books) {
+                                    catalogSection.classList.remove('is-searching');
+                                    if (!books || books.length === 0) {
+                                        catalogSection.innerHTML = renderEmptyState(query, format);
+                                        var resetBtn = document.getElementById('reset-search-btn');
+                                        if (resetBtn) {
+                                            resetBtn.addEventListener('click', function() {
+                                                searchInput.value = '';
+                                                if (clearBtn) clearBtn.style.display = 'none';
+                                                updateUrl('');
+                                                executeSearch('');
+                                                searchInput.focus();
+                                            });
+                                        }
+                                    } else {
+                                        var html = '<div class="book-grid">';
+                                        for (var i = 0; i < books.length; i++) {
+                                            html += renderBookCard(books[i]);
+                                        }
+                                        html += '</div>';
+                                        catalogSection.innerHTML = html;
+                                    }
+                                })
+                                .catch(function(err) {
+                                    if (err.name === 'AbortError') return;
+                                    catalogSection.classList.remove('is-searching');
+                                });
+                        }
+
+                        searchInput.addEventListener('input', function() {
+                            var val = searchInput.value;
+                            if (clearBtn) {
+                                clearBtn.style.display = val.length > 0 ? 'inline-flex' : 'none';
+                            }
+                            clearTimeout(debounceTimer);
+                            debounceTimer = setTimeout(function() {
+                                updateUrl(val);
+                                executeSearch(val);
+                            }, 200);
+                        });
+
+                        searchInput.addEventListener('keydown', function(e) {
+                            if (e.key === 'Escape') {
+                                e.preventDefault();
+                                if (searchInput.value) {
+                                    searchInput.value = '';
+                                    if (clearBtn) clearBtn.style.display = 'none';
+                                    updateUrl('');
+                                    executeSearch('');
+                                } else {
+                                    searchInput.blur();
+                                }
+                            }
+                        });
+
+                        if (clearBtn) {
+                            clearBtn.addEventListener('click', function() {
+                                searchInput.value = '';
+                                clearBtn.style.display = 'none';
+                                updateUrl('');
+                                executeSearch('');
+                                searchInput.focus();
+                            });
+                        }
                     })();
                     "#}
                 </script>

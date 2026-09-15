@@ -153,3 +153,25 @@ fn test_leptos_format_empty_state_rendering() {
     assert!(html.contains("Aucun livre n'est actuellement disponible au format PDF."));
 }
 
+#[test]
+fn test_leptos_live_search_markup_rendering() {
+    let html_empty = view! {
+        <AppLayout books=vec![] />
+    }
+    .to_html();
+
+    assert!(html_empty.contains("id=\"search-input\""));
+    assert!(html_empty.contains("id=\"search-clear-btn\""));
+    assert!(html_empty.contains("id=\"catalog-section\""));
+    assert!(html_empty.contains("class=\"btn-search-clear\""));
+    assert!(html_empty.contains("style=\"display: none;\""));
+
+    let html_with_query = view! {
+        <AppLayout books=vec![] query=Some("test".to_string()) />
+    }
+    .to_html();
+
+    assert!(html_with_query.contains("style=\"display: inline-flex;\""));
+    assert!(html_with_query.contains("value=\"test\""));
+}
+
