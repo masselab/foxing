@@ -216,3 +216,21 @@ pub async fn update_book_metadata(
     Ok(Json(updated))
 }
 
+#[derive(Debug, serde::Deserialize)]
+pub struct SendToDeviceRequest {
+    pub recipient_email: String,
+}
+
+pub async fn send_book_to_device(
+    State(state): State<AppState>,
+    Path(file_id): Path<Uuid>,
+    Json(payload): Json<SendToDeviceRequest>,
+) -> Result<impl IntoResponse, AppError> {
+    let summary = state
+        .send_book_to_device_use_case
+        .execute(file_id, &payload.recipient_email)
+        .await?;
+    Ok(Json(summary))
+}
+
+

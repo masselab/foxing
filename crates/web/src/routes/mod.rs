@@ -28,6 +28,7 @@ pub fn app_router(state: AppState) -> Router {
         .route("/api/books/:file_id/stream", get(books::stream_book_file))
         .route("/api/books/:file_id/chapter/:page", get(books::read_book_chapter))
         .route("/api/books/:file_id/compress", post(books::compress_book))
+        .route("/api/books/:file_id/send-to-device", post(books::send_book_to_device))
         .route("/api/covers/:book_id", get(books::get_book_cover))
         .route("/api/plugins", get(plugins::list_plugins))
         .route(
