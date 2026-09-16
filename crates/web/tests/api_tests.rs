@@ -102,13 +102,21 @@ async fn test_api_books_list_and_download_flow() {
         book_repo.clone(),
         file_repo.clone(),
         file_storage.clone(),
-        delivery_service,
+        delivery_service.clone(),
     ));
 
     let device_repo = Arc::new(infrastructure::sqlite::SqliteDeviceRepository::new(pool.clone())) as Arc<dyn domain::DeviceRepository>;
     let list_devices_use_case = Arc::new(application::ListDevicesUseCase::new(device_repo.clone()));
     let create_device_use_case = Arc::new(application::CreateDeviceUseCase::new(device_repo.clone()));
     let delete_device_use_case = Arc::new(application::DeleteDeviceUseCase::new(device_repo.clone()));
+
+    let smtp_config_repo = Arc::new(infrastructure::sqlite::SqliteSmtpConfigRepository::new(pool.clone())) as Arc<dyn domain::SmtpConfigRepository>;
+    let get_smtp_config_use_case = Arc::new(application::GetSmtpConfigUseCase::new(smtp_config_repo.clone()));
+    let save_smtp_config_use_case = Arc::new(application::SaveSmtpConfigUseCase::new(smtp_config_repo.clone()));
+    let test_smtp_connection_use_case = Arc::new(application::TestSmtpConnectionUseCase::new(
+        smtp_config_repo.clone(),
+        delivery_service.clone(),
+    ));
 
     let state = AppState {
         upload_use_case,
@@ -128,11 +136,15 @@ async fn test_api_books_list_and_download_flow() {
         list_devices_use_case,
         create_device_use_case,
         delete_device_use_case,
+        get_smtp_config_use_case,
+        save_smtp_config_use_case,
+        test_smtp_connection_use_case,
         user_repo,
         file_storage: file_storage.clone(),
         book_repo: book_repo.clone(),
         file_repo: file_repo.clone(),
         device_repo,
+        smtp_config_repo,
     };
 
     let app = app_router(state);
@@ -291,13 +303,21 @@ async fn test_api_books_filtering_and_sorting() {
         book_repo.clone(),
         file_repo.clone(),
         file_storage.clone(),
-        delivery_service,
+        delivery_service.clone(),
     ));
 
     let device_repo = Arc::new(infrastructure::sqlite::SqliteDeviceRepository::new(pool.clone())) as Arc<dyn domain::DeviceRepository>;
     let list_devices_use_case = Arc::new(application::ListDevicesUseCase::new(device_repo.clone()));
     let create_device_use_case = Arc::new(application::CreateDeviceUseCase::new(device_repo.clone()));
     let delete_device_use_case = Arc::new(application::DeleteDeviceUseCase::new(device_repo.clone()));
+
+    let smtp_config_repo = Arc::new(infrastructure::sqlite::SqliteSmtpConfigRepository::new(pool.clone())) as Arc<dyn domain::SmtpConfigRepository>;
+    let get_smtp_config_use_case = Arc::new(application::GetSmtpConfigUseCase::new(smtp_config_repo.clone()));
+    let save_smtp_config_use_case = Arc::new(application::SaveSmtpConfigUseCase::new(smtp_config_repo.clone()));
+    let test_smtp_connection_use_case = Arc::new(application::TestSmtpConnectionUseCase::new(
+        smtp_config_repo.clone(),
+        delivery_service.clone(),
+    ));
 
     let state = AppState {
         upload_use_case,
@@ -317,11 +337,15 @@ async fn test_api_books_filtering_and_sorting() {
         list_devices_use_case,
         create_device_use_case,
         delete_device_use_case,
+        get_smtp_config_use_case,
+        save_smtp_config_use_case,
+        test_smtp_connection_use_case,
         user_repo,
         file_storage: file_storage.clone(),
         book_repo: book_repo.clone(),
         file_repo: file_repo.clone(),
         device_repo,
+        smtp_config_repo,
     };
 
     let app = app_router(state);

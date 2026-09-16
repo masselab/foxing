@@ -472,6 +472,10 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                             <span aria-hidden="true">"📱"</span>
                             <span>"Mes Liseuses"</span>
                         </a>
+                        <a href="/settings/smtp" class="tab-item">
+                            <span aria-hidden="true">"✉️"</span>
+                            <span>"Configuration Email / SMTP"</span>
+                        </a>
                         <a href="/settings/plugins" class="tab-item active">
                             <span aria-hidden="true">"🔌"</span>
                             <span>"Plugins"</span>

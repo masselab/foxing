@@ -4,6 +4,7 @@ pub mod devices;
 pub mod opds;
 pub mod page;
 pub mod plugins;
+pub mod smtp;
 
 use crate::state::AppState;
 use axum::routing::{delete, get, patch, post};
@@ -15,7 +16,10 @@ pub fn app_router(state: AppState) -> Router {
         .route("/reader/:file_id", get(page::render_reader_page))
         .route("/settings", get(devices::render_devices_settings_page))
         .route("/settings/devices", get(devices::render_devices_settings_page))
+        .route("/settings/smtp", get(smtp::render_smtp_settings).post(smtp::handle_save_smtp_form))
         .route("/settings/plugins", get(page::render_settings_page))
+        .route("/api/settings/smtp", get(smtp::get_smtp_config_api))
+        .route("/api/settings/smtp/test", post(smtp::test_smtp_api))
         .route("/api/devices", get(devices::list_devices).post(devices::create_device_json))
         .route("/api/devices/form", post(devices::create_device_form))
         .route("/api/devices/:id", delete(devices::delete_device))

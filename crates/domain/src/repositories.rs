@@ -1,5 +1,5 @@
 use crate::entities::{
-    Author, Book, BookFile, BookFormat, BookSortOrder, BookSummary, Device, User,
+    Author, Book, BookFile, BookFormat, BookSortOrder, BookSummary, Device, SmtpConfig, User,
 };
 use crate::errors::DomainError;
 use async_trait::async_trait;
@@ -52,6 +52,12 @@ pub trait DeviceRepository: Send + Sync {
     async fn get_by_id(&self, id: Uuid) -> Result<Option<Device>, DomainError>;
     async fn insert(&self, device: &Device) -> Result<(), DomainError>;
     async fn delete(&self, id: Uuid) -> Result<bool, DomainError>;
+}
+
+#[async_trait]
+pub trait SmtpConfigRepository: Send + Sync {
+    async fn get_config(&self) -> Result<Option<SmtpConfig>, DomainError>;
+    async fn save_config(&self, config: &SmtpConfig) -> Result<(), DomainError>;
 }
 
 

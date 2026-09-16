@@ -9,6 +9,7 @@ pub mod auth_modal;
 pub mod opds_portal;
 pub mod devices_page;
 pub mod device_picker_modal;
+pub mod smtp_page;
 
 pub use book_card::BookCard;
 pub use book_grid::BookGrid;
@@ -21,5 +22,6 @@ pub use auth_modal::AuthModal;
 pub use opds_portal::OpdsPortalPage;
 pub use devices_page::DevicesPage;
 pub use device_picker_modal::DevicePickerModal;
+pub use smtp_page::SmtpPage;
 
 

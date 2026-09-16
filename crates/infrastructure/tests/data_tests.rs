@@ -1,13 +1,14 @@
 use bytes::Bytes;
 use domain::{
     AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository,
-    BookSortOrder, Device, DeviceKind, DeviceRepository, FileStorage,
+    BookSortOrder, Device, DeviceKind, DeviceRepository, FileStorage, SmtpConfig,
+    SmtpConfigRepository, SmtpEncryption,
 };
 use futures_util::stream;
 use futures_util::StreamExt;
 use infrastructure::sqlite::{
     init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
-    SqliteDeviceRepository,
+    SqliteDeviceRepository, SqliteSmtpConfigRepository,
 };
 use infrastructure::storage::LocalFileStorage;
 use sqlx::Row;
@@ -236,6 +237,59 @@ async fn test_sqlite_device_repository_crud() {
 
     let deleted_again = repo.delete(device1.id).await.unwrap();
     assert!(!deleted_again);
+}
+
+#[tokio::test]
+async fn test_sqlite_smtp_config_repository() {
+    let pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+    let repo = SqliteSmtpConfigRepository::new(pool);
+
+    let initial = repo.get_config().await.unwrap();
+    assert!(initial.is_none());
+
+    let config = SmtpConfig::new(
+        "smtp.gmail.com",
+        587,
+        "user@gmail.com",
+        "secretpassword16",
+        SmtpEncryption::StartTls,
+        "user@gmail.com",
+        Some("Calibre Rust".to_string()),
+    )
+    .unwrap();
+
+    repo.save_config(&config).await.unwrap();
+
+    let fetched = repo.get_config().await.unwrap();
+    assert!(fetched.is_some());
+    let fetched = fetched.unwrap();
+    assert_eq!(fetched.host, "smtp.gmail.com");
+    assert_eq!(fetched.port, 587);
+    assert_eq!(fetched.username, "user@gmail.com");
+    assert_eq!(fetched.password, "secretpassword16");
+    assert_eq!(fetched.encryption, SmtpEncryption::StartTls);
+    assert_eq!(fetched.sender_email, "user@gmail.com");
+    assert_eq!(fetched.sender_name, Some("Calibre Rust".to_string()));
+
+    let updated = SmtpConfig::new(
+        "smtp.mail.com",
+        465,
+        "newuser@mail.com",
+        "newsecretpass",
+        SmtpEncryption::Tls,
+        "newuser@mail.com",
+        None,
+    )
+    .unwrap();
+
+    repo.save_config(&updated).await.unwrap();
+
+    let fetched_updated = repo.get_config().await.unwrap().unwrap();
+    assert_eq!(fetched_updated.host, "smtp.mail.com");
+    assert_eq!(fetched_updated.port, 465);
+    assert_eq!(fetched_updated.username, "newuser@mail.com");
+    assert_eq!(fetched_updated.encryption, SmtpEncryption::Tls);
+    assert_eq!(fetched_updated.sender_name, None);
 }
 
 
