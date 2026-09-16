@@ -1,9 +1,10 @@
 use application::{
     AuthenticateUserUseCase, CompressBookUseCase, CreateDeviceUseCase, CreateUserUseCase,
-    DeleteDeviceUseCase, DownloadBookUseCase, GenerateOpdsFeedUseCase, GetBookCoverUseCase,
-    GetPluginConfigUseCase, GetSmtpConfigUseCase, ListDevicesUseCase, ListPluginsUseCase,
-    ReadBookChapterUseCase, SavePluginConfigUseCase, SaveSmtpConfigUseCase, SearchBooksUseCase,
-    SendBookToDeviceUseCase, TestSmtpConnectionUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
+    DeleteDeviceUseCase, DeletePluginUseCase, DownloadBookUseCase, GenerateOpdsFeedUseCase,
+    GetBookCoverUseCase, GetPluginConfigUseCase, GetSmtpConfigUseCase, InstallPluginUseCase,
+    ListDevicesUseCase, ListPluginsUseCase, ReadBookChapterUseCase, SavePluginConfigUseCase,
+    SaveSmtpConfigUseCase, SearchBooksUseCase, SendBookToDeviceUseCase, TestSmtpConnectionUseCase,
+    UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
     BookFileRepository, BookRepository, DeviceRepository, FileStorage, SmtpConfigRepository,
@@ -20,6 +21,8 @@ pub struct AppState {
     pub list_plugins_use_case: Arc<ListPluginsUseCase>,
     pub get_plugin_config_use_case: Arc<GetPluginConfigUseCase>,
     pub save_plugin_config_use_case: Arc<SavePluginConfigUseCase>,
+    pub install_plugin_use_case: Arc<InstallPluginUseCase>,
+    pub delete_plugin_use_case: Arc<DeletePluginUseCase>,
     pub read_book_chapter_use_case: Arc<ReadBookChapterUseCase>,
     pub compress_book_use_case: Arc<CompressBookUseCase>,
     pub update_book_metadata_use_case: Arc<UpdateBookMetadataUseCase>,

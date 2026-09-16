@@ -1,35 +1,66 @@
 use domain::{BookPreprocessorPlugin, Plugin};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 #[derive(Clone, Default)]
 pub struct PluginRegistry {
-    plugins: Vec<Arc<dyn Plugin>>,
-    preprocessors: Vec<Arc<dyn BookPreprocessorPlugin>>,
+    plugins: Arc<RwLock<Vec<Arc<dyn Plugin>>>>,
+    preprocessors: Arc<RwLock<Vec<Arc<dyn BookPreprocessorPlugin>>>>,
 }
 
 impl PluginRegistry {
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            plugins: Arc::new(RwLock::new(Vec::new())),
+            preprocessors: Arc::new(RwLock::new(Vec::new())),
+        }
     }
 
-    pub fn register(&mut self, plugin: Arc<dyn Plugin>) {
-        self.plugins.push(plugin);
+    pub fn register(&self, plugin: Arc<dyn Plugin>) {
+        if let Ok(mut plugins) = self.plugins.write() {
+            plugins.retain(|p| p.id() != plugin.id());
+            plugins.push(plugin);
+        }
     }
 
-    pub fn register_preprocessor(&mut self, preprocessor: Arc<dyn BookPreprocessorPlugin>) {
-        self.preprocessors.push(preprocessor.clone());
-        self.plugins.push(preprocessor);
+    pub fn register_preprocessor(&self, preprocessor: Arc<dyn BookPreprocessorPlugin>) {
+        if let Ok(mut preprocessors) = self.preprocessors.write() {
+            preprocessors.retain(|p| p.id() != preprocessor.id());
+            preprocessors.push(preprocessor.clone());
+        }
+        self.register(preprocessor);
+    }
+
+    pub fn unregister(&self, id: &str) -> bool {
+        let mut removed = false;
+        if let Ok(mut plugins) = self.plugins.write() {
+            let initial_len = plugins.len();
+            plugins.retain(|p| p.id() != id);
+            if plugins.len() < initial_len {
+                removed = true;
+            }
+        }
+        if let Ok(mut preprocessors) = self.preprocessors.write() {
+            preprocessors.retain(|p| p.id() != id);
+        }
+        removed
     }
 
     pub fn get(&self, id: &str) -> Option<Arc<dyn Plugin>> {
-        self.plugins.iter().find(|p| p.id() == id).cloned()
+        let plugins = self.plugins.read().ok()?;
+        plugins.iter().find(|p| p.id() == id).cloned()
     }
 
-    pub fn list(&self) -> &[Arc<dyn Plugin>] {
-        &self.plugins
+    pub fn list(&self) -> Vec<Arc<dyn Plugin>> {
+        self.plugins
+            .read()
+            .map(|p| p.clone())
+            .unwrap_or_default()
     }
 
-    pub fn preprocessors(&self) -> &[Arc<dyn BookPreprocessorPlugin>] {
-        &self.preprocessors
+    pub fn preprocessors(&self) -> Vec<Arc<dyn BookPreprocessorPlugin>> {
+        self.preprocessors
+            .read()
+            .map(|p| p.clone())
+            .unwrap_or_default()
     }
 }

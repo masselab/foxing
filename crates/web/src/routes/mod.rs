@@ -46,6 +46,9 @@ pub fn app_router(state: AppState) -> Router {
         .route("/api/books/:file_id/send-to-device", post(books::send_book_to_device))
         .route("/api/covers/:book_id", get(books::get_book_cover))
         .route("/api/plugins", get(plugins::list_plugins))
+        .route("/api/plugins/upload", post(plugins::upload_plugin))
+        .route("/api/plugins/:id/delete", post(plugins::delete_plugin_form))
+        .route("/api/plugins/:id", delete(plugins::delete_plugin_api))
         .route(
             "/api/plugins/:id/config",
             get(plugins::get_plugin_config)

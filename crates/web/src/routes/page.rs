@@ -46,13 +46,19 @@ pub async fn render_index_page(
     Ok(Html(html))
 }
 
+#[derive(serde::Deserialize, Default)]
+pub struct SettingsPageQuery {
+    pub status: Option<String>,
+}
+
 pub async fn render_settings_page(
     State(state): State<AppState>,
+    Query(query): Query<SettingsPageQuery>,
     lang: Language,
 ) -> Result<Html<String>, AppError> {
     let plugins = state.list_plugins_use_case.execute().await?;
     let rendered_html = view! {
-        <SettingsPage plugins=plugins lang=lang />
+        <SettingsPage plugins=plugins lang=lang status=query.status />
     }
     .to_html();
     let html = format!("<!DOCTYPE html>\n{rendered_html}");

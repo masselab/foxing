@@ -66,7 +66,7 @@ impl PluginConfigRepository for InMemoryPluginConfigRepo {
 
 #[tokio::test]
 async fn test_plugin_use_cases_lifecycle() {
-    let mut registry = PluginRegistry::new();
+    let registry = PluginRegistry::new();
     registry.register(Arc::new(DummyTestPlugin));
     let registry = Arc::new(registry);
     let repo = Arc::new(InMemoryPluginConfigRepo::default());
@@ -79,6 +79,7 @@ async fn test_plugin_use_cases_lifecycle() {
     assert_eq!(initial_list.len(), 1);
     assert_eq!(initial_list[0].metadata.id, "test_plugin");
     assert!(!initial_list[0].is_configured);
+    assert!(initial_list[0].can_delete);
 
     let mut invalid_values = HashMap::new();
     invalid_values.insert("api_url".to_string(), serde_json::json!("invalid_url"));
@@ -117,4 +118,121 @@ async fn test_plugin_use_cases_lifecycle() {
     let preserved_detail = get_use_case.execute("test_plugin", false).await.unwrap();
     assert_eq!(preserved_detail.config.get_string("api_url"), Some("https://api2.example.com".to_string()));
     assert_eq!(preserved_detail.config.get_secret("api_key"), Some("super_secret_123".to_string()));
+}
+
+struct MockInstalledPlugin {
+    id: String,
+}
+
+impl Plugin for MockInstalledPlugin {
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    fn metadata(&self) -> PluginMetadata {
+        PluginMetadata {
+            id: self.id.clone(),
+            name: "Mock Installed".to_string(),
+            version: "2.0.0".to_string(),
+            description: "Installed dynamically".to_string(),
+            author: "Tester".to_string(),
+        }
+    }
+
+    fn config_schema(&self) -> PluginConfigSchema {
+        PluginConfigSchema::new()
+    }
+
+    fn validate_config(&self, _config: &PluginConfig) -> Result<(), DomainError> {
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl domain::BookPreprocessorPlugin for MockInstalledPlugin {
+    fn can_handle(&self, _format: domain::BookFormat, _header_sample: &[u8]) -> bool {
+        true
+    }
+
+    async fn process(
+        &self,
+        _format: domain::BookFormat,
+        _input_path: &std::path::Path,
+        _output_path: &std::path::Path,
+        _config: &PluginConfig,
+    ) -> Result<domain::BookPreprocessorResult, DomainError> {
+        Ok(domain::BookPreprocessorResult::Untouched)
+    }
+}
+
+struct MockPluginInstaller {
+    installed_id: Mutex<Option<String>>,
+}
+
+#[async_trait]
+impl domain::PluginInstaller for MockPluginInstaller {
+    async fn install_from_archive(
+        &self,
+        archive_bytes: &[u8],
+    ) -> Result<Arc<dyn domain::BookPreprocessorPlugin>, DomainError> {
+        if archive_bytes.is_empty() {
+            return Err(DomainError::ValidationError("Empty archive".to_string()));
+        }
+        let id = "custom_dynamic".to_string();
+        *self.installed_id.lock().unwrap() = Some(id.clone());
+        Ok(Arc::new(MockInstalledPlugin { id }))
+    }
+
+    async fn uninstall_plugin(&self, plugin_id: &str) -> Result<(), DomainError> {
+        let mut lock = self.installed_id.lock().unwrap();
+        if lock.as_deref() == Some(plugin_id) {
+            *lock = None;
+            Ok(())
+        } else {
+            Err(DomainError::NotFound(format!("Plugin {plugin_id} not found")))
+        }
+    }
+}
+
+#[tokio::test]
+async fn test_install_and_delete_plugin_use_cases() {
+    let registry = Arc::new(PluginRegistry::new());
+    let repo = Arc::new(InMemoryPluginConfigRepo::default());
+    let installer = Arc::new(MockPluginInstaller {
+        installed_id: Mutex::new(None),
+    });
+
+    let install_use_case = application::use_cases::InstallPluginUseCase::new(
+        registry.clone(),
+        installer.clone(),
+    );
+    let delete_use_case = application::use_cases::DeletePluginUseCase::new(
+        registry.clone(),
+        repo.clone(),
+        installer.clone(),
+    );
+    let list_use_case = ListPluginsUseCase::new(registry.clone(), repo.clone());
+
+    let empty_err = install_use_case.execute(b"").await;
+    assert!(empty_err.is_err());
+
+    let installed_meta = install_use_case.execute(b"valid_zip_payload").await.unwrap();
+    assert_eq!(installed_meta.id, "custom_dynamic");
+    assert_eq!(registry.list().len(), 1);
+    assert_eq!(registry.preprocessors().len(), 1);
+
+    let list = list_use_case.execute().await.unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].metadata.id, "custom_dynamic");
+    assert!(list[0].can_delete);
+
+    let delete_dedrm_err = delete_use_case.execute("dedrm").await;
+    assert!(delete_dedrm_err.is_err());
+
+    delete_use_case.execute("custom_dynamic").await.unwrap();
+    assert_eq!(registry.list().len(), 0);
+    assert_eq!(registry.preprocessors().len(), 0);
+
+    let list_after = list_use_case.execute().await.unwrap();
+    assert_eq!(list_after.len(), 0);
 }

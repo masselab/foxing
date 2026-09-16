@@ -90,3 +90,75 @@ pub async fn save_plugin_config_form(
         Ok(StatusCode::NO_CONTENT.into_response())
     }
 }
+
+pub async fn upload_plugin(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    mut multipart: axum::extract::Multipart,
+) -> Result<impl IntoResponse, AppError> {
+    let mut zip_bytes = Vec::new();
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|e| domain::DomainError::ValidationError(format!("Invalid multipart payload: {e}")))?
+    {
+        let name = field.name().unwrap_or_default().to_string();
+        if name == "plugin_file" || name == "file" || field.file_name().is_some() {
+            let bytes = field
+                .bytes()
+                .await
+                .map_err(|e| domain::DomainError::ValidationError(format!("Failed to read uploaded file: {e}")))?;
+            zip_bytes = bytes.to_vec();
+            break;
+        }
+    }
+
+    if zip_bytes.is_empty() {
+        return Err(domain::DomainError::ValidationError(
+            "No plugin archive uploaded".to_string(),
+        )
+        .into());
+    }
+
+    let metadata = state.install_plugin_use_case.execute(&zip_bytes).await?;
+
+    let is_browser = headers
+        .get(axum::http::header::ACCEPT)
+        .and_then(|v| v.to_str().ok())
+        .map(|accept| accept.contains("text/html"))
+        .unwrap_or(true);
+
+    if is_browser {
+        Ok(Redirect::to("/settings/plugins?status=installed").into_response())
+    } else {
+        Ok((StatusCode::CREATED, Json(metadata)).into_response())
+    }
+}
+
+pub async fn delete_plugin_form(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<impl IntoResponse, AppError> {
+    state.delete_plugin_use_case.execute(&id).await?;
+
+    let is_browser = headers
+        .get(axum::http::header::ACCEPT)
+        .and_then(|v| v.to_str().ok())
+        .map(|accept| accept.contains("text/html"))
+        .unwrap_or(true);
+
+    if is_browser {
+        Ok(Redirect::to("/settings/plugins?status=deleted").into_response())
+    } else {
+        Ok(StatusCode::NO_CONTENT.into_response())
+    }
+}
+
+pub async fn delete_plugin_api(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<impl IntoResponse, AppError> {
+    state.delete_plugin_use_case.execute(&id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}

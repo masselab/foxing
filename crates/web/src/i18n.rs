@@ -560,6 +560,76 @@ impl Language {
             Self::En => "Lightweight & responsive Ebook Server • Axum + Leptos",
         }
     }
+
+    pub fn plugins_upload_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Installer un plugin",
+            Self::En => "Install a plugin",
+        }
+    }
+
+    pub fn plugins_upload_desc(&self) -> &'static str {
+        match self {
+            Self::Fr => "Téléversez une archive .zip contenant un fichier plugin.json valide.",
+            Self::En => "Upload a .zip archive containing a valid plugin.json file.",
+        }
+    }
+
+    pub fn plugins_upload_btn(&self) -> &'static str {
+        match self {
+            Self::Fr => "Installer",
+            Self::En => "Install",
+        }
+    }
+
+    pub fn plugins_badge_system(&self) -> &'static str {
+        match self {
+            Self::Fr => "Système",
+            Self::En => "System",
+        }
+    }
+
+    pub fn plugins_badge_custom(&self) -> &'static str {
+        match self {
+            Self::Fr => "Installé",
+            Self::En => "Installed",
+        }
+    }
+
+    pub fn plugins_delete_btn(&self) -> &'static str {
+        match self {
+            Self::Fr => "Supprimer",
+            Self::En => "Delete",
+        }
+    }
+
+    pub fn plugins_delete_confirm(&self) -> &'static str {
+        match self {
+            Self::Fr => "Voulez-vous vraiment supprimer ce plugin définitivement ?",
+            Self::En => "Are you sure you want to permanently delete this plugin?",
+        }
+    }
+
+    pub fn plugins_success_installed(&self) -> &'static str {
+        match self {
+            Self::Fr => "Plugin installé avec succès !",
+            Self::En => "Plugin installed successfully!",
+        }
+    }
+
+    pub fn plugins_success_deleted(&self) -> &'static str {
+        match self {
+            Self::Fr => "Plugin supprimé avec succès !",
+            Self::En => "Plugin deleted successfully!",
+        }
+    }
+
+    pub fn plugins_empty_notice(&self) -> &'static str {
+        match self {
+            Self::Fr => "Aucun plugin configuré ou installé.",
+            Self::En => "No plugins configured or installed.",
+        }
+    }
 }
 
 #[axum::async_trait]

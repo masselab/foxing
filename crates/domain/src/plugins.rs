@@ -3,6 +3,7 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PluginConfigFieldType {
@@ -182,4 +183,10 @@ pub trait PluginConfigRepository: Send + Sync {
     async fn get_config(&self, plugin_id: &str) -> Result<Option<(bool, PluginConfig)>, DomainError>;
     async fn save_config(&self, plugin_id: &str, enabled: bool, config: &PluginConfig) -> Result<(), DomainError>;
     async fn delete_config(&self, plugin_id: &str) -> Result<(), DomainError>;
+}
+
+#[async_trait]
+pub trait PluginInstaller: Send + Sync {
+    async fn install_from_archive(&self, archive_bytes: &[u8]) -> Result<Arc<dyn BookPreprocessorPlugin>, DomainError>;
+    async fn uninstall_plugin(&self, plugin_id: &str) -> Result<(), DomainError>;
 }

@@ -14,6 +14,8 @@ pub mod create_user;
 pub mod send_book_to_device;
 pub mod manage_devices;
 pub mod manage_smtp;
+pub mod install_plugin;
+pub mod delete_plugin;
 
 pub use download_book::DownloadBookUseCase;
 pub use get_book_cover::GetBookCoverUseCase;
@@ -33,5 +35,7 @@ pub use manage_devices::{CreateDeviceUseCase, DeleteDeviceUseCase, ListDevicesUs
 pub use manage_smtp::{
     GetSmtpConfigUseCase, SaveSmtpConfigInput, SaveSmtpConfigUseCase, TestSmtpConnectionUseCase,
 };
+pub use install_plugin::InstallPluginUseCase;
+pub use delete_plugin::DeletePluginUseCase;
 
 
