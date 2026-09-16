@@ -78,6 +78,11 @@ async fn create_test_app() -> (
     let read_book_chapter_use_case = Arc::new(ReadBookChapterUseCase::new(
         file_repo.clone(),
         file_storage.clone(),
+        reader.clone(),
+    ));
+    let get_book_resource_use_case = Arc::new(application::GetBookResourceUseCase::new(
+        file_repo.clone(),
+        file_storage.clone(),
         reader,
     ));
     let compress_book_use_case = Arc::new(CompressBookUseCase::new(
@@ -169,6 +174,7 @@ async fn create_test_app() -> (
         save_smtp_config_use_case,
         test_smtp_connection_use_case,
         import_calibre_use_case,
+        get_book_resource_use_case,
         user_repo: user_repo.clone(),
         file_storage,
         book_repo: book_repo.clone(),

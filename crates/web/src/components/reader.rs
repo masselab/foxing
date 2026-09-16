@@ -18,9 +18,11 @@ pub fn ReaderPage(
 
     let initial_page = initial_chapter.as_ref().map(|c| c.page_index).unwrap_or(0);
     let total_pages = initial_chapter.as_ref().map(|c| c.total_pages).unwrap_or(1);
-    let initial_content = initial_chapter
-        .map(|c| c.html_content)
-        .unwrap_or_else(|| "<p>Chargement...</p>".to_string());
+    let initial_chapter_url = if !is_pdf {
+        format!("/api/books/{file_id}/chapter-html/{initial_page}")
+    } else {
+        stream_url.clone()
+    };
 
     view! {
         <html lang={lang.as_str()}>
@@ -164,60 +166,41 @@ pub fn ReaderPage(
                         display: flex;
                         position: relative;
                         overflow: hidden;
+                        width: 100%;
+                        height: 100%;
                     }
 
-                    .pdf-viewer-frame {
+                    .reader-viewer-frame {
                         width: 100%;
                         height: 100%;
                         border: none;
+                        display: block;
+                        background: transparent;
+                        transition: opacity 0.2s ease-in-out;
                     }
 
                     .epub-viewport {
                         flex: 1;
-                        overflow-y: auto;
                         display: flex;
                         justify-content: center;
-                        padding: 2rem 1rem 4rem 1rem;
+                        align-items: stretch;
+                        width: 100%;
+                        height: 100%;
+                        position: relative;
+                        overflow: hidden;
                         transition: background-color 0.2s, color 0.2s;
                     }
 
                     .theme-dark {
                         background: #111318;
-                        color: #e2e2e9;
                     }
 
                     .theme-sepia {
                         background: #f4ecd8;
-                        color: #5b4636;
                     }
 
                     .theme-light {
                         background: #fcfcfc;
-                        color: #1a1a1a;
-                    }
-
-                    .epub-article {
-                        max-width: 65ch;
-                        width: 100%;
-                        line-height: 1.65;
-                        font-size: 1.125rem;
-                    }
-
-                    .epub-article img {
-                        max-width: 100%;
-                        height: auto;
-                        border-radius: var(--radius-md);
-                        margin: 1rem 0;
-                    }
-
-                    .epub-article p {
-                        margin-bottom: 1.25rem;
-                        text-align: justify;
-                    }
-
-                    .epub-article h1, .epub-article h2, .epub-article h3 {
-                        margin: 1.5rem 0 1rem 0;
-                        line-height: 1.3;
                     }
 
                     .reader-bottom-bar {
@@ -230,11 +213,13 @@ pub fn ReaderPage(
                         min-height: 56px;
                         gap: 0.75rem;
                     }
+
                     @media (min-width: 601px) {
                         .reader-bottom-bar {
                             display: none;
                         }
                     }
+
                     @media (max-width: 600px) {
                         .reader-book-title {
                             max-width: 140px;
@@ -252,9 +237,6 @@ pub fn ReaderPage(
                         }
                         .btn-reader-back-text, .btn-reader-dl-text {
                             display: none;
-                        }
-                        .epub-viewport {
-                            padding: 1rem 0.75rem 3.5rem 0.75rem;
                         }
                     }
                     "#}
@@ -296,12 +278,18 @@ pub fn ReaderPage(
                 <main class="reader-main">
                     {if is_pdf {
                         view! {
-                            <iframe src={stream_url} class="pdf-viewer-frame" title="PDF Viewer"></iframe>
+                            <iframe src={stream_url} class="reader-viewer-frame" title="PDF Viewer"></iframe>
                         }.into_any()
                     } else {
                         view! {
                             <div id="epub-viewport" class="epub-viewport theme-dark">
-                                <article id="epub-article" class="epub-article" inner_html=initial_content></article>
+                                <iframe
+                                    id="epub-frame"
+                                    src={initial_chapter_url}
+                                    class="reader-viewer-frame"
+                                    title="EPUB Reader"
+                                    allow="fullscreen"
+                                ></iframe>
                             </div>
                         }.into_any()
                     }}
@@ -337,39 +325,61 @@ pub fn ReaderPage(
                             var nextBottomBtn = document.getElementById('next-bottom-btn');
                             var chapterLabel = document.getElementById('chapter-label');
                             var chapterLabelBottom = document.getElementById('chapter-label-bottom');
-                            var viewport = document.getElementById('epub-viewport');
-                            var article = document.getElementById('epub-article');
                             var themeBtn = document.getElementById('theme-btn');
                             var zoomOutBtn = document.getElementById('zoom-out-btn');
                             var zoomInBtn = document.getElementById('zoom-in-btn');
+                            var frame = document.getElementById('epub-frame');
+                            var viewport = document.getElementById('epub-viewport');
 
                             var currentFontSize = 1.125;
                             var themes = ['theme-dark', 'theme-sepia', 'theme-light'];
                             var currentThemeIdx = 0;
 
+                            function applyStylesToFrame() {{
+                                if (!frame) return;
+                                try {{
+                                    var doc = frame.contentDocument || (frame.contentWindow && frame.contentWindow.document);
+                                    if (!doc || !doc.head) return;
+                                    var style = doc.getElementById('reader-injected-style');
+                                    if (!style) {{
+                                        style = doc.createElement('style');
+                                        style.id = 'reader-injected-style';
+                                        doc.head.appendChild(style);
+                                    }}
+                                    var theme = themes[currentThemeIdx];
+                                    var bg = '#111318', fg = '#e2e2e9', link = '#a8c7fa';
+                                    if (theme === 'theme-sepia') {{
+                                        bg = '#f4ecd8'; fg = '#5b4636'; link = '#8b5e3c';
+                                    }} else if (theme === 'theme-light') {{
+                                        bg = '#fcfcfc'; fg = '#1a1a1a'; link = '#1a56db';
+                                    }}
+                                    style.textContent = 'html, body {{ background: ' + bg + ' !important; color: ' + fg + ' !important; }} a {{ color: ' + link + ' !important; }} body {{ font-size: ' + currentFontSize + 'rem !important; line-height: 1.65; max-width: 65ch; margin: 0 auto; padding: 1.5rem 1rem 3.5rem 1rem; box-sizing: border-box; }} img, svg {{ max-width: 100% !important; height: auto !important; }}';
+
+                                    doc.removeEventListener('keydown', handleKeyDown);
+                                    doc.addEventListener('keydown', handleKeyDown);
+                                    doc.removeEventListener('touchstart', handleTouchStart);
+                                    doc.addEventListener('touchstart', handleTouchStart, {{ passive: true }});
+                                    doc.removeEventListener('touchend', handleTouchEnd);
+                                    doc.addEventListener('touchend', handleTouchEnd, {{ passive: true }});
+                                }} catch (e) {{}}
+                            }}
+
                             function loadChapter(page) {{
                                 if (page < 0 || page >= totalPages) return;
-                                if (article) article.style.opacity = '0.4';
+                                currentPage = page;
+                                if (frame) {{
+                                    frame.style.opacity = '0.35';
+                                    frame.src = '/api/books/' + fileId + '/chapter-html/' + page;
+                                }}
+                                if (chapterLabel) chapterLabel.textContent = (currentPage + 1) + ' / ' + totalPages;
+                                if (chapterLabelBottom) chapterLabelBottom.textContent = (currentPage + 1) + ' / ' + totalPages;
+                            }}
 
-                                fetch('/api/books/' + fileId + '/chapter/' + page)
-                                    .then(function(res) {{
-                                        if (!res.ok) throw new Error('Failed to load chapter');
-                                        return res.json();
-                                    }})
-                                    .then(function(data) {{
-                                        currentPage = data.page_index;
-                                        totalPages = data.total_pages;
-                                        if (article) {{
-                                            article.innerHTML = data.html_content;
-                                            article.style.opacity = '1';
-                                        }}
-                                        if (viewport) viewport.scrollTop = 0;
-                                        if (chapterLabel) chapterLabel.textContent = (currentPage + 1) + ' / ' + totalPages;
-                                        if (chapterLabelBottom) chapterLabelBottom.textContent = (currentPage + 1) + ' / ' + totalPages;
-                                    }})
-                                    .catch(function() {{
-                                        if (article) article.style.opacity = '1';
-                                    }});
+                            if (frame) {{
+                                frame.addEventListener('load', function() {{
+                                    frame.style.opacity = '1';
+                                    applyStylesToFrame();
+                                }});
                             }}
 
                             if (prevBtn) {{
@@ -377,19 +387,16 @@ pub fn ReaderPage(
                                     if (currentPage > 0) loadChapter(currentPage - 1);
                                 }});
                             }}
-
                             if (prevBottomBtn) {{
                                 prevBottomBtn.addEventListener('click', function() {{
                                     if (currentPage > 0) loadChapter(currentPage - 1);
                                 }});
                             }}
-
                             if (nextBtn) {{
                                 nextBtn.addEventListener('click', function() {{
                                     if (currentPage + 1 < totalPages) loadChapter(currentPage + 1);
                                 }});
                             }}
-
                             if (nextBottomBtn) {{
                                 nextBottomBtn.addEventListener('click', function() {{
                                     if (currentPage + 1 < totalPages) loadChapter(currentPage + 1);
@@ -398,58 +405,62 @@ pub fn ReaderPage(
 
                             var touchStartX = 0;
                             var touchStartY = 0;
-                            if (viewport) {{
-                                viewport.addEventListener('touchstart', function(e) {{
-                                    if (e.changedTouches && e.changedTouches.length > 0) {{
-                                        touchStartX = e.changedTouches[0].clientX;
-                                        touchStartY = e.changedTouches[0].clientY;
+                            function handleTouchStart(e) {{
+                                if (e.changedTouches && e.changedTouches.length > 0) {{
+                                    touchStartX = e.changedTouches[0].clientX;
+                                    touchStartY = e.changedTouches[0].clientY;
+                                }}
+                            }}
+                            function handleTouchEnd(e) {{
+                                if (!e.changedTouches || e.changedTouches.length === 0) return;
+                                var diffX = e.changedTouches[0].clientX - touchStartX;
+                                var diffY = e.changedTouches[0].clientY - touchStartY;
+                                if (Math.abs(diffX) > 50 && Math.abs(diffX) > Math.abs(diffY) * 1.5) {{
+                                    if (diffX < 0) {{
+                                        if (currentPage + 1 < totalPages) loadChapter(currentPage + 1);
+                                    }} else {{
+                                        if (currentPage > 0) loadChapter(currentPage - 1);
                                     }}
-                                }}, {{ passive: true }});
-
-                                viewport.addEventListener('touchend', function(e) {{
-                                    if (!e.changedTouches || e.changedTouches.length === 0) return;
-                                    var diffX = e.changedTouches[0].clientX - touchStartX;
-                                    var diffY = e.changedTouches[0].clientY - touchStartY;
-                                    if (Math.abs(diffX) > 50 && Math.abs(diffX) > Math.abs(diffY) * 1.5) {{
-                                        if (diffX < 0) {{
-                                            if (currentPage + 1 < totalPages) loadChapter(currentPage + 1);
-                                        }} else {{
-                                            if (currentPage > 0) loadChapter(currentPage - 1);
-                                        }}
-                                    }}
-                                }}, {{ passive: true }});
+                                }}
                             }}
 
-                            window.addEventListener('keydown', function(e) {{
+                            function handleKeyDown(e) {{
                                 if (e.key === 'ArrowLeft') {{
                                     if (currentPage > 0) loadChapter(currentPage - 1);
                                 }} else if (e.key === 'ArrowRight') {{
                                     if (currentPage + 1 < totalPages) loadChapter(currentPage + 1);
                                 }}
-                            }});
+                            }}
+
+                            window.addEventListener('keydown', handleKeyDown);
+                            if (viewport) {{
+                                viewport.addEventListener('touchstart', handleTouchStart, {{ passive: true }});
+                                viewport.addEventListener('touchend', handleTouchEnd, {{ passive: true }});
+                            }}
 
                             if (themeBtn && viewport) {{
                                 themeBtn.addEventListener('click', function() {{
                                     viewport.classList.remove(themes[currentThemeIdx]);
                                     currentThemeIdx = (currentThemeIdx + 1) % themes.length;
                                     viewport.classList.add(themes[currentThemeIdx]);
+                                    applyStylesToFrame();
                                 }});
                             }}
 
-                            if (zoomInBtn && article) {{
+                            if (zoomInBtn) {{
                                 zoomInBtn.addEventListener('click', function() {{
                                     if (currentFontSize < 2.0) {{
                                         currentFontSize += 0.125;
-                                        article.style.fontSize = currentFontSize + 'rem';
+                                        applyStylesToFrame();
                                     }}
                                 }});
                             }}
 
-                            if (zoomOutBtn && article) {{
+                            if (zoomOutBtn) {{
                                 zoomOutBtn.addEventListener('click', function() {{
                                     if (currentFontSize > 0.8) {{
                                         currentFontSize -= 0.125;
-                                        article.style.fontSize = currentFontSize + 'rem';
+                                        applyStylesToFrame();
                                     }}
                                 }});
                             }}

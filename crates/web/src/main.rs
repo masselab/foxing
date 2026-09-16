@@ -5,6 +5,7 @@ use application::{
     InstallPluginUseCase, ListDevicesUseCase, ListPluginsUseCase, PluginRegistry,
     ReadBookChapterUseCase, SavePluginConfigUseCase, SaveSmtpConfigUseCase, SearchBooksUseCase,
     SendBookToDeviceUseCase, TestSmtpConnectionUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
+    GetBookResourceUseCase,
 };
 use domain::{
     AuthorRepository, BookFileRepository, BookRepository, DeviceDeliveryService, DeviceRepository,
@@ -111,6 +112,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let read_book_chapter_use_case = Arc::new(ReadBookChapterUseCase::new(
         file_repo.clone(),
         file_storage.clone(),
+        reader.clone(),
+    ));
+    let get_book_resource_use_case = Arc::new(GetBookResourceUseCase::new(
+        file_repo.clone(),
+        file_storage.clone(),
         reader,
     ));
     let compress_book_use_case = Arc::new(CompressBookUseCase::new(
@@ -208,6 +214,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         save_smtp_config_use_case,
         test_smtp_connection_use_case,
         import_calibre_use_case,
+        get_book_resource_use_case,
         user_repo,
         file_storage,
         book_repo,

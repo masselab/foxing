@@ -96,7 +96,16 @@ impl BookContentReader for MockContentReader {
             total_pages: 5,
             title: Some("Chapitre 1".to_string()),
             html_content: "<p>Texte du livre</p>".to_string(),
+            chapter_path: Some("chapter1.xhtml".to_string()),
         })
+    }
+
+    async fn read_resource(
+        &self,
+        _local_path: &Path,
+        _resource_path: &str,
+    ) -> Result<(Vec<u8>, String), DomainError> {
+        Ok((b"fake_image_bytes".to_vec(), "image/jpeg".to_string()))
     }
 }
 
