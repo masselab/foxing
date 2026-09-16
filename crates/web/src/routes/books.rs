@@ -2,9 +2,9 @@ use crate::error::AppError;
 use crate::state::AppState;
 use axum::body::Body;
 use axum::extract::{Multipart, Path, Query, State};
-use axum::http::header::{CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_TYPE};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::IntoResponse;
+use axum::http::header::{CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_TYPE};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Redirect};
 use axum::Json;
 use domain::{BookFormat, BookSortOrder, DomainError};
 use futures_util::{StreamExt, TryStreamExt};
@@ -246,6 +246,41 @@ pub async fn send_book_to_device(
         .execute(file_id, &payload.recipient_email)
         .await?;
     Ok(Json(summary))
+}
+
+pub async fn get_book_chapter_html(
+    State(state): State<AppState>,
+    Path((file_id, page)): Path<(Uuid, usize)>,
+) -> Result<impl IntoResponse, AppError> {
+    let chapter = state.read_book_chapter_use_case.execute(file_id, page).await?;
+
+    if let Some(path) = chapter.chapter_path {
+        let clean_path = path.trim_start_matches('/');
+        let redirect_url = format!("/api/books/{file_id}/content/{clean_path}");
+        return Ok(Redirect::temporary(&redirect_url).into_response());
+    }
+
+    let mut headers = HeaderMap::new();
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
+    Ok((headers, chapter.html_content).into_response())
+}
+
+pub async fn get_book_content_resource(
+    State(state): State<AppState>,
+    Path((file_id, raw_path)): Path<(Uuid, String)>,
+) -> Result<impl IntoResponse, AppError> {
+    let (bytes, mime) = state
+        .get_book_resource_use_case
+        .execute(file_id, &raw_path)
+        .await?;
+
+    let mut headers = HeaderMap::new();
+    if let Ok(val) = mime.parse() {
+        headers.insert(CONTENT_TYPE, val);
+    }
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static("public, max-age=86400"));
+
+    Ok((headers, bytes))
 }
 
 

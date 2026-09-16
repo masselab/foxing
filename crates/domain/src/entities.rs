@@ -203,6 +203,8 @@ pub struct EpubChapter {
     pub total_pages: usize,
     pub title: Option<String>,
     pub html_content: String,
+    #[serde(default)]
+    pub chapter_path: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

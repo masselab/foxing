@@ -67,6 +67,11 @@ async fn test_api_books_list_and_download_flow() {
     let read_book_chapter_use_case = Arc::new(application::use_cases::ReadBookChapterUseCase::new(
         file_repo.clone(),
         file_storage.clone(),
+        reader.clone(),
+    ));
+    let get_book_resource_use_case = Arc::new(application::use_cases::GetBookResourceUseCase::new(
+        file_repo.clone(),
+        file_storage.clone(),
         reader,
     ));
     let compress_book_use_case = Arc::new(application::use_cases::CompressBookUseCase::new(
@@ -148,6 +153,7 @@ async fn test_api_books_list_and_download_flow() {
         install_plugin_use_case,
         delete_plugin_use_case,
         read_book_chapter_use_case,
+        get_book_resource_use_case,
         compress_book_use_case,
         update_book_metadata_use_case,
         generate_opds_feed_use_case,
@@ -290,6 +296,11 @@ async fn test_api_books_filtering_and_sorting() {
     let read_book_chapter_use_case = Arc::new(application::use_cases::ReadBookChapterUseCase::new(
         file_repo.clone(),
         file_storage.clone(),
+        reader.clone(),
+    ));
+    let get_book_resource_use_case = Arc::new(application::use_cases::GetBookResourceUseCase::new(
+        file_repo.clone(),
+        file_storage.clone(),
         reader,
     ));
     let compress_book_use_case = Arc::new(application::use_cases::CompressBookUseCase::new(
@@ -371,6 +382,7 @@ async fn test_api_books_filtering_and_sorting() {
         install_plugin_use_case,
         delete_plugin_use_case,
         read_book_chapter_use_case,
+        get_book_resource_use_case,
         compress_book_use_case,
         update_book_metadata_use_case,
         generate_opds_feed_use_case,

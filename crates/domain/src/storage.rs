@@ -22,6 +22,7 @@ pub trait FileStorage: Send + Sync {
 #[async_trait]
 pub trait BookContentReader: Send + Sync {
     async fn read_chapter(&self, local_path: &std::path::Path, page_index: usize) -> Result<crate::entities::EpubChapter, DomainError>;
+    async fn read_resource(&self, local_path: &std::path::Path, resource_path: &str) -> Result<(Vec<u8>, String), DomainError>;
 }
 
 #[async_trait]

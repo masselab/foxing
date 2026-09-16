@@ -4,7 +4,7 @@ use application::{
     GetBookCoverUseCase, GetPluginConfigUseCase, GetSmtpConfigUseCase, ImportCalibreUseCase,
     InstallPluginUseCase, ListDevicesUseCase, ListPluginsUseCase, ReadBookChapterUseCase,
     SavePluginConfigUseCase, SaveSmtpConfigUseCase, SearchBooksUseCase, SendBookToDeviceUseCase,
-    TestSmtpConnectionUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
+    TestSmtpConnectionUseCase, UpdateBookMetadataUseCase, UploadBookUseCase, GetBookResourceUseCase,
 };
 use domain::{
     BookFileRepository, BookRepository, DeviceRepository, FileStorage, SmtpConfigRepository,
@@ -37,6 +37,7 @@ pub struct AppState {
     pub save_smtp_config_use_case: Arc<SaveSmtpConfigUseCase>,
     pub test_smtp_connection_use_case: Arc<TestSmtpConnectionUseCase>,
     pub import_calibre_use_case: Arc<ImportCalibreUseCase>,
+    pub get_book_resource_use_case: Arc<GetBookResourceUseCase>,
     pub user_repo: Arc<dyn UserRepository>,
     pub file_storage: Arc<dyn FileStorage>,
     pub book_repo: Arc<dyn BookRepository>,
