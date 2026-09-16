@@ -31,4 +31,7 @@ pub enum DomainError {
 
     #[error("Authorization forbidden: {0}")]
     AuthorizationError(String),
+
+    #[error("Delivery error: {0}")]
+    DeliveryError(String),
 }

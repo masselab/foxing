@@ -51,4 +51,16 @@ CREATE TABLE IF NOT EXISTS devices (
 
 CREATE INDEX IF NOT EXISTS idx_devices_name ON devices(name);
 
+CREATE TABLE IF NOT EXISTS smtp_configs (
+    id TEXT PRIMARY KEY NOT NULL,
+    host TEXT NOT NULL,
+    port INTEGER NOT NULL,
+    username TEXT NOT NULL,
+    password TEXT NOT NULL,
+    encryption TEXT NOT NULL,
+    sender_email TEXT NOT NULL,
+    sender_name TEXT,
+    updated_at TEXT NOT NULL
+);
+
 

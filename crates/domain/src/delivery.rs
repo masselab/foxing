@@ -1,4 +1,4 @@
-use crate::entities::BookFormat;
+use crate::entities::{BookFormat, SmtpConfig};
 use crate::errors::DomainError;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -23,4 +23,13 @@ pub trait DeviceDeliveryService: Send + Sync {
         format: BookFormat,
         file_bytes: &[u8],
     ) -> Result<DeviceDeliverySummary, DomainError>;
+}
+
+#[async_trait]
+pub trait SmtpTester: Send + Sync {
+    async fn test_connection(
+        &self,
+        config: &SmtpConfig,
+        test_recipient: &str,
+    ) -> Result<(), DomainError>;
 }

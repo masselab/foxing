@@ -436,6 +436,10 @@ pub fn DevicesPage(devices: Vec<Device>) -> impl IntoView {
                             <span aria-hidden="true">"📱"</span>
                             <span>{format!("Mes Liseuses ({device_count})")}</span>
                         </a>
+                        <a href="/settings/smtp" class="tab-item">
+                            <span aria-hidden="true">"✉️"</span>
+                            <span>"Configuration Email / SMTP"</span>
+                        </a>
                         <a href="/settings/plugins" class="tab-item">
                             <span aria-hidden="true">"🔌"</span>
                             <span>"Plugins"</span>

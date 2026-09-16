@@ -1,13 +1,15 @@
 use application::{
     CreateDeviceUseCase, DeleteDeviceUseCase, DownloadBookUseCase, GetBookCoverUseCase,
-    ListDevicesUseCase, SearchBooksUseCase, UploadBookUseCase,
+    GetSmtpConfigUseCase, ListDevicesUseCase, SaveSmtpConfigInput, SaveSmtpConfigUseCase,
+    SearchBooksUseCase, TestSmtpConnectionUseCase, UploadBookUseCase,
 };
 use async_trait::async_trait;
 use bytes::Bytes;
 use domain::{
     Author, AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository,
     BookSortOrder, BookSummary, ByteStream, Device, DeviceKind, DeviceRepository, DomainError,
-    ExtractedCover, ExtractedMetadata, FileStorage, MetadataExtractorService, StaticByteStream,
+    ExtractedCover, ExtractedMetadata, FileStorage, MetadataExtractorService, SmtpConfig,
+    SmtpConfigRepository, SmtpEncryption, SmtpTester, StaticByteStream,
 };
 use futures_util::stream;
 use futures_util::StreamExt;
@@ -721,6 +723,153 @@ async fn test_manage_devices_use_cases() {
 
     let deleted_again = delete_uc.execute(device1.id).await.unwrap();
     assert!(!deleted_again);
+}
+
+#[derive(Default)]
+struct MockSmtpConfigRepo {
+    config: Mutex<Option<SmtpConfig>>,
+}
+
+#[async_trait]
+impl SmtpConfigRepository for MockSmtpConfigRepo {
+    async fn get_config(&self) -> Result<Option<SmtpConfig>, DomainError> {
+        Ok(self.config.lock().unwrap().clone())
+    }
+
+    async fn save_config(&self, config: &SmtpConfig) -> Result<(), DomainError> {
+        *self.config.lock().unwrap() = Some(config.clone());
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct MockSmtpTester {
+    last_tested_recipient: Mutex<Option<String>>,
+    fail_test: Mutex<bool>,
+}
+
+#[async_trait]
+impl SmtpTester for MockSmtpTester {
+    async fn test_connection(
+        &self,
+        _config: &SmtpConfig,
+        test_recipient: &str,
+    ) -> Result<(), DomainError> {
+        if *self.fail_test.lock().unwrap() {
+            return Err(DomainError::DeliveryError("Simulated connection timeout".to_string()));
+        }
+        *self.last_tested_recipient.lock().unwrap() = Some(test_recipient.to_string());
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn test_smtp_management_and_testing_lifecycle() {
+    let repo = Arc::new(MockSmtpConfigRepo::default());
+    let tester = Arc::new(MockSmtpTester::default());
+
+    let get_uc = GetSmtpConfigUseCase::new(repo.clone());
+    let save_uc = SaveSmtpConfigUseCase::new(repo.clone());
+    let test_uc = TestSmtpConnectionUseCase::new(repo.clone(), tester.clone());
+
+    let initial = get_uc.execute().await.unwrap();
+    assert!(initial.is_none());
+
+    let no_config_test = test_uc.execute(None, "dest@example.com").await;
+    assert!(matches!(no_config_test, Err(DomainError::ValidationError(_))));
+
+    let empty_host = save_uc
+        .execute(SaveSmtpConfigInput {
+            host: "".to_string(),
+            port: 587,
+            username: "u".to_string(),
+            password: "p".to_string(),
+            encryption: SmtpEncryption::StartTls,
+            sender_email: "u@example.com".to_string(),
+            sender_name: None,
+        })
+        .await;
+    assert!(matches!(empty_host, Err(DomainError::ValidationError(_))));
+
+    let zero_port = save_uc
+        .execute(SaveSmtpConfigInput {
+            host: "smtp.example.com".to_string(),
+            port: 0,
+            username: "u".to_string(),
+            password: "p".to_string(),
+            encryption: SmtpEncryption::StartTls,
+            sender_email: "u@example.com".to_string(),
+            sender_name: None,
+        })
+        .await;
+    assert!(matches!(zero_port, Err(DomainError::ValidationError(_))));
+
+    let invalid_email = save_uc
+        .execute(SaveSmtpConfigInput {
+            host: "smtp.example.com".to_string(),
+            port: 587,
+            username: "u".to_string(),
+            password: "p".to_string(),
+            encryption: SmtpEncryption::StartTls,
+            sender_email: "notanemail".to_string(),
+            sender_name: None,
+        })
+        .await;
+    assert!(matches!(invalid_email, Err(DomainError::ValidationError(_))));
+
+    let saved = save_uc
+        .execute(SaveSmtpConfigInput {
+            host: "smtp.gmail.com".to_string(),
+            port: 587,
+            username: "moncompte@gmail.com".to_string(),
+            password: "apppassword1234".to_string(),
+            encryption: SmtpEncryption::StartTls,
+            sender_email: "moncompte@gmail.com".to_string(),
+            sender_name: Some("Calibre Server".to_string()),
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(saved.host, "smtp.gmail.com");
+    assert_eq!(saved.port, 587);
+    assert_eq!(saved.username, "moncompte@gmail.com");
+    assert_eq!(saved.encryption, SmtpEncryption::StartTls);
+    assert_eq!(saved.sender_name, Some("Calibre Server".to_string()));
+
+    let fetched = get_uc.execute().await.unwrap();
+    assert!(fetched.is_some());
+    assert_eq!(fetched.unwrap().host, "smtp.gmail.com");
+
+    let test_res = test_uc.execute(None, "dest@kindle.com").await;
+    assert!(test_res.is_ok());
+    assert_eq!(
+        tester.last_tested_recipient.lock().unwrap().as_deref(),
+        Some("dest@kindle.com")
+    );
+
+    let invalid_test_email = test_uc.execute(None, "bademail").await;
+    assert!(matches!(invalid_test_email, Err(DomainError::ValidationError(_))));
+
+    let override_cfg = SmtpConfig::new(
+        "smtp.live.com",
+        587,
+        "live@live.com",
+        "pass",
+        SmtpEncryption::StartTls,
+        "live@live.com",
+        None,
+    )
+    .unwrap();
+    let test_override = test_uc.execute(Some(override_cfg), "dest@kobo.com").await;
+    assert!(test_override.is_ok());
+    assert_eq!(
+        tester.last_tested_recipient.lock().unwrap().as_deref(),
+        Some("dest@kobo.com")
+    );
+
+    *tester.fail_test.lock().unwrap() = true;
+    let failed_test = test_uc.execute(None, "dest@kindle.com").await;
+    assert!(matches!(failed_test, Err(DomainError::DeliveryError(_))));
 }
 
 

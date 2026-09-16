@@ -1,15 +1,15 @@
 use application::{
     AuthenticateUserUseCase, CompressBookUseCase, CreateDeviceUseCase, CreateUserUseCase,
     DeleteDeviceUseCase, DownloadBookUseCase, GenerateOpdsFeedUseCase, GetBookCoverUseCase,
-    GetPluginConfigUseCase, ListDevicesUseCase, ListPluginsUseCase, ReadBookChapterUseCase,
-    SavePluginConfigUseCase, SearchBooksUseCase, SendBookToDeviceUseCase,
-    UpdateBookMetadataUseCase, UploadBookUseCase,
+    GetPluginConfigUseCase, GetSmtpConfigUseCase, ListDevicesUseCase, ListPluginsUseCase,
+    ReadBookChapterUseCase, SavePluginConfigUseCase, SaveSmtpConfigUseCase, SearchBooksUseCase,
+    SendBookToDeviceUseCase, TestSmtpConnectionUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use domain::{
     AuthorRepository, BookFileRepository, BookRepository, DeviceRepository, FileStorage,
-    UserRepository,
+    SmtpConfigRepository, UserRepository,
 };
 use http_body_util::BodyExt;
 use infrastructure::auth::Sha256PasswordHasher;
@@ -19,7 +19,8 @@ use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry};
 use infrastructure::reader::EpubContentReader;
 use infrastructure::sqlite::{
     init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
-    SqliteDeviceRepository, SqlitePluginConfigRepository, SqliteUserRepository,
+    SqliteDeviceRepository, SqlitePluginConfigRepository, SqliteSmtpConfigRepository,
+    SqliteUserRepository,
 };
 use infrastructure::storage::LocalFileStorage;
 use serde_json::Value;
@@ -105,12 +106,20 @@ async fn setup_test_app() -> axum::Router {
         book_repo.clone(),
         file_repo.clone(),
         file_storage.clone(),
-        delivery_service,
+        delivery_service.clone(),
     ));
 
     let list_devices_use_case = Arc::new(ListDevicesUseCase::new(device_repo.clone()));
     let create_device_use_case = Arc::new(CreateDeviceUseCase::new(device_repo.clone()));
     let delete_device_use_case = Arc::new(DeleteDeviceUseCase::new(device_repo.clone()));
+
+    let smtp_config_repo = Arc::new(SqliteSmtpConfigRepository::new(pool.clone())) as Arc<dyn SmtpConfigRepository>;
+    let get_smtp_config_use_case = Arc::new(GetSmtpConfigUseCase::new(smtp_config_repo.clone()));
+    let save_smtp_config_use_case = Arc::new(SaveSmtpConfigUseCase::new(smtp_config_repo.clone()));
+    let test_smtp_connection_use_case = Arc::new(TestSmtpConnectionUseCase::new(
+        smtp_config_repo.clone(),
+        delivery_service.clone(),
+    ));
 
     let state = AppState {
         upload_use_case,
@@ -130,11 +139,15 @@ async fn setup_test_app() -> axum::Router {
         list_devices_use_case,
         create_device_use_case,
         delete_device_use_case,
+        get_smtp_config_use_case,
+        save_smtp_config_use_case,
+        test_smtp_connection_use_case,
         user_repo,
         file_storage,
         book_repo,
         file_repo,
         device_repo,
+        smtp_config_repo,
     };
 
     app_router(state)

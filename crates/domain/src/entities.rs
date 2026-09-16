@@ -395,4 +395,126 @@ impl Device {
     }
 }
 
+pub const DEFAULT_SMTP_CONFIG_ID: &str = "00000000-0000-0000-0000-000000000001";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SmtpEncryption {
+    StartTls,
+    Tls,
+    None,
+}
+
+impl std::str::FromStr for SmtpEncryption {
+    type Err = DomainError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_lowercase().as_str() {
+            "starttls" => Ok(SmtpEncryption::StartTls),
+            "tls" | "ssl" | "ssl/tls" => Ok(SmtpEncryption::Tls),
+            "none" | "plain" => Ok(SmtpEncryption::None),
+            _ => Err(DomainError::ValidationError(format!(
+                "Invalid SMTP encryption: '{s}'. Expected 'starttls', 'tls', or 'none'"
+            ))),
+        }
+    }
+}
+
+impl std::fmt::Display for SmtpEncryption {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SmtpEncryption::StartTls => write!(f, "STARTTLS"),
+            SmtpEncryption::Tls => write!(f, "TLS"),
+            SmtpEncryption::None => write!(f, "None"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SmtpConfig {
+    pub id: Uuid,
+    pub host: String,
+    pub port: u16,
+    pub username: String,
+    pub password: String,
+    pub encryption: SmtpEncryption,
+    pub sender_email: String,
+    pub sender_name: Option<String>,
+    pub updated_at: DateTime<Utc>,
+}
+
+impl SmtpConfig {
+    pub fn new(
+        host: impl Into<String>,
+        port: u16,
+        username: impl Into<String>,
+        password: impl Into<String>,
+        encryption: SmtpEncryption,
+        sender_email: impl Into<String>,
+        sender_name: Option<String>,
+    ) -> Result<Self, DomainError> {
+        let host = host.into().trim().to_string();
+        if host.is_empty() {
+            return Err(DomainError::ValidationError(
+                "SMTP host cannot be empty".to_string(),
+            ));
+        }
+
+        if port == 0 {
+            return Err(DomainError::ValidationError(
+                "SMTP port cannot be 0".to_string(),
+            ));
+        }
+
+        let username = username.into().trim().to_string();
+        if username.is_empty() {
+            return Err(DomainError::ValidationError(
+                "SMTP username cannot be empty".to_string(),
+            ));
+        }
+
+        let password = password.into().trim().to_string();
+        if password.is_empty() {
+            return Err(DomainError::ValidationError(
+                "SMTP password cannot be empty".to_string(),
+            ));
+        }
+
+        let sender_email = sender_email.into().trim().to_string();
+        if sender_email.len() < 5 || sender_email.len() > 254 {
+            return Err(DomainError::ValidationError(
+                "Sender email length must be between 5 and 254 characters".to_string(),
+            ));
+        }
+
+        let at_pos = sender_email.find('@').ok_or_else(|| {
+            DomainError::ValidationError("Sender email must contain '@'".to_string())
+        })?;
+
+        if !sender_email[at_pos..].contains('.') {
+            return Err(DomainError::ValidationError(
+                "Sender email domain must contain a '.'".to_string(),
+            ));
+        }
+
+        let sender_name = sender_name
+            .map(|n| n.trim().to_string())
+            .filter(|n| !n.is_empty());
+
+        let id = Uuid::parse_str(DEFAULT_SMTP_CONFIG_ID)
+            .map_err(|e| DomainError::ValidationError(e.to_string()))?;
+
+        Ok(Self {
+            id,
+            host,
+            port,
+            username,
+            password,
+            encryption,
+            sender_email,
+            sender_name,
+            updated_at: Utc::now(),
+        })
+    }
+}
+
 

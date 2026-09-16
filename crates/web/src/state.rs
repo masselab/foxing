@@ -1,12 +1,13 @@
 use application::{
     AuthenticateUserUseCase, CompressBookUseCase, CreateDeviceUseCase, CreateUserUseCase,
     DeleteDeviceUseCase, DownloadBookUseCase, GenerateOpdsFeedUseCase, GetBookCoverUseCase,
-    GetPluginConfigUseCase, ListDevicesUseCase, ListPluginsUseCase, ReadBookChapterUseCase,
-    SavePluginConfigUseCase, SearchBooksUseCase, SendBookToDeviceUseCase,
-    UpdateBookMetadataUseCase, UploadBookUseCase,
+    GetPluginConfigUseCase, GetSmtpConfigUseCase, ListDevicesUseCase, ListPluginsUseCase,
+    ReadBookChapterUseCase, SavePluginConfigUseCase, SaveSmtpConfigUseCase, SearchBooksUseCase,
+    SendBookToDeviceUseCase, TestSmtpConnectionUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
-    BookFileRepository, BookRepository, DeviceRepository, FileStorage, UserRepository,
+    BookFileRepository, BookRepository, DeviceRepository, FileStorage, SmtpConfigRepository,
+    UserRepository,
 };
 use std::sync::Arc;
 
@@ -29,10 +30,14 @@ pub struct AppState {
     pub list_devices_use_case: Arc<ListDevicesUseCase>,
     pub create_device_use_case: Arc<CreateDeviceUseCase>,
     pub delete_device_use_case: Arc<DeleteDeviceUseCase>,
+    pub get_smtp_config_use_case: Arc<GetSmtpConfigUseCase>,
+    pub save_smtp_config_use_case: Arc<SaveSmtpConfigUseCase>,
+    pub test_smtp_connection_use_case: Arc<TestSmtpConnectionUseCase>,
     pub user_repo: Arc<dyn UserRepository>,
     pub file_storage: Arc<dyn FileStorage>,
     pub book_repo: Arc<dyn BookRepository>,
     pub file_repo: Arc<dyn BookFileRepository>,
     pub device_repo: Arc<dyn DeviceRepository>,
+    pub smtp_config_repo: Arc<dyn SmtpConfigRepository>,
 }
 

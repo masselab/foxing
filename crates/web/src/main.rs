@@ -1,23 +1,25 @@
 use application::{
     AuthenticateUserUseCase, CompressBookUseCase, CreateDeviceUseCase, CreateUserUseCase,
     DeleteDeviceUseCase, DownloadBookUseCase, GenerateOpdsFeedUseCase, GetBookCoverUseCase,
-    GetPluginConfigUseCase, ListDevicesUseCase, ListPluginsUseCase, PluginRegistry,
-    ReadBookChapterUseCase, SavePluginConfigUseCase, SearchBooksUseCase, SendBookToDeviceUseCase,
+    GetPluginConfigUseCase, GetSmtpConfigUseCase, ListDevicesUseCase, ListPluginsUseCase,
+    PluginRegistry, ReadBookChapterUseCase, SavePluginConfigUseCase, SaveSmtpConfigUseCase,
+    SearchBooksUseCase, SendBookToDeviceUseCase, TestSmtpConnectionUseCase,
     UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
-    AuthorRepository, BookFileRepository, BookRepository, DeviceRepository, FileStorage,
-    PluginConfigRepository, UserRepository,
+    AuthorRepository, BookFileRepository, BookRepository, DeviceDeliveryService, DeviceRepository,
+    FileStorage, PluginConfigRepository, SmtpConfigRepository, UserRepository,
 };
 use infrastructure::auth::Sha256PasswordHasher;
 use infrastructure::compressor::EpubCompressor;
-use infrastructure::delivery::LocalDeviceDeliveryService;
+use infrastructure::delivery::{LocalDeviceDeliveryService, SmtpDeviceDeliveryService};
 use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry, PdfExtractor};
 use infrastructure::plugins::discover_external_plugins;
 use infrastructure::reader::EpubContentReader;
 use infrastructure::sqlite::{
     init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
-    SqliteDeviceRepository, SqlitePluginConfigRepository, SqliteUserRepository,
+    SqliteDeviceRepository, SqlitePluginConfigRepository, SqliteSmtpConfigRepository,
+    SqliteUserRepository,
 };
 use infrastructure::storage::LocalFileStorage;
 use std::env;
@@ -132,14 +134,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         password_hasher,
     ));
 
-    let delivery_service = Arc::new(LocalDeviceDeliveryService::new(
+    let smtp_config_repo = Arc::new(SqliteSmtpConfigRepository::new(pool.clone())) as Arc<dyn SmtpConfigRepository>;
+
+    let local_delivery = Arc::new(LocalDeviceDeliveryService::new(
         std::path::Path::new(&library_dir).join("outgoing"),
+    )) as Arc<dyn DeviceDeliveryService>;
+
+    let smtp_delivery_service = Arc::new(SmtpDeviceDeliveryService::new(
+        smtp_config_repo.clone(),
+        Some(local_delivery),
     ));
+
     let send_book_to_device_use_case = Arc::new(SendBookToDeviceUseCase::new(
         book_repo.clone(),
         file_repo.clone(),
         file_storage.clone(),
-        delivery_service,
+        smtp_delivery_service.clone(),
+    ));
+
+    let get_smtp_config_use_case = Arc::new(GetSmtpConfigUseCase::new(smtp_config_repo.clone()));
+    let save_smtp_config_use_case = Arc::new(SaveSmtpConfigUseCase::new(smtp_config_repo.clone()));
+    let test_smtp_connection_use_case = Arc::new(TestSmtpConnectionUseCase::new(
+        smtp_config_repo.clone(),
+        smtp_delivery_service,
     ));
 
     let device_repo = Arc::new(SqliteDeviceRepository::new(pool.clone())) as Arc<dyn DeviceRepository>;
@@ -165,11 +182,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         list_devices_use_case,
         create_device_use_case,
         delete_device_use_case,
+        get_smtp_config_use_case,
+        save_smtp_config_use_case,
+        test_smtp_connection_use_case,
         user_repo,
         file_storage,
         book_repo,
         file_repo: file_repo.clone(),
         device_repo,
+        smtp_config_repo,
     };
 
     let app = app_router(state);

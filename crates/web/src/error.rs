@@ -33,6 +33,7 @@ impl IntoResponse for AppError {
             DomainError::DrmError(msg) => (StatusCode::UNPROCESSABLE_ENTITY, msg),
             DomainError::RepositoryError(msg) => (StatusCode::INTERNAL_SERVER_ERROR, msg),
             DomainError::StorageError(msg) => (StatusCode::INTERNAL_SERVER_ERROR, msg),
+            DomainError::DeliveryError(msg) => (StatusCode::BAD_GATEWAY, msg),
         };
 
         (status, Json(ErrorResponse { error: message })).into_response()
