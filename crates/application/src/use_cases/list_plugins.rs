@@ -9,6 +9,7 @@ pub struct PluginSummary {
     pub enabled: bool,
     pub schema: PluginConfigSchema,
     pub is_configured: bool,
+    pub can_delete: bool,
 }
 
 pub struct ListPluginsUseCase {
@@ -31,11 +32,14 @@ impl ListPluginsUseCase {
                 None => (true, false),
             };
 
+            let can_delete = id != "builtin";
+
             summaries.push(PluginSummary {
                 metadata: plugin.metadata(),
                 enabled,
                 schema: plugin.config_schema(),
                 is_configured,
+                can_delete,
             });
         }
         Ok(summaries)

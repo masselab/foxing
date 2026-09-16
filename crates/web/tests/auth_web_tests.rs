@@ -119,6 +119,17 @@ async fn setup_app() -> axum::Router {
         delivery_service.clone(),
     ));
 
+    let plugin_installer = Arc::new(infrastructure::plugins::FsPluginInstaller::new(dir.path().join("plugins")));
+    let install_plugin_use_case = Arc::new(application::use_cases::InstallPluginUseCase::new(
+        plugin_registry.clone(),
+        plugin_installer.clone(),
+    ));
+    let delete_plugin_use_case = Arc::new(application::use_cases::DeletePluginUseCase::new(
+        plugin_registry.clone(),
+        plugin_config_repo.clone(),
+        plugin_installer,
+    ));
+
     let state = AppState {
         upload_use_case,
         download_use_case,
@@ -127,6 +138,8 @@ async fn setup_app() -> axum::Router {
         list_plugins_use_case,
         get_plugin_config_use_case,
         save_plugin_config_use_case,
+        install_plugin_use_case,
+        delete_plugin_use_case,
         read_book_chapter_use_case,
         compress_book_use_case,
         update_book_metadata_use_case,

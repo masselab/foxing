@@ -1,10 +1,10 @@
 use application::{
     AuthenticateUserUseCase, CompressBookUseCase, CreateDeviceUseCase, CreateUserUseCase,
-    DeleteDeviceUseCase, DownloadBookUseCase, GenerateOpdsFeedUseCase, GetBookCoverUseCase,
-    GetPluginConfigUseCase, GetSmtpConfigUseCase, ListDevicesUseCase, ListPluginsUseCase,
-    PluginRegistry, ReadBookChapterUseCase, SavePluginConfigUseCase, SaveSmtpConfigUseCase,
-    SearchBooksUseCase, SendBookToDeviceUseCase, TestSmtpConnectionUseCase,
-    UpdateBookMetadataUseCase, UploadBookUseCase,
+    DeleteDeviceUseCase, DeletePluginUseCase, DownloadBookUseCase, GenerateOpdsFeedUseCase,
+    GetBookCoverUseCase, GetPluginConfigUseCase, GetSmtpConfigUseCase, InstallPluginUseCase,
+    ListDevicesUseCase, ListPluginsUseCase, PluginRegistry, ReadBookChapterUseCase,
+    SavePluginConfigUseCase, SaveSmtpConfigUseCase, SearchBooksUseCase, SendBookToDeviceUseCase,
+    TestSmtpConnectionUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
     AuthorRepository, BookFileRepository, BookRepository, DeviceDeliveryService, DeviceRepository,
@@ -14,7 +14,7 @@ use infrastructure::auth::Sha256PasswordHasher;
 use infrastructure::compressor::EpubCompressor;
 use infrastructure::delivery::{LocalDeviceDeliveryService, SmtpDeviceDeliveryService};
 use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry, PdfExtractor};
-use infrastructure::plugins::discover_external_plugins;
+use infrastructure::plugins::{discover_external_plugins, FsPluginInstaller};
 use infrastructure::reader::EpubContentReader;
 use infrastructure::sqlite::{
     init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
@@ -60,7 +60,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let plugins_dir = env::var("PLUGINS_PATH").unwrap_or_else(|_| "./plugins".to_string());
     tracing::info!("Discovering external plugins in '{}'...", plugins_dir);
-    let mut plugin_registry = PluginRegistry::new();
+    let plugin_registry = PluginRegistry::new();
     let external_plugins = discover_external_plugins(std::path::Path::new(&plugins_dir))?;
     if external_plugins.is_empty() {
         tracing::info!("No external plugins found in '{}'.", plugins_dir);
@@ -164,6 +164,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let create_device_use_case = Arc::new(CreateDeviceUseCase::new(device_repo.clone()));
     let delete_device_use_case = Arc::new(DeleteDeviceUseCase::new(device_repo.clone()));
 
+    let plugin_installer = Arc::new(FsPluginInstaller::new(&plugins_dir));
+    let install_plugin_use_case = Arc::new(InstallPluginUseCase::new(
+        plugin_registry.clone(),
+        plugin_installer.clone(),
+    ));
+    let delete_plugin_use_case = Arc::new(DeletePluginUseCase::new(
+        plugin_registry.clone(),
+        plugin_config_repo.clone(),
+        plugin_installer,
+    ));
+
     let state = AppState {
         upload_use_case,
         download_use_case,
@@ -172,6 +183,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         list_plugins_use_case,
         get_plugin_config_use_case,
         save_plugin_config_use_case,
+        install_plugin_use_case,
+        delete_plugin_use_case,
         read_book_chapter_use_case,
         compress_book_use_case,
         update_book_metadata_use_case,

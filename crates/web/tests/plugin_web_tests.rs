@@ -37,7 +37,7 @@ async fn setup_test_app() -> (axum::Router, tempfile::TempDir) {
     let file_repo = Arc::new(SqliteBookFileRepository::new(pool.clone())) as Arc<dyn BookFileRepository>;
     let plugin_config_repo = Arc::new(SqlitePluginConfigRepository::new(pool.clone())) as Arc<dyn PluginConfigRepository>;
 
-    let mut plugin_registry = PluginRegistry::new();
+    let plugin_registry = PluginRegistry::new();
     let plugin_registry = Arc::new(plugin_registry);
 
     let mut extractor_registry = MetadataExtractorRegistry::new();
@@ -126,6 +126,17 @@ async fn setup_test_app() -> (axum::Router, tempfile::TempDir) {
         delivery_service.clone(),
     ));
 
+    let plugin_installer = Arc::new(infrastructure::plugins::FsPluginInstaller::new(storage_dir.path().join("plugins")));
+    let install_plugin_use_case = Arc::new(application::use_cases::InstallPluginUseCase::new(
+        plugin_registry.clone(),
+        plugin_installer.clone(),
+    ));
+    let delete_plugin_use_case = Arc::new(application::use_cases::DeletePluginUseCase::new(
+        plugin_registry.clone(),
+        plugin_config_repo.clone(),
+        plugin_installer,
+    ));
+
     let state = AppState {
         upload_use_case,
         download_use_case,
@@ -134,6 +145,8 @@ async fn setup_test_app() -> (axum::Router, tempfile::TempDir) {
         list_plugins_use_case,
         get_plugin_config_use_case,
         save_plugin_config_use_case,
+        install_plugin_use_case,
+        delete_plugin_use_case,
         read_book_chapter_use_case,
         compress_book_use_case,
         update_book_metadata_use_case,
@@ -159,29 +172,30 @@ async fn setup_test_app() -> (axum::Router, tempfile::TempDir) {
 }
 
 #[tokio::test]
-async fn test_plugins_api_lifecycle() {
+async fn test_plugin_config_api_lifecycle() {
     let (app, _dir) = setup_test_app().await;
 
-    let req = Request::builder()
+    let list_req = Request::builder()
         .uri("/api/plugins")
         .method("GET")
         .body(Body::empty())
         .unwrap();
 
-    let res = app.clone().oneshot(req).await.unwrap();
-    assert_eq!(res.status(), StatusCode::OK);
-    let bytes = res.into_body().collect().await.unwrap().to_bytes();
-    let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    assert!(json.is_array());
-    assert_eq!(json.as_array().unwrap().len(), 1);
-    assert_eq!(json[0]["metadata"]["id"], "builtin");
+    let list_res = app.clone().oneshot(list_req).await.unwrap();
+    assert_eq!(list_res.status(), StatusCode::OK);
+    let list_bytes = list_res.into_body().collect().await.unwrap().to_bytes();
+    let list_json: serde_json::Value = serde_json::from_slice(&list_bytes).unwrap();
+    let plugins = list_json.as_array().unwrap();
+    assert_eq!(plugins.len(), 1);
+    assert_eq!(plugins[0]["metadata"]["id"], "builtin");
+
+    let mut new_config = std::collections::HashMap::new();
+    new_config.insert("kindle_serials".to_string(), serde_json::json!(["B001122334455667"]));
+    new_config.insert("auto_decrypt".to_string(), serde_json::json!(true));
 
     let save_payload = serde_json::json!({
         "enabled": true,
-        "config": {
-            "auto_decrypt": true,
-            "kindle_serials": ["B001122334455667"]
-        }
+        "config": new_config
     });
 
     let put_req = Request::builder()
@@ -226,4 +240,94 @@ async fn test_settings_page_ssr_rendering() {
     assert!(body.contains("Déchiffrement automatique"));
     assert!(body.contains("Numéros de série Kindle"));
     assert!(body.contains("Clé privée Adobe Adept"));
+    assert!(body.contains("Installer un plugin"));
+}
+
+fn create_test_zip() -> Vec<u8> {
+    use std::io::{Cursor, Write};
+    use zip::write::SimpleFileOptions;
+    use zip::{CompressionMethod, ZipWriter};
+
+    let mut buf = Vec::new();
+    {
+        let mut writer = ZipWriter::new(Cursor::new(&mut buf));
+        let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+
+        let manifest_json = r#"{
+            "id": "my_formatter",
+            "name": "Custom Formatter",
+            "version": "1.2.0",
+            "description": "Formats ebooks nicely",
+            "author": "Tester",
+            "type": "preprocessor",
+            "formats": ["epub"],
+            "entrypoint": "run.sh"
+        }"#;
+
+        writer.start_file("plugin.json", options).unwrap();
+        writer.write_all(manifest_json.as_bytes()).unwrap();
+
+        writer.start_file("run.sh", options).unwrap();
+        writer.write_all(b"#!/bin/sh\necho UNTOUCHED\n").unwrap();
+
+        writer.finish().unwrap();
+    }
+    buf
+}
+
+#[tokio::test]
+async fn test_plugin_upload_and_delete_web_flow() {
+    let (app, _dir) = setup_test_app().await;
+
+    let zip_bytes = create_test_zip();
+    let boundary = "---------------------------boundary123";
+    let mut body = Vec::new();
+    body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+    body.extend_from_slice(b"Content-Disposition: form-data; name=\"plugin_file\"; filename=\"my_formatter.zip\"\r\n");
+    body.extend_from_slice(b"Content-Type: application/zip\r\n\r\n");
+    body.extend_from_slice(&zip_bytes);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+
+    let upload_req = Request::builder()
+        .uri("/api/plugins/upload")
+        .method("POST")
+        .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
+        .header("Accept", "application/json")
+        .body(Body::from(body))
+        .unwrap();
+
+    let upload_res = app.clone().oneshot(upload_req).await.unwrap();
+    assert_eq!(upload_res.status(), StatusCode::CREATED);
+
+    let page_req = Request::builder()
+        .uri("/settings/plugins")
+        .method("GET")
+        .body(Body::empty())
+        .unwrap();
+
+    let page_res = app.clone().oneshot(page_req).await.unwrap();
+    assert_eq!(page_res.status(), StatusCode::OK);
+    let page_body = String::from_utf8(page_res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    assert!(page_body.contains("Custom Formatter"));
+    assert!(page_body.contains("/api/plugins/my_formatter/delete"));
+
+    let delete_req = Request::builder()
+        .uri("/api/plugins/my_formatter/delete")
+        .method("POST")
+        .header("Accept", "text/html")
+        .body(Body::empty())
+        .unwrap();
+
+    let delete_res = app.clone().oneshot(delete_req).await.unwrap();
+    assert_eq!(delete_res.status(), StatusCode::SEE_OTHER);
+
+    let page_after_req = Request::builder()
+        .uri("/settings/plugins")
+        .method("GET")
+        .body(Body::empty())
+        .unwrap();
+
+    let page_after_res = app.clone().oneshot(page_after_req).await.unwrap();
+    let page_after_body = String::from_utf8(page_after_res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    assert!(!page_after_body.contains("Custom Formatter"));
 }

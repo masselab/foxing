@@ -7,6 +7,7 @@ use leptos::prelude::*;
 pub fn SettingsPage(
     plugins: Vec<PluginSummary>,
     #[prop(default = Language::Fr)] lang: Language,
+    #[prop(default = None)] status: Option<String>,
 ) -> impl IntoView {
     let save_btn_label = lang.save();
 
@@ -26,6 +27,49 @@ pub fn SettingsPage(
         "Activer ce plugin"
     } else {
         "Enable this plugin"
+    };
+
+    let notification_view = match status.as_deref() {
+        Some("installed") => Some(view! {
+            <div class="alert alert-success" role="alert">
+                <span aria-hidden="true">"✅ "</span>
+                <span>{lang.plugins_success_installed()}</span>
+            </div>
+        }),
+        Some("deleted") => Some(view! {
+            <div class="alert alert-success" role="alert">
+                <span aria-hidden="true">"🗑️ "</span>
+                <span>{lang.plugins_success_deleted()}</span>
+            </div>
+        }),
+        _ => None,
+    };
+
+    let upload_card = view! {
+        <div class="plugin-card upload-card">
+            <div class="plugin-header">
+                <div class="plugin-title-row">
+                    <h2 class="plugin-name">"📦 " {lang.plugins_upload_title()}</h2>
+                </div>
+                <p class="plugin-desc">{lang.plugins_upload_desc()}</p>
+            </div>
+            <form action="/api/plugins/upload" method="post" enctype="multipart/form-data">
+                <div class="upload-row">
+                    <input
+                        type="file"
+                        name="plugin_file"
+                        id="plugin_file"
+                        accept=".zip"
+                        required
+                        class="form-control file-input"
+                    />
+                    <button type="submit" class="btn btn-primary btn-upload">
+                        <span aria-hidden="true">"⬆️ "</span>
+                        {lang.plugins_upload_btn()}
+                    </button>
+                </div>
+            </form>
+        </div>
     };
 
     let plugin_cards = plugins
@@ -151,12 +195,40 @@ pub fn SettingsPage(
                 })
                 .collect::<Vec<_>>();
 
+            let badge_element = if !plugin.can_delete {
+                view! {
+                    <span class="plugin-badge badge-system">{lang.plugins_badge_system()}</span>
+                }
+            } else {
+                view! {
+                    <span class="plugin-badge badge-custom">{lang.plugins_badge_custom()}</span>
+                }
+            };
+
+            let delete_button = if plugin.can_delete {
+                let delete_action = format!("/api/plugins/{id}/delete");
+                let confirm_msg = lang.plugins_delete_confirm();
+                Some(view! {
+                    <form action={delete_action} method="post" onsubmit={format!("return confirm('{confirm_msg}')")}>
+                        <button type="submit" class="btn btn-danger btn-delete">
+                            <span aria-hidden="true">"🗑️ "</span>
+                            {lang.plugins_delete_btn()}
+                        </button>
+                    </form>
+                })
+            } else {
+                None
+            };
+
             view! {
                 <div class="plugin-card" data-plugin-id={id.clone()}>
                     <div class="plugin-header">
                         <div class="plugin-title-row">
                             <h2 class="plugin-name">{plugin.metadata.name}</h2>
                             <span class="plugin-version">{format!("v{}", plugin.metadata.version)}</span>
+                            {badge_element}
+                            <div class="header-spacer"></div>
+                            {delete_button}
                         </div>
                         <p class="plugin-author">{format!("Par {}", plugin.metadata.author)}</p>
                         <p class="plugin-desc">{plugin.metadata.description}</p>
@@ -464,6 +536,73 @@ pub fn SettingsPage(
                         display: flex;
                         justify-content: flex-end;
                     }
+                    .plugin-badge {
+                        font-size: 0.725rem;
+                        padding: 0.2rem 0.6rem;
+                        border-radius: var(--radius-full);
+                        font-weight: 700;
+                        text-transform: uppercase;
+                        letter-spacing: 0.04em;
+                    }
+                    .badge-system {
+                        background: var(--md-sys-color-secondary-container);
+                        color: var(--md-sys-color-on-secondary-container);
+                        border: 1px solid var(--accent-border);
+                    }
+                    .badge-custom {
+                        background: rgba(74, 222, 128, 0.15);
+                        color: #4ade80;
+                        border: 1px solid rgba(74, 222, 128, 0.35);
+                    }
+                    .header-spacer {
+                        flex: 1;
+                    }
+                    .btn-danger {
+                        background: #b3261e;
+                        color: #ffffff;
+                        box-shadow: var(--elevation-1);
+                    }
+                    .btn-danger:hover {
+                        background: #dc2626;
+                        box-shadow: var(--elevation-2);
+                    }
+                    .btn-delete {
+                        padding: 0.4rem 0.9rem;
+                        font-size: 0.8rem;
+                    }
+                    .btn-upload {
+                        white-space: nowrap;
+                    }
+                    .alert {
+                        padding: 0.85rem 1.25rem;
+                        border-radius: var(--radius-md);
+                        display: flex;
+                        align-items: center;
+                        gap: 0.6rem;
+                        margin-bottom: 1.25rem;
+                        font-size: 0.95rem;
+                        font-weight: 500;
+                    }
+                    .alert-success {
+                        background: rgba(74, 222, 128, 0.12);
+                        color: #86efac;
+                        border: 1px solid rgba(74, 222, 128, 0.3);
+                    }
+                    .upload-card {
+                        border: 2px dashed var(--md-sys-color-outline-variant);
+                        background: var(--md-sys-color-surface-container);
+                    }
+                    .upload-row {
+                        display: flex;
+                        gap: 0.75rem;
+                        align-items: center;
+                        flex-wrap: wrap;
+                    }
+                    .file-input {
+                        flex: 1;
+                        min-width: 200px;
+                        cursor: pointer;
+                    }
                     @media (max-width: 640px) {
                         body {
                             padding: 0.75rem;
@@ -515,6 +654,8 @@ pub fn SettingsPage(
                     </nav>
 
                     <main>
+                        {notification_view}
+                        {upload_card}
                         {plugin_cards}
                     </main>
                 </div>
