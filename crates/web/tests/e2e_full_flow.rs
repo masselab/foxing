@@ -514,3 +514,156 @@ async fn test_ebook_full_lifecycle_e2e() {
 
     assert_eq!(downloaded_cover_bytes, fixture.cover_bytes);
 }
+
+fn generate_large_test_epub_fixture() -> TestEpubFixture {
+    let title = "Le Comte de Monte-Cristo".to_string();
+    let author = "Alexandre Dumas".to_string();
+    let description = "Un grand roman volumineux depassant les limites par defaut.".to_string();
+    let cover_bytes = create_valid_jpeg_cover();
+
+    let mut buffer = Cursor::new(Vec::new());
+    let mut zip = ZipWriter::new(&mut buffer);
+
+    let stored_options =
+        SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    let deflated_options =
+        SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+
+    zip.start_file("mimetype", stored_options)
+        .expect("Write mimetype file");
+    zip.write_all(b"application/epub+zip")
+        .expect("Write mimetype data");
+
+    zip.start_file("META-INF/container.xml", deflated_options)
+        .expect("Write container file");
+    zip.write_all(
+        br#"<?xml version="1.0" encoding="UTF-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles>
+    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+  </rootfiles>
+</container>"#,
+    )
+    .expect("Write container data");
+
+    zip.start_file("OEBPS/cover.jpg", deflated_options)
+        .expect("Write cover file");
+    zip.write_all(&cover_bytes).expect("Write cover data");
+
+    zip.start_file("OEBPS/chapter1.xhtml", deflated_options)
+        .expect("Write chapter file");
+    zip.write_all(
+        br#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head><title>Chapitre 1</title></head>
+<body><p>Edmond Dantes arrive a Marseille.</p></body>
+</html>"#,
+    )
+    .expect("Write chapter data");
+
+    zip.start_file("OEBPS/large_payload.dat", stored_options)
+        .expect("Write large payload file");
+    let large_chunk = vec![b'X'; 3 * 1024 * 1024];
+    zip.write_all(&large_chunk).expect("Write large payload data");
+
+    zip.start_file("OEBPS/content.opf", deflated_options)
+        .expect("Write content opf");
+    let content_opf = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="pub-id">urn:uuid:87654321-4321-4321-4321-876543210987</dc:identifier>
+    <dc:title>{title}</dc:title>
+    <dc:creator>{author}</dc:creator>
+    <dc:description>{description}</dc:description>
+    <dc:language>fr</dc:language>
+    <meta name="cover" content="cover-image"/>
+  </metadata>
+  <manifest>
+    <item id="cover-image" href="cover.jpg" media-type="image/jpeg" properties="cover-image"/>
+    <item id="chapter1" href="chapter1.xhtml" media-type="application/xhtml+xml"/>
+    <item id="large-data" href="large_payload.dat" media-type="application/octet-stream"/>
+  </manifest>
+  <spine>
+    <itemref idref="chapter1"/>
+  </spine>
+</package>"#
+    );
+    zip.write_all(content_opf.as_bytes())
+        .expect("Write content opf data");
+
+    zip.finish().expect("Finish zip");
+    let bytes = buffer.into_inner();
+
+    let mut hasher = Sha256::new();
+    hasher.update(&bytes);
+    let digest_output = hasher.finalize();
+    let mut sha256_digest = [0u8; 32];
+    sha256_digest.copy_from_slice(&digest_output);
+
+    TestEpubFixture {
+        bytes,
+        sha256_digest,
+        cover_bytes,
+        title,
+        author,
+        description,
+    }
+}
+
+#[tokio::test]
+async fn test_upload_book_exceeding_default_2mb_limit() {
+    let fixture = generate_large_test_epub_fixture();
+    assert!(fixture.bytes.len() > 3 * 1024 * 1024);
+
+    let (app, _temp_dir, _pool) = setup_test_application().await;
+
+    let upload_request =
+        build_multipart_upload_request("monte_cristo_large.epub", &fixture.bytes);
+    let upload_response = app
+        .clone()
+        .oneshot(upload_request)
+        .await
+        .expect("Execute large upload request");
+
+    assert_eq!(upload_response.status(), StatusCode::CREATED);
+    let response_body_bytes = upload_response
+        .into_body()
+        .collect()
+        .await
+        .expect("Collect upload response body")
+        .to_bytes();
+    let summary: BookSummary = serde_json::from_slice(&response_body_bytes)
+        .expect("Deserialize BookSummary from response");
+
+    assert_eq!(summary.title, fixture.title);
+    assert_eq!(summary.author_name, fixture.author);
+    assert_eq!(summary.formats, vec![BookFormat::Epub]);
+
+    let file_id = summary.file_ids[0];
+    let download_request = Request::builder()
+        .method("GET")
+        .uri(format!("/api/books/{file_id}/download"))
+        .body(Body::empty())
+        .expect("Build download request");
+
+    let download_response = app
+        .clone()
+        .oneshot(download_request)
+        .await
+        .expect("Execute download request");
+
+    assert_eq!(download_response.status(), StatusCode::OK);
+    let mut download_stream = download_response.into_body().into_data_stream();
+    let mut downloaded_bytes = Vec::new();
+
+    while let Some(chunk_result) = download_stream.next().await {
+        let chunk = chunk_result.expect("Receive stream chunk");
+        downloaded_bytes.extend_from_slice(&chunk);
+    }
+
+    assert_eq!(downloaded_bytes.len(), fixture.bytes.len());
+    assert_eq!(downloaded_bytes, fixture.bytes);
+}
+

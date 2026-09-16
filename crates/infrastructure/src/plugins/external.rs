@@ -123,14 +123,22 @@ impl BookPreprocessorPlugin for ExternalPreprocessorPlugin {
 
         let config_json = serde_json::to_string(&config.values).unwrap_or_else(|_| "{}".to_string());
 
-        let mut cmd = Command::new(&executable_path);
+        let canonical_executable = std::fs::canonicalize(&executable_path).unwrap_or(executable_path);
+        let canonical_input = std::fs::canonicalize(input_path).unwrap_or_else(|_| input_path.to_path_buf());
+        let canonical_output = if output_path.is_relative() {
+            std::env::current_dir().unwrap_or_default().join(output_path)
+        } else {
+            output_path.to_path_buf()
+        };
+
+        let mut cmd = Command::new(&canonical_executable);
         cmd.arg(fmt_str)
-            .arg(input_path)
-            .arg(output_path)
+            .arg(&canonical_input)
+            .arg(&canonical_output)
             .current_dir(&self.plugin_dir)
             .env("CALIBRE_PLUGIN_FORMAT", fmt_str)
-            .env("CALIBRE_PLUGIN_INPUT", input_path)
-            .env("CALIBRE_PLUGIN_OUTPUT", output_path)
+            .env("CALIBRE_PLUGIN_INPUT", &canonical_input)
+            .env("CALIBRE_PLUGIN_OUTPUT", &canonical_output)
             .env("CALIBRE_PLUGIN_CONFIG", config_json);
 
         let process_future = cmd.output();

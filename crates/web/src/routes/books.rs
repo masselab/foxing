@@ -44,11 +44,26 @@ pub async fn upload_book(
     headers: HeaderMap,
     mut multipart: Multipart,
 ) -> Result<impl IntoResponse, AppError> {
-    let field = multipart
-        .next_field()
-        .await
-        .map_err(|e| DomainError::ValidationError(format!("Invalid multipart payload: {e}")))?
-        .ok_or_else(|| DomainError::ValidationError("No file was uploaded in the request".to_string()))?;
+    let field = loop {
+        match multipart
+            .next_field()
+            .await
+            .map_err(|e| DomainError::ValidationError(format!("Invalid multipart payload: {e}")))?
+        {
+            Some(field) => {
+                let name = field.name().unwrap_or_default().to_string();
+                if name == "file" || field.file_name().is_some() {
+                    break field;
+                }
+            }
+            None => {
+                return Err(DomainError::ValidationError(
+                    "No file was uploaded in the request".to_string(),
+                )
+                .into());
+            }
+        }
+    };
 
     let filename = field
         .file_name()

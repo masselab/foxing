@@ -1,11 +1,10 @@
 use application::use_cases::{CompressBookUseCase, ReadBookChapterUseCase};
 use async_trait::async_trait;
-use bytes::Bytes;
 use domain::{
     BookCompressor, BookContentReader, BookFile, BookFileRepository, BookFormat, ByteStream,
     DomainError, EpubChapter, FileStorage, StaticByteStream,
 };
-use futures_util::stream::BoxStream;
+use futures_util::StreamExt;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};

@@ -9,6 +9,7 @@ pub mod smtp;
 pub mod import;
 
 use crate::state::AppState;
+use axum::extract::DefaultBodyLimit;
 use axum::routing::{delete, get, patch, post};
 use axum::Router;
 
@@ -59,5 +60,6 @@ pub fn app_router(state: AppState) -> Router {
                 .put(plugins::save_plugin_config_json)
                 .post(plugins::save_plugin_config_form),
         )
+        .layer(DefaultBodyLimit::max(1024 * 1024 * 1024))
         .with_state(state)
 }
