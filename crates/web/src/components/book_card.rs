@@ -1,9 +1,13 @@
 use crate::components::BookModal;
+use crate::i18n::Language;
 use domain::BookSummary;
 use leptos::prelude::*;
 
 #[component]
-pub fn BookCard(book: BookSummary) -> impl IntoView {
+pub fn BookCard(
+    book: BookSummary,
+    #[prop(default = Language::Fr)] lang: Language,
+) -> impl IntoView {
     let title = book.title.clone();
     let book_id_str = book.id.to_string();
     let modal_trigger_script = format!("document.getElementById('modal-{}').showModal()", book.id);
@@ -29,18 +33,19 @@ pub fn BookCard(book: BookSummary) -> impl IntoView {
     let primary_file_id = book.file_ids.first().copied();
     let primary_format = book.formats.first().copied();
 
+    let read_label = lang.read();
     let action_row = if let (Some(fid), Some(fmt)) = (primary_file_id, primary_format) {
         let read_url = format!("/reader/{fid}");
-        let read_aria = format!("Lire {}", title);
+        let read_aria = format!("{} {}", read_label, title);
         let dl_url = format!("/api/books/{fid}/download");
         let dl_aria = format!("Télécharger {} au format {}", title, fmt);
         let dl_title = format!("Télécharger ({fmt})");
         let dl_label = fmt.to_string();
         view! {
             <div class="card-actions">
-                <a href={read_url} class="btn btn-secondary btn-sm btn-read" aria-label={read_aria} title="Lire dans le lecteur web">
+                <a href={read_url} class="btn btn-secondary btn-sm btn-read" aria-label={read_aria}>
                     <span aria-hidden="true">"📖 "</span>
-                    "Lire"
+                    {read_label}
                 </a>
                 <a href={dl_url} class="btn btn-secondary btn-sm btn-download" download aria-label={dl_aria} title={dl_title}>
                     <span aria-hidden="true">"📥 "</span>
@@ -109,7 +114,7 @@ pub fn BookCard(book: BookSummary) -> impl IntoView {
                         class="btn-card-info"
                         onclick={modal_trigger_script.clone()}
                         aria-label={modal_aria_label}
-                        title="Voir la fiche détaillée"
+                        title="Détails"
                     >
                         <span aria-hidden="true">"ℹ️"</span>
                     </button>
@@ -119,7 +124,7 @@ pub fn BookCard(book: BookSummary) -> impl IntoView {
                 {desc_preview}
                 {action_row}
             </div>
-            <BookModal book=book />
+            <BookModal book=book lang=lang />
         </article>
     }
 }

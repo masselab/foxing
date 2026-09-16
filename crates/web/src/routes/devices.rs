@@ -76,12 +76,15 @@ pub async fn delete_device_form(
     Ok(Redirect::to("/settings/devices"))
 }
 
+use crate::i18n::Language;
+
 pub async fn render_devices_settings_page(
     State(state): State<AppState>,
+    lang: Language,
 ) -> Result<Html<String>, AppError> {
     let devices = state.list_devices_use_case.execute().await?;
     let html = view! {
-        <DevicesPage devices=devices />
+        <DevicesPage devices=devices lang=lang />
     }
     .to_html();
     Ok(Html(html))

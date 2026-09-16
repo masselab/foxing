@@ -14,14 +14,17 @@ pub struct SmtpQueryParams {
     pub saved: Option<String>,
 }
 
+use crate::i18n::Language;
+
 pub async fn render_smtp_settings(
     State(state): State<AppState>,
     Query(params): Query<SmtpQueryParams>,
+    lang: Language,
 ) -> Result<Html<String>, AppError> {
     let config = state.get_smtp_config_use_case.execute().await?;
     let saved = params.saved.is_some();
     let html = view! {
-        <SmtpPage config=config saved=saved />
+        <SmtpPage config=config saved=saved lang=lang />
     }
     .to_html();
     Ok(Html(html))

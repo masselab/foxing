@@ -1,8 +1,13 @@
+use crate::i18n::Language;
 use domain::{SmtpConfig, SmtpEncryption};
 use leptos::prelude::*;
 
 #[component]
-pub fn SmtpPage(config: Option<SmtpConfig>, saved: bool) -> impl IntoView {
+pub fn SmtpPage(
+    config: Option<SmtpConfig>,
+    saved: bool,
+    #[prop(default = Language::Fr)] lang: Language,
+) -> impl IntoView {
     let host_val = config.as_ref().map(|c| c.host.clone()).unwrap_or_else(|| "smtp.gmail.com".to_string());
     let port_val = config.as_ref().map(|c| c.port.to_string()).unwrap_or_else(|| "587".to_string());
     let username_val = config.as_ref().map(|c| c.username.clone()).unwrap_or_default();
@@ -15,7 +20,7 @@ pub fn SmtpPage(config: Option<SmtpConfig>, saved: bool) -> impl IntoView {
         view! {
             <div class="alert-banner alert-success" role="status">
                 <span aria-hidden="true">"✅ "</span>
-                <span>"Configuration SMTP enregistrée avec succès !"</span>
+                <span>{lang.smtp_saved_alert()}</span>
             </div>
         }
         .into_any()
@@ -27,12 +32,31 @@ pub fn SmtpPage(config: Option<SmtpConfig>, saved: bool) -> impl IntoView {
     let tls_selected = encryption_val == SmtpEncryption::Tls;
     let none_selected = encryption_val == SmtpEncryption::None;
 
+    let guide_summary_title = if lang == Language::Fr {
+        "Guide d'Authentification Gmail & Amazon Kindle"
+    } else {
+        "Gmail & Amazon Kindle Setup Guide"
+    };
+
+    let guide_specs_title = if lang == Language::Fr { "Spécifications :" } else { "Specifications:" };
+    let guide_specs_text = if lang == Language::Fr {
+        "25 Mo (Gmail) / 50 Mo (Amazon) • Formats EPUB & PDF"
+    } else {
+        "25 MB (Gmail) / 50 MB (Amazon) • EPUB & PDF Formats"
+    };
+
+    let test_subtitle = if lang == Language::Fr {
+        "Envoyez un e-mail de test immédiat pour valider la configuration."
+    } else {
+        "Send an immediate test email to validate your setup."
+    };
+
     view! {
-        <html lang="fr">
+        <html lang={lang.as_str()}>
             <head>
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-                <title>"Configuration Email / SMTP • Paramètres"</title>
+                <title>{format!("{} • {}", lang.tab_smtp(), lang.settings())}</title>
                 <style>
                     {r#"
                     :root {
@@ -107,31 +131,36 @@ pub fn SmtpPage(config: Option<SmtpConfig>, saved: bool) -> impl IntoView {
                         outline-offset: 2px;
                     }
                     .container {
-                        max-width: 1000px;
+                        max-width: 900px;
                         margin: 0 auto;
                         width: 100%;
                         display: flex;
                         flex-direction: column;
-                        gap: 1.5rem;
+                        gap: 1.25rem;
                     }
                     .header {
                         display: flex;
                         justify-content: space-between;
                         align-items: center;
                         gap: 1rem;
-                        padding-bottom: 1rem;
+                        padding-bottom: 0.75rem;
                         border-bottom: 1px solid var(--md-sys-color-outline-variant);
                     }
                     .brand-title {
-                        font-size: 1.5rem;
+                        font-size: 1.35rem;
                         font-weight: 800;
                         letter-spacing: -0.025em;
                     }
+                    .header-actions {
+                        display: flex;
+                        align-items: center;
+                        gap: 0.5rem;
+                    }
                     .btn {
                         min-height: 44px;
-                        padding: 0.6rem 1.25rem;
+                        padding: 0.55rem 1.15rem;
                         border-radius: var(--radius-full);
-                        font-size: 0.9rem;
+                        font-size: 0.875rem;
                         font-weight: 600;
                         font-family: inherit;
                         cursor: pointer;
@@ -149,160 +178,154 @@ pub fn SmtpPage(config: Option<SmtpConfig>, saved: bool) -> impl IntoView {
                     .btn-primary {
                         background-color: var(--md-sys-color-primary);
                         color: var(--md-sys-color-on-primary);
+                        box-shadow: var(--elevation-1);
                     }
                     .btn-primary:hover {
                         background-color: var(--accent-hover);
-                        box-shadow: var(--elevation-1);
+                        box-shadow: var(--elevation-2);
                     }
                     .btn-secondary {
                         background-color: var(--md-sys-color-secondary-container);
                         color: var(--md-sys-color-on-secondary-container);
                     }
                     .btn-secondary:hover {
-                        background-color: #3e506e;
+                        background-color: var(--md-sys-color-primary-container);
+                        color: var(--md-sys-color-on-primary-container);
                     }
                     .btn-ghost {
-                        background: transparent;
+                        background: var(--md-sys-color-surface-container-high);
                         color: var(--text-primary);
-                        border: 1px solid var(--border-subtle);
+                        border: 1px solid var(--md-sys-color-outline-variant);
                     }
                     .btn-ghost:hover {
-                        background: var(--accent-subtle);
-                        border-color: var(--accent-border);
+                        border-color: var(--md-sys-color-primary);
+                        color: var(--md-sys-color-primary);
                     }
                     .settings-nav-tabs {
                         display: flex;
                         gap: 0.5rem;
-                        border-bottom: 2px solid var(--md-sys-color-outline-variant);
+                        border-bottom: 1px solid var(--md-sys-color-outline-variant);
                         padding-bottom: 0.5rem;
                         overflow-x: auto;
                         -webkit-overflow-scrolling: touch;
                     }
                     .tab-item {
-                        min-height: 44px;
-                        padding: 0.6rem 1.25rem;
-                        border-radius: var(--radius-sm);
-                        font-size: 0.95rem;
-                        font-weight: 600;
-                        color: var(--md-sys-color-on-surface-variant);
-                        text-decoration: none;
                         display: inline-flex;
                         align-items: center;
                         gap: 0.5rem;
-                        transition: background-color 0.2s, color 0.2s;
+                        padding: 0.5rem 1rem;
+                        border-radius: var(--radius-full);
+                        font-size: 0.875rem;
+                        font-weight: 600;
+                        text-decoration: none;
+                        color: var(--text-secondary);
+                        background: transparent;
+                        border: 1px solid transparent;
+                        transition: all 0.2s;
+                        min-height: 44px;
                         white-space: nowrap;
                     }
                     .tab-item:hover {
-                        background-color: var(--accent-subtle);
+                        background: var(--md-sys-color-surface-container);
                         color: var(--text-primary);
                     }
                     .tab-item.active {
-                        background-color: var(--md-sys-color-primary-container);
-                        color: var(--md-sys-color-on-primary-container);
+                        background: var(--md-sys-color-secondary-container);
+                        color: var(--md-sys-color-on-secondary-container);
+                        border-color: var(--accent-border);
                     }
                     .alert-banner {
-                        padding: 1rem 1.25rem;
-                        border-radius: var(--radius-sm);
-                        font-weight: 500;
+                        padding: 0.75rem 1rem;
+                        border-radius: var(--radius-md);
+                        font-size: 0.875rem;
                         display: flex;
                         align-items: center;
-                        gap: 0.75rem;
-                        font-size: 0.95rem;
+                        gap: 0.5rem;
                     }
                     .alert-success {
                         background: rgba(74, 222, 128, 0.15);
                         border: 1px solid rgba(74, 222, 128, 0.4);
                         color: #86efac;
                     }
+                    .guide-details {
+                        background: var(--md-sys-color-surface-container-low);
+                        border: 1px solid var(--md-sys-color-outline-variant);
+                        border-radius: var(--radius-md);
+                        padding: 0.5rem 1rem;
+                        transition: all 0.2s;
+                    }
+                    .guide-details[open] {
+                        background: var(--md-sys-color-surface-container);
+                        padding-bottom: 0.85rem;
+                        box-shadow: var(--elevation-1);
+                    }
+                    .guide-summary {
+                        font-size: 0.875rem;
+                        font-weight: 600;
+                        cursor: pointer;
+                        color: var(--md-sys-color-primary);
+                        list-style: none;
+                        display: flex;
+                        align-items: center;
+                        gap: 0.5rem;
+                        user-select: none;
+                        min-height: 40px;
+                    }
+                    .guide-summary::-webkit-details-marker {
+                        display: none;
+                    }
+                    .guide-summary-arrow {
+                        margin-left: auto;
+                        font-size: 0.8rem;
+                        transition: transform 0.2s;
+                    }
+                    .guide-details[open] .guide-summary-arrow {
+                        transform: rotate(180deg);
+                    }
+                    .guide-content {
+                        margin-top: 0.5rem;
+                        padding-top: 0.5rem;
+                        border-top: 1px solid var(--md-sys-color-outline-variant);
+                        display: grid;
+                        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+                        gap: 0.75rem;
+                        font-size: 0.8rem;
+                    }
+                    .guide-col {
+                        display: flex;
+                        flex-direction: column;
+                        gap: 0.25rem;
+                    }
+                    .guide-col strong {
+                        color: var(--text-primary);
+                    }
+                    .guide-col p {
+                        color: var(--text-secondary);
+                    }
+                    .guide-link {
+                        color: var(--accent);
+                        text-decoration: underline;
+                        font-size: 0.8rem;
+                    }
                     .section-card {
-                        background: var(--bg-surface);
-                        border: 1px solid var(--border-subtle);
+                        background: var(--md-sys-color-surface-container-low);
+                        border: 1px solid var(--md-sys-color-outline-variant);
                         border-radius: var(--radius-lg);
                         padding: 1.5rem;
                         box-shadow: var(--elevation-1);
-                        display: flex;
-                        flex-direction: column;
-                        gap: 1.25rem;
                     }
                     .section-title {
-                        font-size: 1.2rem;
+                        font-size: 1.15rem;
                         font-weight: 700;
+                        margin-bottom: 1rem;
                         color: var(--text-primary);
                         display: flex;
                         align-items: center;
                         gap: 0.5rem;
-                    }
-                    .guide-grid {
-                        display: grid;
-                        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-                        gap: 1rem;
-                    }
-                    .guide-card {
-                        background: var(--md-sys-color-surface-container);
-                        border: 1px solid var(--md-sys-color-outline-variant);
-                        border-radius: var(--radius-md);
-                        padding: 1.25rem;
-                        display: flex;
-                        flex-direction: column;
-                        gap: 0.75rem;
-                    }
-                    .guide-card-header {
-                        display: flex;
-                        align-items: center;
-                        gap: 0.5rem;
-                    }
-                    .guide-badge {
-                        display: inline-block;
-                        padding: 0.2rem 0.6rem;
-                        border-radius: var(--radius-full);
-                        font-size: 0.75rem;
-                        font-weight: 700;
-                        text-transform: uppercase;
-                    }
-                    .badge-gmail {
-                        background: rgba(239, 68, 68, 0.2);
-                        color: #fca5a5;
-                        border: 1px solid rgba(239, 68, 68, 0.4);
-                    }
-                    .badge-kindle {
-                        background: rgba(245, 158, 11, 0.2);
-                        color: #fcd34d;
-                        border: 1px solid rgba(245, 158, 11, 0.4);
-                    }
-                    .badge-specs {
-                        background: rgba(168, 199, 250, 0.2);
-                        color: #a8c7fa;
-                        border: 1px solid rgba(168, 199, 250, 0.4);
-                    }
-                    .guide-card h3 {
-                        font-size: 1rem;
-                        font-weight: 700;
-                        color: var(--text-primary);
-                    }
-                    .guide-steps {
-                        list-style-position: inside;
-                        display: flex;
-                        flex-direction: column;
-                        gap: 0.45rem;
-                        font-size: 0.875rem;
-                        color: var(--text-secondary);
-                        line-height: 1.45;
-                    }
-                    .guide-steps li strong {
-                        color: var(--text-primary);
-                    }
-                    .guide-link {
-                        color: var(--md-sys-color-primary);
-                        text-decoration: underline;
-                        text-underline-offset: 3px;
-                        word-break: break-all;
-                    }
-                    .guide-link:hover {
-                        color: var(--accent-hover);
                     }
                     .form-grid {
                         display: grid;
-                        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+                        grid-template-columns: repeat(2, 1fr);
                         gap: 1rem;
                     }
                     .form-group {
@@ -314,20 +337,20 @@ pub fn SmtpPage(config: Option<SmtpConfig>, saved: bool) -> impl IntoView {
                         grid-column: 1 / -1;
                     }
                     .form-group label {
-                        font-size: 0.875rem;
+                        font-size: 0.85rem;
                         font-weight: 600;
                         color: var(--text-primary);
                     }
                     .form-control {
                         width: 100%;
-                        min-height: 44px;
-                        padding: 0.75rem;
+                        padding: 0.65rem 0.85rem;
                         background: var(--md-sys-color-surface-container);
                         border: 1px solid var(--md-sys-color-outline-variant);
                         border-radius: var(--radius-sm);
                         color: var(--text-primary);
                         font-size: 1rem;
                         font-family: inherit;
+                        min-height: 44px;
                         transition: border-color 0.2s, box-shadow 0.2s;
                     }
                     .form-control:focus {
@@ -335,36 +358,26 @@ pub fn SmtpPage(config: Option<SmtpConfig>, saved: bool) -> impl IntoView {
                         outline: none;
                         box-shadow: 0 0 0 2px var(--accent-subtle);
                     }
-                    .field-hint {
-                        font-size: 0.8rem;
-                        color: var(--text-muted);
-                    }
                     .test-panel {
-                        background: var(--md-sys-color-surface-container);
-                        border: 1px solid var(--border-subtle);
-                        border-radius: var(--radius-md);
-                        padding: 1.25rem;
                         display: flex;
                         flex-direction: column;
-                        gap: 1rem;
+                        gap: 0.85rem;
                     }
                     .test-row {
                         display: flex;
                         gap: 0.75rem;
-                        align-items: center;
+                        align-items: flex-end;
                         flex-wrap: wrap;
                     }
                     .test-input {
                         flex: 1;
-                        min-width: 220px;
+                        min-width: 240px;
                     }
                     .test-status {
                         display: none;
                         padding: 0.75rem 1rem;
                         border-radius: var(--radius-sm);
-                        font-size: 0.9rem;
-                        font-weight: 500;
-                        line-height: 1.4;
+                        font-size: 0.85rem;
                     }
                     @media (max-width: 640px) {
                         body {
@@ -374,8 +387,8 @@ pub fn SmtpPage(config: Option<SmtpConfig>, saved: bool) -> impl IntoView {
                             flex-direction: column;
                             align-items: stretch;
                         }
-                        .btn-back {
-                            width: 100%;
+                        .header-actions {
+                            justify-content: space-between;
                         }
                         .form-grid {
                             grid-template-columns: 1fr;
@@ -391,101 +404,76 @@ pub fn SmtpPage(config: Option<SmtpConfig>, saved: bool) -> impl IntoView {
             <body>
                 <div class="container">
                     <header class="header">
-                        <h1 class="brand-title">"⚙️ Paramètres"</h1>
-                        <a href="/" class="btn btn-ghost btn-back">
-                            <span aria-hidden="true">"← "</span>
-                            <span>"Retour au Catalogue"</span>
-                        </a>
+                        <h1 class="brand-title">"⚙️ " {lang.settings()}</h1>
+                        <div class="header-actions">
+                            <a
+                                href={format!("/set-language?lang={}&return_to=/settings/smtp", lang.toggle().as_str())}
+                                class="btn btn-ghost"
+                                title={if lang == Language::Fr { "Switch to English" } else { "Passer en Français" }}
+                            >
+                                <span aria-hidden="true">"🌐 "</span>
+                                <span>{lang.toggle_label()}</span>
+                            </a>
+                            <a href="/" class="btn btn-ghost">
+                                <span aria-hidden="true">"← "</span>
+                                <span>{lang.reader_back()}</span>
+                            </a>
+                        </div>
                     </header>
 
-                    <nav class="settings-nav-tabs" aria-label="Sections des paramètres">
+                    <nav class="settings-nav-tabs" aria-label={lang.settings()}>
                         <a href="/settings/devices" class="tab-item">
-                            <span aria-hidden="true">"📱"</span>
-                            <span>"Mes Liseuses"</span>
+                            <span aria-hidden="true">"📱 "</span>
+                            <span>{lang.tab_devices()}</span>
                         </a>
                         <a href="/settings/smtp" class="tab-item active">
-                            <span aria-hidden="true">"✉️"</span>
-                            <span>"Configuration Email / SMTP"</span>
+                            <span aria-hidden="true">"✉️ "</span>
+                            <span>{lang.tab_smtp()}</span>
                         </a>
                         <a href="/settings/plugins" class="tab-item">
-                            <span aria-hidden="true">"🔌"</span>
-                            <span>"Plugins"</span>
+                            <span aria-hidden="true">"🔌 "</span>
+                            <span>{lang.tab_plugins()}</span>
                         </a>
                     </nav>
 
                     {saved_banner}
 
-                    <main style="display: flex; flex-direction: column; gap: 1.5rem;">
-                        <section class="section-card">
-                            <h2 class="section-title">
-                                <span aria-hidden="true">"📖"</span>
-                                "Guide d'Authentification Gmail & Amazon Kindle"
-                            </h2>
-
-                            <div class="guide-grid">
-                                <div class="guide-card">
-                                    <div class="guide-card-header">
-                                        <span class="guide-badge badge-gmail">"Google / Gmail"</span>
-                                        <h3>"Mot de passe d'application"</h3>
-                                    </div>
-                                    <p style="font-size: 0.85rem; color: var(--text-secondary);">
-                                        "Depuis 2022, Google n'autorise plus le mot de passe standard pour les envois tiers. Vous devez créer un mot de passe d'application à 16 caractères."
-                                    </p>
-                                    <ol class="guide-steps">
-                                        <li>"Activez la "<strong>"validation en 2 étapes"</strong>" sur votre compte Google."</li>
-                                        <li>"Accédez à la page : "
-                                            <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer" class="guide-link">
-                                                "myaccount.google.com/apppasswords"
-                                            </a>
-                                        </li>
-                                        <li>"Nommez l'application (ex: "<em>"Calibre Rust"</em>") et cliquez sur "<strong>"Créer"</strong>"."</li>
-                                        <li>"Copiez le mot de passe de "<strong>"16 lettres"</strong>" généré et collez-le dans le champ ci-dessous."</li>
-                                    </ol>
-                                </div>
-
-                                <div class="guide-card">
-                                    <div class="guide-card-header">
-                                        <span class="guide-badge badge-kindle">"Amazon Kindle"</span>
-                                        <h3>"Expéditeur Approuvé"</h3>
-                                    </div>
-                                    <p style="font-size: 0.85rem; color: var(--text-secondary);">
-                                        "Amazon bloque silencieusement les e-mails non autorisés. Vous devez impérativement ajouter votre adresse Gmail à la liste blanche."
-                                    </p>
-                                    <ol class="guide-steps">
-                                        <li>"Rendez-vous sur Amazon dans "<strong>"Gérer votre contenu et vos appareils"</strong>"."</li>
-                                        <li>"Cliquez sur l'onglet "<strong>"Préférences"</strong>", puis déroulez "<strong>"Paramètres des documents personnels"</strong>"."</li>
-                                        <li>"Sous "<em>"Liste des adresses e-mail approuvées"</em>", cliquez sur "<strong>"Ajouter une nouvelle adresse e-mail approuvée"</strong>"."</li>
-                                        <li>"Ajoutez votre adresse e-mail expéditeur Gmail configurée ci-dessous."</li>
-                                    </ol>
-                                </div>
-
-                                <div class="guide-card">
-                                    <div class="guide-card-header">
-                                        <span class="guide-badge badge-specs">"Spécifications"</span>
-                                        <h3>"Paramètres Recommandés"</h3>
-                                    </div>
-                                    <p style="font-size: 0.85rem; color: var(--text-secondary);">
-                                        "Configurations types pour une transmission optimale sans rejet :"
-                                    </p>
-                                    <ul class="guide-steps" style="list-style-type: disc;">
-                                        <li>"Gmail : "<strong>"smtp.gmail.com"</strong>", Port "<strong>"587"</strong>" ("<strong>"STARTTLS"</strong>") ou 465 (TLS)."</li>
-                                        <li>"Taille max pièce jointe : "<strong>"25 Mo"</strong>" (Gmail) / "<strong>"50 Mo"</strong>" (Amazon)."</li>
-                                        <li>"Formats compatibles Kindle : "<strong>"EPUB"</strong>" et "<strong>"PDF"</strong>"."</li>
-                                    </ul>
-                                </div>
+                    <details class="guide-details">
+                        <summary class="guide-summary">
+                            <span aria-hidden="true">"ℹ️ "</span>
+                            <span>{guide_summary_title}</span>
+                            <span class="guide-summary-arrow" aria-hidden="true">"▾"</span>
+                        </summary>
+                        <div class="guide-content">
+                            <div class="guide-col">
+                                <strong>"Google / Gmail :"</strong>
+                                <p>{lang.smtp_gmail_tip()}</p>
+                                <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer" class="guide-link">
+                                    "myaccount.google.com/apppasswords ↗"
+                                </a>
                             </div>
-                        </section>
+                            <div class="guide-col">
+                                <strong>"Amazon Kindle :"</strong>
+                                <p>{lang.smtp_amazon_tip()}</p>
+                            </div>
+                            <div class="guide-col">
+                                <strong>{guide_specs_title}</strong>
+                                <p>{guide_specs_text}</p>
+                            </div>
+                        </div>
+                    </details>
 
+                    <main style="display: flex; flex-direction: column; gap: 1.25rem;">
                         <section class="section-card">
                             <h2 class="section-title">
-                                <span aria-hidden="true">"⚙️"</span>
-                                "Paramètres du Serveur SMTP"
+                                <span aria-hidden="true">"⚙️ "</span>
+                                {lang.smtp_title()}
                             </h2>
 
                             <form action="/settings/smtp" method="post">
                                 <div class="form-grid">
                                     <div class="form-group">
-                                        <label for="smtp_host">"Serveur SMTP (Hôte) *"</label>
+                                        <label for="smtp_host">{lang.smtp_host()}</label>
                                         <input
                                             type="text"
                                             id="smtp_host"
@@ -495,11 +483,10 @@ pub fn SmtpPage(config: Option<SmtpConfig>, saved: bool) -> impl IntoView {
                                             required
                                             placeholder="smtp.gmail.com"
                                         />
-                                        <span class="field-hint">"ex: smtp.gmail.com"</span>
                                     </div>
 
                                     <div class="form-group">
-                                        <label for="smtp_port">"Port SMTP *"</label>
+                                        <label for="smtp_port">{lang.smtp_port()}</label>
                                         <input
                                             type="number"
                                             id="smtp_port"
@@ -511,21 +498,19 @@ pub fn SmtpPage(config: Option<SmtpConfig>, saved: bool) -> impl IntoView {
                                             max="65535"
                                             placeholder="587"
                                         />
-                                        <span class="field-hint">"587 pour STARTTLS, 465 pour TLS/SSL"</span>
                                     </div>
 
                                     <div class="form-group">
-                                        <label for="smtp_encryption">"Sécurité / Chiffrement *"</label>
+                                        <label for="smtp_encryption">{lang.smtp_encryption()}</label>
                                         <select id="smtp_encryption" name="encryption" class="form-control">
-                                            <option value="StartTls" selected=starttls_selected>"STARTTLS (Recommandé - Port 587)"</option>
+                                            <option value="StartTls" selected=starttls_selected>"STARTTLS (Port 587)"</option>
                                             <option value="Tls" selected=tls_selected>"SSL / TLS (Port 465)"</option>
-                                            <option value="None" selected=none_selected>"Aucun (Relais local non sécurisé)"</option>
+                                            <option value="None" selected=none_selected>"None"</option>
                                         </select>
-                                        <span class="field-hint">"Protocole de chiffrement TLS"</span>
                                     </div>
 
                                     <div class="form-group">
-                                        <label for="smtp_username">"Nom d'utilisateur / Identifiant *"</label>
+                                        <label for="smtp_username">{lang.smtp_username()}</label>
                                         <input
                                             type="text"
                                             id="smtp_username"
@@ -535,11 +520,10 @@ pub fn SmtpPage(config: Option<SmtpConfig>, saved: bool) -> impl IntoView {
                                             required
                                             placeholder="votre.adresse@gmail.com"
                                         />
-                                        <span class="field-hint">"Votre adresse Gmail complète"</span>
                                     </div>
 
                                     <div class="form-group">
-                                        <label for="smtp_password">"Mot de passe SMTP *"</label>
+                                        <label for="smtp_password">{lang.smtp_password()}</label>
                                         <input
                                             type="password"
                                             id="smtp_password"
@@ -550,11 +534,10 @@ pub fn SmtpPage(config: Option<SmtpConfig>, saved: bool) -> impl IntoView {
                                             placeholder="•••• •••• •••• ••••"
                                             autocomplete="new-password"
                                         />
-                                        <span class="field-hint">"Mot de passe d'application Google (16 caractères)"</span>
                                     </div>
 
                                     <div class="form-group">
-                                        <label for="smtp_sender_email">"Adresse e-mail expéditeur *"</label>
+                                        <label for="smtp_sender_email">{lang.smtp_sender_email()}</label>
                                         <input
                                             type="email"
                                             id="smtp_sender_email"
@@ -564,11 +547,10 @@ pub fn SmtpPage(config: Option<SmtpConfig>, saved: bool) -> impl IntoView {
                                             required
                                             placeholder="votre.adresse@gmail.com"
                                         />
-                                        <span class="field-hint">"Doit correspondre à l'adresse autorisée sur Amazon"</span>
                                     </div>
 
                                     <div class="form-group full-width">
-                                        <label for="smtp_sender_name">"Nom d'affichage expéditeur (optionnel)"</label>
+                                        <label for="smtp_sender_name">{lang.smtp_sender_name()}</label>
                                         <input
                                             type="text"
                                             id="smtp_sender_name"
@@ -577,14 +559,13 @@ pub fn SmtpPage(config: Option<SmtpConfig>, saved: bool) -> impl IntoView {
                                             class="form-control"
                                             placeholder="Calibre Rust"
                                         />
-                                        <span class="field-hint">"Nom visible par le destinataire de l'email"</span>
                                     </div>
                                 </div>
 
-                                <div style="margin-top: 1.5rem; display: flex; justify-content: flex-end;">
-                                    <button type="submit" class="btn btn-primary" style="min-width: 220px;">
+                                <div style="margin-top: 1.25rem; display: flex; justify-content: flex-end;">
+                                    <button type="submit" class="btn btn-primary" style="min-width: 200px;">
                                         <span aria-hidden="true">"💾 "</span>
-                                        "Enregistrer la configuration"
+                                        {lang.smtp_save_btn()}
                                     </button>
                                 </div>
                             </form>
@@ -592,18 +573,18 @@ pub fn SmtpPage(config: Option<SmtpConfig>, saved: bool) -> impl IntoView {
 
                         <section class="section-card">
                             <h2 class="section-title">
-                                <span aria-hidden="true">"🧪"</span>
-                                "Tester la Connexion & l'Envoi SMTP"
+                                <span aria-hidden="true">"🧪 "</span>
+                                {lang.smtp_test_title()}
                             </h2>
 
                             <div class="test-panel">
-                                <p style="font-size: 0.9rem; color: var(--text-secondary);">
-                                    "Envoyez un e-mail de test immédiat pour valider la communication réseau, l'authentification et le certificat TLS."
+                                <p style="font-size: 0.85rem; color: var(--text-secondary);">
+                                    {test_subtitle}
                                 </p>
 
                                 <div class="test-row">
                                     <div class="form-group test-input">
-                                        <label for="test_recipient_input">"Adresse e-mail du destinataire"</label>
+                                        <label for="test_recipient_input">{lang.smtp_test_recipient()}</label>
                                         <input
                                             type="email"
                                             id="test_recipient_input"
@@ -612,7 +593,7 @@ pub fn SmtpPage(config: Option<SmtpConfig>, saved: bool) -> impl IntoView {
                                             value=""
                                         />
                                     </div>
-                                    <div style="align-self: flex-end;">
+                                    <div>
                                         <button
                                             type="button"
                                             id="btn-run-smtp-test"
@@ -620,7 +601,7 @@ pub fn SmtpPage(config: Option<SmtpConfig>, saved: bool) -> impl IntoView {
                                             onclick="window.executeSmtpTest()"
                                         >
                                             <span aria-hidden="true">"📨 "</span>
-                                            "Envoyer un e-mail de test"
+                                            {lang.smtp_test_btn()}
                                         </button>
                                     </div>
                                 </div>
@@ -672,14 +653,14 @@ pub fn SmtpPage(config: Option<SmtpConfig>, saved: bool) -> impl IntoView {
 
                         if (btn) {
                             btn.disabled = true;
-                            btn.innerHTML = '<span>⏳ Envoi du test en cours...</span>';
+                            btn.innerHTML = '<span>⏳ Envoi en cours...</span>';
                         }
                         if (statusEl) {
                             statusEl.style.display = 'block';
                             statusEl.style.background = 'rgba(168, 199, 250, 0.15)';
                             statusEl.style.border = '1px solid rgba(168, 199, 250, 0.3)';
                             statusEl.style.color = '#a8c7fa';
-                            statusEl.innerHTML = '⏳ Connexion au serveur SMTP et transmission du message...';
+                            statusEl.innerHTML = '⏳ Connexion SMTP en cours...';
                         }
 
                         fetch('/api/settings/smtp/test', {
@@ -700,7 +681,7 @@ pub fn SmtpPage(config: Option<SmtpConfig>, saved: bool) -> impl IntoView {
                                 statusEl.style.background = 'rgba(74, 222, 128, 0.15)';
                                 statusEl.style.border = '1px solid rgba(74, 222, 128, 0.4)';
                                 statusEl.style.color = '#86efac';
-                                statusEl.innerHTML = '✅ <strong>Succès !</strong> ' + (data.message || 'La connexion SMTP et la livraison de test ont abouti avec succès.');
+                                statusEl.innerHTML = '✅ <strong>Succès !</strong> ' + (data.message || 'Connexion SMTP réussie.');
                             }
                         })
                         .catch(function(err) {
@@ -708,13 +689,13 @@ pub fn SmtpPage(config: Option<SmtpConfig>, saved: bool) -> impl IntoView {
                                 statusEl.style.background = 'rgba(239, 68, 68, 0.15)';
                                 statusEl.style.border = '1px solid rgba(239, 68, 68, 0.4)';
                                 statusEl.style.color = '#fca5a5';
-                                statusEl.innerHTML = '❌ <strong>Échec du test :</strong> ' + err.message;
+                                statusEl.innerHTML = '❌ <strong>Échec :</strong> ' + err.message;
                             }
                         })
                         .finally(function() {
                             if (btn) {
                                 btn.disabled = false;
-                                btn.innerHTML = '<span aria-hidden="true">📨 </span>Envoyer un e-mail de test';
+                                btn.innerHTML = '<span aria-hidden="true">📨 </span>Tester';
                             }
                         });
                     };

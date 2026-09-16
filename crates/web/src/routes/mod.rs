@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod books;
 pub mod devices;
+pub mod language;
 pub mod opds;
 pub mod page;
 pub mod plugins;
@@ -13,6 +14,7 @@ use axum::Router;
 pub fn app_router(state: AppState) -> Router {
     Router::new()
         .route("/", get(page::render_index_page))
+        .route("/set-language", get(language::handle_set_language))
         .route("/reader/:file_id", get(page::render_reader_page))
         .route("/settings", get(devices::render_devices_settings_page))
         .route("/settings/devices", get(devices::render_devices_settings_page))

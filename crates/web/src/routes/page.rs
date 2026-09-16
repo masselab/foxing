@@ -1,5 +1,6 @@
 use crate::components::{AppLayout, SettingsPage};
 use crate::error::AppError;
+use crate::i18n::Language;
 use crate::routes::books::SearchQuery;
 use crate::state::AppState;
 use axum::extract::{Query, State};
@@ -10,6 +11,7 @@ use leptos::prelude::*;
 pub async fn render_index_page(
     State(state): State<AppState>,
     Query(params): Query<SearchQuery>,
+    lang: Language,
 ) -> Result<Html<String>, AppError> {
     let query_param = params.q.clone();
     let format_param = params.format.clone();
@@ -35,6 +37,7 @@ pub async fn render_index_page(
             query=query_param
             current_format=format_param
             current_sort=sort_param
+            lang=lang
         />
     }
     .to_html();
@@ -45,10 +48,11 @@ pub async fn render_index_page(
 
 pub async fn render_settings_page(
     State(state): State<AppState>,
+    lang: Language,
 ) -> Result<Html<String>, AppError> {
     let plugins = state.list_plugins_use_case.execute().await?;
     let rendered_html = view! {
-        <SettingsPage plugins=plugins />
+        <SettingsPage plugins=plugins lang=lang />
     }
     .to_html();
     let html = format!("<!DOCTYPE html>\n{rendered_html}");
@@ -59,6 +63,7 @@ pub async fn render_settings_page(
 pub async fn render_reader_page(
     State(state): State<AppState>,
     axum::extract::Path(file_id): axum::extract::Path<uuid::Uuid>,
+    lang: Language,
 ) -> Result<Html<String>, AppError> {
     let book_file = state
         .file_repo
@@ -85,6 +90,7 @@ pub async fn render_reader_page(
             book=summary
             file=book_file
             initial_chapter=initial_chapter
+            lang=lang
         />
     }
     .to_html();
@@ -92,4 +98,3 @@ pub async fn render_reader_page(
 
     Ok(Html(html))
 }
-

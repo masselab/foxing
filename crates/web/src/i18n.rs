@@ -1,0 +1,606 @@
+use axum::extract::FromRequestParts;
+use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
+use axum::http::request::Parts;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Language {
+    #[default]
+    Fr,
+    En,
+}
+
+impl Language {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Fr => "fr",
+            Self::En => "en",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        let clean = code.trim().to_ascii_lowercase();
+        if clean.starts_with("en") {
+            Some(Self::En)
+        } else if clean.starts_with("fr") {
+            Some(Self::Fr)
+        } else {
+            None
+        }
+    }
+
+    pub fn toggle(&self) -> Self {
+        match self {
+            Self::Fr => Self::En,
+            Self::En => Self::Fr,
+        }
+    }
+
+    pub fn toggle_label(&self) -> &'static str {
+        match self {
+            Self::Fr => "EN",
+            Self::En => "FR",
+        }
+    }
+
+    pub fn badge(&self) -> &'static str {
+        match self {
+            Self::Fr => "FR",
+            Self::En => "EN",
+        }
+    }
+
+    pub fn brand(&self) -> &'static str {
+        match self {
+            Self::Fr => "Bibliothèque",
+            Self::En => "Library",
+        }
+    }
+
+    pub fn search_placeholder(&self) -> &'static str {
+        match self {
+            Self::Fr => "Rechercher un livre, auteur...",
+            Self::En => "Search books, authors...",
+        }
+    }
+
+    pub fn add_book(&self) -> &'static str {
+        match self {
+            Self::Fr => "Ajouter un livre",
+            Self::En => "Add book",
+        }
+    }
+
+    pub fn theme(&self) -> &'static str {
+        match self {
+            Self::Fr => "Thème",
+            Self::En => "Theme",
+        }
+    }
+
+    pub fn settings(&self) -> &'static str {
+        match self {
+            Self::Fr => "Paramètres",
+            Self::En => "Settings",
+        }
+    }
+
+    pub fn login(&self) -> &'static str {
+        match self {
+            Self::Fr => "Connexion",
+            Self::En => "Login",
+        }
+    }
+
+    pub fn filter_all(&self) -> &'static str {
+        match self {
+            Self::Fr => "Tous",
+            Self::En => "All",
+        }
+    }
+
+    pub fn sort_recent(&self) -> &'static str {
+        match self {
+            Self::Fr => "Récents",
+            Self::En => "Recent",
+        }
+    }
+
+    pub fn sort_title_asc(&self) -> &'static str {
+        match self {
+            Self::Fr => "Titre (A-Z)",
+            Self::En => "Title (A-Z)",
+        }
+    }
+
+    pub fn sort_title_desc(&self) -> &'static str {
+        match self {
+            Self::Fr => "Titre (Z-A)",
+            Self::En => "Title (Z-A)",
+        }
+    }
+
+    pub fn sort_author_asc(&self) -> &'static str {
+        match self {
+            Self::Fr => "Auteur (A-Z)",
+            Self::En => "Author (A-Z)",
+        }
+    }
+
+    pub fn read(&self) -> &'static str {
+        match self {
+            Self::Fr => "Lire",
+            Self::En => "Read",
+        }
+    }
+
+    pub fn download(&self) -> &'static str {
+        match self {
+            Self::Fr => "Télécharger",
+            Self::En => "Download",
+        }
+    }
+
+    pub fn send_to_device(&self) -> &'static str {
+        match self {
+            Self::Fr => "Liseuse",
+            Self::En => "E-Reader",
+        }
+    }
+
+    pub fn optimize(&self) -> &'static str {
+        match self {
+            Self::Fr => "Optimiser",
+            Self::En => "Optimize",
+        }
+    }
+
+    pub fn edit(&self) -> &'static str {
+        match self {
+            Self::Fr => "Éditer",
+            Self::En => "Edit",
+        }
+    }
+
+    pub fn save(&self) -> &'static str {
+        match self {
+            Self::Fr => "Enregistrer",
+            Self::En => "Save",
+        }
+    }
+
+    pub fn cancel(&self) -> &'static str {
+        match self {
+            Self::Fr => "Annuler",
+            Self::En => "Cancel",
+        }
+    }
+
+    pub fn close(&self) -> &'static str {
+        match self {
+            Self::Fr => "Fermer",
+            Self::En => "Close",
+        }
+    }
+
+    pub fn delete(&self) -> &'static str {
+        match self {
+            Self::Fr => "Supprimer",
+            Self::En => "Delete",
+        }
+    }
+
+    pub fn empty_library_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Votre bibliothèque est vide",
+            Self::En => "Your library is empty",
+        }
+    }
+
+    pub fn empty_library_desc(&self) -> &'static str {
+        match self {
+            Self::Fr => "Téléversez votre premier ebook (EPUB ou PDF) ci-dessus pour démarrer.",
+            Self::En => "Upload your first ebook (EPUB or PDF) above to get started.",
+        }
+    }
+
+    pub fn empty_search_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Aucun résultat trouvé",
+            Self::En => "No results found",
+        }
+    }
+
+    pub fn empty_search_desc_prefix(&self) -> &'static str {
+        match self {
+            Self::Fr => "Aucun ebook ne correspond à votre recherche « ",
+            Self::En => "No ebooks match your search '",
+        }
+    }
+
+    pub fn empty_search_desc_suffix(&self) -> &'static str {
+        match self {
+            Self::Fr => " ».",
+            Self::En => "'.",
+        }
+    }
+
+    pub fn reset_search(&self) -> &'static str {
+        match self {
+            Self::Fr => "Réinitialiser la recherche",
+            Self::En => "Reset search",
+        }
+    }
+
+    pub fn author_label(&self) -> &'static str {
+        match self {
+            Self::Fr => "Auteur : ",
+            Self::En => "Author: ",
+        }
+    }
+
+    pub fn added_label(&self) -> &'static str {
+        match self {
+            Self::Fr => "Ajouté le : ",
+            Self::En => "Added: ",
+        }
+    }
+
+    pub fn synopsis_label(&self) -> &'static str {
+        match self {
+            Self::Fr => "Résumé",
+            Self::En => "Summary",
+        }
+    }
+
+    pub fn synopsis_empty(&self) -> &'static str {
+        match self {
+            Self::Fr => "Aucun résumé disponible.",
+            Self::En => "No summary available.",
+        }
+    }
+
+    pub fn title_field(&self) -> &'static str {
+        match self {
+            Self::Fr => "Titre :",
+            Self::En => "Title:",
+        }
+    }
+
+    pub fn author_field(&self) -> &'static str {
+        match self {
+            Self::Fr => "Auteur :",
+            Self::En => "Author:",
+        }
+    }
+
+    pub fn synopsis_field(&self) -> &'static str {
+        match self {
+            Self::Fr => "Résumé :",
+            Self::En => "Summary:",
+        }
+    }
+
+    pub fn tab_devices(&self) -> &'static str {
+        match self {
+            Self::Fr => "Mes Liseuses",
+            Self::En => "My E-Readers",
+        }
+    }
+
+    pub fn tab_smtp(&self) -> &'static str {
+        match self {
+            Self::Fr => "Configuration Email / SMTP",
+            Self::En => "Email / SMTP Settings",
+        }
+    }
+
+    pub fn tab_plugins(&self) -> &'static str {
+        match self {
+            Self::Fr => "Plugins",
+            Self::En => "Plugins",
+        }
+    }
+
+    pub fn devices_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Mes Liseuses",
+            Self::En => "My E-Readers",
+        }
+    }
+
+    pub fn devices_desc(&self) -> &'static str {
+        match self {
+            Self::Fr => "Enregistrez vos liseuses pour l'envoi en un clic.",
+            Self::En => "Save your e-readers for one-click dispatch.",
+        }
+    }
+
+    pub fn device_name(&self) -> &'static str {
+        match self {
+            Self::Fr => "Nom de l'appareil",
+            Self::En => "Device name",
+        }
+    }
+
+    pub fn device_email(&self) -> &'static str {
+        match self {
+            Self::Fr => "Adresse e-mail de réception",
+            Self::En => "Delivery email address",
+        }
+    }
+
+    pub fn device_type(&self) -> &'static str {
+        match self {
+            Self::Fr => "Type de liseuse",
+            Self::En => "Device type",
+        }
+    }
+
+    pub fn add_device_btn(&self) -> &'static str {
+        match self {
+            Self::Fr => "Ajouter la liseuse",
+            Self::En => "Add e-reader",
+        }
+    }
+
+    pub fn empty_devices_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Aucune liseuse configurée",
+            Self::En => "No e-readers configured",
+        }
+    }
+
+    pub fn empty_devices_desc(&self) -> &'static str {
+        match self {
+            Self::Fr => "Ajoutez une liseuse pour envoyer vos livres directement.",
+            Self::En => "Add an e-reader to send books directly.",
+        }
+    }
+
+    pub fn smtp_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Paramètres du Serveur SMTP",
+            Self::En => "SMTP Server Settings",
+        }
+    }
+
+    pub fn smtp_quick_help(&self) -> &'static str {
+        match self {
+            Self::Fr => "Aide rapide : Gmail & Amazon Kindle",
+            Self::En => "Quick guide: Gmail & Amazon Kindle",
+        }
+    }
+
+    pub fn smtp_gmail_tip(&self) -> &'static str {
+        match self {
+            Self::Fr => "Gmail requiert un Mot de passe d'application (16 lettres) :",
+            Self::En => "Gmail requires a 16-character App Password:",
+        }
+    }
+
+    pub fn smtp_amazon_tip(&self) -> &'static str {
+        match self {
+            Self::Fr => "Kindle : autorisez votre adresse d'expédition dans vos paramètres Amazon (Documents personnels).",
+            Self::En => "Kindle: whitelist your sender email in Amazon Personal Document Settings.",
+        }
+    }
+
+    pub fn smtp_host(&self) -> &'static str {
+        match self {
+            Self::Fr => "Serveur SMTP (Hôte) *",
+            Self::En => "SMTP Server (Host) *",
+        }
+    }
+
+    pub fn smtp_port(&self) -> &'static str {
+        match self {
+            Self::Fr => "Port SMTP *",
+            Self::En => "SMTP Port *",
+        }
+    }
+
+    pub fn smtp_encryption(&self) -> &'static str {
+        match self {
+            Self::Fr => "Sécurité / Chiffrement *",
+            Self::En => "Security / Encryption *",
+        }
+    }
+
+    pub fn smtp_username(&self) -> &'static str {
+        match self {
+            Self::Fr => "Nom d'utilisateur / Email *",
+            Self::En => "Username / Email *",
+        }
+    }
+
+    pub fn smtp_password(&self) -> &'static str {
+        match self {
+            Self::Fr => "Mot de passe SMTP *",
+            Self::En => "SMTP Password *",
+        }
+    }
+
+    pub fn smtp_sender_email(&self) -> &'static str {
+        match self {
+            Self::Fr => "Email expéditeur *",
+            Self::En => "Sender email *",
+        }
+    }
+
+    pub fn smtp_sender_name(&self) -> &'static str {
+        match self {
+            Self::Fr => "Nom affiché de l'expéditeur",
+            Self::En => "Sender display name",
+        }
+    }
+
+    pub fn smtp_save_btn(&self) -> &'static str {
+        match self {
+            Self::Fr => "Enregistrer la configuration",
+            Self::En => "Save configuration",
+        }
+    }
+
+    pub fn smtp_test_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Tester la connexion SMTP",
+            Self::En => "Test SMTP connection",
+        }
+    }
+
+    pub fn smtp_test_recipient(&self) -> &'static str {
+        match self {
+            Self::Fr => "Email destinataire pour le test",
+            Self::En => "Test recipient email",
+        }
+    }
+
+    pub fn smtp_test_btn(&self) -> &'static str {
+        match self {
+            Self::Fr => "Tester la connexion",
+            Self::En => "Test connection",
+        }
+    }
+
+    pub fn smtp_saved_alert(&self) -> &'static str {
+        match self {
+            Self::Fr => "Configuration SMTP enregistrée avec succès !",
+            Self::En => "SMTP configuration saved successfully!",
+        }
+    }
+
+    pub fn picker_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Envoyer vers une liseuse",
+            Self::En => "Send to E-Reader",
+        }
+    }
+
+    pub fn picker_custom(&self) -> &'static str {
+        match self {
+            Self::Fr => "Autre adresse e-mail...",
+            Self::En => "Other email address...",
+        }
+    }
+
+    pub fn picker_manage(&self) -> &'static str {
+        match self {
+            Self::Fr => "Gérer les liseuses",
+            Self::En => "Manage e-readers",
+        }
+    }
+
+    pub fn picker_send_btn(&self) -> &'static str {
+        match self {
+            Self::Fr => "Envoyer vers la liseuse",
+            Self::En => "Send to e-reader",
+        }
+    }
+
+    pub fn picker_sending(&self) -> &'static str {
+        match self {
+            Self::Fr => "Envoi en cours...",
+            Self::En => "Sending...",
+        }
+    }
+
+    pub fn picker_sent(&self) -> &'static str {
+        match self {
+            Self::Fr => "Envoyé avec succès !",
+            Self::En => "Sent successfully!",
+        }
+    }
+
+    pub fn reader_back(&self) -> &'static str {
+        match self {
+            Self::Fr => "Bibliothèque",
+            Self::En => "Library",
+        }
+    }
+
+    pub fn reader_prev(&self) -> &'static str {
+        match self {
+            Self::Fr => "Précédent",
+            Self::En => "Previous",
+        }
+    }
+
+    pub fn reader_next(&self) -> &'static str {
+        match self {
+            Self::Fr => "Suivant",
+            Self::En => "Next",
+        }
+    }
+
+    pub fn ereader_kindle(&self) -> &'static str {
+        match self {
+            Self::Fr => "Liseuse / Kindle",
+            Self::En => "E-reader / Kindle",
+        }
+    }
+
+    pub fn filter_format(&self) -> &'static str {
+        match self {
+            Self::Fr => "Format",
+            Self::En => "Format",
+        }
+    }
+
+    pub fn sort_by(&self) -> &'static str {
+        match self {
+            Self::Fr => "Trier par",
+            Self::En => "Sort by",
+        }
+    }
+
+    pub fn footer_text(&self) -> &'static str {
+        match self {
+            Self::Fr => "Serveur d'Ebooks léger & réactif • Axum + Leptos",
+            Self::En => "Lightweight & responsive Ebook Server • Axum + Leptos",
+        }
+    }
+}
+
+#[axum::async_trait]
+impl<S> FromRequestParts<S> for Language
+where
+    S: Send + Sync,
+{
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        if let Some(query) = parts.uri.query() {
+            for pair in query.split('&') {
+                if let Some(val) = pair.strip_prefix("lang=") {
+                    if let Some(lang) = Language::from_code(val) {
+                        return Ok(lang);
+                    }
+                }
+            }
+        }
+
+        if let Some(cookie_header) = parts.headers.get(COOKIE).and_then(|h| h.to_str().ok()) {
+            for cookie in cookie_header.split(';') {
+                let cookie = cookie.trim();
+                if let Some(val) = cookie.strip_prefix("calibre_lang=") {
+                    if let Some(lang) = Language::from_code(val) {
+                        return Ok(lang);
+                    }
+                }
+            }
+        }
+
+        if let Some(accept) = parts.headers.get(ACCEPT_LANGUAGE).and_then(|h| h.to_str().ok()) {
+            let lower = accept.to_ascii_lowercase();
+            if lower.starts_with("en") {
+                return Ok(Self::En);
+            }
+            if lower.starts_with("fr") {
+                return Ok(Self::Fr);
+            }
+        }
+
+        Ok(Self::Fr)
+    }
+}
