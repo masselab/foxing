@@ -26,6 +26,7 @@ pub trait BookRepository: Send + Sync {
     ) -> Result<Vec<BookSummary>, DomainError>;
     async fn update(&self, book: &Book) -> Result<(), DomainError>;
     async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
+    async fn find_by_title_and_author(&self, title: &str, author_id: Uuid) -> Result<Option<Book>, DomainError>;
 }
 
 #[async_trait]

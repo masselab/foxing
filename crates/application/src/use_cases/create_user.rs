@@ -27,13 +27,13 @@ impl CreateUserUseCase {
         let trimmed_username = username.trim().to_string();
         let password = password.into();
 
-        if password.len() < 6 {
+        if password.chars().count() < 6 {
             return Err(DomainError::ValidationError(
                 "Password must be at least 6 characters long".to_string(),
             ));
         }
 
-        if password.len() > 128 {
+        if password.chars().count() > 128 {
             return Err(DomainError::ValidationError(
                 "Password cannot exceed 128 characters".to_string(),
             ));

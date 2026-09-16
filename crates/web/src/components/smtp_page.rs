@@ -434,6 +434,10 @@ pub fn SmtpPage(
                             <span aria-hidden="true">"🔌 "</span>
                             <span>{lang.tab_plugins()}</span>
                         </a>
+                        <a href="/settings/import" class="tab-item">
+                            <span aria-hidden="true">"📚 "</span>
+                            <span>{lang.tab_import()}</span>
+                        </a>
                     </nav>
 
                     {saved_banner}

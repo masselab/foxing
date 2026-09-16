@@ -1,0 +1,282 @@
+use domain::{BookFormat, BookRepository, CalibreLibraryImporter};
+use infrastructure::import::SqliteCalibreImporter;
+use infrastructure::sqlite::{
+    init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
+};
+use infrastructure::storage::LocalFileStorage;
+use sqlx::sqlite::SqlitePoolOptions;
+use std::io::Write;
+use std::sync::Arc;
+use tempfile::tempdir;
+use zip::write::SimpleFileOptions;
+use zip::ZipWriter;
+
+async fn setup_mock_calibre_db(db_path: &std::path::Path) -> sqlx::SqlitePool {
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect(&format!("sqlite://{}?mode=rwc", db_path.display()))
+        .await
+        .expect("Create mock calibre db");
+
+    sqlx::query(
+        r#"
+        CREATE TABLE books (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            path TEXT NOT NULL,
+            has_cover BOOL DEFAULT 0
+        );
+        CREATE TABLE authors (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL
+        );
+        CREATE TABLE books_authors_link (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            book INTEGER NOT NULL,
+            author INTEGER NOT NULL
+        );
+        CREATE TABLE comments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            book INTEGER NOT NULL,
+            text TEXT NOT NULL
+        );
+        CREATE TABLE data (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            book INTEGER NOT NULL,
+            format TEXT NOT NULL,
+            uncompressed_size INTEGER NOT NULL,
+            name TEXT NOT NULL
+        );
+        "#,
+    )
+    .execute(&pool)
+    .await
+    .expect("Create calibre schema");
+
+    pool
+}
+
+#[tokio::test]
+async fn test_calibre_import_from_path_and_idempotency() {
+    let app_pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+    let author_repo = Arc::new(SqliteAuthorRepository::new(app_pool.clone()));
+    let book_repo = Arc::new(SqliteBookRepository::new(app_pool.clone()));
+    let file_repo = Arc::new(SqliteBookFileRepository::new(app_pool.clone()));
+
+    let app_storage_dir = tempdir().unwrap();
+    let file_storage = Arc::new(LocalFileStorage::new(app_storage_dir.path()));
+
+    let calibre_dir = tempdir().unwrap();
+    let calibre_db_path = calibre_dir.path().join("metadata.db");
+    let calibre_pool = setup_mock_calibre_db(&calibre_db_path).await;
+
+    sqlx::query("INSERT INTO authors (id, name) VALUES (1, 'J. R. R. Tolkien')")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO authors (id, name) VALUES (2, 'Robert C. Martin')")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+
+    sqlx::query("INSERT INTO books (id, title, path, has_cover) VALUES (1, 'The Hobbit', 'J. R. R. Tolkien/The Hobbit (1)', 1)")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO books_authors_link (book, author) VALUES (1, 1)")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO comments (book, text) VALUES (1, '<p>A classic fantasy novel.</p>')")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO data (book, format, uncompressed_size, name) VALUES (1, 'EPUB', 1024, 'The Hobbit - Tolkien')")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+
+    sqlx::query("INSERT INTO books (id, title, path, has_cover) VALUES (2, 'Clean Code', 'Robert C. Martin/Clean Code (2)', 0)")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO books_authors_link (book, author) VALUES (2, 2)")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO data (book, format, uncompressed_size, name) VALUES (2, 'PDF', 2048, 'Clean Code')")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+
+    sqlx::query("INSERT INTO books (id, title, path, has_cover) VALUES (3, 'Ghost Book', 'None/Ghost Book (3)', 0)")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+
+    let book1_dir = calibre_dir.path().join("J. R. R. Tolkien/The Hobbit (1)");
+    std::fs::create_dir_all(&book1_dir).unwrap();
+    std::fs::write(book1_dir.join("The Hobbit - Tolkien.epub"), b"dummy epub content").unwrap();
+    std::fs::write(book1_dir.join("cover.jpg"), b"dummy cover content").unwrap();
+
+    let book2_dir = calibre_dir.path().join("Robert C. Martin/Clean Code (2)");
+    std::fs::create_dir_all(&book2_dir).unwrap();
+    std::fs::write(book2_dir.join("Clean Code.pdf"), b"dummy pdf content").unwrap();
+
+    let importer = SqliteCalibreImporter::new(
+        author_repo.clone(),
+        book_repo.clone(),
+        file_repo.clone(),
+        file_storage.clone(),
+    );
+
+    let report = importer.import_from_path(calibre_dir.path()).await.unwrap();
+
+    assert_eq!(report.books_imported, 2);
+    assert_eq!(report.authors_imported, 2);
+    assert_eq!(report.files_imported, 2);
+    assert_eq!(report.books_skipped, 1);
+    assert_eq!(report.errors.len(), 1);
+
+    let summaries = book_repo.list_summaries().await.unwrap();
+    assert_eq!(summaries.len(), 2);
+
+    let hobbit = summaries.iter().find(|b| b.title == "The Hobbit").unwrap();
+    assert_eq!(hobbit.author_name, "J. R. R. Tolkien");
+    assert_eq!(hobbit.description.as_deref(), Some("A classic fantasy novel."));
+    assert!(hobbit.cover_path.is_some());
+    assert_eq!(hobbit.formats, vec![BookFormat::Epub]);
+
+    let clean_code = summaries.iter().find(|b| b.title == "Clean Code").unwrap();
+    assert_eq!(clean_code.author_name, "Robert C. Martin");
+    assert_eq!(clean_code.formats, vec![BookFormat::Pdf]);
+
+    let report_reimport = importer.import_from_path(calibre_dir.path()).await.unwrap();
+    assert_eq!(report_reimport.books_imported, 0);
+    assert_eq!(report_reimport.books_skipped, 3);
+}
+
+#[tokio::test]
+async fn test_calibre_import_from_archive() {
+    let app_pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+    let author_repo = Arc::new(SqliteAuthorRepository::new(app_pool.clone()));
+    let book_repo = Arc::new(SqliteBookRepository::new(app_pool.clone()));
+    let file_repo = Arc::new(SqliteBookFileRepository::new(app_pool.clone()));
+
+    let app_storage_dir = tempdir().unwrap();
+    let file_storage = Arc::new(LocalFileStorage::new(app_storage_dir.path()));
+
+    let staging_dir = tempdir().unwrap();
+    let calibre_db_path = staging_dir.path().join("metadata.db");
+    let calibre_pool = setup_mock_calibre_db(&calibre_db_path).await;
+
+    sqlx::query("INSERT INTO authors (id, name) VALUES (1, 'Mary Shelley')")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO books (id, title, path, has_cover) VALUES (1, 'Frankenstein', 'Mary Shelley/Frankenstein (1)', 0)")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO books_authors_link (book, author) VALUES (1, 1)")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO data (book, format, uncompressed_size, name) VALUES (1, 'EPUB', 500, 'Frankenstein')")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+
+    let book_dir = staging_dir.path().join("Mary Shelley/Frankenstein (1)");
+    std::fs::create_dir_all(&book_dir).unwrap();
+    std::fs::write(book_dir.join("Frankenstein.epub"), b"frankenstein epub data").unwrap();
+
+    let mut zip_buffer = Vec::new();
+    {
+        let mut zip = ZipWriter::new(std::io::Cursor::new(&mut zip_buffer));
+        let options = SimpleFileOptions::default();
+
+        zip.start_file("metadata.db", options).unwrap();
+        let db_bytes = std::fs::read(&calibre_db_path).unwrap();
+        zip.write_all(&db_bytes).unwrap();
+
+        zip.start_file("Mary Shelley/Frankenstein (1)/Frankenstein.epub", options).unwrap();
+        zip.write_all(b"frankenstein epub data").unwrap();
+
+        zip.finish().unwrap();
+    }
+
+    let importer = SqliteCalibreImporter::new(
+        author_repo.clone(),
+        book_repo.clone(),
+        file_repo.clone(),
+        file_storage.clone(),
+    );
+
+    let report = importer.import_from_archive(&zip_buffer).await.unwrap();
+
+    assert_eq!(report.books_imported, 1);
+    assert_eq!(report.authors_imported, 1);
+    assert_eq!(report.files_imported, 1);
+    assert_eq!(report.books_skipped, 0);
+
+    let summaries = book_repo.list_summaries().await.unwrap();
+    assert_eq!(summaries.len(), 1);
+    assert_eq!(summaries[0].title, "Frankenstein");
+    assert_eq!(summaries[0].author_name, "Mary Shelley");
+}
+
+#[tokio::test]
+async fn test_calibre_import_from_db_file() {
+    let app_pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+    let author_repo = Arc::new(SqliteAuthorRepository::new(app_pool.clone()));
+    let book_repo = Arc::new(SqliteBookRepository::new(app_pool.clone()));
+    let file_repo = Arc::new(SqliteBookFileRepository::new(app_pool.clone()));
+
+    let app_storage_dir = tempdir().unwrap();
+    let file_storage = Arc::new(LocalFileStorage::new(app_storage_dir.path()));
+
+    let staging_dir = tempdir().unwrap();
+    let calibre_db_path = staging_dir.path().join("metadata.db");
+    let calibre_pool = setup_mock_calibre_db(&calibre_db_path).await;
+
+    sqlx::query("INSERT INTO authors (id, name) VALUES (1, 'Bram Stoker')")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO books (id, title, path, has_cover) VALUES (1, 'Dracula', 'Bram Stoker/Dracula (1)', 0)")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO books_authors_link (book, author) VALUES (1, 1)")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO comments (book, text) VALUES (1, 'Gothic horror novel')")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+
+    let db_bytes = std::fs::read(&calibre_db_path).unwrap();
+
+    let importer = SqliteCalibreImporter::new(
+        author_repo.clone(),
+        book_repo.clone(),
+        file_repo.clone(),
+        file_storage.clone(),
+    );
+
+    let report = importer.import_from_db_file(&db_bytes).await.unwrap();
+
+    assert_eq!(report.books_imported, 1);
+    assert_eq!(report.authors_imported, 1);
+    assert_eq!(report.files_imported, 0);
+    assert_eq!(report.books_skipped, 0);
+
+    let summaries = book_repo.list_summaries().await.unwrap();
+    assert_eq!(summaries.len(), 1);
+    assert_eq!(summaries[0].title, "Dracula");
+    assert_eq!(summaries[0].author_name, "Bram Stoker");
+    assert_eq!(summaries[0].description.as_deref(), Some("Gothic horror novel"));
+}
+

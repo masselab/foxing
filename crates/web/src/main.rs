@@ -1,10 +1,10 @@
 use application::{
     AuthenticateUserUseCase, CompressBookUseCase, CreateDeviceUseCase, CreateUserUseCase,
     DeleteDeviceUseCase, DeletePluginUseCase, DownloadBookUseCase, GenerateOpdsFeedUseCase,
-    GetBookCoverUseCase, GetPluginConfigUseCase, GetSmtpConfigUseCase, InstallPluginUseCase,
-    ListDevicesUseCase, ListPluginsUseCase, PluginRegistry, ReadBookChapterUseCase,
-    SavePluginConfigUseCase, SaveSmtpConfigUseCase, SearchBooksUseCase, SendBookToDeviceUseCase,
-    TestSmtpConnectionUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
+    GetBookCoverUseCase, GetPluginConfigUseCase, GetSmtpConfigUseCase, ImportCalibreUseCase,
+    InstallPluginUseCase, ListDevicesUseCase, ListPluginsUseCase, PluginRegistry,
+    ReadBookChapterUseCase, SavePluginConfigUseCase, SaveSmtpConfigUseCase, SearchBooksUseCase,
+    SendBookToDeviceUseCase, TestSmtpConnectionUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
     AuthorRepository, BookFileRepository, BookRepository, DeviceDeliveryService, DeviceRepository,
@@ -14,6 +14,7 @@ use infrastructure::auth::Sha256PasswordHasher;
 use infrastructure::compressor::EpubCompressor;
 use infrastructure::delivery::{LocalDeviceDeliveryService, SmtpDeviceDeliveryService};
 use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry, PdfExtractor};
+use infrastructure::import::SqliteCalibreImporter;
 use infrastructure::plugins::{discover_external_plugins, FsPluginInstaller};
 use infrastructure::reader::EpubContentReader;
 use infrastructure::sqlite::{
@@ -175,6 +176,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         plugin_installer,
     ));
 
+    let calibre_importer = Arc::new(SqliteCalibreImporter::new(
+        author_repo.clone(),
+        book_repo.clone(),
+        file_repo.clone(),
+        file_storage.clone(),
+    ));
+    let import_calibre_use_case = Arc::new(ImportCalibreUseCase::new(calibre_importer));
+
     let state = AppState {
         upload_use_case,
         download_use_case,
@@ -198,6 +207,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         get_smtp_config_use_case,
         save_smtp_config_use_case,
         test_smtp_connection_use_case,
+        import_calibre_use_case,
         user_repo,
         file_storage,
         book_repo,

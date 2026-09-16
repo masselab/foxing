@@ -7,6 +7,8 @@ pub mod compressor;
 pub mod auth;
 pub mod delivery;
 
+pub mod import;
+
 pub use extractors::*;
 pub use plugins::*;
 pub use sqlite::*;
@@ -15,4 +17,5 @@ pub use reader::*;
 pub use compressor::*;
 pub use auth::*;
 pub use delivery::*;
+pub use import::*;
 

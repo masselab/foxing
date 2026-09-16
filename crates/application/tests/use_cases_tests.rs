@@ -1,7 +1,7 @@
 use application::{
     CreateDeviceUseCase, DeleteDeviceUseCase, DownloadBookUseCase, GetBookCoverUseCase,
-    GetSmtpConfigUseCase, ListDevicesUseCase, SaveSmtpConfigInput, SaveSmtpConfigUseCase,
-    SearchBooksUseCase, TestSmtpConnectionUseCase, UploadBookUseCase,
+    GetSmtpConfigUseCase, ImportCalibreUseCase, ListDevicesUseCase, SaveSmtpConfigInput,
+    SaveSmtpConfigUseCase, SearchBooksUseCase, TestSmtpConnectionUseCase, UploadBookUseCase,
 };
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -131,6 +131,12 @@ impl BookRepository for MockBookRepo {
         self.books.lock().unwrap().remove(&id);
         Ok(())
     }
+
+    async fn find_by_title_and_author(&self, title: &str, author_id: Uuid) -> Result<Option<Book>, DomainError> {
+        let map = self.books.lock().unwrap();
+        let book = map.values().find(|b| b.title.eq_ignore_ascii_case(title.trim()) && b.author_id == author_id).cloned();
+        Ok(book)
+    }
 }
 
 #[derive(Default)]
@@ -200,7 +206,7 @@ impl FileStorage for MockStorage {
             .cloned()
             .ok_or_else(|| DomainError::NotFound(format!("File not found: {relative_path}")))?;
 
-        let stream: StaticByteStream = stream::once(async move { Ok::<Bytes, std::io::Error>(Bytes::from(data)) }).boxed();
+        let stream: StaticByteStream = stream::iter(vec![Ok::<Bytes, std::io::Error>(Bytes::from(data))]).boxed();
         Ok(stream)
     }
 
@@ -871,5 +877,49 @@ async fn test_smtp_management_and_testing_lifecycle() {
     let failed_test = test_uc.execute(None, "dest@kindle.com").await;
     assert!(matches!(failed_test, Err(DomainError::DeliveryError(_))));
 }
+
+struct MockCalibreImporter {
+    report_to_return: domain::CalibreImportReport,
+}
+
+#[async_trait::async_trait]
+impl domain::CalibreLibraryImporter for MockCalibreImporter {
+    async fn import_from_path(&self, _library_path: &std::path::Path) -> Result<domain::CalibreImportReport, DomainError> {
+        Ok(self.report_to_return.clone())
+    }
+
+    async fn import_from_archive(&self, _archive_bytes: &[u8]) -> Result<domain::CalibreImportReport, DomainError> {
+        Ok(self.report_to_return.clone())
+    }
+
+    async fn import_from_db_file(&self, _db_bytes: &[u8]) -> Result<domain::CalibreImportReport, DomainError> {
+        Ok(self.report_to_return.clone())
+    }
+}
+
+#[tokio::test]
+async fn test_import_calibre_use_case() {
+    let mock_report = domain::CalibreImportReport {
+        books_imported: 5,
+        authors_imported: 3,
+        files_imported: 4,
+        books_skipped: 1,
+        errors: vec!["Book skipped due to missing author".into()],
+    };
+    let importer = Arc::new(MockCalibreImporter {
+        report_to_return: mock_report.clone(),
+    });
+    let use_case = ImportCalibreUseCase::new(importer);
+
+    let res_path = use_case.import_from_path(std::path::Path::new("/tmp/calibre")).await.unwrap();
+    assert_eq!(res_path, mock_report);
+
+    let res_archive = use_case.import_from_archive(b"PK...").await.unwrap();
+    assert_eq!(res_archive, mock_report);
+
+    let res_db = use_case.import_from_db_file(b"SQLite...").await.unwrap();
+    assert_eq!(res_db, mock_report);
+}
+
 
 

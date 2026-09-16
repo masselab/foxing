@@ -176,6 +176,44 @@ impl BookRepository for SqliteBookRepository {
 
         Ok(())
     }
+
+    async fn find_by_title_and_author(
+        &self,
+        title: &str,
+        author_id: Uuid,
+    ) -> Result<Option<Book>, DomainError> {
+        let row = sqlx::query(
+            "SELECT id, title, author_id, description, cover_path, created_at FROM books WHERE LOWER(title) = LOWER(?) AND author_id = ?"
+        )
+        .bind(title.trim())
+        .bind(author_id.to_string())
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+
+        row.map(|r| {
+            let id_str: String = r.get("id");
+            let id = Uuid::parse_str(&id_str)
+                .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID: {e}")))?;
+            let title: String = r.get("title");
+            let author_id_str: String = r.get("author_id");
+            let author_id = Uuid::parse_str(&author_id_str)
+                .map_err(|e| DomainError::RepositoryError(format!("Invalid author UUID: {e}")))?;
+            let description: Option<String> = r.get("description");
+            let cover_path: Option<String> = r.get("cover_path");
+            let created_at_str: String = r.get("created_at");
+            let created_at = DateTime::parse_from_rfc3339(&created_at_str)
+                .map_err(|e| DomainError::RepositoryError(format!("Invalid date: {e}")))?
+                .with_timezone(&Utc);
+
+            Book::new(title, author_id, description, cover_path).map(|mut b| {
+                b.id = id;
+                b.created_at = created_at;
+                b
+            })
+        })
+        .transpose()
+    }
 }
 
 fn map_summary_rows(rows: Vec<sqlx::sqlite::SqliteRow>) -> Result<Vec<BookSummary>, DomainError> {

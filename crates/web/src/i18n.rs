@@ -302,6 +302,13 @@ impl Language {
         }
     }
 
+    pub fn tab_import(&self) -> &'static str {
+        match self {
+            Self::Fr => "Importer Calibre",
+            Self::En => "Import Calibre",
+        }
+    }
+
     pub fn devices_title(&self) -> &'static str {
         match self {
             Self::Fr => "Mes Liseuses",
@@ -628,6 +635,146 @@ impl Language {
         match self {
             Self::Fr => "Aucun plugin configuré ou installé.",
             Self::En => "No plugins configured or installed.",
+        }
+    }
+
+    pub fn import_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Importer une Bibliothèque Calibre",
+            Self::En => "Import a Calibre Library",
+        }
+    }
+
+    pub fn import_desc(&self) -> &'static str {
+        match self {
+            Self::Fr => "Importez vos livres, auteurs, résumés et fichiers depuis une instance Calibre locale ou une archive.",
+            Self::En => "Import your books, authors, summaries, and files from a local Calibre instance or an archive.",
+        }
+    }
+
+    pub fn import_tab_path(&self) -> &'static str {
+        match self {
+            Self::Fr => "Dossier Serveur",
+            Self::En => "Server Directory",
+        }
+    }
+
+    pub fn import_tab_upload(&self) -> &'static str {
+        match self {
+            Self::Fr => "Fichier / Archive",
+            Self::En => "File / Archive",
+        }
+    }
+
+    pub fn import_path_label(&self) -> &'static str {
+        match self {
+            Self::Fr => "Chemin absolu vers la bibliothèque Calibre :",
+            Self::En => "Absolute path to the Calibre library:",
+        }
+    }
+
+    pub fn import_path_placeholder(&self) -> &'static str {
+        match self {
+            Self::Fr => "/chemin/vers/bibliotheque/calibre",
+            Self::En => "/path/to/calibre/library",
+        }
+    }
+
+    pub fn import_path_help(&self) -> &'static str {
+        match self {
+            Self::Fr => "Le dossier doit contenir metadata.db et les dossiers des livres.",
+            Self::En => "The directory must contain metadata.db and the book folders.",
+        }
+    }
+
+    pub fn import_btn_path(&self) -> &'static str {
+        match self {
+            Self::Fr => "Lancer l'importation depuis le dossier",
+            Self::En => "Start Import from Directory",
+        }
+    }
+
+    pub fn import_file_label(&self) -> &'static str {
+        match self {
+            Self::Fr => "Fichier metadata.db ou archive .zip de la bibliothèque :",
+            Self::En => "metadata.db file or .zip archive of the library:",
+        }
+    }
+
+    pub fn import_btn_file(&self) -> &'static str {
+        match self {
+            Self::Fr => "Téléverser et importer",
+            Self::En => "Upload and Import",
+        }
+    }
+
+    pub fn import_results_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Rapport d'importation",
+            Self::En => "Import Report",
+        }
+    }
+
+    pub fn import_stat_books(&self) -> &'static str {
+        match self {
+            Self::Fr => "Livres importés",
+            Self::En => "Books imported",
+        }
+    }
+
+    pub fn import_stat_authors(&self) -> &'static str {
+        match self {
+            Self::Fr => "Auteurs importés",
+            Self::En => "Authors imported",
+        }
+    }
+
+    pub fn import_stat_files(&self) -> &'static str {
+        match self {
+            Self::Fr => "Fichiers importés",
+            Self::En => "Files imported",
+        }
+    }
+
+    pub fn import_stat_skipped(&self) -> &'static str {
+        match self {
+            Self::Fr => "Livres ignorés (doublons)",
+            Self::En => "Books skipped (duplicates)",
+        }
+    }
+
+    pub fn import_stat_errors(&self) -> &'static str {
+        match self {
+            Self::Fr => "Avertissements / Erreurs",
+            Self::En => "Warnings / Errors",
+        }
+    }
+
+    pub fn import_status_working(&self) -> &'static str {
+        match self {
+            Self::Fr => "Importation en cours, veuillez patienter...",
+            Self::En => "Import in progress, please wait...",
+        }
+    }
+
+    pub fn import_status_success(&self) -> &'static str {
+        match self {
+            Self::Fr => "Importation terminée avec succès !",
+            Self::En => "Import completed successfully!",
+        }
+    }
+
+    pub fn import_status_error(&self) -> &'static str {
+        match self {
+            Self::Fr => "Échec de l'importation.",
+            Self::En => "Import failed.",
+        }
+    }
+
+    pub fn import_no_errors(&self) -> &'static str {
+        match self {
+            Self::Fr => "Aucun avertissement ou erreur.",
+            Self::En => "No warnings or errors.",
         }
     }
 }
