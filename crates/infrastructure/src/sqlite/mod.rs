@@ -1,12 +1,14 @@
 pub mod author_repo;
 pub mod book_file_repo;
 pub mod book_repo;
+pub mod device_repo;
 pub mod plugin_config_repo;
 pub mod user_repo;
 
 pub use author_repo::SqliteAuthorRepository;
 pub use book_file_repo::SqliteBookFileRepository;
 pub use book_repo::SqliteBookRepository;
+pub use device_repo::SqliteDeviceRepository;
 pub use plugin_config_repo::SqlitePluginConfigRepository;
 pub use user_repo::SqliteUserRepository;
 

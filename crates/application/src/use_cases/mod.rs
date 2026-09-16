@@ -12,6 +12,7 @@ pub mod generate_opds_feed;
 pub mod authenticate_user;
 pub mod create_user;
 pub mod send_book_to_device;
+pub mod manage_devices;
 
 pub use download_book::DownloadBookUseCase;
 pub use get_book_cover::GetBookCoverUseCase;
@@ -27,5 +28,6 @@ pub use generate_opds_feed::{GenerateOpdsFeedUseCase, OpdsFeedType};
 pub use authenticate_user::AuthenticateUserUseCase;
 pub use create_user::CreateUserUseCase;
 pub use send_book_to_device::SendBookToDeviceUseCase;
+pub use manage_devices::{CreateDeviceUseCase, DeleteDeviceUseCase, ListDevicesUseCase};
 
 

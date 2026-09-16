@@ -1,12 +1,13 @@
 use application::{
-    AuthenticateUserUseCase, CompressBookUseCase, CreateUserUseCase, DownloadBookUseCase,
-    GenerateOpdsFeedUseCase, GetBookCoverUseCase, GetPluginConfigUseCase, ListPluginsUseCase,
-    PluginRegistry, ReadBookChapterUseCase, SavePluginConfigUseCase, SearchBooksUseCase,
-    SendBookToDeviceUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
+    AuthenticateUserUseCase, CompressBookUseCase, CreateDeviceUseCase, CreateUserUseCase,
+    DeleteDeviceUseCase, DownloadBookUseCase, GenerateOpdsFeedUseCase, GetBookCoverUseCase,
+    GetPluginConfigUseCase, ListDevicesUseCase, ListPluginsUseCase, PluginRegistry,
+    ReadBookChapterUseCase, SavePluginConfigUseCase, SearchBooksUseCase, SendBookToDeviceUseCase,
+    UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
-    AuthorRepository, BookFileRepository, BookRepository, FileStorage, PluginConfigRepository,
-    UserRepository,
+    AuthorRepository, BookFileRepository, BookRepository, DeviceRepository, FileStorage,
+    PluginConfigRepository, UserRepository,
 };
 use infrastructure::auth::Sha256PasswordHasher;
 use infrastructure::compressor::EpubCompressor;
@@ -16,7 +17,7 @@ use infrastructure::plugins::discover_external_plugins;
 use infrastructure::reader::EpubContentReader;
 use infrastructure::sqlite::{
     init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
-    SqlitePluginConfigRepository, SqliteUserRepository,
+    SqliteDeviceRepository, SqlitePluginConfigRepository, SqliteUserRepository,
 };
 use infrastructure::storage::LocalFileStorage;
 use std::env;
@@ -141,6 +142,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         delivery_service,
     ));
 
+    let device_repo = Arc::new(SqliteDeviceRepository::new(pool.clone())) as Arc<dyn DeviceRepository>;
+    let list_devices_use_case = Arc::new(ListDevicesUseCase::new(device_repo.clone()));
+    let create_device_use_case = Arc::new(CreateDeviceUseCase::new(device_repo.clone()));
+    let delete_device_use_case = Arc::new(DeleteDeviceUseCase::new(device_repo.clone()));
+
     let state = AppState {
         upload_use_case,
         download_use_case,
@@ -156,10 +162,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         authenticate_user_use_case,
         create_user_use_case,
         send_book_to_device_use_case,
+        list_devices_use_case,
+        create_device_use_case,
+        delete_device_use_case,
         user_repo,
         file_storage,
         book_repo,
         file_repo: file_repo.clone(),
+        device_repo,
     };
 
     let app = app_router(state);

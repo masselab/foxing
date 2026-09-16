@@ -1,18 +1,25 @@
 pub mod auth;
 pub mod books;
+pub mod devices;
 pub mod opds;
 pub mod page;
 pub mod plugins;
 
 use crate::state::AppState;
-use axum::routing::{get, patch, post};
+use axum::routing::{delete, get, patch, post};
 use axum::Router;
 
 pub fn app_router(state: AppState) -> Router {
     Router::new()
         .route("/", get(page::render_index_page))
         .route("/reader/:file_id", get(page::render_reader_page))
+        .route("/settings", get(devices::render_devices_settings_page))
+        .route("/settings/devices", get(devices::render_devices_settings_page))
         .route("/settings/plugins", get(page::render_settings_page))
+        .route("/api/devices", get(devices::list_devices).post(devices::create_device_json))
+        .route("/api/devices/form", post(devices::create_device_form))
+        .route("/api/devices/:id", delete(devices::delete_device))
+        .route("/api/devices/:id/delete", post(devices::delete_device_form))
         .route("/opds", get(opds::root_opds_catalog))
         .route("/opds/portal", get(opds::kindle_portal))
         .route("/kindle", get(opds::kindle_portal))

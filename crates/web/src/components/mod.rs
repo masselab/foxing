@@ -7,6 +7,8 @@ pub mod settings;
 pub mod reader;
 pub mod auth_modal;
 pub mod opds_portal;
+pub mod devices_page;
+pub mod device_picker_modal;
 
 pub use book_card::BookCard;
 pub use book_grid::BookGrid;
@@ -17,4 +19,7 @@ pub use settings::SettingsPage;
 pub use reader::ReaderPage;
 pub use auth_modal::AuthModal;
 pub use opds_portal::OpdsPortalPage;
+pub use devices_page::DevicesPage;
+pub use device_picker_modal::DevicePickerModal;
+
 

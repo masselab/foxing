@@ -1,12 +1,13 @@
 use bytes::Bytes;
 use domain::{
     AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository,
-    BookSortOrder, FileStorage,
+    BookSortOrder, Device, DeviceKind, DeviceRepository, FileStorage,
 };
 use futures_util::stream;
 use futures_util::StreamExt;
 use infrastructure::sqlite::{
     init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
+    SqliteDeviceRepository,
 };
 use infrastructure::storage::LocalFileStorage;
 use sqlx::Row;
@@ -197,4 +198,44 @@ async fn test_sqlite_search_with_filter() {
     assert_eq!(search_and_filter.len(), 1);
     assert_eq!(search_and_filter[0].title, "L'Étranger");
 }
+
+#[tokio::test]
+async fn test_sqlite_device_repository_crud() {
+    let pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+    let repo = SqliteDeviceRepository::new(pool);
+
+    let initial = repo.list_all().await.unwrap();
+    assert!(initial.is_empty());
+
+    let device1 = Device::new("Kindle Paperwhite", "vincent@kindle.com", DeviceKind::Kindle).unwrap();
+    let device2 = Device::new("Kobo Clara", "marie@kobo.com", DeviceKind::Kobo).unwrap();
+
+    repo.insert(&device1).await.unwrap();
+    repo.insert(&device2).await.unwrap();
+
+    let listed = repo.list_all().await.unwrap();
+    assert_eq!(listed.len(), 2);
+    assert_eq!(listed[0].name, "Kindle Paperwhite");
+    assert_eq!(listed[0].kind, DeviceKind::Kindle);
+    assert_eq!(listed[1].name, "Kobo Clara");
+    assert_eq!(listed[1].kind, DeviceKind::Kobo);
+
+    let fetched = repo.get_by_id(device1.id).await.unwrap();
+    assert!(fetched.is_some());
+    assert_eq!(fetched.unwrap().email, "vincent@kindle.com");
+
+    let deleted = repo.delete(device1.id).await.unwrap();
+    assert!(deleted);
+
+    let fetched_after = repo.get_by_id(device1.id).await.unwrap();
+    assert!(fetched_after.is_none());
+
+    let listed_after = repo.list_all().await.unwrap();
+    assert_eq!(listed_after.len(), 1);
+    assert_eq!(listed_after[0].id, device2.id);
+
+    let deleted_again = repo.delete(device1.id).await.unwrap();
+    assert!(!deleted_again);
+}
+
 

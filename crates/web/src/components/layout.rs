@@ -1,4 +1,5 @@
 use crate::components::auth_modal::AuthModal;
+use crate::components::device_picker_modal::DevicePickerModal;
 use crate::components::book_grid::BookGrid;
 use crate::components::search_bar::SearchBar;
 use domain::BookSummary;
@@ -731,6 +732,76 @@ pub fn AppLayout(
                         background: rgba(12, 14, 19, 0.85);
                         backdrop-filter: blur(10px);
                     }
+                    .device-select-option {
+                        display: flex;
+                        align-items: center;
+                        gap: 0.85rem;
+                        padding: 0.85rem 1rem;
+                        border-radius: var(--md-sys-shape-corner-medium);
+                        background: var(--md-sys-color-surface-container);
+                        border: 1px solid var(--md-sys-color-outline-variant);
+                        cursor: pointer;
+                        transition: border-color 0.2s, background-color 0.2s;
+                    }
+                    .device-select-option:hover {
+                        background: var(--md-sys-color-surface-container-highest);
+                        border-color: var(--md-sys-color-primary);
+                    }
+                    .device-select-option input[type="radio"] {
+                        width: 20px;
+                        height: 20px;
+                        accent-color: var(--md-sys-color-primary);
+                        cursor: pointer;
+                    }
+                    .device-select-info {
+                        display: flex;
+                        flex-direction: column;
+                        gap: 0.2rem;
+                        flex: 1;
+                    }
+                    .device-select-title-row {
+                        display: flex;
+                        align-items: center;
+                        justify-content: space-between;
+                        gap: 0.5rem;
+                    }
+                    .device-select-name {
+                        font-weight: 700;
+                        font-size: 0.95rem;
+                        color: var(--md-sys-color-on-surface);
+                    }
+                    .device-select-email {
+                        font-size: 0.85rem;
+                        color: var(--md-sys-color-primary);
+                        font-family: monospace;
+                    }
+                    .badge-kindle {
+                        background: rgba(245, 158, 11, 0.2);
+                        color: #fbbf24;
+                        border: 1px solid rgba(245, 158, 11, 0.4);
+                        font-size: 0.75rem;
+                        padding: 0.15rem 0.5rem;
+                        border-radius: var(--radius-full);
+                        font-weight: 700;
+                    }
+                    .badge-kobo {
+                        background: rgba(59, 130, 246, 0.2);
+                        color: #93c5fd;
+                        border: 1px solid rgba(59, 130, 246, 0.4);
+                        font-size: 0.75rem;
+                        padding: 0.15rem 0.5rem;
+                        border-radius: var(--radius-full);
+                        font-weight: 700;
+                    }
+                    .badge-generic {
+                        background: var(--md-sys-color-surface-container-high);
+                        color: var(--md-sys-color-on-surface-variant);
+                        border: 1px solid var(--md-sys-color-outline-variant);
+                        font-size: 0.75rem;
+                        padding: 0.15rem 0.5rem;
+                        border-radius: var(--radius-full);
+                        font-weight: 700;
+                    }
                     .modal-card {
                         background: var(--md-sys-color-surface-container-high);
                         border: 1px solid var(--md-sys-color-outline-variant);
@@ -1085,6 +1156,7 @@ pub fn AppLayout(
                     </div>
                 </div>
                 <AuthModal />
+                <DevicePickerModal />
                 <div class="container">
                     <header>
                         <div class="brand-row">
@@ -1117,9 +1189,9 @@ pub fn AppLayout(
                                 <span aria-hidden="true">"＋"</span>
                                 <span>"Ajouter un livre"</span>
                             </button>
-                            <a href="/settings/plugins" class="btn btn-ghost btn-settings" aria-label="Paramètres des plugins">
+                            <a href="/settings/devices" class="btn btn-ghost btn-settings" aria-label="Paramètres de l'application et liseuses" title="Liseuses, plugins et configuration">
                                 <span aria-hidden="true">"⚙️"</span>
-                                <span>"Plugins"</span>
+                                <span>"Paramètres"</span>
                             </a>
                             <a href="/opds" class="btn btn-ghost btn-settings" aria-label="Synchroniser avec une liseuse Kindle ou OPDS" title="Guide et synchronisation Kindle, Kobo, Moon+ Reader">
                                 <span aria-hidden="true">"📖"</span>
@@ -1609,17 +1681,168 @@ pub fn AppLayout(
                         });
                     };
 
+                    var currentSendFileId = null;
+                    var currentSendTitle = '';
+                    var currentSendBtn = null;
+
                     window.sendBookToDevice = function(fileId, title, btn) {
-                        if (!btn) return;
-                        var defaultEmail = localStorage.getItem('calibre-device-email') || '';
-                        var email = prompt('Adresse e-mail de la liseuse (Kindle, Kobo, etc.) :', defaultEmail);
-                        if (!email || !email.trim()) return;
-                        email = email.trim();
+                        currentSendFileId = fileId;
+                        currentSendTitle = title || 'Ebook';
+                        currentSendBtn = btn;
+
+                        var dialog = document.getElementById('device-picker-dialog');
+                        if (!dialog) return;
+
+                        var bookTitleEl = document.getElementById('device-picker-book-title');
+                        if (bookTitleEl) bookTitleEl.textContent = currentSendTitle;
+
+                        var loadingEl = document.getElementById('device-picker-loading');
+                        var contentEl = document.getElementById('device-picker-content');
+                        var statusEl = document.getElementById('device-picker-status');
+
+                        if (loadingEl) loadingEl.style.display = 'block';
+                        if (contentEl) {
+                            contentEl.style.display = 'none';
+                            contentEl.innerHTML = '';
+                        }
+                        if (statusEl) statusEl.style.display = 'none';
+
+                        dialog.showModal();
+
+                        fetch('/api/devices')
+                            .then(function(res) {
+                                if (!res.ok) throw new Error('Impossible de charger les liseuses');
+                                return res.json();
+                            })
+                            .then(function(devices) {
+                                if (loadingEl) loadingEl.style.display = 'none';
+                                if (!contentEl) return;
+                                contentEl.style.display = 'flex';
+
+                                if (devices && devices.length > 0) {
+                                    var lastUsedEmail = localStorage.getItem('calibre-device-email') || '';
+                                    var html = '<div style="display: flex; flex-direction: column; gap: 0.6rem;">';
+                                    devices.forEach(function(dev, idx) {
+                                        var isChecked = false;
+                                        if (lastUsedEmail && dev.email === lastUsedEmail) {
+                                            isChecked = true;
+                                        } else if (!lastUsedEmail && idx === 0) {
+                                            isChecked = true;
+                                        }
+
+                                        var badgeClass = dev.kind.toLowerCase() === 'kindle' ? 'badge-kindle' : (dev.kind.toLowerCase() === 'kobo' ? 'badge-kobo' : 'badge-generic');
+
+                                        html += '<label class="device-select-option" style="min-height: 44px;">' +
+                                            '<input type="radio" name="target_device_email" value="' + dev.email + '" ' + (isChecked ? 'checked' : '') + ' onchange="window.handleDeviceRadioChange(this.value)" />' +
+                                            '<div class="device-select-info">' +
+                                                '<div class="device-select-title-row">' +
+                                                    '<span class="device-select-name">' + dev.name + '</span>' +
+                                                    '<span class="' + badgeClass + '">' + dev.kind + '</span>' +
+                                                '</div>' +
+                                                '<span class="device-select-email">' + dev.email + '</span>' +
+                                            '</div>' +
+                                        '</label>';
+                                    });
+
+                                    html += '<label class="device-select-option" style="min-height: 44px;">' +
+                                        '<input type="radio" name="target_device_email" value="__custom__" onchange="window.handleDeviceRadioChange(this.value)" />' +
+                                        '<div class="device-select-info">' +
+                                            '<span class="device-select-name">✏️ Autre adresse e-mail...</span>' +
+                                        '</div>' +
+                                    '</label>';
+
+                                    html += '<div id="custom-email-wrapper" style="display: none; flex-direction: column; gap: 0.35rem; margin-top: 0.25rem;">' +
+                                        '<input type="email" id="custom-device-email-input" class="form-control" placeholder="nom@kindle.com" style="min-height: 44px; font-size: 1rem;" />' +
+                                    '</div>';
+
+                                    html += '</div>';
+
+                                    html += '<div style="display: flex; gap: 0.75rem; align-items: center; justify-content: space-between; margin-top: 0.5rem; flex-wrap: wrap;">' +
+                                        '<a href="/settings/devices" class="btn btn-ghost" style="font-size: 0.8rem; min-height: 44px;">⚙️ Gérer les liseuses</a>' +
+                                        '<button type="button" id="btn-submit-send-device" class="btn btn-primary" style="min-height: 44px;" onclick="window.submitSendToDevice()">' +
+                                            '<span aria-hidden="true">📤 </span>Envoyer vers la liseuse' +
+                                        '</button>' +
+                                    '</div>';
+
+                                    contentEl.innerHTML = html;
+                                } else {
+                                    var defaultEmail = localStorage.getItem('calibre-device-email') || '';
+                                    var html = '<div class="empty-state-card" style="padding: 1.5rem; text-align: center;">' +
+                                        '<span style="font-size: 2.2rem; display: block; margin-bottom: 0.5rem;" aria-hidden="true">📱</span>' +
+                                        '<h4 style="margin-bottom: 0.35rem; color: var(--md-sys-color-on-surface);">Aucune liseuse configurée</h4>' +
+                                        '<p style="font-size: 0.85rem; color: var(--md-sys-color-on-surface-variant); margin-bottom: 1.25rem;">' +
+                                            'Enregistrez vos liseuses dans les Paramètres pour envoyer vos ebooks d\'un simple clic.' +
+                                        '</p>' +
+                                        '<a href="/settings/devices" class="btn btn-primary" style="margin-bottom: 1.25rem; min-height: 44px;">⚙️ Configurer mes liseuses</a>' +
+                                        '<div style="border-top: 1px solid var(--md-sys-color-outline-variant); padding-top: 1rem; text-align: left;">' +
+                                            '<label for="one-off-device-email" style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.35rem;">Ou envoi ponctuel vers une adresse :</label>' +
+                                            '<input type="email" id="one-off-device-email" value="' + defaultEmail + '" class="form-control" placeholder="votre_nom@kindle.com" style="min-height: 44px; font-size: 1rem; margin-bottom: 0.75rem;" />' +
+                                            '<button type="button" id="btn-submit-send-device" class="btn btn-secondary" style="width: 100%; min-height: 44px;" onclick="window.submitSendToDevice(true)">' +
+                                                '<span aria-hidden="true">📤 </span>Envoyer à cette adresse' +
+                                            '</button>' +
+                                        '</div>' +
+                                    '</div>';
+                                    contentEl.innerHTML = html;
+                                }
+                            })
+                            .catch(function(err) {
+                                if (loadingEl) loadingEl.style.display = 'none';
+                                if (contentEl) {
+                                    contentEl.style.display = 'flex';
+                                    contentEl.innerHTML = '<div style="color: #fca5a5; font-size: 0.9rem;">Erreur : ' + err.message + '</div>';
+                                }
+                            });
+                    };
+
+                    window.handleDeviceRadioChange = function(val) {
+                        var customWrapper = document.getElementById('custom-email-wrapper');
+                        if (!customWrapper) return;
+                        if (val === '__custom__') {
+                            customWrapper.style.display = 'flex';
+                            var inp = document.getElementById('custom-device-email-input');
+                            if (inp) inp.focus();
+                        } else {
+                            customWrapper.style.display = 'none';
+                        }
+                    };
+
+                    window.submitSendToDevice = function(isOneOff) {
+                        var email = '';
+                        if (isOneOff) {
+                            var inp = document.getElementById('one-off-device-email');
+                            if (inp) email = inp.value.trim();
+                        } else {
+                            var checked = document.querySelector('input[name="target_device_email"]:checked');
+                            if (!checked) return alert('Veuillez sélectionner une liseuse');
+                            if (checked.value === '__custom__') {
+                                var customInp = document.getElementById('custom-device-email-input');
+                                if (customInp) email = customInp.value.trim();
+                            } else {
+                                email = checked.value.trim();
+                            }
+                        }
+
+                        if (!email) {
+                            return alert('Veuillez renseigner une adresse email valide');
+                        }
+
                         localStorage.setItem('calibre-device-email', email);
-                        var orig = btn.innerHTML;
-                        btn.disabled = true;
-                        btn.innerHTML = '<span aria-hidden="true">⏳ </span>Envoi...';
-                        fetch('/api/books/' + fileId + '/send-to-device', {
+
+                        var btn = document.getElementById('btn-submit-send-device');
+                        var statusEl = document.getElementById('device-picker-status');
+
+                        if (btn) {
+                            btn.disabled = true;
+                            btn.innerHTML = '<span aria-hidden="true">⏳ </span>Envoi en cours...';
+                        }
+                        if (statusEl) {
+                            statusEl.style.display = 'block';
+                            statusEl.style.background = 'rgba(168, 199, 250, 0.15)';
+                            statusEl.style.color = 'var(--md-sys-color-primary)';
+                            statusEl.innerHTML = '<span aria-hidden="true">⏳ </span>Envoi de l\'ebook vers <strong>' + email + '</strong>...';
+                        }
+
+                        fetch('/api/books/' + currentSendFileId + '/send-to-device', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ recipient_email: email })
@@ -1631,13 +1854,30 @@ pub fn AppLayout(
                             return res.json();
                         })
                         .then(function(summary) {
-                            btn.innerHTML = '<span aria-hidden="true">✅ </span>Envoyé !';
-                            btn.style.color = '#86efac';
+                            if (statusEl) {
+                                statusEl.style.background = 'rgba(16, 185, 129, 0.15)';
+                                statusEl.style.color = '#86efac';
+                                statusEl.innerHTML = '<span aria-hidden="true">✅ </span>Envoyé avec succès vers <strong>' + email + '</strong> !';
+                            }
+                            if (currentSendBtn) {
+                                currentSendBtn.innerHTML = '<span aria-hidden="true">✅ </span>Envoyé !';
+                                currentSendBtn.style.color = '#86efac';
+                            }
+                            setTimeout(function() {
+                                var dialog = document.getElementById('device-picker-dialog');
+                                if (dialog) dialog.close();
+                            }, 1400);
                         })
                         .catch(function(err) {
-                            btn.disabled = false;
-                            btn.innerHTML = orig;
-                            alert('Échec de l\'envoi : ' + err.message);
+                            if (btn) {
+                                btn.disabled = false;
+                                btn.innerHTML = '<span aria-hidden="true">📤 </span>Réessayer l\'envoi';
+                            }
+                            if (statusEl) {
+                                statusEl.style.background = 'rgba(239, 68, 68, 0.15)';
+                                statusEl.style.color = '#fca5a5';
+                                statusEl.innerHTML = '<span aria-hidden="true">❌ </span>Échec : ' + err.message;
+                            }
                         });
                     };
 
