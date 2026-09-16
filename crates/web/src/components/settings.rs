@@ -1,9 +1,33 @@
+use crate::i18n::Language;
 use application::use_cases::PluginSummary;
 use domain::PluginConfigFieldType;
 use leptos::prelude::*;
 
 #[component]
-pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
+pub fn SettingsPage(
+    plugins: Vec<PluginSummary>,
+    #[prop(default = Language::Fr)] lang: Language,
+) -> impl IntoView {
+    let save_btn_label = lang.save();
+
+    let page_title = if lang == Language::Fr {
+        "Configuration des Plugins • Paramètres"
+    } else {
+        "Plugins Configuration • Settings"
+    };
+
+    let brand_title = if lang == Language::Fr {
+        "Configuration des Plugins"
+    } else {
+        "Plugins Configuration"
+    };
+
+    let enable_label = if lang == Language::Fr {
+        "Activer ce plugin"
+    } else {
+        "Enable this plugin"
+    };
+
     let plugin_cards = plugins
         .into_iter()
         .map(|plugin| {
@@ -64,7 +88,7 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                                         name={field_name.clone()}
                                         class="form-control textarea"
                                         rows="3"
-                                        placeholder="Une valeur par ligne (ex: numéro de série à 16 caractères)"
+                                        placeholder="Une valeur par ligne / One value per line"
                                     ></textarea>
                                     <span class="field-desc">{field_desc}</span>
                                 </div>
@@ -80,7 +104,7 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                                         name={field_name.clone()}
                                         class="form-control textarea"
                                         rows="4"
-                                        placeholder="Collez le contenu de la clé (Base64 ou texte)..."
+                                        placeholder="Contenu de la clé / Key content..."
                                     ></textarea>
                                     <span class="field-desc">{field_desc}</span>
                                 </div>
@@ -102,7 +126,7 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                             }
                             .into_any()
                         }
-                        PluginConfigFieldType::Text => {
+                        _ => {
                             view! {
                                 <div class="form-group">
                                     <label for={format!("{}_{}", id, field_name)}>{field_label}</label>
@@ -120,7 +144,7 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                     };
 
                     view! {
-                        <div class="field-item">
+                        <div class="field-container">
                             {input_element}
                         </div>
                     }
@@ -128,7 +152,7 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                 .collect::<Vec<_>>();
 
             view! {
-                <div class="plugin-card">
+                <div class="plugin-card" data-plugin-id={id.clone()}>
                     <div class="plugin-header">
                         <div class="plugin-title-row">
                             <h2 class="plugin-name">{plugin.metadata.name}</h2>
@@ -143,13 +167,12 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                             <div class="checkbox-wrapper">
                                 <input
                                     type="checkbox"
-                                    id={format!("{}_enable", id)}
+                                    id={format!("{}_enabled", id)}
                                     name="enabled"
-                                    value="true"
                                     checked=enabled
                                 />
-                                <label for={format!("{}_enable", id)}>
-                                    <strong>"Activer ce plugin"</strong>
+                                <label for={format!("{}_enabled", id)}>
+                                    <strong>{enable_label}</strong>
                                 </label>
                             </div>
                         </div>
@@ -158,10 +181,12 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                             {rendered_fields}
                         </div>
 
-                        <button type="submit" class="btn btn-primary btn-save">
-                            <span aria-hidden="true">"✓ "</span>
-                            "Enregistrer la configuration"
-                        </button>
+                        <div class="plugin-actions">
+                            <button type="submit" class="btn btn-primary btn-save">
+                                <span aria-hidden="true">"💾 "</span>
+                                {save_btn_label}
+                            </button>
+                        </div>
                     </form>
                 </div>
             }
@@ -169,11 +194,11 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
         .collect::<Vec<_>>();
 
     view! {
-        <html lang="fr">
+        <html lang={lang.as_str()}>
             <head>
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-                <title>"Configuration des Plugins • Material Design 3"</title>
+                <title>{page_title}</title>
                 <style>
                     {r#"
                     :root {
@@ -209,7 +234,6 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                         --accent-hover: #b8d3ff;
                         --accent-subtle: rgba(168, 199, 250, 0.14);
                         --accent-border: rgba(168, 199, 250, 0.32);
-                        --success: #10b981;
 
                         --radius-xs: 4px;
                         --radius-sm: 8px;
@@ -220,7 +244,6 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
 
                         --elevation-1: 0 1px 3px 1px rgba(0, 0, 0, 0.15), 0 1px 2px 0 rgba(0, 0, 0, 0.3);
                         --elevation-2: 0 2px 6px 2px rgba(0, 0, 0, 0.15), 0 1px 2px 0 rgba(0, 0, 0, 0.3);
-                        --elevation-3: 0 4px 8px 3px rgba(0, 0, 0, 0.15), 0 1px 3px 0 rgba(0, 0, 0, 0.3);
 
                         --font: Roboto, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
                     }
@@ -230,15 +253,18 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                         padding: 0;
                     }
                     body {
+                        background-color: var(--bg-primary);
+                        color: var(--text-primary);
                         font-family: var(--font);
-                        background-color: var(--md-sys-color-surface);
-                        color: var(--md-sys-color-on-surface);
-                        line-height: 1.5;
                         padding: 1.5rem;
-                        -webkit-font-smoothing: antialiased;
+                        line-height: 1.5;
+                        min-height: 100vh;
+                        display: flex;
+                        flex-direction: column;
                     }
                     button:focus-visible,
                     input:focus-visible,
+                    select:focus-visible,
                     textarea:focus-visible,
                     a:focus-visible {
                         outline: 2px solid var(--md-sys-color-primary);
@@ -247,85 +273,91 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                     .container {
                         max-width: 900px;
                         margin: 0 auto;
+                        width: 100%;
+                        display: flex;
+                        flex-direction: column;
+                        gap: 1.25rem;
                     }
                     .header {
                         display: flex;
                         justify-content: space-between;
                         align-items: center;
-                        margin-bottom: 2rem;
-                        padding-bottom: 1.25rem;
-                        border-bottom: 1px solid var(--md-sys-color-outline-variant);
-                        flex-wrap: wrap;
                         gap: 1rem;
+                        padding-bottom: 0.75rem;
+                        border-bottom: 1px solid var(--md-sys-color-outline-variant);
                     }
                     .brand-title {
-                        font-size: 1.45rem;
+                        font-size: 1.35rem;
                         font-weight: 800;
-                        color: var(--md-sys-color-on-surface);
                         letter-spacing: -0.025em;
+                    }
+                    .header-actions {
+                        display: flex;
+                        align-items: center;
+                        gap: 0.5rem;
                     }
                     .settings-nav-tabs {
                         display: flex;
                         gap: 0.5rem;
-                        margin-bottom: 1.75rem;
                         border-bottom: 1px solid var(--md-sys-color-outline-variant);
                         padding-bottom: 0.5rem;
+                        overflow-x: auto;
+                        -webkit-overflow-scrolling: touch;
                     }
                     .tab-item {
                         display: inline-flex;
                         align-items: center;
                         gap: 0.5rem;
-                        padding: 0.65rem 1.25rem;
-                        font-size: 0.95rem;
-                        font-weight: 600;
-                        color: var(--md-sys-color-on-surface-variant);
-                        text-decoration: none;
+                        padding: 0.5rem 1rem;
                         border-radius: var(--radius-full);
+                        font-size: 0.875rem;
+                        font-weight: 600;
+                        text-decoration: none;
+                        color: var(--text-secondary);
+                        background: transparent;
+                        border: 1px solid transparent;
+                        transition: all 0.2s;
                         min-height: 44px;
-                        transition: all 0.2s cubic-bezier(0.2, 0, 0, 1);
+                        white-space: nowrap;
                     }
                     .tab-item:hover {
-                        color: var(--md-sys-color-on-surface);
-                        background: var(--md-sys-color-surface-container-high);
+                        background: var(--md-sys-color-surface-container);
+                        color: var(--text-primary);
                     }
                     .tab-item.active {
-                        color: var(--md-sys-color-on-primary);
-                        background: var(--md-sys-color-primary);
+                        background: var(--md-sys-color-secondary-container);
+                        color: var(--md-sys-color-on-secondary-container);
+                        border-color: var(--accent-border);
                     }
                     .btn {
+                        min-height: 44px;
+                        padding: 0.55rem 1.15rem;
+                        border-radius: var(--radius-full);
+                        font-size: 0.875rem;
+                        font-weight: 600;
+                        font-family: inherit;
+                        cursor: pointer;
                         display: inline-flex;
                         align-items: center;
                         justify-content: center;
                         gap: 0.5rem;
-                        font-family: inherit;
-                        font-size: 0.875rem;
-                        font-weight: 600;
-                        line-height: 1;
-                        border-radius: var(--radius-full);
-                        min-height: 44px;
-                        padding: 0.625rem 1.35rem;
-                        cursor: pointer;
+                        border: none;
                         text-decoration: none;
-                        border: 1px solid transparent;
-                        transition: all 0.2s cubic-bezier(0.2, 0, 0, 1);
-                        white-space: nowrap;
+                        transition: all 0.2s;
                     }
                     .btn-primary {
                         background: var(--md-sys-color-primary);
                         color: var(--md-sys-color-on-primary);
-                        border-color: var(--md-sys-color-primary);
                         box-shadow: var(--elevation-1);
                     }
                     .btn-primary:hover {
                         background: var(--accent-hover);
-                        border-color: var(--accent-hover);
                         box-shadow: var(--elevation-2);
-                        transform: translateY(-1px);
                     }
                     .btn-ghost {
                         background: var(--md-sys-color-surface-container-high);
-                        color: var(--md-sys-color-on-surface);
-                        border-color: var(--md-sys-color-outline-variant);
+                        color: var(--text-primary);
+                        border: 1px solid var(--md-sys-color-outline-variant);
                     }
                     .btn-ghost:hover {
                         border-color: var(--md-sys-color-primary);
@@ -335,26 +367,25 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                         background: var(--md-sys-color-surface-container-low);
                         border: 1px solid var(--md-sys-color-outline-variant);
                         border-radius: var(--radius-lg);
-                        padding: 1.75rem;
-                        margin-bottom: 2rem;
+                        padding: 1.5rem;
+                        margin-bottom: 1.5rem;
                         box-shadow: var(--elevation-1);
                     }
                     .plugin-header {
-                        margin-bottom: 1.25rem;
-                        padding-bottom: 1rem;
+                        margin-bottom: 1rem;
+                        padding-bottom: 0.75rem;
                         border-bottom: 1px solid var(--md-sys-color-outline-variant);
                     }
                     .plugin-title-row {
                         display: flex;
                         align-items: center;
                         gap: 0.75rem;
-                        margin-bottom: 0.35rem;
+                        margin-bottom: 0.25rem;
                     }
                     .plugin-name {
-                        font-size: 1.25rem;
+                        font-size: 1.15rem;
                         font-weight: 700;
-                        color: var(--md-sys-color-on-surface);
-                        letter-spacing: -0.015em;
+                        color: var(--text-primary);
                     }
                     .plugin-version {
                         font-size: 0.75rem;
@@ -364,27 +395,26 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                         padding: 0.2rem 0.6rem;
                         border-radius: var(--radius-full);
                         font-weight: 700;
-                        letter-spacing: 0.05em;
                     }
                     .plugin-author {
-                        font-size: 0.85rem;
-                        color: var(--md-sys-color-outline);
-                        margin-bottom: 0.5rem;
+                        font-size: 0.8rem;
+                        color: var(--text-muted);
+                        margin-bottom: 0.35rem;
                     }
                     .plugin-desc {
-                        font-size: 0.95rem;
-                        color: var(--md-sys-color-on-surface-variant);
-                        line-height: 1.5;
+                        font-size: 0.9rem;
+                        color: var(--text-secondary);
+                        line-height: 1.45;
                         max-width: 65ch;
                     }
                     .plugin-toggle {
-                        margin-bottom: 1.25rem;
+                        margin-bottom: 1rem;
                     }
                     .checkbox-wrapper {
                         display: flex;
                         align-items: center;
                         gap: 0.6rem;
-                        font-size: 1rem;
+                        font-size: 0.95rem;
                     }
                     .checkbox-wrapper input[type="checkbox"] {
                         width: 20px;
@@ -393,24 +423,25 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                         cursor: pointer;
                     }
                     .form-group {
-                        margin-bottom: 1rem;
+                        margin-bottom: 0.85rem;
                     }
                     .form-group label {
                         display: block;
-                        font-size: 0.875rem;
+                        font-size: 0.85rem;
                         font-weight: 600;
-                        margin-bottom: 0.35rem;
-                        color: var(--md-sys-color-on-surface);
+                        margin-bottom: 0.25rem;
+                        color: var(--text-primary);
                     }
                     .form-control {
                         width: 100%;
-                        padding: 0.75rem;
+                        padding: 0.65rem 0.85rem;
                         background: var(--md-sys-color-surface-container);
                         border: 1px solid var(--md-sys-color-outline-variant);
                         border-radius: var(--radius-sm);
-                        color: var(--md-sys-color-on-surface);
+                        color: var(--text-primary);
                         font-size: 1rem;
                         font-family: inherit;
+                        min-height: 44px;
                         transition: border-color 0.2s, box-shadow 0.2s;
                     }
                     .form-control:focus {
@@ -420,24 +451,18 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                     }
                     .form-control.textarea {
                         resize: vertical;
-                        min-height: 80px;
-                        line-height: 1.5;
+                        min-height: 75px;
                     }
                     .field-desc {
                         display: block;
-                        font-size: 0.8rem;
-                        color: var(--md-sys-color-outline);
-                        margin-top: 0.25rem;
-                        max-width: 65ch;
+                        font-size: 0.775rem;
+                        color: var(--text-muted);
+                        margin-top: 0.2rem;
                     }
-                    .btn-save {
-                        width: 100%;
-                        margin-top: 0.5rem;
-                    }
-                    @media (min-width: 640px) {
-                        .btn-save {
-                            width: auto;
-                        }
+                    .plugin-actions {
+                        margin-top: 1rem;
+                        display: flex;
+                        justify-content: flex-end;
                     }
                     @media (max-width: 640px) {
                         body {
@@ -447,11 +472,8 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                             flex-direction: column;
                             align-items: stretch;
                         }
-                        .btn-back {
-                            width: 100%;
-                        }
-                        .form-control {
-                            font-size: 1rem;
+                        .header-actions {
+                            justify-content: space-between;
                         }
                     }
                     "#}
@@ -460,25 +482,35 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
             <body>
                 <div class="container">
                     <header class="header">
-                        <h1 class="brand-title">"⚙️ Paramètres"</h1>
-                        <a href="/" class="btn btn-ghost btn-back">
-                            <span aria-hidden="true">"← "</span>
-                            <span>"Retour au Catalogue"</span>
-                        </a>
+                        <h1 class="brand-title">"⚙️ " {brand_title}</h1>
+                        <div class="header-actions">
+                            <a
+                                href={format!("/set-language?lang={}&return_to=/settings/plugins", lang.toggle().as_str())}
+                                class="btn btn-ghost"
+                                title={if lang == Language::Fr { "Switch to English" } else { "Passer en Français" }}
+                            >
+                                <span aria-hidden="true">"🌐 "</span>
+                                <span>{lang.toggle_label()}</span>
+                            </a>
+                            <a href="/" class="btn btn-ghost">
+                                <span aria-hidden="true">"← "</span>
+                                <span>{lang.reader_back()}</span>
+                            </a>
+                        </div>
                     </header>
 
-                    <nav class="settings-nav-tabs" aria-label="Sections des paramètres">
+                    <nav class="settings-nav-tabs" aria-label={lang.settings()}>
                         <a href="/settings/devices" class="tab-item">
-                            <span aria-hidden="true">"📱"</span>
-                            <span>"Mes Liseuses"</span>
+                            <span aria-hidden="true">"📱 "</span>
+                            <span>{lang.tab_devices()}</span>
                         </a>
                         <a href="/settings/smtp" class="tab-item">
-                            <span aria-hidden="true">"✉️"</span>
-                            <span>"Configuration Email / SMTP"</span>
+                            <span aria-hidden="true">"✉️ "</span>
+                            <span>{lang.tab_smtp()}</span>
                         </a>
                         <a href="/settings/plugins" class="tab-item active">
-                            <span aria-hidden="true">"🔌"</span>
-                            <span>"Plugins"</span>
+                            <span aria-hidden="true">"🔌 "</span>
+                            <span>{lang.tab_plugins()}</span>
                         </a>
                     </nav>
 

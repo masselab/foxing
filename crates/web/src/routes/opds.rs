@@ -31,6 +31,7 @@ pub async fn root_opds_catalog(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(query): Query<OpdsRootQuery>,
+    lang: crate::i18n::Language,
 ) -> Result<Response, AppError> {
     if let Err(DomainError::AuthenticationError(_)) = authenticate_request(&headers, &state).await {
         return Ok(unauthorized_response());
@@ -48,7 +49,7 @@ pub async fn root_opds_catalog(
     let wants_html = !wants_xml && accept.contains("text/html");
 
     if wants_html {
-        return render_opds_portal(state).await;
+        return render_opds_portal(state, lang).await;
     }
 
     let xml = state
@@ -63,20 +64,21 @@ pub async fn root_opds_catalog(
 pub async fn kindle_portal(
     State(state): State<AppState>,
     headers: HeaderMap,
+    lang: crate::i18n::Language,
 ) -> Result<Response, AppError> {
     if let Err(DomainError::AuthenticationError(_)) = authenticate_request(&headers, &state).await {
         return Ok(unauthorized_response());
     }
-    render_opds_portal(state).await
+    render_opds_portal(state, lang).await
 }
 
-async fn render_opds_portal(state: AppState) -> Result<Response, AppError> {
+async fn render_opds_portal(state: AppState, lang: crate::i18n::Language) -> Result<Response, AppError> {
     let books = state
         .search_books_use_case
         .execute(None, None, None)
         .await?;
     let html = view! {
-        <OpdsPortalPage books=books />
+        <OpdsPortalPage books=books lang=lang />
     }
     .to_html();
     Ok(Html(html).into_response())

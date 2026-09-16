@@ -1,8 +1,12 @@
+use crate::i18n::Language;
 use domain::BookSummary;
 use leptos::prelude::*;
 
 #[component]
-pub fn BookModal(book: BookSummary) -> impl IntoView {
+pub fn BookModal(
+    book: BookSummary,
+    #[prop(default = Language::Fr)] lang: Language,
+) -> impl IntoView {
     let modal_id = format!("modal-{}", book.id);
     let title = book.title.clone();
     let author = book.author_name.clone();
@@ -25,6 +29,14 @@ pub fn BookModal(book: BookSummary) -> impl IntoView {
         .into_any()
     };
 
+    let read_word = lang.read();
+    let dl_word = lang.download();
+    let opt_word = lang.optimize();
+    let send_word = lang.send_to_device();
+    let edit_word = lang.edit();
+    let save_word = lang.save();
+    let cancel_word = lang.cancel();
+
     let action_links = book
         .file_ids
         .iter()
@@ -33,38 +45,38 @@ pub fn BookModal(book: BookSummary) -> impl IntoView {
             let read_url = format!("/reader/{file_id}");
             let download_url = format!("/api/books/{file_id}/download");
             let label = format.to_string();
-            let read_aria = format!("Lire {} en ligne au format {}", title, label);
-            let dl_aria = format!("Télécharger {} au format {}", title, label);
-            let send_aria = format!("Envoyer {} vers une liseuse", title);
+            let read_aria = format!("{} {} ({})", read_word, title, label);
+            let dl_aria = format!("{} {} ({})", dl_word, title, label);
+            let send_aria = format!("{} {}", send_word, title);
             let escaped_title = title.replace('\'', "\\'");
             view! {
                 <div class="modal-file-action-row" style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
                     <a href={read_url} class="btn btn-primary btn-read-modal" aria-label={read_aria}>
                         <span aria-hidden="true">"📖 "</span>
-                        {format!("Lire ({label})")}
+                        {format!("{} ({})", read_word, label)}
                     </a>
                     <a href={download_url} class="btn btn-ghost btn-download-modal" download aria-label={dl_aria}>
                         <span aria-hidden="true">"📥 "</span>
-                        {format!("Télécharger ({label})")}
+                        {format!("{} ({})", dl_word, label)}
                     </a>
                     <button
                         type="button"
                         class="btn btn-ghost btn-sm btn-compress-modal"
                         onclick={format!("compressBookFile('{file_id}', this)")}
-                        title="Optimiser et réduire la taille"
+                        title={opt_word}
                     >
                         <span aria-hidden="true">"🗜️ "</span>
-                        "Optimiser"
+                        {opt_word}
                     </button>
                     <button
                         type="button"
                         class="btn btn-ghost btn-sm btn-send-modal"
                         onclick={format!("sendBookToDevice('{file_id}', '{escaped_title}', this)")}
                         aria-label={send_aria}
-                        title="Envoyer vers une liseuse Kindle ou Kobo"
+                        title={send_word}
                     >
                         <span aria-hidden="true">"📱 "</span>
-                        "Liseuse"
+                        {send_word}
                     </button>
                 </div>
             }
@@ -74,7 +86,7 @@ pub fn BookModal(book: BookSummary) -> impl IntoView {
     let description_view = if let Some(ref desc) = book.description {
         view! {
             <div class="modal-synopsis">
-                <h4>"Résumé"</h4>
+                <h4>{lang.synopsis_label()}</h4>
                 <p class="synopsis-text">{desc.clone()}</p>
             </div>
         }
@@ -82,7 +94,7 @@ pub fn BookModal(book: BookSummary) -> impl IntoView {
     } else {
         view! {
             <div class="modal-synopsis modal-synopsis-empty">
-                <p>"Aucun résumé disponible pour cet ebook."</p>
+                <p>{lang.synopsis_empty()}</p>
             </div>
         }
         .into_any()
@@ -100,18 +112,18 @@ pub fn BookModal(book: BookSummary) -> impl IntoView {
                             type="button"
                             class="btn btn-ghost btn-sm btn-edit-toggle"
                             onclick={format!("toggleBookEdit('{}')", book.id)}
-                            aria-label="Modifier les métadonnées"
-                            title="Modifier le titre, l'auteur ou le résumé"
+                            aria-label={edit_word}
+                            title={edit_word}
                         >
                             <span aria-hidden="true">"✏️ "</span>
-                            "Éditer"
+                            {edit_word}
                         </button>
                         <button
                             type="button"
                             class="btn-modal-close"
                             onclick={close_script}
-                            aria-label="Fermer la fiche détaillée"
-                            title="Fermer (Échap)"
+                            aria-label={lang.close()}
+                            title={lang.close()}
                         >
                             <span aria-hidden="true">"✕"</span>
                             <kbd class="kbd-hint">"Échap"</kbd>
@@ -125,11 +137,11 @@ pub fn BookModal(book: BookSummary) -> impl IntoView {
                     <div class="modal-info">
                         <div id={format!("modal-view-{}", book.id)} class="modal-view-pane">
                             <p class="modal-meta">
-                                <span class="meta-label">"Auteur : "</span>
+                                <span class="meta-label">{lang.author_label()}</span>
                                 <span class="meta-value">{author.clone()}</span>
                             </p>
                             <p class="modal-meta">
-                                <span class="meta-label">"Ajouté le : "</span>
+                                <span class="meta-label">{lang.added_label()}</span>
                                 <span class="meta-value">{date_str}</span>
                             </p>
                             {description_view}
@@ -139,7 +151,7 @@ pub fn BookModal(book: BookSummary) -> impl IntoView {
                         </div>
                         <div id={format!("modal-edit-{}", book.id)} class="modal-edit-pane" style="display: none; flex-direction: column; gap: 0.85rem;">
                             <div class="form-group" style="display: flex; flex-direction: column; gap: 0.35rem;">
-                                <label for={format!("edit-title-{}", book.id)} class="form-label" style="font-size: 0.875rem; font-weight: 600; color: var(--md-sys-color-on-surface-variant);">"Titre :"</label>
+                                <label for={format!("edit-title-{}", book.id)} class="form-label" style="font-size: 0.875rem; font-weight: 600; color: var(--md-sys-color-on-surface-variant);">{lang.title_field()}</label>
                                 <input
                                     type="text"
                                     id={format!("edit-title-{}", book.id)}
@@ -150,7 +162,7 @@ pub fn BookModal(book: BookSummary) -> impl IntoView {
                                 />
                             </div>
                             <div class="form-group" style="display: flex; flex-direction: column; gap: 0.35rem;">
-                                <label for={format!("edit-author-{}", book.id)} class="form-label" style="font-size: 0.875rem; font-weight: 600; color: var(--md-sys-color-on-surface-variant);">"Auteur :"</label>
+                                <label for={format!("edit-author-{}", book.id)} class="form-label" style="font-size: 0.875rem; font-weight: 600; color: var(--md-sys-color-on-surface-variant);">{lang.author_field()}</label>
                                 <input
                                     type="text"
                                     id={format!("edit-author-{}", book.id)}
@@ -161,7 +173,7 @@ pub fn BookModal(book: BookSummary) -> impl IntoView {
                                 />
                             </div>
                             <div class="form-group" style="display: flex; flex-direction: column; gap: 0.35rem;">
-                                <label for={format!("edit-desc-{}", book.id)} class="form-label" style="font-size: 0.875rem; font-weight: 600; color: var(--md-sys-color-on-surface-variant);">"Résumé :"</label>
+                                <label for={format!("edit-desc-{}", book.id)} class="form-label" style="font-size: 0.875rem; font-weight: 600; color: var(--md-sys-color-on-surface-variant);">{lang.synopsis_field()}</label>
                                 <textarea
                                     id={format!("edit-desc-{}", book.id)}
                                     class="search-input"
@@ -177,7 +189,7 @@ pub fn BookModal(book: BookSummary) -> impl IntoView {
                                     style="min-height: 44px;"
                                 >
                                     <span aria-hidden="true">"💾 "</span>
-                                    "Enregistrer"
+                                    {save_word}
                                 </button>
                                 <button
                                     type="button"
@@ -185,7 +197,7 @@ pub fn BookModal(book: BookSummary) -> impl IntoView {
                                     onclick={format!("toggleBookEdit('{}')", book.id)}
                                     style="min-height: 44px;"
                                 >
-                                    "Annuler"
+                                    {cancel_word}
                                 </button>
                             </div>
                         </div>

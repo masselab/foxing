@@ -46,7 +46,7 @@ fn test_leptos_app_layout_ssr_rendering() {
     assert!(html.contains(":focus-visible"));
     assert!(html.contains("@media (prefers-reduced-motion: reduce)"));
     assert!(html.contains("@media (max-width: 640px)"));
-    assert!(html.contains("grid-template-columns: repeat(4, 1fr)"));
+    assert!(html.contains("grid-template-columns: repeat(5, 1fr)"));
     assert!(html.contains("flex-wrap: wrap;"));
     assert!(!html.contains("color: #000;"));
 }

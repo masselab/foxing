@@ -1,3 +1,4 @@
+use crate::i18n::Language;
 use domain::{BookFile, BookFormat, BookSummary, EpubChapter};
 use leptos::prelude::*;
 
@@ -6,6 +7,7 @@ pub fn ReaderPage(
     book: BookSummary,
     file: BookFile,
     initial_chapter: Option<EpubChapter>,
+    #[prop(default = Language::Fr)] lang: Language,
 ) -> impl IntoView {
     let title = book.title.clone();
     let author = book.author_name.clone();
@@ -18,14 +20,14 @@ pub fn ReaderPage(
     let total_pages = initial_chapter.as_ref().map(|c| c.total_pages).unwrap_or(1);
     let initial_content = initial_chapter
         .map(|c| c.html_content)
-        .unwrap_or_else(|| "<p>Chargement du livre...</p>".to_string());
+        .unwrap_or_else(|| "<p>Chargement...</p>".to_string());
 
     view! {
-        <html lang="fr">
+        <html lang={lang.as_str()}>
             <head>
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-                <title>{format!("Lecture : {} • Calibre Reader", title)}</title>
+                <title>{format!("{} • Calibre Reader", title)}</title>
                 <style>
                     {r#"
                     :root {
@@ -261,9 +263,9 @@ pub fn ReaderPage(
             <body>
                 <header class="reader-header">
                     <div class="reader-title-group">
-                        <a href="/" class="btn btn-ghost" aria-label="Retour au catalogue">
+                        <a href="/" class="btn btn-ghost" aria-label={lang.reader_back()}>
                             <span aria-hidden="true">"← "</span>
-                            <span class="btn-reader-back-text">"Bibliothèque"</span>
+                            <span class="btn-reader-back-text">{lang.reader_back()}</span>
                         </a>
                         <div class="reader-heading">
                             <h1 class="reader-book-title">{title}</h1>
@@ -273,28 +275,28 @@ pub fn ReaderPage(
                     <div class="reader-controls">
                         {if !is_pdf {
                             view! {
-                                <button type="button" id="prev-btn" class="btn btn-ghost" aria-label="Chapitre précédent" title="Précédent (Flèche gauche)">"←"</button>
+                                <button type="button" id="prev-btn" class="btn btn-ghost" aria-label={lang.reader_prev()} title={lang.reader_prev()}>"←"</button>
                                 <span id="chapter-label" class="chapter-indicator">{format!("{} / {}", initial_page + 1, total_pages)}</span>
-                                <button type="button" id="next-btn" class="btn btn-ghost" aria-label="Chapitre suivant" title="Suivant (Flèche droite)">"→"</button>
-                                <button type="button" id="theme-btn" class="btn btn-ghost" aria-label="Changer de thème" title="Thème (Sombre / Sépia / Clair)">"🎨"</button>
-                                <button type="button" id="zoom-out-btn" class="btn btn-ghost" aria-label="Diminuer la police">"A-"</button>
-                                <button type="button" id="zoom-in-btn" class="btn btn-ghost" aria-label="Agrandir la police">"A+"</button>
+                                <button type="button" id="next-btn" class="btn btn-ghost" aria-label={lang.reader_next()} title={lang.reader_next()}>"→"</button>
+                                <button type="button" id="theme-btn" class="btn btn-ghost" aria-label="Theme" title="Theme">"🎨"</button>
+                                <button type="button" id="zoom-out-btn" class="btn btn-ghost" aria-label="A-">"A-"</button>
+                                <button type="button" id="zoom-in-btn" class="btn btn-ghost" aria-label="A+">"A+"</button>
                             }.into_any()
                         } else {
                             view! {
-                                <span class="chapter-indicator">"Document PDF"</span>
+                                <span class="chapter-indicator">"PDF"</span>
                             }.into_any()
                         }}
-                        <a href={download_url} class="btn btn-primary" download aria-label="Télécharger le fichier">
+                        <a href={download_url} class="btn btn-primary" download aria-label={lang.download()}>
                             <span aria-hidden="true">"📥"</span>
-                            <span class="btn-reader-dl-text">" Télécharger"</span>
+                            <span class="btn-reader-dl-text">{format!(" {}", lang.download())}</span>
                         </a>
                     </div>
                 </header>
                 <main class="reader-main">
                     {if is_pdf {
                         view! {
-                            <iframe src={stream_url} class="pdf-viewer-frame" title="Lecteur PDF"></iframe>
+                            <iframe src={stream_url} class="pdf-viewer-frame" title="PDF Viewer"></iframe>
                         }.into_any()
                     } else {
                         view! {
@@ -306,14 +308,14 @@ pub fn ReaderPage(
                 </main>
                 {(!is_pdf).then(|| {
                     view! {
-                        <nav class="reader-bottom-bar" aria-label="Navigation mobile des chapitres">
-                            <button type="button" id="prev-bottom-btn" class="btn btn-ghost" aria-label="Chapitre précédent" style="min-height: 44px; padding: 0.5rem 1rem; flex: 1;">
+                        <nav class="reader-bottom-bar" aria-label="Navigation">
+                            <button type="button" id="prev-bottom-btn" class="btn btn-ghost" aria-label={lang.reader_prev()} style="min-height: 44px; padding: 0.5rem 1rem; flex: 1;">
                                 <span aria-hidden="true">"← "</span>
-                                "Précédent"
+                                {lang.reader_prev()}
                             </button>
                             <span id="chapter-label-bottom" class="chapter-indicator" style="white-space: nowrap;">{format!("{} / {}", initial_page + 1, total_pages)}</span>
-                            <button type="button" id="next-bottom-btn" class="btn btn-primary" aria-label="Chapitre suivant" style="min-height: 44px; padding: 0.5rem 1rem; flex: 1;">
-                                "Suivant"
+                            <button type="button" id="next-bottom-btn" class="btn btn-primary" aria-label={lang.reader_next()} style="min-height: 44px; padding: 0.5rem 1rem; flex: 1;">
+                                {lang.reader_next()}
                                 <span aria-hidden="true">" →"</span>
                             </button>
                         </nav>

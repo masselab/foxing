@@ -2,6 +2,7 @@ use crate::components::auth_modal::AuthModal;
 use crate::components::device_picker_modal::DevicePickerModal;
 use crate::components::book_grid::BookGrid;
 use crate::components::search_bar::SearchBar;
+use crate::i18n::Language;
 use domain::BookSummary;
 use leptos::prelude::*;
 
@@ -39,6 +40,7 @@ pub fn AppLayout(
     #[prop(default = None)] query: Option<String>,
     #[prop(default = None)] current_format: Option<String>,
     #[prop(default = None)] current_sort: Option<String>,
+    #[prop(default = Language::Fr)] lang: Language,
 ) -> impl IntoView {
     let active_format = current_format.as_deref().unwrap_or("all");
     let active_sort = current_sort.as_deref().unwrap_or("recent");
@@ -63,10 +65,11 @@ pub fn AppLayout(
         "chip"
     };
 
+    let label_all_text = lang.filter_all();
     let label_all = if active_format == "all" || active_format.is_empty() {
-        "✓ Tous"
+        format!("✓ {label_all_text}")
     } else {
-        "Tous"
+        label_all_text.to_string()
     };
     let label_epub = if active_format == "epub" {
         "✓ EPUB"
@@ -84,12 +87,18 @@ pub fn AppLayout(
     let sort_url_title_desc = make_catalog_url(query.as_deref(), current_format.as_deref(), Some("title_desc"));
     let sort_url_author_asc = make_catalog_url(query.as_deref(), current_format.as_deref(), Some("author_asc"));
 
+    let page_title = if lang == Language::Fr {
+        "Bibliothèque d'Ebooks • Material Design 3"
+    } else {
+        "Ebook Library • Material Design 3"
+    };
+
     view! {
-        <html lang="fr">
+        <html lang={lang.as_str()}>
             <head>
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-                <title>"Bibliothèque d'Ebooks • Material Design 3"</title>
+                <title>{page_title}</title>
                 <script>
                     {r#"
                     (function() {
@@ -993,8 +1002,8 @@ pub fn AppLayout(
                         }
                         .header-actions {
                             display: grid;
-                            grid-template-columns: repeat(4, 1fr);
-                            gap: 0.5rem;
+                            grid-template-columns: repeat(5, 1fr);
+                            gap: 0.35rem;
                             width: 100%;
                         }
                         .btn-upload-trigger {
@@ -1006,8 +1015,8 @@ pub fn AppLayout(
                         }
                         .btn-settings {
                             min-height: 48px;
-                            padding: 0.5rem 0.25rem;
-                            font-size: 0.75rem;
+                            padding: 0.5rem 0.15rem;
+                            font-size: 0.7rem;
                             flex-direction: column;
                             gap: 0.25rem;
                             justify-content: center;
@@ -1150,22 +1159,22 @@ pub fn AppLayout(
                 >
                     <div class="dropzone-modal">
                         <span class="dropzone-icon" aria-hidden="true">"📥"</span>
-                        <h3 class="dropzone-title">"Déposez vos ebooks ici"</h3>
-                        <p class="dropzone-desc">"Formats EPUB ou PDF acceptés • Importation automatique"</p>
-                        <span class="dropzone-pill">"Relâchez pour ajouter à votre bibliothèque"</span>
+                        <h3 class="dropzone-title">{if lang == Language::Fr { "Déposez vos ebooks ici" } else { "Drop your ebooks here" }}</h3>
+                        <p class="dropzone-desc">{if lang == Language::Fr { "Formats EPUB ou PDF acceptés • Importation automatique" } else { "EPUB or PDF formats accepted • Automatic import" }}</p>
+                        <span class="dropzone-pill">{if lang == Language::Fr { "Relâchez pour ajouter à votre bibliothèque" } else { "Release to add to your library" }}</span>
                     </div>
                 </div>
-                <AuthModal />
-                <DevicePickerModal />
+                <AuthModal lang=lang />
+                <DevicePickerModal lang=lang />
                 <div class="container">
                     <header>
                         <div class="brand-row">
-                            <a href="/" class="brand-link" aria-label="Accueil Ebook Server">
+                            <a href="/" class="brand-link" aria-label={if lang == Language::Fr { "Accueil Ebook Server" } else { "Ebook Server Home" }}>
                                 <h1 class="brand">"📚 Ebook Server"</h1>
                             </a>
                         </div>
                         <div class="header-center">
-                            <SearchBar initial_query=query.clone() />
+                            <SearchBar initial_query=query.clone() lang=lang />
                         </div>
                         <div class="header-actions">
                             <form action="/api/books/upload" method="post" enctype="multipart/form-data" class="hidden-form">
@@ -1175,7 +1184,7 @@ pub fn AppLayout(
                                     name="file"
                                     accept=".epub,.pdf"
                                     required
-                                    aria-label="Sélectionner un fichier ebook (EPUB ou PDF)"
+                                    aria-label={if lang == Language::Fr { "Sélectionner un fichier ebook (EPUB ou PDF)" } else { "Select an ebook file (EPUB or PDF)" }}
                                     onchange="if (this.files && this.files.length > 0) this.form.submit()"
                                 />
                             </form>
@@ -1183,74 +1192,86 @@ pub fn AppLayout(
                                 type="button"
                                 class="btn btn-primary btn-upload-trigger"
                                 onclick="document.getElementById('hidden-file-input').click()"
-                                aria-label="Ajouter un livre (EPUB ou PDF)"
-                                title="Formats acceptés : EPUB, PDF"
+                                aria-label={lang.add_book()}
+                                title={if lang == Language::Fr { "Formats acceptés : EPUB, PDF" } else { "Accepted formats: EPUB, PDF" }}
                             >
                                 <span aria-hidden="true">"＋"</span>
-                                <span>"Ajouter un livre"</span>
+                                <span>{lang.add_book()}</span>
                             </button>
-                            <a href="/settings/devices" class="btn btn-ghost btn-settings" aria-label="Paramètres de l'application et liseuses" title="Liseuses, plugins et configuration">
+                            <a href="/settings/devices" class="btn btn-ghost btn-settings" aria-label={lang.settings()} title={lang.settings()}>
                                 <span aria-hidden="true">"⚙️"</span>
-                                <span>"Paramètres"</span>
+                                <span>{lang.settings()}</span>
                             </a>
-                            <a href="/opds" class="btn btn-ghost btn-settings" aria-label="Synchroniser avec une liseuse Kindle ou OPDS" title="Guide et synchronisation Kindle, Kobo, Moon+ Reader">
+                            <a href="/opds" class="btn btn-ghost btn-settings" aria-label={lang.ereader_kindle()} title={lang.ereader_kindle()}>
                                 <span aria-hidden="true">"📖"</span>
-                                <span>"Liseuse / Kindle"</span>
+                                <span>{lang.ereader_kindle()}</span>
                             </a>
                             <button
                                 type="button"
                                 id="global-auth-btn"
                                 class="btn btn-ghost btn-settings"
                                 onclick="window.openAuthModal()"
-                                aria-label="Espace compte utilisateur"
-                                title="Connexion ou gestion du compte"
+                                aria-label={lang.login()}
+                                title={lang.login()}
                             >
                                 <span id="auth-btn-icon" aria-hidden="true">"👤"</span>
-                                <span id="auth-btn-label">"Connexion"</span>
+                                <span id="auth-btn-label">{lang.login()}</span>
                             </button>
                             <button
                                 type="button"
                                 id="global-theme-toggle"
                                 class="btn btn-ghost btn-settings"
-                                aria-label="Changer de thème visuel"
-                                title="Changer de thème (Sombre / Clair / Noir OLED)"
+                                aria-label={lang.theme()}
+                                title={lang.theme()}
                             >
                                 <span id="theme-toggle-icon" aria-hidden="true">"🎨"</span>
-                                <span id="theme-toggle-label">"Thème"</span>
+                                <span id="theme-toggle-label">{lang.theme()}</span>
                             </button>
+                            <a
+                                href={format!("/set-language?lang={}&return_to=/", lang.toggle().as_str())}
+                                class="btn btn-ghost btn-settings"
+                                aria-label={if lang == Language::Fr { "Passer en Anglais" } else { "Switch to French" }}
+                                title={if lang == Language::Fr { "Passer en Anglais" } else { "Switch to French" }}
+                            >
+                                <span aria-hidden="true">"🌐"</span>
+                                <span>{lang.toggle_label()}</span>
+                            </a>
                         </div>
                     </header>
                     <main>
                         <div class="catalog-controls">
-                            <div class="filter-group" role="group" aria-label="Filtrer par format">
-                                <span class="filter-label">"Format :"</span>
+                            <div class="filter-group" role="group" aria-label={lang.filter_format()}>
+                                <span class="filter-label">{format!("{} :", lang.filter_format())}</span>
                                 <div class="filter-chips">
-                                    <a href={url_all} class={class_all} aria-label="Tous les formats">{label_all}</a>
+                                    <a href={url_all} class={class_all} aria-label={lang.filter_all()}>{label_all}</a>
                                     <a href={url_epub} class={class_epub} aria-label="Format EPUB uniquement">{label_epub}</a>
                                     <a href={url_pdf} class={class_pdf} aria-label="Format PDF uniquement">{label_pdf}</a>
                                 </div>
                             </div>
                             <div class="sort-group">
-                                <label for="sort-select" class="sort-label">"Trier par :"</label>
+                                <label for="sort-select" class="sort-label">{format!("{} :", lang.sort_by())}</label>
                                 <select
                                     id="sort-select"
                                     class="sort-select"
-                                    aria-label="Trier le catalogue"
+                                    aria-label={lang.sort_by()}
                                     onchange="window.location.href = this.value"
                                 >
-                                    <option value={sort_url_recent} selected={active_sort == "recent"}>"Récents"</option>
-                                    <option value={sort_url_title_asc} selected={active_sort == "title_asc"}>"Titre (A-Z)"</option>
-                                    <option value={sort_url_title_desc} selected={active_sort == "title_desc"}>"Titre (Z-A)"</option>
-                                    <option value={sort_url_author_asc} selected={active_sort == "author_asc"}>"Auteur (A-Z)"</option>
+                                    <option value={sort_url_recent} selected={active_sort == "recent"}>{lang.sort_recent()}</option>
+                                    <option value={sort_url_title_asc} selected={active_sort == "title_asc"}>{lang.sort_title_asc()}</option>
+                                    <option value={sort_url_title_desc} selected={active_sort == "title_desc"}>{lang.sort_title_desc()}</option>
+                                    <option value={sort_url_author_asc} selected={active_sort == "author_asc"}>{lang.sort_author_asc()}</option>
                                 </select>
                             </div>
                         </div>
-                        <BookGrid books=books query=query format_filter=current_format />
+                        <BookGrid books=books query=query format_filter=current_format lang=lang />
                     </main>
                     <footer>
-                        <p>"Serveur d'Ebooks léger & réactif • Axum + Leptos"</p>
+                        <p>{lang.footer_text()}</p>
                     </footer>
                 </div>
+                <script>
+                    {format!("window.__CALIBRE_LANG__ = '{}';", lang.as_str())}
+                </script>
                 <script>
                     {r#"
                     (function() {
@@ -1316,6 +1337,7 @@ pub fn AppLayout(
                         }
 
                         function renderBookCard(book) {
+                            var isEn = window.__CALIBRE_LANG__ === 'en';
                             var modalId = 'modal-' + book.id;
                             var title = escapeHtml(book.title);
                             var author = escapeHtml(book.author_name);
@@ -1335,7 +1357,7 @@ pub fn AppLayout(
 
                             var modalCoverHtml = '';
                             if (book.cover_path) {
-                                modalCoverHtml = '<img src="/api/covers/' + book.id + '" alt="Couverture de ' + title + '" class="modal-cover" loading="lazy" />';
+                                modalCoverHtml = '<img src="/api/covers/' + book.id + '" alt="' + (isEn ? 'Cover of ' : 'Couverture de ') + title + '" class="modal-cover" loading="lazy" />';
                             } else {
                                 modalCoverHtml = '<div class="modal-placeholder-cover"><span class="icon" aria-hidden="true">📖</span><span class="format-badge">EBOOK</span></div>';
                             }
@@ -1348,10 +1370,10 @@ pub fn AppLayout(
                                 var format = book.formats[i] || 'EBOOK';
                                 formatBadges += '<span class="card-format-tag">' + format + '</span>';
                                 modalActionLinks += '<div class="modal-file-action-row" style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">' +
-                                    '<a href="/reader/' + fileId + '" class="btn btn-primary btn-read-modal" aria-label="Lire ' + title + ' en ligne"><span aria-hidden="true">📖 </span>Lire (' + format + ')</a>' +
-                                    '<a href="/api/books/' + fileId + '/download" class="btn btn-ghost btn-download-modal" download aria-label="Télécharger ' + title + ' au format ' + format + '"><span aria-hidden="true">📥 </span>Télécharger (' + format + ')</a>' +
-                                    '<button type="button" class="btn btn-ghost btn-sm btn-compress-modal" onclick="compressBookFile(\'' + fileId + '\', this)" title="Optimiser et réduire la taille"><span aria-hidden="true">🗜️ </span>Optimiser</button>' +
-                                    '<button type="button" class="btn btn-ghost btn-sm btn-send-modal" onclick="sendBookToDevice(\'' + fileId + '\', \'' + title.replace(/'/g, "\\'") + '\', this)" title="Envoyer vers une liseuse Kindle ou Kobo"><span aria-hidden="true">📱 </span>Liseuse</button>' +
+                                    '<a href="/reader/' + fileId + '" class="btn btn-primary btn-read-modal" aria-label="' + (isEn ? 'Read ' : 'Lire ') + title + '"><span aria-hidden="true">📖 </span>' + (isEn ? 'Read (' : 'Lire (') + format + ')</a>' +
+                                    '<a href="/api/books/' + fileId + '/download" class="btn btn-ghost btn-download-modal" download aria-label="' + (isEn ? 'Download ' : 'Télécharger ') + title + ' (' + format + ')"><span aria-hidden="true">📥 </span>' + (isEn ? 'Download (' : 'Télécharger (') + format + ')</a>' +
+                                    '<button type="button" class="btn btn-ghost btn-sm btn-compress-modal" onclick="compressBookFile(\'' + fileId + '\', this)" title="' + (isEn ? 'Optimize and reduce size' : 'Optimiser et réduire la taille') + '"><span aria-hidden="true">🗜️ </span>' + (isEn ? 'Optimize' : 'Optimiser') + '</button>' +
+                                    '<button type="button" class="btn btn-ghost btn-sm btn-send-modal" onclick="sendBookToDevice(\'' + fileId + '\', \'' + title.replace(/'/g, "\\'") + '\', this)" title="' + (isEn ? 'Send to e-reader' : 'Envoyer vers une liseuse') + '"><span aria-hidden="true">📱 </span>' + (isEn ? 'E-reader' : 'Liseuse') + '</button>' +
                                     '</div>';
                             }
 
@@ -1360,20 +1382,20 @@ pub fn AppLayout(
                             var cardActionRow = '';
                             if (primaryFileId) {
                                 cardActionRow = '<div class="card-actions">' +
-                                    '<a href="/reader/' + primaryFileId + '" class="btn btn-secondary btn-sm btn-read" aria-label="Lire ' + title + '"><span aria-hidden="true">📖 </span>Lire</a>' +
-                                    '<a href="/api/books/' + primaryFileId + '/download" class="btn btn-secondary btn-sm btn-download" download aria-label="Télécharger ' + title + ' au format ' + primaryFormat + '"><span aria-hidden="true">📥 </span>' + primaryFormat + '</a>' +
+                                    '<a href="/reader/' + primaryFileId + '" class="btn btn-secondary btn-sm btn-read" aria-label="' + (isEn ? 'Read ' : 'Lire ') + title + '"><span aria-hidden="true">📖 </span>' + (isEn ? 'Read' : 'Lire') + '</a>' +
+                                    '<a href="/api/books/' + primaryFileId + '/download" class="btn btn-secondary btn-sm btn-download" download aria-label="' + (isEn ? 'Download ' : 'Télécharger ') + title + ' (' + primaryFormat + ')"><span aria-hidden="true">📥 </span>' + primaryFormat + '</a>' +
                                     '</div>';
                             } else {
                                 cardActionRow = '<div class="card-actions card-actions-single">' +
-                                    '<button type="button" class="btn btn-ghost btn-sm btn-details" onclick="' + modalScript + '" aria-label="Voir les détails de ' + title + '"><span aria-hidden="true">ℹ️ </span>Détails</button>' +
+                                    '<button type="button" class="btn btn-ghost btn-sm btn-details" onclick="' + modalScript + '" aria-label="' + (isEn ? 'Details of ' : 'Voir les détails de ') + title + '"><span aria-hidden="true">ℹ️ </span>' + (isEn ? 'Details' : 'Détails') + '</button>' +
                                     '</div>';
                             }
 
                             var modalDescHtml = '';
                             if (desc) {
-                                modalDescHtml = '<div class="modal-synopsis"><h4>Résumé</h4><p class="synopsis-text">' + desc + '</p></div>';
+                                modalDescHtml = '<div class="modal-synopsis"><h4>' + (isEn ? 'Synopsis' : 'Résumé') + '</h4><p class="synopsis-text">' + desc + '</p></div>';
                             } else {
-                                modalDescHtml = '<div class="modal-synopsis modal-synopsis-empty"><p>Aucun résumé disponible pour cet ebook.</p></div>';
+                                modalDescHtml = '<div class="modal-synopsis modal-synopsis-empty"><p>' + (isEn ? 'No synopsis available.' : 'Aucun résumé disponible pour cet ebook.') + '</p></div>';
                             }
 
                             var dateStr = formatDate(book.created_at);
@@ -1385,7 +1407,7 @@ pub fn AppLayout(
                                 '<div class="book-details">' +
                                     '<div class="card-meta-row">' +
                                         '<div class="card-format-tags">' + formatBadges + '</div>' +
-                                        '<button type="button" class="btn-card-info" onclick="' + modalScript + '" aria-label="Voir la fiche détaillée de ' + title + '" title="Voir la fiche détaillée"><span aria-hidden="true">ℹ️</span></button>' +
+                                        '<button type="button" class="btn-card-info" onclick="' + modalScript + '" aria-label="' + (isEn ? 'Details of ' : 'Voir la fiche détaillée de ') + title + '" title="' + (isEn ? 'Details' : 'Voir la fiche détaillée') + '"><span aria-hidden="true">ℹ️</span></button>' +
                                     '</div>' +
                                     '<h3 class="book-title" title="' + title + '" onclick="' + modalScript + '" style="cursor: pointer;">' + title + '</h3>' +
                                     '<p class="book-author">' + author + '</p>' +
@@ -1397,24 +1419,24 @@ pub fn AppLayout(
                                         '<div class="modal-header">' +
                                             '<h3 class="modal-title">' + title + '</h3>' +
                                             '<div class="modal-header-actions" style="display: flex; align-items: center; gap: 0.5rem;">' +
-                                                '<button type="button" class="btn btn-ghost btn-sm btn-edit-toggle" onclick="toggleBookEdit(\'' + book.id + '\')" aria-label="Modifier les métadonnées" title="Modifier le titre, l\'auteur ou le résumé"><span aria-hidden="true">✏️ </span>Éditer</button>' +
-                                                '<button type="button" class="btn-modal-close" onclick="' + closeScript + '" aria-label="Fermer la fiche détaillée" title="Fermer (Échap)"><span aria-hidden="true">✕</span><kbd class="kbd-hint">Échap</kbd></button>' +
+                                                '<button type="button" class="btn btn-ghost btn-sm btn-edit-toggle" onclick="toggleBookEdit(\'' + book.id + '\')" aria-label="' + (isEn ? 'Edit metadata' : 'Modifier les métadonnées') + '" title="' + (isEn ? 'Edit' : 'Modifier') + '"><span aria-hidden="true">✏️ </span>' + (isEn ? 'Edit' : 'Éditer') + '</button>' +
+                                                '<button type="button" class="btn-modal-close" onclick="' + closeScript + '" aria-label="' + (isEn ? 'Close' : 'Fermer') + '" title="' + (isEn ? 'Close (Esc)' : 'Fermer (Échap)') + '"><span aria-hidden="true">✕</span><kbd class="kbd-hint">' + (isEn ? 'Esc' : 'Échap') + '</kbd></button>' +
                                             '</div>' +
                                         '</div>' +
                                         '<div class="modal-body">' +
                                             '<div class="modal-media">' + modalCoverHtml + '</div>' +
                                             '<div class="modal-info">' +
                                                 '<div id="modal-view-' + book.id + '" class="modal-view-pane">' +
-                                                    '<p class="modal-meta"><span class="meta-label">Auteur : </span><span class="meta-value">' + author + '</span></p>' +
-                                                    '<p class="modal-meta"><span class="meta-label">Ajouté le : </span><span class="meta-value">' + dateStr + '</span></p>' +
+                                                    '<p class="modal-meta"><span class="meta-label">' + (isEn ? 'Author : ' : 'Auteur : ') + '</span><span class="meta-value">' + author + '</span></p>' +
+                                                    '<p class="modal-meta"><span class="meta-label">' + (isEn ? 'Added on : ' : 'Ajouté le : ') + '</span><span class="meta-value">' + dateStr + '</span></p>' +
                                                     modalDescHtml +
                                                     '<div class="modal-actions">' + modalActionLinks + '</div>' +
                                                 '</div>' +
                                                 '<div id="modal-edit-' + book.id + '" class="modal-edit-pane" style="display: none; flex-direction: column; gap: 0.85rem;">' +
-                                                    '<div class="form-group" style="display: flex; flex-direction: column; gap: 0.35rem;"><label class="form-label" style="font-size: 0.875rem; font-weight: 600; color: var(--md-sys-color-on-surface-variant);">Titre :</label><input type="text" id="edit-title-' + book.id + '" value="' + title + '" class="search-input" style="width: 100%; border-radius: var(--md-sys-shape-corner-medium); border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); padding: 0.6rem 0.85rem; font-size: 1rem;" required /></div>' +
-                                                    '<div class="form-group" style="display: flex; flex-direction: column; gap: 0.35rem;"><label class="form-label" style="font-size: 0.875rem; font-weight: 600; color: var(--md-sys-color-on-surface-variant);">Auteur :</label><input type="text" id="edit-author-' + book.id + '" value="' + author + '" class="search-input" style="width: 100%; border-radius: var(--md-sys-shape-corner-medium); border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); padding: 0.6rem 0.85rem; font-size: 1rem;" required /></div>' +
-                                                    '<div class="form-group" style="display: flex; flex-direction: column; gap: 0.35rem;"><label class="form-label" style="font-size: 0.875rem; font-weight: 600; color: var(--md-sys-color-on-surface-variant);">Résumé :</label><textarea id="edit-desc-' + book.id + '" class="search-input" rows="4" style="width: 100%; border-radius: var(--md-sys-shape-corner-medium); border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); padding: 0.6rem 0.85rem; font-size: 1rem; resize: vertical;">' + (desc || '') + '</textarea></div>' +
-                                                    '<div class="edit-actions" style="display: flex; gap: 0.75rem; align-items: center; margin-top: 0.5rem;"><button type="button" class="btn btn-primary" onclick="saveBookMetadata(\'' + book.id + '\')" style="min-height: 44px;"><span aria-hidden="true">💾 </span>Enregistrer</button><button type="button" class="btn btn-ghost" onclick="toggleBookEdit(\'' + book.id + '\')" style="min-height: 44px;">Annuler</button></div>' +
+                                                    '<div class="form-group" style="display: flex; flex-direction: column; gap: 0.35rem;"><label class="form-label" style="font-size: 0.875rem; font-weight: 600; color: var(--md-sys-color-on-surface-variant);">' + (isEn ? 'Title :' : 'Titre :') + '</label><input type="text" id="edit-title-' + book.id + '" value="' + title + '" class="search-input" style="width: 100%; border-radius: var(--md-sys-shape-corner-medium); border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); padding: 0.6rem 0.85rem; font-size: 1rem;" required /></div>' +
+                                                    '<div class="form-group" style="display: flex; flex-direction: column; gap: 0.35rem;"><label class="form-label" style="font-size: 0.875rem; font-weight: 600; color: var(--md-sys-color-on-surface-variant);">' + (isEn ? 'Author :' : 'Auteur :') + '</label><input type="text" id="edit-author-' + book.id + '" value="' + author + '" class="search-input" style="width: 100%; border-radius: var(--md-sys-shape-corner-medium); border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); padding: 0.6rem 0.85rem; font-size: 1rem;" required /></div>' +
+                                                    '<div class="form-group" style="display: flex; flex-direction: column; gap: 0.35rem;"><label class="form-label" style="font-size: 0.875rem; font-weight: 600; color: var(--md-sys-color-on-surface-variant);">' + (isEn ? 'Synopsis :' : 'Résumé :') + '</label><textarea id="edit-desc-' + book.id + '" class="search-input" rows="4" style="width: 100%; border-radius: var(--md-sys-shape-corner-medium); border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); padding: 0.6rem 0.85rem; font-size: 1rem; resize: vertical;">' + (desc || '') + '</textarea></div>' +
+                                                    '<div class="edit-actions" style="display: flex; gap: 0.75rem; align-items: center; margin-top: 0.5rem;"><button type="button" class="btn btn-primary" onclick="saveBookMetadata(\'' + book.id + '\')" style="min-height: 44px;"><span aria-hidden="true">💾 </span>' + (isEn ? 'Save' : 'Enregistrer') + '</button><button type="button" class="btn btn-ghost" onclick="toggleBookEdit(\'' + book.id + '\')" style="min-height: 44px;">' + (isEn ? 'Cancel' : 'Annuler') + '</button></div>' +
                                                 '</div>' +
                                             '</div>' +
                                         '</div>' +
@@ -1424,31 +1446,32 @@ pub fn AppLayout(
                         }
 
                         function renderEmptyState(query, format) {
+                            var isEn = window.__CALIBRE_LANG__ === 'en';
                             if (query && query.trim()) {
                                 return '<div class="empty-state" role="status" aria-live="polite">' +
                                     '<span class="empty-icon" aria-hidden="true">🔍</span>' +
-                                    '<h2>Aucun résultat trouvé</h2>' +
-                                    '<p>Aucun ebook ne correspond à votre recherche « ' + escapeHtml(query.trim()) + ' ».</p>' +
+                                    '<h2>' + (isEn ? 'No results found' : 'Aucun résultat trouvé') + '</h2>' +
+                                    '<p>' + (isEn ? ('No ebooks match your search "' + escapeHtml(query.trim()) + '".') : ('Aucun ebook ne correspond à votre recherche « ' + escapeHtml(query.trim()) + ' ».')) + '</p>' +
                                     '<div class="empty-actions">' +
-                                        '<button type="button" class="btn btn-ghost btn-sm" id="reset-search-btn">Réinitialiser la recherche</button>' +
+                                        '<button type="button" class="btn btn-ghost btn-sm" id="reset-search-btn">' + (isEn ? 'Reset search' : 'Réinitialiser la recherche') + '</button>' +
                                     '</div>' +
                                 '</div>';
                             } else if (format && format !== 'all') {
                                 return '<div class="empty-state" role="status" aria-live="polite">' +
                                     '<span class="empty-icon" aria-hidden="true">📂</span>' +
-                                    '<h2>Aucun ebook pour ce format</h2>' +
-                                    '<p>Aucun livre n\'est actuellement disponible au format ' + escapeHtml(format.toUpperCase()) + '.</p>' +
+                                    '<h2>' + (isEn ? 'No ebooks for this format' : 'Aucun ebook pour ce format') + '</h2>' +
+                                    '<p>' + (isEn ? ('No books available in ' + escapeHtml(format.toUpperCase()) + ' format.') : ('Aucun livre n\'est actuellement disponible au format ' + escapeHtml(format.toUpperCase()) + '.')) + '</p>' +
                                     '<div class="empty-actions">' +
-                                        '<a href="/" class="btn btn-ghost btn-sm">Afficher tous les formats</a>' +
+                                        '<a href="/" class="btn btn-ghost btn-sm">' + (isEn ? 'Show all formats' : 'Afficher tous les formats') + '</a>' +
                                     '</div>' +
                                 '</div>';
                             } else {
                                 return '<div class="empty-state" role="status" aria-live="polite">' +
                                     '<span class="empty-icon" aria-hidden="true">📚</span>' +
-                                    '<h2>Votre bibliothèque est vide</h2>' +
-                                    '<p>Téléversez votre premier ebook (EPUB ou PDF) ci-dessus pour démarrer.</p>' +
+                                    '<h2>' + (isEn ? 'Your library is empty' : 'Votre bibliothèque est vide') + '</h2>' +
+                                    '<p>' + (isEn ? 'Upload your first ebook (EPUB or PDF) above to get started.' : 'Téléversez votre premier ebook (EPUB ou PDF) ci-dessus pour démarrer.') + '</p>' +
                                     '<div class="empty-actions">' +
-                                        '<button type="button" class="btn btn-primary" onclick="document.getElementById(\'hidden-file-input\').click()" aria-label="Ajouter un premier ebook"><span aria-hidden="true">＋</span>Ajouter un livre</button>' +
+                                        '<button type="button" class="btn btn-primary" onclick="document.getElementById(\'hidden-file-input\').click()" aria-label="' + (isEn ? 'Add a book' : 'Ajouter un livre') + '"><span aria-hidden="true">＋</span>' + (isEn ? 'Add a book' : 'Ajouter un livre') + '</button>' +
                                     '</div>' +
                                 '</div>';
                             }
@@ -1747,7 +1770,7 @@ pub fn AppLayout(
                                     html += '<label class="device-select-option" style="min-height: 44px;">' +
                                         '<input type="radio" name="target_device_email" value="__custom__" onchange="window.handleDeviceRadioChange(this.value)" />' +
                                         '<div class="device-select-info">' +
-                                            '<span class="device-select-name">✏️ Autre adresse e-mail...</span>' +
+                                            '<span class="device-select-name">' + (isEn ? '✏️ Other email address...' : '✏️ Autre adresse e-mail...') + '</span>' +
                                         '</div>' +
                                     '</label>';
 
@@ -1758,9 +1781,9 @@ pub fn AppLayout(
                                     html += '</div>';
 
                                     html += '<div style="display: flex; gap: 0.75rem; align-items: center; justify-content: space-between; margin-top: 0.5rem; flex-wrap: wrap;">' +
-                                        '<a href="/settings/devices" class="btn btn-ghost" style="font-size: 0.8rem; min-height: 44px;">⚙️ Gérer les liseuses</a>' +
+                                        '<a href="/settings/devices" class="btn btn-ghost" style="font-size: 0.8rem; min-height: 44px;">' + (isEn ? '⚙️ Manage e-readers' : '⚙️ Gérer les liseuses') + '</a>' +
                                         '<button type="button" id="btn-submit-send-device" class="btn btn-primary" style="min-height: 44px;" onclick="window.submitSendToDevice()">' +
-                                            '<span aria-hidden="true">📤 </span>Envoyer vers la liseuse' +
+                                            '<span aria-hidden="true">📤 </span>' + (isEn ? 'Send to e-reader' : 'Envoyer vers la liseuse') +
                                         '</button>' +
                                     '</div>';
 
@@ -1769,16 +1792,16 @@ pub fn AppLayout(
                                     var defaultEmail = localStorage.getItem('calibre-device-email') || '';
                                     var html = '<div class="empty-state-card" style="padding: 1.5rem; text-align: center;">' +
                                         '<span style="font-size: 2.2rem; display: block; margin-bottom: 0.5rem;" aria-hidden="true">📱</span>' +
-                                        '<h4 style="margin-bottom: 0.35rem; color: var(--md-sys-color-on-surface);">Aucune liseuse configurée</h4>' +
+                                        '<h4 style="margin-bottom: 0.35rem; color: var(--md-sys-color-on-surface);">' + (isEn ? 'No e-reader configured' : 'Aucune liseuse configurée') + '</h4>' +
                                         '<p style="font-size: 0.85rem; color: var(--md-sys-color-on-surface-variant); margin-bottom: 1.25rem;">' +
-                                            'Enregistrez vos liseuses dans les Paramètres pour envoyer vos ebooks d\'un simple clic.' +
+                                            (isEn ? 'Save your e-readers in Settings to send ebooks with one click.' : 'Enregistrez vos liseuses dans les Paramètres pour envoyer vos ebooks d\'un simple clic.') +
                                         '</p>' +
-                                        '<a href="/settings/devices" class="btn btn-primary" style="margin-bottom: 1.25rem; min-height: 44px;">⚙️ Configurer mes liseuses</a>' +
+                                        '<a href="/settings/devices" class="btn btn-primary" style="margin-bottom: 1.25rem; min-height: 44px;">' + (isEn ? '⚙️ Configure e-readers' : '⚙️ Configurer mes liseuses') + '</a>' +
                                         '<div style="border-top: 1px solid var(--md-sys-color-outline-variant); padding-top: 1rem; text-align: left;">' +
-                                            '<label for="one-off-device-email" style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.35rem;">Ou envoi ponctuel vers une adresse :</label>' +
+                                            '<label for="one-off-device-email" style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.35rem;">' + (isEn ? 'Or one-time send to address:' : 'Ou envoi ponctuel vers une adresse :') + '</label>' +
                                             '<input type="email" id="one-off-device-email" value="' + defaultEmail + '" class="form-control" placeholder="votre_nom@kindle.com" style="min-height: 44px; font-size: 1rem; margin-bottom: 0.75rem;" />' +
                                             '<button type="button" id="btn-submit-send-device" class="btn btn-secondary" style="width: 100%; min-height: 44px;" onclick="window.submitSendToDevice(true)">' +
-                                                '<span aria-hidden="true">📤 </span>Envoyer à cette adresse' +
+                                                '<span aria-hidden="true">📤 </span>' + (isEn ? 'Send to this address' : 'Envoyer à cette adresse') +
                                             '</button>' +
                                         '</div>' +
                                     '</div>';
@@ -1789,7 +1812,7 @@ pub fn AppLayout(
                                 if (loadingEl) loadingEl.style.display = 'none';
                                 if (contentEl) {
                                     contentEl.style.display = 'flex';
-                                    contentEl.innerHTML = '<div style="color: #fca5a5; font-size: 0.9rem;">Erreur : ' + err.message + '</div>';
+                                    contentEl.innerHTML = '<div style="color: #fca5a5; font-size: 0.9rem;">' + (isEn ? 'Error: ' : 'Erreur : ') + err.message + '</div>';
                                 }
                             });
                     };
@@ -1807,13 +1830,14 @@ pub fn AppLayout(
                     };
 
                     window.submitSendToDevice = function(isOneOff) {
+                        var isEn = window.__CALIBRE_LANG__ === 'en';
                         var email = '';
                         if (isOneOff) {
                             var inp = document.getElementById('one-off-device-email');
                             if (inp) email = inp.value.trim();
                         } else {
                             var checked = document.querySelector('input[name="target_device_email"]:checked');
-                            if (!checked) return alert('Veuillez sélectionner une liseuse');
+                            if (!checked) return alert(isEn ? 'Please select an e-reader' : 'Veuillez sélectionner une liseuse');
                             if (checked.value === '__custom__') {
                                 var customInp = document.getElementById('custom-device-email-input');
                                 if (customInp) email = customInp.value.trim();
@@ -1823,7 +1847,7 @@ pub fn AppLayout(
                         }
 
                         if (!email) {
-                            return alert('Veuillez renseigner une adresse email valide');
+                            return alert(isEn ? 'Please enter a valid email address' : 'Veuillez renseigner une adresse email valide');
                         }
 
                         localStorage.setItem('calibre-device-email', email);
@@ -1833,13 +1857,13 @@ pub fn AppLayout(
 
                         if (btn) {
                             btn.disabled = true;
-                            btn.innerHTML = '<span aria-hidden="true">⏳ </span>Envoi en cours...';
+                            btn.innerHTML = '<span aria-hidden="true">⏳ </span>' + (isEn ? 'Sending...' : 'Envoi en cours...');
                         }
                         if (statusEl) {
                             statusEl.style.display = 'block';
                             statusEl.style.background = 'rgba(168, 199, 250, 0.15)';
                             statusEl.style.color = 'var(--md-sys-color-primary)';
-                            statusEl.innerHTML = '<span aria-hidden="true">⏳ </span>Envoi de l\'ebook vers <strong>' + email + '</strong>...';
+                            statusEl.innerHTML = '<span aria-hidden="true">⏳ </span>' + (isEn ? ('Sending ebook to <strong>' + email + '</strong>...') : ('Envoi de l\'ebook vers <strong>' + email + '</strong>...'));
                         }
 
                         fetch('/api/books/' + currentSendFileId + '/send-to-device', {
@@ -1849,7 +1873,7 @@ pub fn AppLayout(
                         })
                         .then(function(res) {
                             if (!res.ok) {
-                                return res.text().then(function(t) { throw new Error(t || 'Erreur lors de l\'envoi'); });
+                                return res.text().then(function(t) { throw new Error(t || (isEn ? 'Error while sending' : 'Erreur lors de l\'envoi')); });
                             }
                             return res.json();
                         })
@@ -1857,10 +1881,10 @@ pub fn AppLayout(
                             if (statusEl) {
                                 statusEl.style.background = 'rgba(16, 185, 129, 0.15)';
                                 statusEl.style.color = '#86efac';
-                                statusEl.innerHTML = '<span aria-hidden="true">✅ </span>Envoyé avec succès vers <strong>' + email + '</strong> !';
+                                statusEl.innerHTML = '<span aria-hidden="true">✅ </span>' + (isEn ? ('Sent successfully to <strong>' + email + '</strong>!') : ('Envoyé avec succès vers <strong>' + email + '</strong> !'));
                             }
                             if (currentSendBtn) {
-                                currentSendBtn.innerHTML = '<span aria-hidden="true">✅ </span>Envoyé !';
+                                currentSendBtn.innerHTML = '<span aria-hidden="true">✅ </span>' + (isEn ? 'Sent!' : 'Envoyé !');
                                 currentSendBtn.style.color = '#86efac';
                             }
                             setTimeout(function() {
@@ -1871,27 +1895,30 @@ pub fn AppLayout(
                         .catch(function(err) {
                             if (btn) {
                                 btn.disabled = false;
-                                btn.innerHTML = '<span aria-hidden="true">📤 </span>Réessayer l\'envoi';
+                                btn.innerHTML = '<span aria-hidden="true">📤 </span>' + (isEn ? 'Retry sending' : 'Réessayer l\'envoi');
                             }
                             if (statusEl) {
                                 statusEl.style.background = 'rgba(239, 68, 68, 0.15)';
                                 statusEl.style.color = '#fca5a5';
-                                statusEl.innerHTML = '<span aria-hidden="true">❌ </span>Échec : ' + err.message;
+                                statusEl.innerHTML = '<span aria-hidden="true">❌ </span>' + (isEn ? 'Failed: ' : 'Échec : ') + err.message;
                             }
                         });
                     };
 
                     (function() {
+                        var isEn = window.__CALIBRE_LANG__ === 'en';
                         var themeBtn = document.getElementById('global-theme-toggle');
                         if (!themeBtn) return;
                         var themes = ['dark', 'light', 'black'];
-                        var themeLabels = { dark: 'Sombre', light: 'Clair', black: 'OLED' };
+                        var themeLabels = isEn
+                            ? { dark: 'Dark', light: 'Light', black: 'OLED' }
+                            : { dark: 'Sombre', light: 'Clair', black: 'OLED' };
                         var themeIcons = { dark: '🌙', light: '☀️', black: '🌑' };
                         function updateBtn(t) {
                             var icon = document.getElementById('theme-toggle-icon');
                             var label = document.getElementById('theme-toggle-label');
                             if (icon) icon.textContent = themeIcons[t] || '🎨';
-                            if (label) label.textContent = themeLabels[t] || 'Thème';
+                            if (label) label.textContent = themeLabels[t] || (isEn ? 'Theme' : 'Thème');
                         }
                         var initial = localStorage.getItem('calibre-theme') || 'dark';
                         updateBtn(initial);
@@ -1925,6 +1952,7 @@ pub fn AppLayout(
                         };
 
                         function updateAuthFormMode() {
+                            var isEn = window.__CALIBRE_LANG__ === 'en';
                             var title = document.getElementById('auth-modal-title');
                             var submitLabel = document.getElementById('auth-submit-label');
                             var toggleBtn = document.getElementById('auth-toggle-mode-btn');
@@ -1933,25 +1961,36 @@ pub fn AppLayout(
                             if (errBanner) errBanner.style.display = 'none';
 
                             if (isRegisterMode) {
-                                if (title) title.textContent = usersExist ? 'Créer un compte' : 'Initialiser l\'administrateur';
-                                if (submitLabel) submitLabel.textContent = usersExist ? 'Créer le compte' : 'Créer l\'administrateur';
+                                if (title) title.textContent = usersExist
+                                    ? (isEn ? 'Create an account' : 'Créer un compte')
+                                    : (isEn ? 'Initialize Admin' : 'Initialiser l\'administrateur');
+                                if (submitLabel) submitLabel.textContent = usersExist
+                                    ? (isEn ? 'Create account' : 'Créer le compte')
+                                    : (isEn ? 'Create Admin' : 'Créer l\'administrateur');
                                 if (toggleBtn) {
                                     var sp = toggleBtn.querySelector('span');
-                                    if (sp) sp.textContent = 'Se connecter à un compte existant';
+                                    if (sp) sp.textContent = isEn ? 'Sign in to existing account' : 'Se connecter à un compte existant';
                                 }
-                                if (indicator) indicator.textContent = usersExist ? 'Créez un nouveau profil de lecture pour votre bibliothèque.' : 'Aucun utilisateur configuré. Créez le compte administrateur initial.';
+                                if (indicator) indicator.textContent = usersExist
+                                    ? (isEn ? 'Create a new reading profile for your library.' : 'Créez un nouveau profil de lecture pour votre bibliothèque.')
+                                    : (isEn ? 'No users configured. Create the initial administrator account.' : 'Aucun utilisateur configuré. Créez le compte administrateur initial.');
                             } else {
-                                if (title) title.textContent = 'Espace Utilisateur';
-                                if (submitLabel) submitLabel.textContent = 'Se connecter';
+                                if (title) title.textContent = isEn ? 'User Account' : 'Espace Utilisateur';
+                                if (submitLabel) submitLabel.textContent = isEn ? 'Sign in' : 'Se connecter';
                                 if (toggleBtn) {
                                     var sp = toggleBtn.querySelector('span');
-                                    if (sp) sp.textContent = usersExist ? 'Créer un compte' : 'Initialiser l\'administrateur';
+                                    if (sp) sp.textContent = usersExist
+                                        ? (isEn ? 'Create an account' : 'Créer un compte')
+                                        : (isEn ? 'Initialize Admin' : 'Initialiser l\'administrateur');
                                 }
-                                if (indicator) indicator.textContent = 'Connectez-vous pour gérer votre bibliothèque et synchroniser vos liseuses.';
+                                if (indicator) indicator.textContent = isEn
+                                    ? 'Sign in to manage your library and sync your e-readers.'
+                                    : 'Connectez-vous pour gérer votre bibliothèque et synchroniser vos liseuses.';
                             }
                         }
 
                         window.checkAuthStatus = function() {
+                            var isEn = window.__CALIBRE_LANG__ === 'en';
                             fetch('/api/auth/me')
                                 .then(function(r) { return r.json(); })
                                 .then(function(data) {
@@ -1967,9 +2006,13 @@ pub fn AppLayout(
                                         if (loggedOutView) loggedOutView.style.display = 'none';
                                         if (loggedInView) loggedInView.style.display = 'block';
                                         if (displayUser) displayUser.textContent = data.user.username;
-                                        if (displayRole) displayRole.textContent = data.user.role === 'admin' ? 'Administrateur' : 'Membre';
+                                        if (displayRole) displayRole.textContent = data.user.role === 'admin'
+                                            ? (isEn ? 'Administrator' : 'Administrateur')
+                                            : (isEn ? 'Member' : 'Membre');
                                     } else {
-                                        if (btnLabel) btnLabel.textContent = usersExist ? 'Connexion' : 'Initialiser';
+                                        if (btnLabel) btnLabel.textContent = usersExist
+                                            ? (isEn ? 'Sign in' : 'Connexion')
+                                            : (isEn ? 'Initialize' : 'Initialiser');
                                         if (loggedOutView) loggedOutView.style.display = 'block';
                                         if (loggedInView) loggedInView.style.display = 'none';
                                         if (!usersExist) {

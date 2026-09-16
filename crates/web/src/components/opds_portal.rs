@@ -1,8 +1,12 @@
+use crate::i18n::Language;
 use domain::BookSummary;
 use leptos::prelude::*;
 
 #[component]
-pub fn OpdsPortalPage(books: Vec<BookSummary>) -> impl IntoView {
+pub fn OpdsPortalPage(
+    books: Vec<BookSummary>,
+    #[prop(default = Language::Fr)] lang: Language,
+) -> impl IntoView {
     let book_items = books
         .into_iter()
         .map(|book| {
@@ -41,7 +45,7 @@ pub fn OpdsPortalPage(books: Vec<BookSummary>) -> impl IntoView {
 
     view! {
         <!DOCTYPE html>
-        <html lang="fr">
+        <html lang={lang.as_str()}>
             <head>
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />

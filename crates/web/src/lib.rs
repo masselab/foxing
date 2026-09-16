@@ -2,10 +2,12 @@
 
 pub mod components;
 pub mod error;
+pub mod i18n;
 pub mod routes;
 pub mod state;
 
 pub use components::*;
 pub use error::*;
+pub use i18n::*;
 pub use routes::*;
 pub use state::*;
