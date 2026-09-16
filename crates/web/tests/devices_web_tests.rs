@@ -132,6 +132,14 @@ async fn setup_test_app() -> axum::Router {
         plugin_installer,
     ));
 
+    let calibre_importer = Arc::new(infrastructure::import::SqliteCalibreImporter::new(
+        author_repo.clone(),
+        book_repo.clone(),
+        file_repo.clone(),
+        file_storage.clone(),
+    ));
+    let import_calibre_use_case = Arc::new(application::ImportCalibreUseCase::new(calibre_importer));
+
     let state = AppState {
         upload_use_case,
         download_use_case,
@@ -155,6 +163,7 @@ async fn setup_test_app() -> axum::Router {
         get_smtp_config_use_case,
         save_smtp_config_use_case,
         test_smtp_connection_use_case,
+        import_calibre_use_case,
         user_repo,
         file_storage,
         book_repo,

@@ -502,6 +502,10 @@ pub fn DevicesPage(
                             <span aria-hidden="true">"🔌 "</span>
                             <span>{lang.tab_plugins()}</span>
                         </a>
+                        <a href="/settings/import" class="tab-item">
+                            <span aria-hidden="true">"📚 "</span>
+                            <span>{lang.tab_import()}</span>
+                        </a>
                     </nav>
 
                     <main style="display: flex; flex-direction: column; gap: 1.25rem;">

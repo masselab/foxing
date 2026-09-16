@@ -62,7 +62,7 @@ impl FileStorage for MockFileStorage {
     }
 
     async fn get_file_stream(&self, _path: &str) -> Result<StaticByteStream, DomainError> {
-        let empty_stream: BoxStream<'static, Result<Bytes, std::io::Error>> = Box::pin(futures_util::stream::empty());
+        let empty_stream: StaticByteStream = futures_util::stream::empty().boxed();
         Ok(empty_stream)
     }
 

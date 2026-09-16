@@ -16,6 +16,7 @@ pub mod manage_devices;
 pub mod manage_smtp;
 pub mod install_plugin;
 pub mod delete_plugin;
+pub mod import_calibre;
 
 pub use download_book::DownloadBookUseCase;
 pub use get_book_cover::GetBookCoverUseCase;
@@ -37,5 +38,6 @@ pub use manage_smtp::{
 };
 pub use install_plugin::InstallPluginUseCase;
 pub use delete_plugin::DeletePluginUseCase;
+pub use import_calibre::ImportCalibreUseCase;
 
 

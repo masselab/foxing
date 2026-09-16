@@ -6,6 +6,7 @@ pub mod opds;
 pub mod page;
 pub mod plugins;
 pub mod smtp;
+pub mod import;
 
 use crate::state::AppState;
 use axum::routing::{delete, get, patch, post};
@@ -20,6 +21,9 @@ pub fn app_router(state: AppState) -> Router {
         .route("/settings/devices", get(devices::render_devices_settings_page))
         .route("/settings/smtp", get(smtp::render_smtp_settings).post(smtp::handle_save_smtp_form))
         .route("/settings/plugins", get(page::render_settings_page))
+        .route("/settings/import", get(import::render_import_page))
+        .route("/api/import/calibre/path", post(import::import_from_path))
+        .route("/api/import/calibre/upload", post(import::import_from_upload))
         .route("/api/settings/smtp", get(smtp::get_smtp_config_api))
         .route("/api/settings/smtp/test", post(smtp::test_smtp_api))
         .route("/api/devices", get(devices::list_devices).post(devices::create_device_json))
