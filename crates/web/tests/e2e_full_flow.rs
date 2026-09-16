@@ -227,6 +227,11 @@ async fn setup_test_application() -> (Router, TempDir, SqlitePool) {
         delivery_service,
     ));
 
+    let device_repo = Arc::new(infrastructure::sqlite::SqliteDeviceRepository::new(pool.clone())) as Arc<dyn domain::DeviceRepository>;
+    let list_devices_use_case = Arc::new(application::ListDevicesUseCase::new(device_repo.clone()));
+    let create_device_use_case = Arc::new(application::CreateDeviceUseCase::new(device_repo.clone()));
+    let delete_device_use_case = Arc::new(application::DeleteDeviceUseCase::new(device_repo.clone()));
+
     let app_state = AppState {
         upload_use_case,
         download_use_case,
@@ -242,10 +247,14 @@ async fn setup_test_application() -> (Router, TempDir, SqlitePool) {
         authenticate_user_use_case,
         create_user_use_case,
         send_book_to_device_use_case,
+        list_devices_use_case,
+        create_device_use_case,
+        delete_device_use_case,
         user_repo,
         file_storage,
         book_repo,
         file_repo,
+        device_repo,
     };
 
     let router = app_router(app_state);

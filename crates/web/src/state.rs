@@ -1,10 +1,13 @@
 use application::{
-    AuthenticateUserUseCase, CompressBookUseCase, CreateUserUseCase, DownloadBookUseCase,
-    GenerateOpdsFeedUseCase, GetBookCoverUseCase, GetPluginConfigUseCase, ListPluginsUseCase,
-    ReadBookChapterUseCase, SavePluginConfigUseCase, SearchBooksUseCase, SendBookToDeviceUseCase,
+    AuthenticateUserUseCase, CompressBookUseCase, CreateDeviceUseCase, CreateUserUseCase,
+    DeleteDeviceUseCase, DownloadBookUseCase, GenerateOpdsFeedUseCase, GetBookCoverUseCase,
+    GetPluginConfigUseCase, ListDevicesUseCase, ListPluginsUseCase, ReadBookChapterUseCase,
+    SavePluginConfigUseCase, SearchBooksUseCase, SendBookToDeviceUseCase,
     UpdateBookMetadataUseCase, UploadBookUseCase,
 };
-use domain::{BookFileRepository, BookRepository, FileStorage, UserRepository};
+use domain::{
+    BookFileRepository, BookRepository, DeviceRepository, FileStorage, UserRepository,
+};
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -23,8 +26,13 @@ pub struct AppState {
     pub authenticate_user_use_case: Arc<AuthenticateUserUseCase>,
     pub create_user_use_case: Arc<CreateUserUseCase>,
     pub send_book_to_device_use_case: Arc<SendBookToDeviceUseCase>,
+    pub list_devices_use_case: Arc<ListDevicesUseCase>,
+    pub create_device_use_case: Arc<CreateDeviceUseCase>,
+    pub delete_device_use_case: Arc<DeleteDeviceUseCase>,
     pub user_repo: Arc<dyn UserRepository>,
     pub file_storage: Arc<dyn FileStorage>,
     pub book_repo: Arc<dyn BookRepository>,
     pub file_repo: Arc<dyn BookFileRepository>,
+    pub device_repo: Arc<dyn DeviceRepository>,
 }
+

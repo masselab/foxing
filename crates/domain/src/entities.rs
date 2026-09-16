@@ -308,3 +308,91 @@ impl From<&User> for UserPublicProfile {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DeviceKind {
+    Kindle,
+    Kobo,
+    Generic,
+}
+
+impl DeviceKind {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            DeviceKind::Kindle => "kindle",
+            DeviceKind::Kobo => "kobo",
+            DeviceKind::Generic => "generic",
+        }
+    }
+
+    pub fn from_str_lenient(s: &str) -> Self {
+        match s.trim().to_lowercase().as_str() {
+            "kindle" => DeviceKind::Kindle,
+            "kobo" => DeviceKind::Kobo,
+            _ => DeviceKind::Generic,
+        }
+    }
+}
+
+impl std::fmt::Display for DeviceKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DeviceKind::Kindle => write!(f, "Kindle"),
+            DeviceKind::Kobo => write!(f, "Kobo"),
+            DeviceKind::Generic => write!(f, "Générique"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Device {
+    pub id: Uuid,
+    pub name: String,
+    pub email: String,
+    pub kind: DeviceKind,
+    pub created_at: DateTime<Utc>,
+}
+
+impl Device {
+    pub fn new(
+        name: impl Into<String>,
+        email: impl Into<String>,
+        kind: DeviceKind,
+    ) -> Result<Self, DomainError> {
+        let name = name.into().trim().to_string();
+        if name.is_empty() {
+            return Err(DomainError::ValidationError(
+                "Device name cannot be empty".to_string(),
+            ));
+        }
+        if name.len() > 100 {
+            return Err(DomainError::ValidationError(
+                "Device name exceeds 100 characters".to_string(),
+            ));
+        }
+
+        let email = email.into().trim().to_string();
+        if email.len() < 5 || email.len() > 254 {
+            return Err(DomainError::ValidationError(
+                "Device email length must be between 5 and 254 characters".to_string(),
+            ));
+        }
+        let at_pos = email
+            .find('@')
+            .ok_or_else(|| DomainError::ValidationError("Device email must contain '@'".to_string()))?;
+        if !email[at_pos..].contains('.') {
+            return Err(DomainError::ValidationError(
+                "Device email domain must contain a '.'".to_string(),
+            ));
+        }
+
+        Ok(Self {
+            id: Uuid::new_v4(),
+            name,
+            email,
+            kind,
+            created_at: Utc::now(),
+        })
+    }
+}
+
+

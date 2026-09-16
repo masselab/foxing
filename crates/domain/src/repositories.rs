@@ -1,4 +1,6 @@
-use crate::entities::{Author, Book, BookFile, BookFormat, BookSortOrder, BookSummary, User};
+use crate::entities::{
+    Author, Book, BookFile, BookFormat, BookSortOrder, BookSummary, Device, User,
+};
 use crate::errors::DomainError;
 use async_trait::async_trait;
 use uuid::Uuid;
@@ -43,4 +45,13 @@ pub trait UserRepository: Send + Sync {
     async fn list_all(&self) -> Result<Vec<User>, DomainError>;
     async fn count(&self) -> Result<usize, DomainError>;
 }
+
+#[async_trait]
+pub trait DeviceRepository: Send + Sync {
+    async fn list_all(&self) -> Result<Vec<Device>, DomainError>;
+    async fn get_by_id(&self, id: Uuid) -> Result<Option<Device>, DomainError>;
+    async fn insert(&self, device: &Device) -> Result<(), DomainError>;
+    async fn delete(&self, id: Uuid) -> Result<bool, DomainError>;
+}
+
 

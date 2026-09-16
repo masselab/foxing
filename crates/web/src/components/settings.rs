@@ -264,6 +264,34 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
                         color: var(--md-sys-color-on-surface);
                         letter-spacing: -0.025em;
                     }
+                    .settings-nav-tabs {
+                        display: flex;
+                        gap: 0.5rem;
+                        margin-bottom: 1.75rem;
+                        border-bottom: 1px solid var(--md-sys-color-outline-variant);
+                        padding-bottom: 0.5rem;
+                    }
+                    .tab-item {
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 0.5rem;
+                        padding: 0.65rem 1.25rem;
+                        font-size: 0.95rem;
+                        font-weight: 600;
+                        color: var(--md-sys-color-on-surface-variant);
+                        text-decoration: none;
+                        border-radius: var(--radius-full);
+                        min-height: 44px;
+                        transition: all 0.2s cubic-bezier(0.2, 0, 0, 1);
+                    }
+                    .tab-item:hover {
+                        color: var(--md-sys-color-on-surface);
+                        background: var(--md-sys-color-surface-container-high);
+                    }
+                    .tab-item.active {
+                        color: var(--md-sys-color-on-primary);
+                        background: var(--md-sys-color-primary);
+                    }
                     .btn {
                         display: inline-flex;
                         align-items: center;
@@ -432,12 +460,24 @@ pub fn SettingsPage(plugins: Vec<PluginSummary>) -> impl IntoView {
             <body>
                 <div class="container">
                     <header class="header">
-                        <h1 class="brand-title">"⚙️ Configuration des Plugins"</h1>
+                        <h1 class="brand-title">"⚙️ Paramètres"</h1>
                         <a href="/" class="btn btn-ghost btn-back">
                             <span aria-hidden="true">"← "</span>
                             <span>"Retour au Catalogue"</span>
                         </a>
                     </header>
+
+                    <nav class="settings-nav-tabs" aria-label="Sections des paramètres">
+                        <a href="/settings/devices" class="tab-item">
+                            <span aria-hidden="true">"📱"</span>
+                            <span>"Mes Liseuses"</span>
+                        </a>
+                        <a href="/settings/plugins" class="tab-item active">
+                            <span aria-hidden="true">"🔌"</span>
+                            <span>"Plugins"</span>
+                        </a>
+                    </nav>
+
                     <main>
                         {plugin_cards}
                     </main>

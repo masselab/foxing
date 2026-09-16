@@ -1,12 +1,13 @@
 use application::{
-    DownloadBookUseCase, GetBookCoverUseCase, SearchBooksUseCase, UploadBookUseCase,
+    CreateDeviceUseCase, DeleteDeviceUseCase, DownloadBookUseCase, GetBookCoverUseCase,
+    ListDevicesUseCase, SearchBooksUseCase, UploadBookUseCase,
 };
 use async_trait::async_trait;
 use bytes::Bytes;
 use domain::{
     Author, AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository,
-    BookSortOrder, BookSummary, ByteStream, DomainError, ExtractedCover, ExtractedMetadata,
-    FileStorage, MetadataExtractorService, StaticByteStream,
+    BookSortOrder, BookSummary, ByteStream, Device, DeviceKind, DeviceRepository, DomainError,
+    ExtractedCover, ExtractedMetadata, FileStorage, MetadataExtractorService, StaticByteStream,
 };
 use futures_util::stream;
 use futures_util::StreamExt;
@@ -646,4 +647,80 @@ async fn test_update_book_metadata_use_case() {
         .await;
     assert!(matches!(not_found_res, Err(DomainError::NotFound(_))));
 }
+
+#[derive(Default)]
+struct MockDeviceRepo {
+    devices: Mutex<HashMap<Uuid, Device>>,
+}
+
+#[async_trait]
+impl DeviceRepository for MockDeviceRepo {
+    async fn list_all(&self) -> Result<Vec<Device>, DomainError> {
+        let mut list: Vec<Device> = self.devices.lock().unwrap().values().cloned().collect();
+        list.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(list)
+    }
+
+    async fn get_by_id(&self, id: Uuid) -> Result<Option<Device>, DomainError> {
+        Ok(self.devices.lock().unwrap().get(&id).cloned())
+    }
+
+    async fn insert(&self, device: &Device) -> Result<(), DomainError> {
+        self.devices.lock().unwrap().insert(device.id, device.clone());
+        Ok(())
+    }
+
+    async fn delete(&self, id: Uuid) -> Result<bool, DomainError> {
+        Ok(self.devices.lock().unwrap().remove(&id).is_some())
+    }
+}
+
+#[tokio::test]
+async fn test_manage_devices_use_cases() {
+    let repo = Arc::new(MockDeviceRepo::default());
+    let list_uc = ListDevicesUseCase::new(repo.clone());
+    let create_uc = CreateDeviceUseCase::new(repo.clone());
+    let delete_uc = DeleteDeviceUseCase::new(repo.clone());
+
+    let initial = list_uc.execute().await.unwrap();
+    assert!(initial.is_empty());
+
+    let empty_name = create_uc.execute("", "test@kindle.com", DeviceKind::Kindle).await;
+    assert!(matches!(empty_name, Err(DomainError::ValidationError(_))));
+
+    let invalid_email = create_uc.execute("My Kindle", "notanemail", DeviceKind::Kindle).await;
+    assert!(matches!(invalid_email, Err(DomainError::ValidationError(_))));
+
+    let no_dot_email = create_uc.execute("My Kindle", "test@kindle", DeviceKind::Kindle).await;
+    assert!(matches!(no_dot_email, Err(DomainError::ValidationError(_))));
+
+    let device1 = create_uc
+        .execute("Kindle Paperwhite", "vincent@kindle.com", DeviceKind::Kindle)
+        .await
+        .unwrap();
+    assert_eq!(device1.name, "Kindle Paperwhite");
+    assert_eq!(device1.kind, DeviceKind::Kindle);
+
+    let device2 = create_uc
+        .execute("Kobo Clara", "marie@kobo.com", DeviceKind::Kobo)
+        .await
+        .unwrap();
+    assert_eq!(device2.name, "Kobo Clara");
+
+    let list = list_uc.execute().await.unwrap();
+    assert_eq!(list.len(), 2);
+    assert_eq!(list[0].name, "Kindle Paperwhite");
+    assert_eq!(list[1].name, "Kobo Clara");
+
+    let deleted = delete_uc.execute(device1.id).await.unwrap();
+    assert!(deleted);
+
+    let list_after = list_uc.execute().await.unwrap();
+    assert_eq!(list_after.len(), 1);
+    assert_eq!(list_after[0].id, device2.id);
+
+    let deleted_again = delete_uc.execute(device1.id).await.unwrap();
+    assert!(!deleted_again);
+}
+
 
