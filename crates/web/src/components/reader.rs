@@ -168,6 +168,7 @@ pub fn ReaderPage(
                         overflow: hidden;
                         width: 100%;
                         height: 100%;
+                        min-height: 0;
                     }
 
                     .reader-viewer-frame {
@@ -339,13 +340,7 @@ pub fn ReaderPage(
                                 if (!frame) return;
                                 try {{
                                     var doc = frame.contentDocument || (frame.contentWindow && frame.contentWindow.document);
-                                    if (!doc || !doc.head) return;
-                                    var style = doc.getElementById('reader-injected-style');
-                                    if (!style) {{
-                                        style = doc.createElement('style');
-                                        style.id = 'reader-injected-style';
-                                        doc.head.appendChild(style);
-                                    }}
+                                    if (!doc || !doc.documentElement) return;
                                     var theme = themes[currentThemeIdx];
                                     var bg = '#111318', fg = '#e2e2e9', link = '#a8c7fa';
                                     if (theme === 'theme-sepia') {{
@@ -353,7 +348,22 @@ pub fn ReaderPage(
                                     }} else if (theme === 'theme-light') {{
                                         bg = '#fcfcfc'; fg = '#1a1a1a'; link = '#1a56db';
                                     }}
-                                    style.textContent = 'html, body {{ background: ' + bg + ' !important; color: ' + fg + ' !important; }} a {{ color: ' + link + ' !important; }} body {{ font-size: ' + currentFontSize + 'rem !important; line-height: 1.65; max-width: 65ch; margin: 0 auto; padding: 1.5rem 1rem 3.5rem 1rem; box-sizing: border-box; }} img, svg {{ max-width: 100% !important; height: auto !important; }}';
+                                    doc.documentElement.style.setProperty('--reader-bg', bg);
+                                    doc.documentElement.style.setProperty('--reader-fg', fg);
+                                    doc.documentElement.style.setProperty('--reader-link', link);
+                                    doc.documentElement.style.setProperty('--reader-font-size', currentFontSize + 'rem');
+
+                                    var style = doc.getElementById('reader-injected-style');
+                                    if (!style) {{
+                                        style = doc.createElementNS('http://www.w3.org/1999/xhtml', 'style');
+                                        style.id = 'reader-injected-style';
+                                        if (doc.head) {{
+                                            doc.head.appendChild(style);
+                                        }} else {{
+                                            doc.documentElement.appendChild(style);
+                                        }}
+                                    }}
+                                    style.textContent = ':root {{ --reader-bg: ' + bg + ' !important; --reader-fg: ' + fg + ' !important; --reader-link: ' + link + ' !important; --reader-font-size: ' + currentFontSize + 'rem !important; }} html {{ background: ' + bg + ' !important; color: ' + fg + ' !important; }} body {{ background: ' + bg + ' !important; color: ' + fg + ' !important; font-size: ' + currentFontSize + 'rem !important; line-height: 1.75 !important; max-width: 50rem !important; margin: 0 auto !important; padding: 2rem 1.25rem 5rem 1.25rem !important; box-sizing: border-box !important; }} a {{ color: ' + link + ' !important; }}';
 
                                     doc.removeEventListener('keydown', handleKeyDown);
                                     doc.addEventListener('keydown', handleKeyDown);
@@ -376,6 +386,9 @@ pub fn ReaderPage(
                             }}
 
                             if (frame) {{
+                                if (frame.contentDocument && (frame.contentDocument.readyState === 'complete' || frame.contentDocument.readyState === 'interactive')) {{
+                                    applyStylesToFrame();
+                                }}
                                 frame.addEventListener('load', function() {{
                                     frame.style.opacity = '1';
                                     applyStylesToFrame();

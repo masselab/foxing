@@ -81,21 +81,22 @@ pub fn BookCard(
         })
         .collect::<Vec<_>>();
 
-    let desc_preview = book.description.as_ref().map(|desc| {
-        let text = if desc.len() > 100 {
+    let desc_preview = book.description.as_ref().map(|raw_desc| {
+        let clean = domain::clean_html_description(raw_desc);
+        let text = if clean.len() > 100 {
             format!(
                 "{}…",
-                &desc[..desc
+                &clean[..clean
                     .char_indices()
                     .nth(100)
                     .map(|(i, _)| i)
-                    .unwrap_or(desc.len())]
+                    .unwrap_or(clean.len())]
             )
         } else {
-            desc.clone()
+            clean.clone()
         };
         view! {
-            <p class="book-desc-preview" title={desc.clone()}>{text}</p>
+            <p class="book-desc-preview" title={clean}>{text}</p>
         }
     });
 

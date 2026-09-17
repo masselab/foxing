@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use domain::{
-    AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository,
-    CalibreImportReport, CalibreLibraryImporter, DomainError, FileStorage,
+    clean_html_description, AuthorRepository, Book, BookFile, BookFileRepository, BookFormat,
+    BookRepository, CalibreImportReport, CalibreLibraryImporter, DomainError, FileStorage,
 };
 use sqlx::Row;
 use std::collections::HashSet;
@@ -11,43 +11,6 @@ use std::sync::Arc;
 use tempfile::tempdir;
 
 const MAX_ARCHIVE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
-
-fn strip_html_tags(input: &str) -> String {
-    let mut result = String::with_capacity(input.len());
-    let mut chars = input.chars().peekable();
-
-    while let Some(ch) = chars.next() {
-        if ch == '<' {
-            let mut tag_name = String::new();
-            while let Some(&c) = chars.peek() {
-                if c == '>' {
-                    chars.next();
-                    break;
-                }
-                tag_name.push(chars.next().unwrap());
-            }
-            let lower = tag_name.to_lowercase();
-            if lower.starts_with("br") || lower.starts_with("/p") || lower.starts_with("/div") {
-                result.push('\n');
-            }
-        } else {
-            result.push(ch);
-        }
-    }
-
-    result
-        .replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&nbsp;", " ")
-        .lines()
-        .map(|l| l.trim())
-        .filter(|l| !l.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n\n")
-}
 
 fn find_calibre_root(dir: &Path) -> Option<PathBuf> {
     if dir.join("metadata.db").exists() {
@@ -339,7 +302,7 @@ impl CalibreLibraryImporter for SqliteCalibreImporter {
             }
 
             let description = comment_text
-                .map(|c| strip_html_tags(&c))
+                .map(|c| clean_html_description(&c))
                 .filter(|c| !c.is_empty());
 
             let book = match Book::new(&trimmed_title, author.id, description, cover_path) {
