@@ -83,7 +83,13 @@ pub fn BookModal(
         })
         .collect::<Vec<_>>();
 
-    let description_view = if let Some(ref desc) = book.description {
+    let cleaned_desc = book
+        .description
+        .as_deref()
+        .map(domain::clean_html_description)
+        .filter(|d| !d.is_empty());
+
+    let description_view = if let Some(ref desc) = cleaned_desc {
         view! {
             <div class="modal-synopsis">
                 <h4>{lang.synopsis_label()}</h4>
@@ -179,7 +185,7 @@ pub fn BookModal(
                                     class="search-input"
                                     rows="4"
                                     style="width: 100%; border-radius: var(--md-sys-shape-corner-medium); border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); padding: 0.6rem 0.85rem; font-size: 1rem; resize: vertical;"
-                                >{book.description.clone().unwrap_or_default()}</textarea>
+                                >{cleaned_desc.unwrap_or_default()}</textarea>
                             </div>
                             <div class="edit-actions" style="display: flex; gap: 0.75rem; align-items: center; margin-top: 0.5rem;">
                                 <button

@@ -1,5 +1,8 @@
 use async_trait::async_trait;
-use domain::{BookFormat, DomainError, ExtractedCover, ExtractedMetadata, FormatExtractor};
+use domain::{
+    clean_html_description, BookFormat, DomainError, ExtractedCover, ExtractedMetadata,
+    FormatExtractor,
+};
 use epub::doc::EpubDoc;
 use std::path::Path;
 
@@ -52,7 +55,7 @@ impl FormatExtractor for EpubExtractor {
 
         let description = doc
             .mdata("description")
-            .map(|d| d.value.trim().to_string())
+            .map(|d| clean_html_description(&d.value))
             .filter(|d| !d.is_empty());
 
         let cover_image = doc.get_cover().map(|(data, mime)| {
