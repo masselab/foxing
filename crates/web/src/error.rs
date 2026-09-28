@@ -31,9 +31,16 @@ impl IntoResponse for AppError {
             DomainError::AuthorizationError(msg) => (StatusCode::FORBIDDEN, msg),
             DomainError::ExtractionError(msg) => (StatusCode::UNPROCESSABLE_ENTITY, msg),
             DomainError::DrmError(msg) => (StatusCode::UNPROCESSABLE_ENTITY, msg),
-            DomainError::RepositoryError(msg) => (StatusCode::INTERNAL_SERVER_ERROR, msg),
-            DomainError::StorageError(msg) => (StatusCode::INTERNAL_SERVER_ERROR, msg),
             DomainError::DeliveryError(msg) => (StatusCode::BAD_GATEWAY, msg),
+            server_fault @ (DomainError::RepositoryError(_)
+            | DomainError::StorageError(_)
+            | DomainError::Internal(_)) => {
+                tracing::error!("request failed: {server_fault}");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Internal server error".to_string(),
+                )
+            }
         };
 
         (status, Json(ErrorResponse { error: message })).into_response()

@@ -18,6 +18,15 @@ impl UserRepository for MockUserRepo {
         Ok(())
     }
 
+    async fn insert_if_no_users(&self, user: &User) -> Result<bool, DomainError> {
+        let mut map = self.users.lock().unwrap();
+        if !map.is_empty() {
+            return Ok(false);
+        }
+        map.insert(user.id, user.clone());
+        Ok(true)
+    }
+
     async fn get_by_id(&self, id: Uuid) -> Result<Option<User>, DomainError> {
         let map = self.users.lock().unwrap();
         Ok(map.get(&id).cloned())
@@ -57,6 +66,8 @@ impl PasswordHasher for SimpleTestHasher {
             PasswordVerification::Invalid
         }
     }
+
+    fn verify_against_decoy(&self, _password: &str) {}
 }
 
 #[tokio::test]
@@ -153,4 +164,17 @@ async fn test_failed_login_never_rehashes_legacy_password() {
 
     let stored = repo.get_by_id(legacy_user.id).await.unwrap().unwrap();
     assert_eq!(stored.password_hash, "legacy:OldSecret#1");
+}
+
+#[tokio::test]
+async fn test_first_admin_is_created_only_while_no_account_exists() {
+    let repo = Arc::new(MockUserRepo::default());
+    let create = CreateUserUseCase::new(repo.clone(), Arc::new(SimpleTestHasher));
+
+    let first = create.execute_first_admin("founder", "founder-pass").await.unwrap();
+    assert_eq!(first.map(|u| u.role), Some(UserRole::Admin));
+
+    let second = create.execute_first_admin("intruder", "intruder-pass").await.unwrap();
+    assert!(second.is_none());
+    assert_eq!(repo.count().await.unwrap(), 1);
 }

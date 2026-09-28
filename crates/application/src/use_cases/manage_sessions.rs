@@ -2,7 +2,7 @@ use crate::use_cases::{AuthenticateUserUseCase, CreateUserUseCase};
 use chrono::{DateTime, Duration, Utc};
 use domain::{
     DomainError, Session, SessionRepository, SessionToken, SessionTokenService, User,
-    UserRepository, UserRole,
+    UserRepository,
 };
 use std::sync::Arc;
 
@@ -34,7 +34,11 @@ impl LoginUseCase {
         }
     }
 
-    pub async fn execute(&self, username: &str, password: &str) -> Result<IssuedSession, DomainError> {
+    pub async fn execute(
+        &self,
+        username: &str,
+        password: &str,
+    ) -> Result<IssuedSession, DomainError> {
         let user = self.authenticate.execute(username, password).await?;
         let token = self.tokens.generate();
         let session = Session::new(self.tokens.digest(&token), user.id, self.ttl)?;
@@ -86,32 +90,47 @@ impl LogoutUseCase {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AdminBootstrapOutcome {
-    Created,
+    Created(User),
     UsersAlreadyExist,
 }
 
 pub struct BootstrapAdminUseCase {
-    user_repo: Arc<dyn UserRepository>,
     create_user: Arc<CreateUserUseCase>,
 }
 
 impl BootstrapAdminUseCase {
-    pub fn new(user_repo: Arc<dyn UserRepository>, create_user: Arc<CreateUserUseCase>) -> Self {
-        Self {
-            user_repo,
-            create_user,
-        }
+    pub fn new(create_user: Arc<CreateUserUseCase>) -> Self {
+        Self { create_user }
     }
 
-    pub async fn execute(&self, username: &str, password: &str) -> Result<AdminBootstrapOutcome, DomainError> {
-        if self.user_repo.count().await? > 0 {
-            return Ok(AdminBootstrapOutcome::UsersAlreadyExist);
+    pub async fn execute(
+        &self,
+        username: &str,
+        password: &str,
+    ) -> Result<AdminBootstrapOutcome, DomainError> {
+        match self
+            .create_user
+            .execute_first_admin(username, password)
+            .await?
+        {
+            Some(admin) => Ok(AdminBootstrapOutcome::Created(admin)),
+            None => Ok(AdminBootstrapOutcome::UsersAlreadyExist),
         }
-        self.create_user
-            .execute(username, password, UserRole::Admin)
-            .await?;
-        Ok(AdminBootstrapOutcome::Created)
+    }
+}
+
+pub struct AccountDirectoryUseCase {
+    user_repo: Arc<dyn UserRepository>,
+}
+
+impl AccountDirectoryUseCase {
+    pub fn new(user_repo: Arc<dyn UserRepository>) -> Self {
+        Self { user_repo }
+    }
+
+    pub async fn has_accounts(&self) -> Result<bool, DomainError> {
+        Ok(self.user_repo.count().await? > 0)
     }
 }

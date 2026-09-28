@@ -4,6 +4,7 @@ use domain::{DomainError, PasswordHasher, PasswordVerification, SessionToken, Se
 use rand::rngs::OsRng;
 use rand::RngCore;
 use sha2::{Digest, Sha256};
+use std::sync::OnceLock;
 use subtle::ConstantTimeEq;
 
 const LEGACY_SHA256_PREFIX: &str = "sha256:";
@@ -23,7 +24,7 @@ impl PasswordHasher for Argon2PasswordHasher {
         Argon2::default()
             .hash_password(password.as_bytes(), &salt)
             .map(|hash| hash.to_string())
-            .map_err(|e| DomainError::AuthenticationError(format!("Password hashing failed: {e}")))
+            .map_err(|e| DomainError::Internal(format!("Password hashing failed: {e}")))
     }
 
     fn verify_password(&self, password: &str, stored_hash: &str) -> PasswordVerification {
@@ -60,7 +61,24 @@ impl PasswordHasher for Argon2PasswordHasher {
             PasswordVerification::ValidNeedsRehash
         }
     }
+
+    fn verify_against_decoy(&self, password: &str) {
+        let decoy = DECOY_HASH.get_or_init(|| {
+            let salt = SaltString::generate(&mut OsRng);
+            Argon2::default()
+                .hash_password(b"decoy-password-never-issued", &salt)
+                .map(|hash| hash.to_string())
+                .ok()
+        });
+        let decoy_hash = decoy.as_deref().and_then(|encoded| PasswordHash::new(encoded).ok());
+        if let Some(parsed) = decoy_hash {
+            let decoy_outcome = Argon2::default().verify_password(password.as_bytes(), &parsed);
+            std::hint::black_box(decoy_outcome.is_ok());
+        }
+    }
 }
+
+static DECOY_HASH: OnceLock<Option<String>> = OnceLock::new();
 
 fn verify_legacy_sha256(password: &str, stored_hash: &str) -> bool {
     let mut parts = stored_hash.splitn(3, ':');

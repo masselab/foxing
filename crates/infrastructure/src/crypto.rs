@@ -35,23 +35,36 @@ impl AppSecret {
     }
 
     pub fn load_or_create(path: &Path) -> Result<Self, DomainError> {
-        if path.is_file() {
-            let stored = std::fs::read_to_string(path).map_err(|e| {
-                DomainError::StorageError(format!("Cannot read secret file '{}': {e}", path.display()))
-            })?;
-            return Self::from_passphrase(&stored);
-        }
-
-        let mut bytes = [0u8; 32];
-        OsRng.fill_bytes(&mut bytes);
-        let generated: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| {
                 DomainError::StorageError(format!("Cannot create '{}': {e}", parent.display()))
             })?;
         }
-        write_private_file(path, generated.as_bytes())?;
-        Self::from_passphrase(&generated)
+
+        let mut bytes = [0u8; 32];
+        OsRng.fill_bytes(&mut bytes);
+        let generated: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        match write_new_private_file(path, generated.as_bytes()) {
+            Ok(()) => Self::from_passphrase(&generated),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                let stored = std::fs::read_to_string(path).map_err(|e| {
+                    DomainError::StorageError(format!(
+                        "Cannot read secret file '{}': {e}",
+                        path.display()
+                    ))
+                })?;
+                Self::from_passphrase(&stored).map_err(|_| {
+                    DomainError::ValidationError(format!(
+                        "Secret file '{}' must contain at least {MIN_SECRET_LENGTH} characters",
+                        path.display()
+                    ))
+                })
+            }
+            Err(error) => Err(DomainError::StorageError(format!(
+                "Cannot create secret file '{}': {error}",
+                path.display()
+            ))),
+        }
     }
 
     fn subkey(&self, purpose: &[u8]) -> [u8; 32] {
@@ -60,29 +73,24 @@ impl AppSecret {
 }
 
 fn derive_key(material: &[u8], purpose: &[u8]) -> [u8; 32] {
-    let mut mac = <HmacSha256 as Mac>::new_from_slice(material).expect("HMAC accepts keys of any length");
+    let mut mac =
+        <HmacSha256 as Mac>::new_from_slice(material).expect("HMAC accepts keys of any length");
     mac.update(purpose);
     mac.finalize().into_bytes().into()
 }
 
-#[cfg(unix)]
-fn write_private_file(path: &Path, contents: &[u8]) -> Result<(), DomainError> {
+fn write_new_private_file(path: &Path, contents: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)
-        .map_err(|e| DomainError::StorageError(format!("Cannot create '{}': {e}", path.display())))?;
-    file.write_all(contents)
-        .map_err(|e| DomainError::StorageError(format!("Cannot write '{}': {e}", path.display())))
-}
-
-#[cfg(not(unix))]
-fn write_private_file(path: &Path, contents: &[u8]) -> Result<(), DomainError> {
-    std::fs::write(path, contents)
-        .map_err(|e| DomainError::StorageError(format!("Cannot write '{}': {e}", path.display())))
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    file.write_all(contents)?;
+    file.sync_all()
 }
 
 #[derive(Clone)]
@@ -98,13 +106,17 @@ impl HmacSigner {
     }
 
     pub fn sign(&self, message: &str) -> String {
-        let mut mac = <HmacSha256 as Mac>::new_from_slice(&self.key).expect("HMAC accepts 32-byte keys");
+        let mut mac =
+            <HmacSha256 as Mac>::new_from_slice(&self.key).expect("HMAC accepts 32-byte keys");
         mac.update(message.as_bytes());
         BASE64_URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
     }
 
     pub fn verify(&self, message: &str, signature: &str) -> bool {
-        self.sign(message).as_bytes().ct_eq(signature.as_bytes()).into()
+        self.sign(message)
+            .as_bytes()
+            .ct_eq(signature.as_bytes())
+            .into()
     }
 }
 
@@ -143,14 +155,16 @@ impl SecretCipher {
         let payload = stored.strip_prefix(ENCRYPTED_PREFIX).ok_or_else(|| {
             DomainError::SecurityError("Stored secret is not encrypted".to_string())
         })?;
-        let (nonce_b64, ciphertext_b64) = payload.split_once(':').ok_or_else(|| {
-            DomainError::SecurityError("Malformed encrypted secret".to_string())
-        })?;
+        let (nonce_b64, ciphertext_b64) = payload
+            .split_once(':')
+            .ok_or_else(|| DomainError::SecurityError("Malformed encrypted secret".to_string()))?;
         let nonce_bytes = BASE64_STANDARD_NO_PAD
             .decode(nonce_b64)
             .map_err(|_| DomainError::SecurityError("Malformed secret nonce".to_string()))?;
         if nonce_bytes.len() != 12 {
-            return Err(DomainError::SecurityError("Malformed secret nonce".to_string()));
+            return Err(DomainError::SecurityError(
+                "Malformed secret nonce".to_string(),
+            ));
         }
         let ciphertext = BASE64_STANDARD_NO_PAD
             .decode(ciphertext_b64)
@@ -160,7 +174,8 @@ impl SecretCipher {
             .decrypt(Nonce::from_slice(&nonce_bytes), ciphertext.as_ref())
             .map_err(|_| {
                 DomainError::SecurityError(
-                    "Stored secret cannot be decrypted: APP_SECRET changed or data is corrupted".to_string(),
+                    "Stored secret cannot be decrypted: APP_SECRET changed or data is corrupted"
+                        .to_string(),
                 )
             })?;
         String::from_utf8(plaintext)

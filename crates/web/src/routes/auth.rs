@@ -3,6 +3,7 @@ use crate::error::AppError;
 use crate::i18n::Language;
 use crate::security::{is_safe_redirect_target, session_token_from, CurrentUser};
 use crate::state::AppState;
+use application::AdminBootstrapOutcome;
 use axum::extract::{Form, Query, State};
 use axum::http::header::SET_COOKIE;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
@@ -120,7 +121,7 @@ pub async fn current_user(
     State(state): State<AppState>,
     Extension(CurrentUser(user)): Extension<CurrentUser>,
 ) -> Result<impl IntoResponse, AppError> {
-    let users_exist = state.user_repo.count().await? > 0;
+    let users_exist = state.account_directory_use_case.has_accounts().await?;
     Ok(Json(AuthStatusResponse {
         authenticated: user.is_some(),
         user: user.as_ref().map(UserPublicProfile::from),
@@ -133,24 +134,33 @@ pub async fn register(
     Extension(CurrentUser(caller)): Extension<CurrentUser>,
     Json(payload): Json<RegisterPayload>,
 ) -> Result<impl IntoResponse, AppError> {
-    let role = if state.user_repo.count().await? == 0 {
-        UserRole::Admin
-    } else {
-        let caller = caller.ok_or_else(|| {
-            DomainError::AuthenticationError("Authentication required to register users".to_string())
-        })?;
-        if caller.role != UserRole::Admin {
-            return Err(DomainError::AuthorizationError(
-                "Only administrators can register users".to_string(),
-            )
-            .into());
+    if !state.account_directory_use_case.has_accounts().await? {
+        let outcome = state
+            .bootstrap_admin_use_case
+            .execute(&payload.username, &payload.password)
+            .await?;
+        if let AdminBootstrapOutcome::Created(admin) = outcome {
+            return Ok((StatusCode::CREATED, Json(UserPublicProfile::from(&admin))));
         }
-        payload.role.unwrap_or(UserRole::Member)
-    };
+    }
+
+    let caller = caller.ok_or_else(|| {
+        DomainError::AuthenticationError("Authentication required to register users".to_string())
+    })?;
+    if caller.role != UserRole::Admin {
+        return Err(DomainError::AuthorizationError(
+            "Only administrators can register users".to_string(),
+        )
+        .into());
+    }
 
     let user = state
         .create_user_use_case
-        .execute(payload.username, payload.password, role)
+        .execute(
+            payload.username,
+            payload.password,
+            payload.role.unwrap_or(UserRole::Member),
+        )
         .await?;
 
     Ok((StatusCode::CREATED, Json(UserPublicProfile::from(&user))))

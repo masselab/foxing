@@ -1,6 +1,9 @@
 use crate::security::SecurityConfig;
 use crate::state::AppState;
-use application::{BootstrapAdminUseCase, LoginUseCase, LogoutUseCase, ResolveSessionUseCase};
+use application::{
+    AccountDirectoryUseCase, BootstrapAdminUseCase, LoginUseCase, LogoutUseCase,
+    ResolveSessionUseCase,
+};
 use application::{
     AuthenticateUserUseCase, CompressBookUseCase, CreateDeviceUseCase, CreateUserUseCase,
     DeleteDeviceUseCase, DeletePluginUseCase, DownloadBookUseCase, GenerateOpdsFeedUseCase,
@@ -11,21 +14,22 @@ use application::{
     UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
-    SessionRepository, SessionTokenService, AuthorRepository, BookFileRepository, BookRepository, DeviceDeliveryService, DeviceRepository,
-    FileStorage, PluginConfigRepository, SmtpConfigRepository, SmtpTester, UserRepository,
+    AuthorRepository, BookFileRepository, BookRepository, DeviceDeliveryService, DeviceRepository,
+    FileStorage, PluginConfigRepository, SessionRepository, SessionTokenService,
+    SmtpConfigRepository, SmtpTester, UserRepository,
 };
 use infrastructure::auth::{Argon2PasswordHasher, RandomSessionTokenService};
-use infrastructure::crypto::{AppSecret, HmacSigner, SecretCipher};
 use infrastructure::compressor::EpubCompressor;
+use infrastructure::crypto::{AppSecret, HmacSigner, SecretCipher};
 use infrastructure::delivery::{LocalDeviceDeliveryService, SmtpDeviceDeliveryService};
 use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry, PdfExtractor};
 use infrastructure::import::SqliteCalibreImporter;
 use infrastructure::plugins::FsPluginInstaller;
 use infrastructure::reader::EpubContentReader;
 use infrastructure::sqlite::{
-    SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
-    SqliteDeviceRepository, SqlitePluginConfigRepository, SqliteSessionRepository,
-    SqliteSmtpConfigRepository, SqliteUserRepository,
+    SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository, SqliteDeviceRepository,
+    SqlitePluginConfigRepository, SqliteSessionRepository, SqliteSmtpConfigRepository,
+    SqliteUserRepository,
 };
 use infrastructure::storage::LocalFileStorage;
 use sqlx::SqlitePool;
@@ -52,8 +56,7 @@ pub fn build_app_state(
     config: &AppConfig,
     plugin_registry: PluginRegistry,
 ) -> AppState {
-    let file_storage =
-        Arc::new(LocalFileStorage::new(&config.library_dir)) as Arc<dyn FileStorage>;
+    let file_storage = Arc::new(LocalFileStorage::new(&config.library_dir)) as Arc<dyn FileStorage>;
     let author_repo =
         Arc::new(SqliteAuthorRepository::new(pool.clone())) as Arc<dyn AuthorRepository>;
     let book_repo = Arc::new(SqliteBookRepository::new(pool.clone())) as Arc<dyn BookRepository>;
@@ -114,10 +117,7 @@ pub fn build_app_state(
         user_repo.clone(),
         password_hasher.clone(),
     ));
-    let create_user_use_case = Arc::new(CreateUserUseCase::new(
-        user_repo.clone(),
-        password_hasher,
-    ));
+    let create_user_use_case = Arc::new(CreateUserUseCase::new(user_repo.clone(), password_hasher));
 
     let plugin_installer = Arc::new(FsPluginInstaller::new(&config.plugins_dir));
     let calibre_importer = Arc::new(SqliteCalibreImporter::new(
@@ -192,10 +192,8 @@ pub fn build_app_state(
             session_tokens.clone(),
         )),
         logout_use_case: Arc::new(LogoutUseCase::new(session_repo, session_tokens)),
-        bootstrap_admin_use_case: Arc::new(BootstrapAdminUseCase::new(
-            user_repo.clone(),
-            create_user_use_case,
-        )),
+        bootstrap_admin_use_case: Arc::new(BootstrapAdminUseCase::new(create_user_use_case)),
+        account_directory_use_case: Arc::new(AccountDirectoryUseCase::new(user_repo.clone())),
         security: Arc::new(config.security.clone()),
         reader_grant_signer: Arc::new(HmacSigner::new(&config.app_secret, "reader-grant")),
         send_book_to_device_use_case: Arc::new(SendBookToDeviceUseCase::new(

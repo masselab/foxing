@@ -39,7 +39,10 @@ async fn every_non_public_route_rejects_anonymous_requests() {
     let app = TestApp::new().await;
     let mut violations = Vec::new();
 
-    for route in ROUTE_POLICIES.iter().filter(|r| r.policy != AccessPolicy::Public) {
+    for route in ROUTE_POLICIES
+        .iter()
+        .filter(|r| r.policy != AccessPolicy::Public)
+    {
         let path = concrete_path(route.path);
         let response = app
             .anonymous_router
@@ -48,11 +51,19 @@ async fn every_non_public_route_rejects_anonymous_requests() {
             .await
             .unwrap();
         if response.status() != StatusCode::UNAUTHORIZED {
-            violations.push(format!("{} {} -> {}", route.method, path, response.status()));
+            violations.push(format!(
+                "{} {} -> {}",
+                route.method,
+                path,
+                response.status()
+            ));
         }
     }
 
-    assert!(violations.is_empty(), "routes answering without a session: {violations:#?}");
+    assert!(
+        violations.is_empty(),
+        "routes answering without a session: {violations:#?}"
+    );
 }
 
 #[tokio::test]
@@ -72,7 +83,10 @@ async fn admin_routes_reject_member_sessions() {
     let cookie = session_cookie(issued.token.as_str());
     let mut violations = Vec::new();
 
-    for route in ROUTE_POLICIES.iter().filter(|r| r.policy == AccessPolicy::Admin) {
+    for route in ROUTE_POLICIES
+        .iter()
+        .filter(|r| r.policy == AccessPolicy::Admin)
+    {
         let path = concrete_path(route.path);
         let response = app
             .anonymous_router
@@ -81,11 +95,19 @@ async fn admin_routes_reject_member_sessions() {
             .await
             .unwrap();
         if response.status() != StatusCode::FORBIDDEN {
-            violations.push(format!("{} {} -> {}", route.method, path, response.status()));
+            violations.push(format!(
+                "{} {} -> {}",
+                route.method,
+                path,
+                response.status()
+            ));
         }
     }
 
-    assert!(violations.is_empty(), "admin routes reachable by a member: {violations:#?}");
+    assert!(
+        violations.is_empty(),
+        "admin routes reachable by a member: {violations:#?}"
+    );
 }
 
 #[tokio::test]
@@ -105,24 +127,46 @@ async fn mutations_are_refused_while_no_account_exists() {
             .await
             .unwrap();
         if response.status() != StatusCode::UNAUTHORIZED {
-            violations.push(format!("{} {} -> {}", route.method, path, response.status()));
+            violations.push(format!(
+                "{} {} -> {}",
+                route.method,
+                path,
+                response.status()
+            ));
         }
     }
 
-    assert!(violations.is_empty(), "writes accepted without any account: {violations:#?}");
+    assert!(
+        violations.is_empty(),
+        "writes accepted without any account: {violations:#?}"
+    );
 }
 
 #[test]
 fn unclassified_routes_fail_closed_to_admin() {
-    assert_eq!(policy_for(&Method::GET, "/api/not-yet-classified"), AccessPolicy::Admin);
-    assert_eq!(policy_for(&Method::DELETE, "/api/books"), AccessPolicy::Admin);
-    assert_eq!(policy_for(&Method::HEAD, "/api/books"), AccessPolicy::Reader);
+    assert_eq!(
+        policy_for(&Method::GET, "/api/not-yet-classified"),
+        AccessPolicy::Admin
+    );
+    assert_eq!(
+        policy_for(&Method::DELETE, "/api/books"),
+        AccessPolicy::Admin
+    );
+    assert_eq!(
+        policy_for(&Method::HEAD, "/api/books"),
+        AccessPolicy::Reader
+    );
 }
 
 #[test]
 fn policy_table_has_no_duplicate_entries() {
     let mut seen = std::collections::HashSet::new();
     for route in ROUTE_POLICIES {
-        assert!(seen.insert((route.method, route.path)), "duplicate {} {}", route.method, route.path);
+        assert!(
+            seen.insert((route.method, route.path)),
+            "duplicate {} {}",
+            route.method,
+            route.path
+        );
     }
 }

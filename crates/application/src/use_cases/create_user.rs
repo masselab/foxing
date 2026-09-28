@@ -23,33 +23,39 @@ impl CreateUserUseCase {
         password: impl Into<String>,
         role: UserRole,
     ) -> Result<User, DomainError> {
-        let username = username.into();
-        let trimmed_username = username.trim().to_string();
-        let password = password.into();
-
-        if password.chars().count() < 6 {
-            return Err(DomainError::ValidationError(
-                "Password must be at least 6 characters long".to_string(),
-            ));
-        }
-
-        if password.chars().count() > 128 {
-            return Err(DomainError::ValidationError(
-                "Password cannot exceed 128 characters".to_string(),
-            ));
-        }
-
-        if self.user_repo.get_by_username(&trimmed_username).await?.is_some() {
+        let user = self.prepare_user(username.into(), password.into(), role)?;
+        if self.user_repo.get_by_username(&user.username).await?.is_some() {
             return Err(DomainError::ValidationError(
                 "Username already taken".to_string(),
             ));
         }
-
-        let password_hash = self.password_hasher.hash_password(&password)?;
-        let user = User::new(trimmed_username, password_hash, role)?;
-
         self.user_repo.save(&user).await?;
-
         Ok(user)
+    }
+
+    pub async fn execute_first_admin(
+        &self,
+        username: impl Into<String>,
+        password: impl Into<String>,
+    ) -> Result<Option<User>, DomainError> {
+        let user = self.prepare_user(username.into(), password.into(), UserRole::Admin)?;
+        let inserted = self.user_repo.insert_if_no_users(&user).await?;
+        Ok(inserted.then_some(user))
+    }
+
+    fn prepare_user(&self, username: String, password: String, role: UserRole) -> Result<User, DomainError> {
+        let password_length = password.chars().count();
+        if password_length < 6 {
+            return Err(DomainError::ValidationError(
+                "Password must be at least 6 characters long".to_string(),
+            ));
+        }
+        if password_length > 128 {
+            return Err(DomainError::ValidationError(
+                "Password cannot exceed 128 characters".to_string(),
+            ));
+        }
+        let password_hash = self.password_hasher.hash_password(&password)?;
+        User::new(username.trim(), password_hash, role)
     }
 }

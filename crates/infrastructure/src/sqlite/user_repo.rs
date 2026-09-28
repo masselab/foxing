@@ -43,6 +43,22 @@ impl UserRepository for SqliteUserRepository {
         Ok(())
     }
 
+    async fn insert_if_no_users(&self, user: &User) -> Result<bool, DomainError> {
+        let result = sqlx::query(
+            "INSERT INTO users (id, username, password_hash, role, created_at) \
+             SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM users)",
+        )
+        .bind(user.id.to_string())
+        .bind(&user.username)
+        .bind(&user.password_hash)
+        .bind(user.role.to_string())
+        .bind(user.created_at.to_rfc3339())
+        .execute(&self.pool)
+        .await
+        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        Ok(result.rows_affected() == 1)
+    }
+
     async fn get_by_id(&self, id: Uuid) -> Result<Option<User>, DomainError> {
         let row = sqlx::query("SELECT id, username, password_hash, role, created_at FROM users WHERE id = ?")
             .bind(id.to_string())

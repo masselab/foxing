@@ -345,3 +345,22 @@ fn test_secret_cipher_rejects_tampering_and_foreign_keys() {
     assert!(cipher.decrypt(&tampered).is_err());
     assert!(AppSecret::from_passphrase("too-short").is_err());
 }
+
+#[test]
+fn test_app_secret_file_is_private_and_reused() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempdir().unwrap();
+    let secret_path = dir.path().join("nested").join(".app_secret");
+
+    let created = AppSecret::load_or_create(&secret_path).unwrap();
+    let reloaded = AppSecret::load_or_create(&secret_path).unwrap();
+    let sealed = SecretCipher::new(&created, "smtp-password").encrypt("value").unwrap();
+
+    assert_eq!(SecretCipher::new(&reloaded, "smtp-password").decrypt(&sealed).unwrap(), "value");
+    let mode = std::fs::metadata(&secret_path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+
+    std::fs::write(&secret_path, "short").unwrap();
+    let error = AppSecret::load_or_create(&secret_path).unwrap_err().to_string();
+    assert!(error.contains("Secret file"), "{error}");
+}

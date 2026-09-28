@@ -1,0 +1,146 @@
+use crate::bootstrap::{AppConfig, DeliveryBackend};
+use crate::security::SecurityConfig;
+use crate::state::AppState;
+use application::{AdminBootstrapOutcome, PluginRegistry};
+use domain::DomainError;
+use infrastructure::crypto::{AppSecret, SecretCipher};
+use infrastructure::plugins::discover_external_plugins;
+use infrastructure::sqlite::SqliteSmtpConfigRepository;
+use sqlx::SqlitePool;
+use std::env;
+use std::path::PathBuf;
+
+pub struct RuntimeSettings {
+    pub database_url: String,
+    pub port: u16,
+    pub app: AppConfig,
+    pub admin_credentials: Option<(String, String)>,
+}
+
+fn env_flag(name: &str) -> Result<bool, DomainError> {
+    match env::var(name) {
+        Err(_) => Ok(false),
+        Ok(raw) => match raw.trim().to_ascii_lowercase().as_str() {
+            "1" | "true" | "yes" | "on" => Ok(true),
+            "0" | "false" | "no" | "off" | "" => Ok(false),
+            other => Err(DomainError::ValidationError(format!(
+                "{name} must be a boolean, got '{other}'"
+            ))),
+        },
+    }
+}
+
+fn env_or(name: &str, default: &str) -> String {
+    env::var(name).unwrap_or_else(|_| default.to_string())
+}
+
+fn load_app_secret(library_dir: &str) -> Result<AppSecret, DomainError> {
+    if let Ok(passphrase) = env::var("APP_SECRET") {
+        return AppSecret::from_passphrase(&passphrase);
+    }
+    let secret_path = PathBuf::from(library_dir).join(".app_secret");
+    tracing::warn!(
+        "APP_SECRET is not set; using the persisted secret at '{}'",
+        secret_path.display()
+    );
+    AppSecret::load_or_create(&secret_path)
+}
+
+fn admin_credentials() -> Result<Option<(String, String)>, DomainError> {
+    match (env::var("ADMIN_USERNAME"), env::var("ADMIN_PASSWORD")) {
+        (Ok(username), Ok(password)) => Ok(Some((username, password))),
+        (Err(_), Err(_)) => Ok(None),
+        _ => Err(DomainError::ValidationError(
+            "ADMIN_USERNAME and ADMIN_PASSWORD must be set together".to_string(),
+        )),
+    }
+}
+
+pub fn settings_from_env() -> Result<RuntimeSettings, DomainError> {
+    let library_dir = env_or("LIBRARY_PATH", "./library");
+    let port = match env::var("PORT") {
+        Ok(raw) => raw.trim().parse().map_err(|e| {
+            DomainError::ValidationError(format!("PORT must be a port number: {e}"))
+        })?,
+        Err(_) => 3000,
+    };
+    let security = SecurityConfig {
+        allow_plugin_upload: env_flag("ALLOW_PLUGIN_UPLOAD")?,
+        import_root: env::var("IMPORT_ROOT")
+            .ok()
+            .filter(|root| !root.trim().is_empty())
+            .map(PathBuf::from),
+        secure_cookies: env_flag("COOKIE_SECURE")?,
+        ..SecurityConfig::default()
+    };
+    Ok(RuntimeSettings {
+        database_url: env_or("DATABASE_URL", "sqlite://library.db?mode=rwc"),
+        port,
+        admin_credentials: admin_credentials()?,
+        app: AppConfig {
+            app_secret: load_app_secret(&library_dir)?,
+            library_dir: PathBuf::from(library_dir),
+            plugins_dir: PathBuf::from(env_or("PLUGINS_PATH", "./plugins")),
+            delivery: DeliveryBackend::SmtpWithLocalSpool,
+            security,
+        },
+    })
+}
+
+pub fn discover_plugins(config: &AppConfig) -> Result<PluginRegistry, DomainError> {
+    let registry = PluginRegistry::new();
+    for plugin in discover_external_plugins(&config.plugins_dir)? {
+        tracing::info!(
+            "Loaded external plugin: {} ({})",
+            plugin.id(),
+            plugin.metadata().name
+        );
+        registry.register_preprocessor(plugin);
+    }
+    Ok(registry)
+}
+
+pub async fn encrypt_legacy_secrets(
+    pool: &SqlitePool,
+    config: &AppConfig,
+) -> Result<(), DomainError> {
+    let migrated = SqliteSmtpConfigRepository::new(
+        pool.clone(),
+        SecretCipher::new(&config.app_secret, "smtp-password"),
+    )
+    .encrypt_legacy_plaintext_passwords()
+    .await?;
+    if migrated > 0 {
+        tracing::info!("Encrypted {migrated} legacy plaintext SMTP password(s) at rest.");
+    }
+    Ok(())
+}
+
+pub async fn bootstrap_admin(
+    state: &AppState,
+    credentials: Option<(String, String)>,
+) -> Result<(), DomainError> {
+    match credentials {
+        Some((username, password)) => {
+            match state
+                .bootstrap_admin_use_case
+                .execute(&username, &password)
+                .await?
+            {
+                AdminBootstrapOutcome::Created(admin) => {
+                    tracing::info!("Bootstrapped administrator account '{}'.", admin.username);
+                }
+                AdminBootstrapOutcome::UsersAlreadyExist => {
+                    tracing::info!("Users already exist; ADMIN_USERNAME/ADMIN_PASSWORD ignored.");
+                }
+            }
+        }
+        None if !state.account_directory_use_case.has_accounts().await? => {
+            tracing::warn!(
+                "No user account exists: the catalog is readable anonymously and every write is refused until an administrator is created at /api/auth/register or via ADMIN_USERNAME/ADMIN_PASSWORD."
+            );
+        }
+        None => {}
+    }
+    Ok(())
+}
