@@ -11,7 +11,7 @@ use domain::{
     UserRepository,
 };
 use crate::security::SecurityConfig;
-use application::{BootstrapAdminUseCase, LoginUseCase, LogoutUseCase, ResolveSessionUseCase};
+use application::{AccountDirectoryUseCase, BootstrapAdminUseCase, LoginUseCase, LogoutUseCase, ResolveSessionUseCase};
 use infrastructure::crypto::HmacSigner;
 use std::sync::Arc;
 
@@ -51,6 +51,7 @@ pub struct AppState {
     pub resolve_session_use_case: Arc<ResolveSessionUseCase>,
     pub logout_use_case: Arc<LogoutUseCase>,
     pub bootstrap_admin_use_case: Arc<BootstrapAdminUseCase>,
+    pub account_directory_use_case: Arc<AccountDirectoryUseCase>,
     pub security: Arc<SecurityConfig>,
     pub reader_grant_signer: Arc<HmacSigner>,
 }

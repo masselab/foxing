@@ -41,6 +41,7 @@ pub trait BookFileRepository: Send + Sync {
 #[async_trait]
 pub trait UserRepository: Send + Sync {
     async fn save(&self, user: &User) -> Result<(), DomainError>;
+    async fn insert_if_no_users(&self, user: &User) -> Result<bool, DomainError>;
     async fn get_by_id(&self, id: Uuid) -> Result<Option<User>, DomainError>;
     async fn get_by_username(&self, username: &str) -> Result<Option<User>, DomainError>;
     async fn list_all(&self) -> Result<Vec<User>, DomainError>;

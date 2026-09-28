@@ -152,7 +152,7 @@ async fn evaluate(
     let verdict = match (policy, user) {
         (Public, _) => Ok(()),
         (Reader, Some(_)) | (Member, Some(_)) => Ok(()),
-        (Reader, None) if state.user_repo.count().await? == 0 => Ok(()),
+        (Reader, None) if !state.account_directory_use_case.has_accounts().await? => Ok(()),
         (Reader, None) | (Member, None) | (Admin, None) => Err(Denial::Unauthenticated),
         (Admin, Some(user)) if user.role == UserRole::Admin => Ok(()),
         (Admin, Some(_)) => Err(Denial::Forbidden("Administrator role required")),
@@ -223,17 +223,18 @@ fn authority_of(url: &str) -> Option<&str> {
 fn deny(request: &Request, denial: Denial) -> Response {
     let headers = request.headers();
     match denial {
-        Denial::Forbidden(message) => {
-            (StatusCode::FORBIDDEN, Json(serde_json::json!({ "error": message }))).into_response()
-        }
+        Denial::Forbidden(message) => (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({ "error": message })),
+        )
+            .into_response(),
         Denial::Unauthenticated if *request.method() == Method::GET && prefers_html(headers) => {
             let target = request
                 .uri()
                 .path_and_query()
                 .map(|pq| pq.as_str())
                 .unwrap_or("/");
-            Redirect::to(&format!("/login?next={}", percent_encode_path(target)))
-                .into_response()
+            Redirect::to(&format!("/login?next={}", percent_encode_path(target))).into_response()
         }
         Denial::Unauthenticated => {
             let mut response = (

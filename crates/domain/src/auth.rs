@@ -11,15 +11,10 @@ pub enum PasswordVerification {
     Invalid,
 }
 
-impl PasswordVerification {
-    pub fn is_valid(self) -> bool {
-        !matches!(self, Self::Invalid)
-    }
-}
-
 pub trait PasswordHasher: Send + Sync {
     fn hash_password(&self, password: &str) -> Result<String, DomainError>;
     fn verify_password(&self, password: &str, stored_hash: &str) -> PasswordVerification;
+    fn verify_against_decoy(&self, password: &str);
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

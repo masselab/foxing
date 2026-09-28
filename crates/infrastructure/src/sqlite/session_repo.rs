@@ -24,8 +24,8 @@ impl SessionRepository for SqliteSessionRepository {
         )
         .bind(&session.token_hash)
         .bind(session.user_id.to_string())
-        .bind(session.created_at.to_rfc3339())
-        .bind(session.expires_at.to_rfc3339())
+        .bind(session.created_at.timestamp())
+        .bind(session.expires_at.timestamp())
         .execute(&self.pool)
         .await
         .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
@@ -43,7 +43,7 @@ impl SessionRepository for SqliteSessionRepository {
              WHERE s.token_hash = ? AND s.expires_at > ?",
         )
         .bind(token_hash)
-        .bind(now.to_rfc3339())
+        .bind(now.timestamp())
         .fetch_optional(&self.pool)
         .await
         .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
@@ -77,7 +77,7 @@ impl SessionRepository for SqliteSessionRepository {
 
     async fn delete_expired(&self, now: DateTime<Utc>) -> Result<u64, DomainError> {
         let result = sqlx::query("DELETE FROM sessions WHERE expires_at <= ?")
-            .bind(now.to_rfc3339())
+            .bind(now.timestamp())
             .execute(&self.pool)
             .await
             .map_err(|e| DomainError::RepositoryError(e.to_string()))?;

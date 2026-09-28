@@ -114,3 +114,17 @@ async fn test_sqlite_user_repository_crud() {
     assert_eq!(all_users[0].username, "admin");
     assert_eq!(all_users[1].username, "reader_bob");
 }
+
+#[tokio::test]
+async fn test_insert_if_no_users_admits_exactly_one_first_account() {
+    let pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+    let repo = SqliteUserRepository::new(pool);
+    let first = User::new("founder", "$argon2id$placeholder", UserRole::Admin).unwrap();
+    let second = User::new("latecomer", "$argon2id$placeholder", UserRole::Admin).unwrap();
+
+    let (first_inserted, second_inserted) =
+        tokio::join!(repo.insert_if_no_users(&first), repo.insert_if_no_users(&second));
+
+    assert_ne!(first_inserted.unwrap(), second_inserted.unwrap());
+    assert_eq!(repo.count().await.unwrap(), 1);
+}

@@ -25,13 +25,12 @@ impl AuthenticateUserUseCase {
             ));
         }
 
-        let mut user = self
-            .user_repo
-            .get_by_username(trimmed_username)
-            .await?
-            .ok_or_else(|| {
-                DomainError::AuthenticationError("Invalid username or password".to_string())
-            })?;
+        let Some(mut user) = self.user_repo.get_by_username(trimmed_username).await? else {
+            self.password_hasher.verify_against_decoy(password);
+            return Err(DomainError::AuthenticationError(
+                "Invalid username or password".to_string(),
+            ));
+        };
 
         match self.password_hasher.verify_password(password, &user.password_hash) {
             PasswordVerification::Invalid => Err(DomainError::AuthenticationError(

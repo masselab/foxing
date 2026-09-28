@@ -7,15 +7,15 @@ use axum::http::{HeaderValue, Request};
 use axum::middleware::map_request;
 use axum::Router;
 use domain::{AuthorRepository, UserRole};
+use infrastructure::crypto::AppSecret;
+use infrastructure::sqlite::init_sqlite_pool;
 use infrastructure::sqlite::SqliteAuthorRepository;
 use sqlx::SqlitePool;
 use std::sync::Arc;
-use infrastructure::sqlite::init_sqlite_pool;
 use tempfile::TempDir;
-use infrastructure::crypto::AppSecret;
-use web::security::{session_token_from, SecurityConfig, SESSION_COOKIE};
 use web::bootstrap::{build_app_state, AppConfig, DeliveryBackend};
 use web::routes::app_router;
+use web::security::{session_token_from, SecurityConfig, SESSION_COOKIE};
 use web::state::AppState;
 
 pub struct TestApp {
@@ -48,9 +48,10 @@ fn with_session_cookie(router: Router, token: &str) -> Router {
                 Some(cookies) => format!("{cookies}; {session}"),
                 None => session,
             };
-            request
-                .headers_mut()
-                .insert(COOKIE, HeaderValue::from_str(&merged).expect("valid cookie header"));
+            request.headers_mut().insert(
+                COOKIE,
+                HeaderValue::from_str(&merged).expect("valid cookie header"),
+            );
             request
         }
     }))

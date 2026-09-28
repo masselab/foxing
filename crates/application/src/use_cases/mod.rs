@@ -34,7 +34,7 @@ pub use generate_opds_feed::{GenerateOpdsFeedUseCase, OpdsFeedType};
 pub use authenticate_user::AuthenticateUserUseCase;
 pub use create_user::CreateUserUseCase;
 pub use manage_sessions::{
-    AdminBootstrapOutcome, BootstrapAdminUseCase, IssuedSession, LoginUseCase, LogoutUseCase,
+    AccountDirectoryUseCase, AdminBootstrapOutcome, BootstrapAdminUseCase, IssuedSession, LoginUseCase, LogoutUseCase,
     ResolveSessionUseCase,
 };
 pub use send_book_to_device::SendBookToDeviceUseCase;
