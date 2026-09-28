@@ -1,3 +1,4 @@
+pub mod archive;
 pub mod extractors;
 pub mod plugins;
 pub mod sqlite;
