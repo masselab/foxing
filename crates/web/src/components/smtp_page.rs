@@ -11,7 +11,7 @@ pub fn SmtpPage(
     let host_val = config.as_ref().map(|c| c.host.clone()).unwrap_or_else(|| "smtp.gmail.com".to_string());
     let port_val = config.as_ref().map(|c| c.port.to_string()).unwrap_or_else(|| "587".to_string());
     let username_val = config.as_ref().map(|c| c.username.clone()).unwrap_or_default();
-    let password_val = config.as_ref().map(|c| c.password.clone()).unwrap_or_default();
+    let has_stored_password = config.is_some();
     let encryption_val = config.as_ref().map(|c| c.encryption).unwrap_or(SmtpEncryption::StartTls);
     let sender_email_val = config.as_ref().map(|c| c.sender_email.clone()).unwrap_or_default();
     let sender_name_val = config.as_ref().and_then(|c| c.sender_name.clone()).unwrap_or_else(|| "Calibre Rust".to_string());
@@ -532,10 +532,9 @@ pub fn SmtpPage(
                                             type="password"
                                             id="smtp_password"
                                             name="password"
-                                            value={password_val}
                                             class="form-control"
-                                            required
-                                            placeholder="•••• •••• •••• ••••"
+                                            required=!has_stored_password
+                                            placeholder={if has_stored_password { lang.smtp_password_keep_hint() } else { "•••• •••• •••• ••••" }}
                                             autocomplete="new-password"
                                         />
                                     </div>

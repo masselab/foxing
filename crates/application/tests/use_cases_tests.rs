@@ -1,6 +1,7 @@
 use application::{
     CreateDeviceUseCase, DeleteDeviceUseCase, DownloadBookUseCase, GetBookCoverUseCase,
     GetSmtpConfigUseCase, ImportCalibreUseCase, ListDevicesUseCase, SaveSmtpConfigInput,
+    SmtpPasswordInput,
     SaveSmtpConfigUseCase, SearchBooksUseCase, TestSmtpConnectionUseCase, UploadBookUseCase,
 };
 use async_trait::async_trait;
@@ -784,12 +785,25 @@ async fn test_smtp_management_and_testing_lifecycle() {
     let no_config_test = test_uc.execute(None, "dest@example.com").await;
     assert!(matches!(no_config_test, Err(DomainError::ValidationError(_))));
 
+    let missing_secret = save_uc
+        .execute(SaveSmtpConfigInput {
+            host: "smtp.example.com".to_string(),
+            port: 587,
+            username: "u".to_string(),
+            password: SmtpPasswordInput::KeepStored,
+            encryption: SmtpEncryption::StartTls,
+            sender_email: "u@example.com".to_string(),
+            sender_name: None,
+        })
+        .await;
+    assert!(matches!(missing_secret, Err(DomainError::ValidationError(_))));
+
     let empty_host = save_uc
         .execute(SaveSmtpConfigInput {
             host: "".to_string(),
             port: 587,
             username: "u".to_string(),
-            password: "p".to_string(),
+            password: SmtpPasswordInput::Replace("p".to_string()),
             encryption: SmtpEncryption::StartTls,
             sender_email: "u@example.com".to_string(),
             sender_name: None,
@@ -802,7 +816,7 @@ async fn test_smtp_management_and_testing_lifecycle() {
             host: "smtp.example.com".to_string(),
             port: 0,
             username: "u".to_string(),
-            password: "p".to_string(),
+            password: SmtpPasswordInput::Replace("p".to_string()),
             encryption: SmtpEncryption::StartTls,
             sender_email: "u@example.com".to_string(),
             sender_name: None,
@@ -815,7 +829,7 @@ async fn test_smtp_management_and_testing_lifecycle() {
             host: "smtp.example.com".to_string(),
             port: 587,
             username: "u".to_string(),
-            password: "p".to_string(),
+            password: SmtpPasswordInput::Replace("p".to_string()),
             encryption: SmtpEncryption::StartTls,
             sender_email: "notanemail".to_string(),
             sender_name: None,
@@ -828,7 +842,7 @@ async fn test_smtp_management_and_testing_lifecycle() {
             host: "smtp.gmail.com".to_string(),
             port: 587,
             username: "moncompte@gmail.com".to_string(),
-            password: "apppassword1234".to_string(),
+            password: SmtpPasswordInput::Replace("apppassword1234".to_string()),
             encryption: SmtpEncryption::StartTls,
             sender_email: "moncompte@gmail.com".to_string(),
             sender_name: Some("Calibre Server".to_string()),
@@ -845,6 +859,22 @@ async fn test_smtp_management_and_testing_lifecycle() {
     let fetched = get_uc.execute().await.unwrap();
     assert!(fetched.is_some());
     assert_eq!(fetched.unwrap().host, "smtp.gmail.com");
+
+    let kept_secret = save_uc
+        .execute(SaveSmtpConfigInput {
+            host: "smtp.gmail.com".to_string(),
+            port: 465,
+            username: "moncompte@gmail.com".to_string(),
+            password: SmtpPasswordInput::from_submitted(String::new()),
+            encryption: SmtpEncryption::Tls,
+            sender_email: "moncompte@gmail.com".to_string(),
+            sender_name: None,
+        })
+        .await
+        .unwrap();
+    assert_eq!(kept_secret.password, "apppassword1234");
+    assert_eq!(kept_secret.id, saved.id);
+    assert_eq!(get_uc.execute().await.unwrap().unwrap().port, 465);
 
     let test_res = test_uc.execute(None, "dest@kindle.com").await;
     assert!(test_res.is_ok());
