@@ -1,0 +1,54 @@
+name: calibre
+
+services:
+  calibre:
+    build: .
+    image: ${CALIBRE_IMAGE:-calibre-rs:latest}
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      DATABASE_URL: sqlite:///data/library.db?mode=rwc
+      LIBRARY_PATH: /data/library
+      PLUGINS_PATH: /data/plugins
+      PORT: "3000"
+      APP_SECRET: ${APP_SECRET:?set APP_SECRET in .env (at least 32 characters, e.g. openssl rand -hex 32)}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ALLOW_PLUGIN_UPLOAD: ${ALLOW_PLUGIN_UPLOAD:-false}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      IMPORT_ROOT: /import
+    volumes:
+      - calibre-data:/data
+      - ./plugins:/data/plugins:ro
+      - ./calibre-import:/import:ro
+    restart: unless-stopped
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:3000/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  caddy:
+    image: caddy:2
+    profiles: ["public"]
+    depends_on:
+      calibre:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+
+volumes:
+  calibre-data:
+  caddy-data:
+  caddy-config:

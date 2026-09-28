@@ -1,0 +1,13 @@
+target/
+.git/
+.jj/
+library/
+*.db
+*.db-shm
+*.db-wal
+tmp/
+calibre-import/
+.env
+.env.*
+!.env.example
+**/.DS_Store
