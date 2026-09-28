@@ -7,6 +7,7 @@ pub mod language;
 pub mod opds;
 pub mod page;
 pub mod plugins;
+pub mod reader_content;
 pub mod smtp;
 pub mod import;
 
@@ -52,8 +53,9 @@ pub fn app_router(state: AppState) -> Router {
         .route("/api/books/:file_id/download", get(books::download_book_file))
         .route("/api/books/:file_id/stream", get(books::stream_book_file))
         .route("/api/books/:file_id/chapter/:page", get(books::read_book_chapter))
-        .route("/api/books/:file_id/chapter-html/:page", get(books::get_book_chapter_html))
-        .route("/api/books/:file_id/content/*path", get(books::get_book_content_resource))
+        .route("/api/books/:file_id/chapter-html/:page", get(reader_content::redirect_to_chapter))
+        .route("/api/books/:file_id/content/*path", get(reader_content::serve_authenticated_content))
+        .route("/reader-content/:grant/:prefs/*path", get(reader_content::serve_granted_content))
         .route("/api/books/:file_id/compress", post(books::compress_book))
         .route("/api/books/:file_id/send-to-device", post(books::send_book_to_device))
         .route("/api/covers/:book_id", get(books::get_book_cover))

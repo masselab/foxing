@@ -3460,6 +3460,7 @@ dependencies = [
  "http-body-util",
  "infrastructure",
  "leptos",
+ "regex",
  "serde",
  "serde_json",
  "sha2",
