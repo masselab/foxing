@@ -2,6 +2,10 @@
 
 use application::PluginRegistry;
 use axum::Router;
+use domain::AuthorRepository;
+use infrastructure::sqlite::SqliteAuthorRepository;
+use sqlx::SqlitePool;
+use std::sync::Arc;
 use infrastructure::sqlite::init_sqlite_pool;
 use tempfile::TempDir;
 use web::bootstrap::{build_app_state, AppConfig, DeliveryBackend};
@@ -12,6 +16,8 @@ pub struct TestApp {
     pub router: Router,
     pub anonymous_router: Router,
     pub state: AppState,
+    pub pool: SqlitePool,
+    pub author_repo: Arc<dyn AuthorRepository>,
     pub dir: TempDir,
 }
 
@@ -46,7 +52,7 @@ impl TestAppBuilder {
             delivery: DeliveryBackend::LocalSpoolOnly,
         };
         let state = build_app_state(
-            pool,
+            pool.clone(),
             &config,
             self.plugin_registry.unwrap_or_default(),
         );
@@ -55,6 +61,8 @@ impl TestAppBuilder {
             anonymous_router: router.clone(),
             router,
             state,
+            author_repo: Arc::new(SqliteAuthorRepository::new(pool.clone())),
+            pool,
             dir,
         }
     }
