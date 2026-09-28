@@ -13,7 +13,7 @@ use std::sync::Arc;
 use infrastructure::sqlite::init_sqlite_pool;
 use tempfile::TempDir;
 use infrastructure::crypto::AppSecret;
-use web::security::{SecurityConfig, SESSION_COOKIE};
+use web::security::{session_token_from, SecurityConfig, SESSION_COOKIE};
 use web::bootstrap::{build_app_state, AppConfig, DeliveryBackend};
 use web::routes::app_router;
 use web::state::AppState;
@@ -42,8 +42,9 @@ fn with_session_cookie(router: Router, token: &str) -> Router {
                 .get(COOKIE)
                 .and_then(|value| value.to_str().ok())
                 .map(str::to_string);
+            let has_session = session_token_from(request.headers()).is_some();
             let merged = match existing {
-                Some(cookies) if cookies.contains(SESSION_COOKIE) => cookies,
+                Some(cookies) if has_session => cookies,
                 Some(cookies) => format!("{cookies}; {session}"),
                 None => session,
             };

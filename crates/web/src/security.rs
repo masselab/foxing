@@ -1,4 +1,4 @@
-use axum::http::header::{AUTHORIZATION, COOKIE};
+use axum::http::header::{ACCEPT, AUTHORIZATION, COOKIE};
 use axum::http::HeaderMap;
 use base64::prelude::*;
 use chrono::Duration;
@@ -51,7 +51,7 @@ impl SecurityConfig {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct CurrentUser(pub Option<User>);
 
 pub fn session_token_from(headers: &HeaderMap) -> Option<String> {
@@ -85,16 +85,28 @@ pub fn basic_credentials_from(headers: &HeaderMap) -> Option<BasicCredentials> {
 }
 
 pub fn is_safe_redirect_target(target: &str) -> bool {
-    target.starts_with('/') && !target.starts_with("//") && !target.contains('\\')
+    target.starts_with('/')
+        && !target.starts_with("//")
+        && !target.contains('\\')
+        && !target.chars().any(char::is_control)
 }
 
-pub fn percent_encode_component(raw: &str) -> String {
-    raw.bytes()
-        .map(|b| match b {
+pub fn percent_encode_path(raw: &str) -> String {
+    let mut encoded = String::with_capacity(raw.len());
+    for byte in raw.bytes() {
+        match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => {
-                (b as char).to_string()
+                encoded.push(char::from(byte));
             }
-            other => format!("%{other:02X}"),
-        })
-        .collect()
+            other => encoded.push_str(&format!("%{other:02X}")),
+        }
+    }
+    encoded
+}
+
+pub fn prefers_html(headers: &HeaderMap) -> bool {
+    headers
+        .get(ACCEPT)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|accept| accept.contains("text/html"))
 }

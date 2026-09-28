@@ -1,5 +1,7 @@
 use crate::error::AppError;
 use crate::i18n::Language;
+use crate::security::is_safe_redirect_target;
+use domain::DomainError;
 use axum::extract::Query;
 use axum::http::header::SET_COOKIE;
 use axum::http::HeaderValue;
@@ -17,18 +19,21 @@ pub async fn handle_set_language(
 ) -> Result<Response, AppError> {
     let return_target = query
         .return_to
-        .filter(|t| t.starts_with('/') && !t.starts_with("//"))
+        .filter(|target| is_safe_redirect_target(target))
         .unwrap_or_else(|| "/".to_string());
 
-    let lang_str = match query.lang.as_deref().and_then(Language::from_code) {
-        Some(l) => l.as_str(),
-        None => "fr",
-    };
+    let requested = query.lang.unwrap_or_default();
+    let language = Language::from_code(&requested).ok_or_else(|| {
+        DomainError::ValidationError(format!("Unsupported language code '{requested}'"))
+    })?;
 
-    let cookie_val = format!("calibre_lang={lang_str}; Path=/; Max-Age=31536000; SameSite=Lax");
+    let cookie = format!(
+        "calibre_lang={}; Path=/; Max-Age=31536000; SameSite=Lax",
+        language.as_str()
+    );
+    let cookie = HeaderValue::from_str(&cookie)
+        .map_err(|e| DomainError::ValidationError(format!("Invalid language cookie: {e}")))?;
     let mut response = Redirect::to(&return_target).into_response();
-    if let Ok(hv) = HeaderValue::from_str(&cookie_val) {
-        response.headers_mut().insert(SET_COOKIE, hv);
-    }
+    response.headers_mut().insert(SET_COOKIE, cookie);
     Ok(response)
 }

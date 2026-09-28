@@ -134,6 +134,13 @@ impl Language {
         }
     }
 
+    pub fn login_invalid_credentials(&self) -> &'static str {
+        match self {
+            Self::Fr => "Nom d'utilisateur ou mot de passe invalide.",
+            Self::En => "Invalid username or password.",
+        }
+    }
+
     pub fn download(&self) -> &'static str {
         match self {
             Self::Fr => "Télécharger",

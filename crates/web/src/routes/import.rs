@@ -1,6 +1,7 @@
 use crate::components::ImportPage;
 use crate::error::AppError;
 use crate::i18n::Language;
+use crate::security::prefers_html;
 use crate::state::AppState;
 use axum::extract::{Form, Multipart, Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -49,11 +50,7 @@ pub async fn import_from_path(
     lang: Language,
     Form(payload): Form<ImportPathRequest>,
 ) -> Result<impl IntoResponse, AppError> {
-    let is_browser = headers
-        .get(axum::http::header::ACCEPT)
-        .and_then(|v| v.to_str().ok())
-        .map(|accept| accept.contains("text/html"))
-        .unwrap_or(true);
+    let is_browser = prefers_html(&headers);
 
     let path_str = payload.path.trim();
     if path_str.is_empty() {
@@ -97,11 +94,7 @@ pub async fn import_from_upload(
     lang: Language,
     mut multipart: Multipart,
 ) -> Result<impl IntoResponse, AppError> {
-    let is_browser = headers
-        .get(axum::http::header::ACCEPT)
-        .and_then(|v| v.to_str().ok())
-        .map(|accept| accept.contains("text/html"))
-        .unwrap_or(true);
+    let is_browser = prefers_html(&headers);
 
     let mut file_bytes = Vec::new();
     let mut file_name = String::new();

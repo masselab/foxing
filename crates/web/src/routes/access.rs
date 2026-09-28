@@ -1,10 +1,10 @@
 use crate::error::AppError;
 use crate::security::{
-    basic_credentials_from, percent_encode_component, session_token_from, CurrentUser,
+    basic_credentials_from, percent_encode_path, prefers_html, session_token_from, CurrentUser,
 };
 use crate::state::AppState;
 use axum::extract::{MatchedPath, Request, State};
-use axum::http::header::{ACCEPT, HOST, ORIGIN, REFERER, WWW_AUTHENTICATE};
+use axum::http::header::{HOST, ORIGIN, REFERER, WWW_AUTHENTICATE};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Redirect, Response};
@@ -109,20 +109,22 @@ enum Denial {
 
 pub async fn access_guard(
     State(state): State<AppState>,
-    matched_path: Option<MatchedPath>,
+    matched_path: MatchedPath,
     mut request: Request,
     next: Next,
 ) -> Response {
-    let policy = matched_path
-        .as_ref()
-        .map(|path| policy_for(request.method(), path.as_str()))
-        .unwrap_or(Admin);
+    let policy = policy_for(request.method(), matched_path.as_str());
 
     if is_cross_origin_write(request.method(), request.headers()) {
         return deny(&request, Denial::Forbidden("Cross-origin request rejected"));
     }
 
-    let user = match resolve_user(&state, request.headers()).await {
+    let credentials = if policy == Public {
+        CredentialSources::SessionOnly
+    } else {
+        CredentialSources::SessionOrBasic
+    };
+    let user = match resolve_user(&state, request.headers(), credentials).await {
         Ok(user) => user,
         Err(DomainError::AuthenticationError(_)) => {
             return deny(&request, Denial::Unauthenticated);
@@ -158,11 +160,24 @@ async fn evaluate(
     Ok(verdict)
 }
 
-async fn resolve_user(state: &AppState, headers: &HeaderMap) -> Result<Option<User>, DomainError> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CredentialSources {
+    SessionOnly,
+    SessionOrBasic,
+}
+
+async fn resolve_user(
+    state: &AppState,
+    headers: &HeaderMap,
+    sources: CredentialSources,
+) -> Result<Option<User>, DomainError> {
     if let Some(token) = session_token_from(headers) {
         if let Some(user) = state.resolve_session_use_case.execute(&token).await? {
             return Ok(Some(user));
         }
+    }
+    if sources == CredentialSources::SessionOnly {
+        return Ok(None);
     }
     match basic_credentials_from(headers) {
         Some(credentials) => state
@@ -177,6 +192,12 @@ async fn resolve_user(state: &AppState, headers: &HeaderMap) -> Result<Option<Us
 fn is_cross_origin_write(method: &Method, headers: &HeaderMap) -> bool {
     if matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) {
         return false;
+    }
+    let fetch_site = headers
+        .get("sec-fetch-site")
+        .and_then(|value| value.to_str().ok());
+    if fetch_site == Some("cross-site") {
+        return true;
     }
     let source = headers
         .get(ORIGIN)
@@ -205,13 +226,13 @@ fn deny(request: &Request, denial: Denial) -> Response {
         Denial::Forbidden(message) => {
             (StatusCode::FORBIDDEN, Json(serde_json::json!({ "error": message }))).into_response()
         }
-        Denial::Unauthenticated if is_html_navigation(request.method(), headers) => {
+        Denial::Unauthenticated if *request.method() == Method::GET && prefers_html(headers) => {
             let target = request
                 .uri()
                 .path_and_query()
                 .map(|pq| pq.as_str())
                 .unwrap_or("/");
-            Redirect::to(&format!("/login?next={}", percent_encode_component(target)))
+            Redirect::to(&format!("/login?next={}", percent_encode_path(target)))
                 .into_response()
         }
         Denial::Unauthenticated => {
@@ -229,12 +250,4 @@ fn deny(request: &Request, denial: Denial) -> Response {
             response
         }
     }
-}
-
-fn is_html_navigation(method: &Method, headers: &HeaderMap) -> bool {
-    let accepts_html = headers
-        .get(ACCEPT)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|accept| accept.contains("text/html"));
-    *method == Method::GET && accepts_html
 }
