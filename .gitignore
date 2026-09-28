@@ -8,3 +8,5 @@ library/
 uploads/
 tmp/
 *.log
+.env
+calibre-import/

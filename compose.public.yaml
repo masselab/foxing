@@ -1,0 +1,4 @@
+services:
+  calibre:
+    environment:
+      COOKIE_SECURE: "true"
