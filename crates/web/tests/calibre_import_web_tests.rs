@@ -7,6 +7,7 @@ use serde_json::Value;
 use sqlx::sqlite::SqlitePoolOptions;
 use std::io::Write;
 use support::TestApp;
+use web::security::SecurityConfig;
 use tempfile::tempdir;
 use tower::ServiceExt;
 use zip::write::SimpleFileOptions;
@@ -77,9 +78,15 @@ async fn test_render_import_page_ssr() {
 
 #[tokio::test]
 async fn test_import_from_path_json_and_html() {
-    let app = TestApp::new().await;
     let calibre_tmp = tempdir().unwrap();
     create_mock_calibre_library(calibre_tmp.path()).await;
+    let app = TestApp::builder()
+        .security(SecurityConfig {
+            import_root: Some(calibre_tmp.path().to_path_buf()),
+            ..SecurityConfig::default()
+        })
+        .build()
+        .await;
 
     let path_str = calibre_tmp.path().to_str().unwrap();
     let form_body = format!("path={}", path_str.replace(' ', "+"));
@@ -190,4 +197,50 @@ async fn test_import_from_upload_db_and_zip() {
     assert_eq!(res_zip.status(), StatusCode::CREATED);
     let zip_rep: Value = serde_json::from_slice(&res_zip.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(zip_rep["books_skipped"], 1);
+}
+
+fn path_import_request(path: &str) -> Request<Body> {
+    Request::builder()
+        .uri("/api/import/calibre/path")
+        .method("POST")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header(header::ACCEPT, "application/json")
+        .body(Body::from(format!("path={path}")))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn path_import_is_disabled_without_import_root() {
+    let calibre_tmp = tempdir().unwrap();
+    create_mock_calibre_library(calibre_tmp.path()).await;
+    let app = TestApp::new().await;
+    let response = app
+        .router
+        .clone()
+        .oneshot(path_import_request(calibre_tmp.path().to_str().unwrap()))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn path_import_cannot_escape_import_root() {
+    let import_root = tempdir().unwrap();
+    let outside = tempdir().unwrap();
+    create_mock_calibre_library(outside.path()).await;
+    std::os::unix::fs::symlink(outside.path(), import_root.path().join("linked")).unwrap();
+    let app = TestApp::builder()
+        .security(SecurityConfig {
+            import_root: Some(import_root.path().to_path_buf()),
+            ..SecurityConfig::default()
+        })
+        .build()
+        .await;
+
+    let traversal = format!("{}/../{}", import_root.path().display(), outside.path().file_name().unwrap().to_str().unwrap());
+    for attempt in [outside.path().to_str().unwrap().to_string(), traversal, "linked".to_string()] {
+        let response = app.router.clone().oneshot(path_import_request(&attempt)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "escaped via {attempt}");
+    }
+    assert!(app.state.search_books_use_case.execute(None, None, None).await.unwrap().is_empty());
 }

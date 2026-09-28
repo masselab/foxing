@@ -927,6 +927,32 @@ impl domain::CalibreLibraryImporter for MockCalibreImporter {
     }
 }
 
+struct PassThroughPaths;
+
+impl domain::ImportPathPolicy for PassThroughPaths {
+    fn resolve(&self, requested: &std::path::Path) -> Result<std::path::PathBuf, DomainError> {
+        Ok(requested.to_path_buf())
+    }
+}
+
+struct DenyAllPaths;
+
+impl domain::ImportPathPolicy for DenyAllPaths {
+    fn resolve(&self, _requested: &std::path::Path) -> Result<std::path::PathBuf, DomainError> {
+        Err(DomainError::SecurityError("outside import root".into()))
+    }
+}
+
+#[tokio::test]
+async fn test_import_from_path_is_refused_when_policy_rejects_the_path() {
+    let importer = Arc::new(MockCalibreImporter {
+        report_to_return: domain::CalibreImportReport::default(),
+    });
+    let use_case = ImportCalibreUseCase::new(importer, Arc::new(DenyAllPaths));
+    let outcome = use_case.import_from_path(std::path::Path::new("/etc")).await;
+    assert!(matches!(outcome, Err(DomainError::SecurityError(_))));
+}
+
 #[tokio::test]
 async fn test_import_calibre_use_case() {
     let mock_report = domain::CalibreImportReport {
@@ -939,7 +965,7 @@ async fn test_import_calibre_use_case() {
     let importer = Arc::new(MockCalibreImporter {
         report_to_return: mock_report.clone(),
     });
-    let use_case = ImportCalibreUseCase::new(importer);
+    let use_case = ImportCalibreUseCase::new(importer, Arc::new(PassThroughPaths));
 
     let res_path = use_case.import_from_path(std::path::Path::new("/tmp/calibre")).await.unwrap();
     assert_eq!(res_path, mock_report);

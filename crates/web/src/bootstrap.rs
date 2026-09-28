@@ -23,7 +23,7 @@ use infrastructure::compressor::EpubCompressor;
 use infrastructure::crypto::{AppSecret, HmacSigner, SecretCipher};
 use infrastructure::delivery::{LocalDeviceDeliveryService, SmtpDeviceDeliveryService};
 use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry, PdfExtractor};
-use infrastructure::import::SqliteCalibreImporter;
+use infrastructure::import::{ConfinedImportRoot, SqliteCalibreImporter};
 use infrastructure::plugins::FsPluginInstaller;
 use infrastructure::reader::EpubContentReader;
 use infrastructure::sqlite::{
@@ -211,7 +211,10 @@ pub fn build_app_state(
             smtp_config_repo.clone(),
             smtp_tester,
         )),
-        import_calibre_use_case: Arc::new(ImportCalibreUseCase::new(calibre_importer)),
+        import_calibre_use_case: Arc::new(ImportCalibreUseCase::new(
+            calibre_importer,
+            Arc::new(ConfinedImportRoot::new(config.security.import_root.clone())),
+        )),
         user_repo,
         file_storage,
         book_repo,

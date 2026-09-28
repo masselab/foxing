@@ -18,3 +18,7 @@ pub trait CalibreLibraryImporter: Send + Sync {
     async fn import_from_archive(&self, archive_bytes: &[u8]) -> Result<CalibreImportReport, DomainError>;
     async fn import_from_db_file(&self, db_bytes: &[u8]) -> Result<CalibreImportReport, DomainError>;
 }
+
+pub trait ImportPathPolicy: Send + Sync {
+    fn resolve(&self, requested: &Path) -> Result<std::path::PathBuf, DomainError>;
+}
