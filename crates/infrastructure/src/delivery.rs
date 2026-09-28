@@ -142,7 +142,7 @@ pub fn build_email_message(
     let sender_str = if let Some(name) = &config.sender_name {
         format!("{name} <{}>", config.sender_email)
     } else {
-        config.sender_email.clone()
+        config.sender_email.to_string()
     };
 
     let from_mailbox = sender_str
@@ -200,7 +200,7 @@ pub async fn test_smtp_connection(
     let sender_str = if let Some(name) = &config.sender_name {
         format!("{name} <{}>", config.sender_email)
     } else {
-        config.sender_email.clone()
+        config.sender_email.to_string()
     };
 
     let from_mailbox = sender_str

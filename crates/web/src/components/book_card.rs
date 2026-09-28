@@ -82,7 +82,7 @@ pub fn BookCard(
         .collect::<Vec<_>>();
 
     let desc_preview = book.description.as_ref().map(|raw_desc| {
-        let clean = domain::clean_html_description(raw_desc);
+        let clean = raw_desc.clone();
         let text = if clean.len() > 100 {
             format!(
                 "{}…",

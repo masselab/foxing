@@ -1,6 +1,7 @@
 use crate::error::AppError;
 use crate::security::prefers_html;
 use crate::state::AppState;
+use infrastructure::text::html_to_plain_text;
 use axum::body::Body;
 use axum::extract::{Multipart, Path, Query, State};
 use axum::http::header::{CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_TYPE};
@@ -222,7 +223,9 @@ pub async fn update_book_metadata(
             book_id,
             payload.title,
             payload.author_name,
-            payload.description,
+            payload
+                .description
+                .map(|description| html_to_plain_text(&description)),
         )
         .await?;
     Ok(Json(updated))

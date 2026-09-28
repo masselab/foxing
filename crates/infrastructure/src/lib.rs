@@ -3,6 +3,7 @@ pub mod extractors;
 pub mod plugins;
 pub mod sqlite;
 pub mod storage;
+pub mod text;
 pub mod reader;
 pub mod compressor;
 pub mod crypto;

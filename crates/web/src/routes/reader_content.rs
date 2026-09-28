@@ -9,8 +9,7 @@ use axum::http::header::{
 use axum::http::{HeaderMap, HeaderValue};
 use axum::response::{IntoResponse, Redirect, Response};
 use chrono::Utc;
-use domain::DomainError;
-use infrastructure::crypto::HmacSigner;
+use domain::{DomainError, MessageSigner};
 use regex::Regex;
 use serde::Deserialize;
 use std::sync::LazyLock;
@@ -105,7 +104,7 @@ impl ReaderPrefs {
     }
 }
 
-pub fn issue_grant(signer: &HmacSigner, file_id: Uuid, now_unix: i64) -> String {
+pub fn issue_grant(signer: &dyn MessageSigner, file_id: Uuid, now_unix: i64) -> String {
     let payload = format!(
         "{}.{}",
         file_id.simple(),
@@ -114,7 +113,7 @@ pub fn issue_grant(signer: &HmacSigner, file_id: Uuid, now_unix: i64) -> String 
     format!("{payload}.{}", signer.sign(&payload))
 }
 
-pub fn verify_grant(signer: &HmacSigner, grant: &str, now_unix: i64) -> Result<Uuid, DomainError> {
+pub fn verify_grant(signer: &dyn MessageSigner, grant: &str, now_unix: i64) -> Result<Uuid, DomainError> {
     let rejected =
         || DomainError::AuthorizationError("Invalid or expired reader grant".to_string());
     let (payload, signature) = grant.rsplit_once('.').ok_or_else(rejected)?;
@@ -257,7 +256,7 @@ pub async fn redirect_to_chapter(
     let chapter_path = chapter.chapter_path.ok_or_else(|| {
         DomainError::ExtractionError(format!("Chapter {page} has no archive path"))
     })?;
-    let grant = issue_grant(&state.reader_grant_signer, file_id, Utc::now().timestamp());
+    let grant = issue_grant(state.reader_grant_signer.as_ref(), file_id, Utc::now().timestamp());
     let target = format!(
         "/reader-content/{grant}/{}/{}",
         prefs.segment(),
@@ -270,7 +269,7 @@ pub async fn serve_granted_content(
     State(state): State<AppState>,
     Path((grant, prefs, resource_path)): Path<(String, String, String)>,
 ) -> Result<Response, AppError> {
-    let file_id = verify_grant(&state.reader_grant_signer, &grant, Utc::now().timestamp())?;
+    let file_id = verify_grant(state.reader_grant_signer.as_ref(), &grant, Utc::now().timestamp())?;
     let prefs = ReaderPrefs::parse_segment(&prefs)?;
     isolated_resource(&state, file_id, &resource_path, prefs, true).await
 }

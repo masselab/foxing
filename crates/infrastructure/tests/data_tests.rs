@@ -224,7 +224,7 @@ async fn test_sqlite_device_repository_crud() {
 
     let fetched = repo.get_by_id(device1.id).await.unwrap();
     assert!(fetched.is_some());
-    assert_eq!(fetched.unwrap().email, "vincent@kindle.com");
+    assert_eq!(fetched.unwrap().email.as_str(), "vincent@kindle.com");
 
     let deleted = repo.delete(device1.id).await.unwrap();
     assert!(deleted);
@@ -275,7 +275,7 @@ async fn test_sqlite_smtp_config_repository() {
     assert!(stored_password.starts_with("enc:v1:"));
     assert!(!stored_password.contains("secretpassword16"));
     assert_eq!(fetched.encryption, SmtpEncryption::StartTls);
-    assert_eq!(fetched.sender_email, "user@gmail.com");
+    assert_eq!(fetched.sender_email.as_str(), "user@gmail.com");
     assert_eq!(fetched.sender_name, Some("Calibre Rust".to_string()));
 
     let updated = SmtpConfig::new(

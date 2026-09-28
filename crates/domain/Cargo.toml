@@ -12,4 +12,3 @@ async-trait = { workspace = true }
 bytes = { workspace = true }
 futures-util = { workspace = true }
 serde_json = { workspace = true }
-html-escape = { workspace = true }

@@ -85,7 +85,7 @@ pub async fn get_smtp_config_api(
             port: c.port,
             username: c.username,
             encryption: c.encryption.to_string(),
-            sender_email: c.sender_email,
+            sender_email: c.sender_email.to_string(),
             sender_name: c.sender_name,
             is_configured: true,
         })),

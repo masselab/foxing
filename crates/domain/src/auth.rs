@@ -68,6 +68,11 @@ impl Session {
     }
 }
 
+pub trait MessageSigner: Send + Sync {
+    fn sign(&self, message: &str) -> String;
+    fn verify(&self, message: &str, signature: &str) -> bool;
+}
+
 pub trait SessionTokenService: Send + Sync {
     fn generate(&self) -> SessionToken;
     fn digest(&self, token: &SessionToken) -> String;

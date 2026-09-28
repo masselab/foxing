@@ -85,9 +85,8 @@ pub fn BookModal(
 
     let cleaned_desc = book
         .description
-        .as_deref()
-        .map(domain::clean_html_description)
-        .filter(|d| !d.is_empty());
+        .clone()
+        .filter(|d| !d.trim().is_empty());
 
     let description_view = if let Some(ref desc) = cleaned_desc {
         view! {

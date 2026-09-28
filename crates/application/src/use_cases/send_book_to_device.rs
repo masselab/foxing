@@ -1,4 +1,5 @@
 use domain::{
+    EmailAddress,
     BookFileRepository, BookRepository, DeviceDeliveryService, DeviceDeliverySummary, DomainError,
     FileStorage,
 };
@@ -32,22 +33,7 @@ impl SendBookToDeviceUseCase {
         file_id: Uuid,
         recipient_email: &str,
     ) -> Result<DeviceDeliverySummary, DomainError> {
-        let trimmed_email = recipient_email.trim();
-        if trimmed_email.len() < 5 || trimmed_email.len() > 254 {
-            return Err(DomainError::ValidationError(
-                "Invalid email length".to_string(),
-            ));
-        }
-
-        let at_pos = trimmed_email.find('@').ok_or_else(|| {
-            DomainError::ValidationError("Email address must contain '@'".to_string())
-        })?;
-
-        if !trimmed_email[at_pos..].contains('.') {
-            return Err(DomainError::ValidationError(
-                "Email address must contain a valid domain extension".to_string(),
-            ));
-        }
+        let recipient = EmailAddress::parse(recipient_email)?;
 
         let book_file = self
             .book_file_repo
@@ -69,7 +55,7 @@ impl SendBookToDeviceUseCase {
         self.delivery_service
             .send_book(
                 file_id,
-                trimmed_email,
+                recipient.as_str(),
                 &book.title,
                 book_file.format,
                 &file_bytes,

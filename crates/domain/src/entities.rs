@@ -1,3 +1,4 @@
+use crate::email::EmailAddress;
 use crate::errors::DomainError;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -349,7 +350,7 @@ impl std::fmt::Display for DeviceKind {
 pub struct Device {
     pub id: Uuid,
     pub name: String,
-    pub email: String,
+    pub email: EmailAddress,
     pub kind: DeviceKind,
     pub created_at: DateTime<Utc>,
 }
@@ -372,20 +373,7 @@ impl Device {
             ));
         }
 
-        let email = email.into().trim().to_string();
-        if email.len() < 5 || email.len() > 254 {
-            return Err(DomainError::ValidationError(
-                "Device email length must be between 5 and 254 characters".to_string(),
-            ));
-        }
-        let at_pos = email
-            .find('@')
-            .ok_or_else(|| DomainError::ValidationError("Device email must contain '@'".to_string()))?;
-        if !email[at_pos..].contains('.') {
-            return Err(DomainError::ValidationError(
-                "Device email domain must contain a '.'".to_string(),
-            ));
-        }
+        let email = EmailAddress::parse(&email.into())?;
 
         Ok(Self {
             id: Uuid::new_v4(),
@@ -439,7 +427,7 @@ pub struct SmtpConfig {
     pub username: String,
     pub password: String,
     pub encryption: SmtpEncryption,
-    pub sender_email: String,
+    pub sender_email: EmailAddress,
     pub sender_name: Option<String>,
     pub updated_at: DateTime<Utc>,
 }
@@ -481,22 +469,7 @@ impl SmtpConfig {
             ));
         }
 
-        let sender_email = sender_email.into().trim().to_string();
-        if sender_email.len() < 5 || sender_email.len() > 254 {
-            return Err(DomainError::ValidationError(
-                "Sender email length must be between 5 and 254 characters".to_string(),
-            ));
-        }
-
-        let at_pos = sender_email.find('@').ok_or_else(|| {
-            DomainError::ValidationError("Sender email must contain '@'".to_string())
-        })?;
-
-        if !sender_email[at_pos..].contains('.') {
-            return Err(DomainError::ValidationError(
-                "Sender email domain must contain a '.'".to_string(),
-            ));
-        }
+        let sender_email = EmailAddress::parse(&sender_email.into())?;
 
         let sender_name = sender_name
             .map(|n| n.trim().to_string())

@@ -1,7 +1,7 @@
 use crate::crypto::SecretCipher;
 use async_trait::async_trait;
 use chrono::DateTime;
-use domain::{DomainError, SmtpConfig, SmtpConfigRepository, SmtpEncryption};
+use domain::{DomainError, EmailAddress, SmtpConfig, SmtpConfigRepository, SmtpEncryption};
 use sqlx::{Row, SqlitePool};
 use std::str::FromStr;
 use uuid::Uuid;
@@ -85,7 +85,7 @@ impl SmtpConfigRepository for SqliteSmtpConfigRepository {
                 username,
                 password,
                 encryption,
-                sender_email,
+                sender_email: EmailAddress::parse(&sender_email)?,
                 sender_name,
                 updated_at,
             }))
@@ -115,7 +115,7 @@ impl SmtpConfigRepository for SqliteSmtpConfigRepository {
         .bind(&config.username)
         .bind(encrypted_password)
         .bind(config.encryption.to_string())
-        .bind(&config.sender_email)
+        .bind(config.sender_email.as_str())
         .bind(&config.sender_name)
         .bind(config.updated_at.to_rfc3339())
         .execute(&self.pool)
