@@ -7,16 +7,52 @@ use http_body_util::BodyExt;
 use infrastructure::plugins::DeDrmPlugin;
 use std::sync::Arc;
 use support::TestApp;
+use web::security::SecurityConfig;
 use tower::ServiceExt;
 
 async fn setup_test_app() -> TestApp {
+    setup_test_app_with(SecurityConfig::default()).await
+}
+
+async fn setup_test_app_with(security: SecurityConfig) -> TestApp {
     let plugin_registry = PluginRegistry::new();
     plugin_registry.register_preprocessor(Arc::new(DeDrmPlugin::new()));
     TestApp::builder()
         .plugin_registry(plugin_registry)
+        .security(security)
         .file_database()
         .build()
         .await
+}
+
+fn plugin_upload_request(zip_bytes: &[u8]) -> Request<Body> {
+    let boundary = "---------------------------boundary123";
+    let mut body = Vec::new();
+    body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+    body.extend_from_slice(b"Content-Disposition: form-data; name=\"plugin_file\"; filename=\"my_formatter.zip\"\r\n");
+    body.extend_from_slice(b"Content-Type: application/zip\r\n\r\n");
+    body.extend_from_slice(zip_bytes);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    Request::builder()
+        .uri("/api/plugins/upload")
+        .method("POST")
+        .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
+        .header("Accept", "application/json")
+        .body(Body::from(body))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn plugin_upload_is_refused_unless_explicitly_enabled() {
+    let app = setup_test_app().await;
+    let response = app
+        .router
+        .clone()
+        .oneshot(plugin_upload_request(&create_test_zip()))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert!(!app.dir.path().join("plugins").join("my_formatter").exists());
 }
 
 #[tokio::test]
@@ -125,24 +161,13 @@ fn create_test_zip() -> Vec<u8> {
 
 #[tokio::test]
 async fn test_plugin_upload_and_delete_web_flow() {
-    let app = setup_test_app().await;
+    let app = setup_test_app_with(SecurityConfig {
+        allow_plugin_upload: true,
+        ..SecurityConfig::default()
+    })
+    .await;
 
-    let zip_bytes = create_test_zip();
-    let boundary = "---------------------------boundary123";
-    let mut body = Vec::new();
-    body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
-    body.extend_from_slice(b"Content-Disposition: form-data; name=\"plugin_file\"; filename=\"my_formatter.zip\"\r\n");
-    body.extend_from_slice(b"Content-Type: application/zip\r\n\r\n");
-    body.extend_from_slice(&zip_bytes);
-    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
-
-    let upload_req = Request::builder()
-        .uri("/api/plugins/upload")
-        .method("POST")
-        .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
-        .header("Accept", "application/json")
-        .body(Body::from(body))
-        .unwrap();
+    let upload_req = plugin_upload_request(&create_test_zip());
 
     let upload_res = app.router.clone().oneshot(upload_req).await.unwrap();
     assert_eq!(upload_res.status(), StatusCode::CREATED);
