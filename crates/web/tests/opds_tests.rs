@@ -5,7 +5,8 @@ use axum::http::{Request, StatusCode};
 use base64::prelude::*;
 use domain::{Book, BookFile, BookFormat, User, UserRole};
 use http_body_util::BodyExt;
-use infrastructure::auth::hash_password;
+use domain::PasswordHasher;
+use infrastructure::auth::Argon2PasswordHasher;
 use support::TestApp;
 use tower::ServiceExt;
 
@@ -132,11 +133,11 @@ async fn test_opds_books_and_recent_and_search_feeds() {
 #[tokio::test]
 async fn test_opds_basic_auth_protection() {
     let test_app = TestApp::new().await;
-    let app = test_app.router.clone();
+    let app = test_app.anonymous_router.clone();
 
     let user = User::new(
         "ereader_user",
-        hash_password("readersecret123"),
+        Argon2PasswordHasher::new().hash_password("readersecret123").unwrap(),
         UserRole::Member,
     )
     .unwrap();

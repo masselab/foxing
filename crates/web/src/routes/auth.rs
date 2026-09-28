@@ -1,18 +1,33 @@
+use crate::components::LoginPage;
 use crate::error::AppError;
+use crate::i18n::Language;
+use crate::security::{is_safe_redirect_target, session_token_from, CurrentUser};
 use crate::state::AppState;
-use axum::extract::State;
-use axum::http::header::{AUTHORIZATION, COOKIE, SET_COOKIE};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::IntoResponse;
-use axum::Json;
-use base64::prelude::*;
-use domain::{DomainError, User, UserPublicProfile, UserRole};
+use axum::extract::{Form, Query, State};
+use axum::http::header::SET_COOKIE;
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::{Extension, Json};
+use domain::{DomainError, UserPublicProfile, UserRole};
+use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize)]
 pub struct LoginPayload {
     pub username: String,
     pub password: String,
+}
+
+#[derive(Deserialize)]
+pub struct LoginFormPayload {
+    pub username: String,
+    pub password: String,
+    pub next: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+pub struct LoginPageQuery {
+    pub next: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -29,123 +44,110 @@ pub struct AuthStatusResponse {
     pub users_exist: bool,
 }
 
-pub async fn extract_authenticated_user(headers: &HeaderMap, state: &AppState) -> Result<Option<User>, DomainError> {
-    if let Some(auth_val) = headers.get(AUTHORIZATION).and_then(|h| h.to_str().ok()) {
-        if let Some(basic) = auth_val.strip_prefix("Basic ") {
-            if let Ok(decoded_bytes) = BASE64_STANDARD.decode(basic.trim()) {
-                if let Ok(decoded_str) = String::from_utf8(decoded_bytes) {
-                    if let Some((username, password)) = decoded_str.split_once(':') {
-                        let user = state
-                            .authenticate_user_use_case
-                            .execute(username, password)
-                            .await?;
-                        return Ok(Some(user));
-                    }
-                }
-            }
-        }
-    }
-
-    if let Some(cookie_header) = headers.get(COOKIE).and_then(|h| h.to_str().ok()) {
-        for cookie in cookie_header.split(';') {
-            let cookie = cookie.trim();
-            if let Some(username) = cookie.strip_prefix("calibre_user=") {
-                let clean_username = username.trim();
-                if !clean_username.is_empty() {
-                    if let Some(user) = state.user_repo.get_by_username(clean_username).await? {
-                        return Ok(Some(user));
-                    }
-                }
-            }
-        }
-    }
-
-    Ok(None)
+fn with_cookie(mut response: Response, cookie: &str) -> Result<Response, AppError> {
+    let value = HeaderValue::from_str(cookie)
+        .map_err(|e| DomainError::SecurityError(format!("Invalid cookie header: {e}")))?;
+    response.headers_mut().insert(SET_COOKIE, value);
+    Ok(response)
 }
 
-pub async fn authenticate_request(headers: &HeaderMap, state: &AppState) -> Result<Option<User>, DomainError> {
-    let count = state.user_repo.count().await?;
-    if count == 0 {
-        return Ok(None);
-    }
-
-    let user = extract_authenticated_user(headers, state).await?;
-    if let Some(u) = user {
-        Ok(Some(u))
-    } else {
-        Err(DomainError::AuthenticationError(
-            "Authentication required".to_string(),
-        ))
-    }
+fn safe_next(next: Option<String>) -> String {
+    next.filter(|target| is_safe_redirect_target(target))
+        .unwrap_or_else(|| "/".to_string())
 }
 
 pub async fn login(
     State(state): State<AppState>,
     Json(payload): Json<LoginPayload>,
-) -> Result<impl IntoResponse, AppError> {
-    let user = state
-        .authenticate_user_use_case
+) -> Result<Response, AppError> {
+    let issued = state
+        .login_use_case
         .execute(&payload.username, &payload.password)
         .await?;
-
-    let profile = UserPublicProfile::from(&user);
-    let mut response_headers = HeaderMap::new();
-    let cookie_val = format!(
-        "calibre_user={}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000",
-        user.username
-    );
-    response_headers.insert(SET_COOKIE, cookie_val.parse().unwrap());
-
-    Ok((response_headers, Json(profile)))
+    let response = Json(UserPublicProfile::from(&issued.user)).into_response();
+    with_cookie(response, &state.security.session_cookie(issued.token.as_str()))
 }
 
-pub async fn logout() -> impl IntoResponse {
-    let mut response_headers = HeaderMap::new();
-    response_headers.insert(
-        SET_COOKIE,
-        "calibre_user=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0".parse().unwrap(),
-    );
-    (response_headers, Json(serde_json::json!({ "status": "logged_out" })))
+fn render_login(lang: Language, next: &str, error: Option<String>) -> Html<String> {
+    let next = next.to_string();
+    let rendered = view! { <LoginPage lang=lang next=next error=error /> }.to_html();
+    Html(format!("<!DOCTYPE html>\n{rendered}"))
+}
+
+pub async fn render_login_page(
+    Query(query): Query<LoginPageQuery>,
+    lang: Language,
+) -> Html<String> {
+    render_login(lang, &safe_next(query.next), None)
+}
+
+pub async fn login_form(
+    State(state): State<AppState>,
+    lang: Language,
+    Form(payload): Form<LoginFormPayload>,
+) -> Result<Response, AppError> {
+    let next = safe_next(payload.next);
+    match state
+        .login_use_case
+        .execute(&payload.username, &payload.password)
+        .await
+    {
+        Ok(issued) => with_cookie(
+            Redirect::to(&next).into_response(),
+            &state.security.session_cookie(issued.token.as_str()),
+        ),
+        Err(DomainError::AuthenticationError(_)) => {
+            let message = match lang {
+                Language::Fr => "Nom d'utilisateur ou mot de passe invalide.",
+                Language::En => "Invalid username or password.",
+            };
+            Ok((
+                StatusCode::UNAUTHORIZED,
+                render_login(lang, &next, Some(message.to_string())),
+            )
+                .into_response())
+        }
+        Err(other) => Err(other.into()),
+    }
+}
+
+pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result<Response, AppError> {
+    if let Some(token) = session_token_from(&headers) {
+        state.logout_use_case.execute(&token).await?;
+    }
+    let response = Json(serde_json::json!({ "status": "logged_out" })).into_response();
+    with_cookie(response, &state.security.expired_session_cookie())
 }
 
 pub async fn current_user(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    Extension(CurrentUser(user)): Extension<CurrentUser>,
 ) -> Result<impl IntoResponse, AppError> {
-    let users_count = state.user_repo.count().await?;
-    let maybe_user = extract_authenticated_user(&headers, &state).await?;
-
-    match maybe_user {
-        Some(user) => Ok(Json(AuthStatusResponse {
-            authenticated: true,
-            user: Some(UserPublicProfile::from(&user)),
-            users_exist: users_count > 0,
-        })),
-        None => Ok(Json(AuthStatusResponse {
-            authenticated: false,
-            user: None,
-            users_exist: users_count > 0,
-        })),
-    }
+    let users_exist = state.user_repo.count().await? > 0;
+    Ok(Json(AuthStatusResponse {
+        authenticated: user.is_some(),
+        user: user.as_ref().map(UserPublicProfile::from),
+        users_exist,
+    }))
 }
 
 pub async fn register(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    Extension(CurrentUser(caller)): Extension<CurrentUser>,
     Json(payload): Json<RegisterPayload>,
 ) -> Result<impl IntoResponse, AppError> {
-    let count = state.user_repo.count().await?;
-    let role = if count == 0 {
+    let role = if state.user_repo.count().await? == 0 {
         UserRole::Admin
     } else {
-        let caller = extract_authenticated_user(&headers, &state)
-            .await?
-            .ok_or_else(|| DomainError::AuthenticationError("Authentication required to register users".to_string()))?;
-
+        let caller = caller.ok_or_else(|| {
+            DomainError::AuthenticationError("Authentication required to register users".to_string())
+        })?;
         if caller.role != UserRole::Admin {
-            return Err(DomainError::AuthorizationError("Only administrators can register users".to_string()).into());
+            return Err(DomainError::AuthorizationError(
+                "Only administrators can register users".to_string(),
+            )
+            .into());
         }
-
         payload.role.unwrap_or(UserRole::Member)
     };
 
@@ -154,6 +156,5 @@ pub async fn register(
         .execute(payload.username, payload.password, role)
         .await?;
 
-    let profile = UserPublicProfile::from(&user);
-    Ok((StatusCode::CREATED, Json(profile)))
+    Ok((StatusCode::CREATED, Json(UserPublicProfile::from(&user))))
 }

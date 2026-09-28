@@ -1,6 +1,6 @@
 use application::{AuthenticateUserUseCase, CreateUserUseCase};
 use async_trait::async_trait;
-use domain::{DomainError, PasswordHasher, User, UserRepository, UserRole};
+use domain::{DomainError, PasswordHasher, PasswordVerification, User, UserRepository, UserRole};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
@@ -44,12 +44,18 @@ impl UserRepository for MockUserRepo {
 struct SimpleTestHasher;
 
 impl PasswordHasher for SimpleTestHasher {
-    fn hash_password(&self, password: &str) -> String {
-        format!("hash:{password}")
+    fn hash_password(&self, password: &str) -> Result<String, DomainError> {
+        Ok(format!("hash:{password}"))
     }
 
-    fn verify_password(&self, password: &str, stored_hash: &str) -> bool {
-        stored_hash == format!("hash:{password}")
+    fn verify_password(&self, password: &str, stored_hash: &str) -> PasswordVerification {
+        if stored_hash == format!("hash:{password}") {
+            PasswordVerification::Valid
+        } else if stored_hash == format!("legacy:{password}") {
+            PasswordVerification::ValidNeedsRehash
+        } else {
+            PasswordVerification::Invalid
+        }
     }
 }
 
@@ -118,4 +124,33 @@ async fn test_authenticate_user_failures() {
 
     let empty_creds = auth_use_case.execute("", "").await;
     assert!(empty_creds.is_err());
+}
+
+#[tokio::test]
+async fn test_legacy_hash_is_transparently_rehashed_on_successful_login() {
+    let repo = Arc::new(MockUserRepo::default());
+    let hasher = Arc::new(SimpleTestHasher);
+    let legacy_user = User::new("legacy_reader", "legacy:OldSecret#1", UserRole::Member).unwrap();
+    repo.save(&legacy_user).await.unwrap();
+
+    let auth = AuthenticateUserUseCase::new(repo.clone(), hasher);
+    let authenticated = auth.execute("legacy_reader", "OldSecret#1").await.unwrap();
+
+    assert_eq!(authenticated.password_hash, "hash:OldSecret#1");
+    let stored = repo.get_by_id(legacy_user.id).await.unwrap().unwrap();
+    assert_eq!(stored.password_hash, "hash:OldSecret#1");
+}
+
+#[tokio::test]
+async fn test_failed_login_never_rehashes_legacy_password() {
+    let repo = Arc::new(MockUserRepo::default());
+    let hasher = Arc::new(SimpleTestHasher);
+    let legacy_user = User::new("legacy_reader", "legacy:OldSecret#1", UserRole::Member).unwrap();
+    repo.save(&legacy_user).await.unwrap();
+
+    let auth = AuthenticateUserUseCase::new(repo.clone(), hasher);
+    assert!(auth.execute("legacy_reader", "wrong").await.is_err());
+
+    let stored = repo.get_by_id(legacy_user.id).await.unwrap().unwrap();
+    assert_eq!(stored.password_hash, "legacy:OldSecret#1");
 }

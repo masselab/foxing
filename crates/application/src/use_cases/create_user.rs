@@ -45,7 +45,7 @@ impl CreateUserUseCase {
             ));
         }
 
-        let password_hash = self.password_hasher.hash_password(&password);
+        let password_hash = self.password_hasher.hash_password(&password)?;
         let user = User::new(trimmed_username, password_hash, role)?;
 
         self.user_repo.save(&user).await?;

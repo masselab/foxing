@@ -1,21 +1,74 @@
-use domain::{PasswordHasher, User, UserRepository, UserRole};
-use infrastructure::auth::{hash_password, verify_password, Sha256PasswordHasher};
-use infrastructure::sqlite::{init_sqlite_pool, SqliteUserRepository};
+use chrono::{Duration, Utc};
+use domain::{
+    PasswordHasher, PasswordVerification, Session, SessionRepository, SessionTokenService, User,
+    UserRepository, UserRole,
+};
+use infrastructure::auth::{Argon2PasswordHasher, RandomSessionTokenService};
+use infrastructure::sqlite::{init_sqlite_pool, SqliteSessionRepository, SqliteUserRepository};
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+fn legacy_sha256_hash(salt: &str, password: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(salt.as_bytes());
+    hasher.update(b":");
+    hasher.update(password.as_bytes());
+    format!("sha256:{salt}:{:x}", hasher.finalize())
+}
+
 #[test]
-fn test_password_hasher_and_verifier() {
-    let hasher = Sha256PasswordHasher::new();
-    let hashed = hasher.hash_password("MySecurePass#2026");
+fn test_argon2id_hash_is_phc_encoded_and_verifies() {
+    let hasher = Argon2PasswordHasher::new();
+    let hashed = hasher.hash_password("MySecurePass#2026").unwrap();
 
-    assert!(hashed.starts_with("sha256:"));
-    assert!(hasher.verify_password("MySecurePass#2026", &hashed));
-    assert!(!hasher.verify_password("WrongPassword", &hashed));
-    assert!(!hasher.verify_password("mysecurepass#2026", &hashed));
+    assert!(hashed.starts_with("$argon2id$"));
+    assert_eq!(hasher.verify_password("MySecurePass#2026", &hashed), PasswordVerification::Valid);
+    assert_eq!(hasher.verify_password("WrongPassword", &hashed), PasswordVerification::Invalid);
+    assert_eq!(hasher.verify_password("mysecurepass#2026", &hashed), PasswordVerification::Invalid);
+    assert_eq!(hasher.verify_password("DirectPass", "invalid_format"), PasswordVerification::Invalid);
+}
 
-    let direct_hash = hash_password("DirectPass");
-    assert!(verify_password("DirectPass", &direct_hash));
-    assert!(!verify_password("DirectPass", "invalid_format"));
+#[test]
+fn test_legacy_sha256_hash_verifies_and_requests_rehash() {
+    let hasher = Argon2PasswordHasher::new();
+    let legacy = legacy_sha256_hash("0123456789abcdef", "OldSecret#1");
+
+    assert_eq!(hasher.verify_password("OldSecret#1", &legacy), PasswordVerification::ValidNeedsRehash);
+    assert_eq!(hasher.verify_password("OldSecret#2", &legacy), PasswordVerification::Invalid);
+}
+
+#[test]
+fn test_session_tokens_are_unique_and_digested() {
+    let tokens = RandomSessionTokenService::new();
+    let first = tokens.generate();
+    let second = tokens.generate();
+
+    assert_ne!(first, second);
+    assert_eq!(first.as_str().len(), 64);
+    assert_eq!(tokens.digest(&first), tokens.digest(&first));
+    assert_ne!(tokens.digest(&first), first.as_str());
+}
+
+#[tokio::test]
+async fn test_sqlite_session_repository_resolves_only_active_sessions() {
+    let pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+    let user_repo = SqliteUserRepository::new(pool.clone());
+    let session_repo = SqliteSessionRepository::new(pool);
+    let user = User::new("reader", "$argon2id$placeholder", UserRole::Member).unwrap();
+    user_repo.save(&user).await.unwrap();
+
+    let active = Session::new("active-hash", user.id, Duration::hours(1)).unwrap();
+    session_repo.insert(&active).await.unwrap();
+
+    let resolved = session_repo.find_active_user("active-hash", Utc::now()).await.unwrap();
+    assert_eq!(resolved.map(|u| u.id), Some(user.id));
+
+    let after_expiry = Utc::now() + Duration::hours(2);
+    assert!(session_repo.find_active_user("active-hash", after_expiry).await.unwrap().is_none());
+    assert!(session_repo.find_active_user("unknown-hash", Utc::now()).await.unwrap().is_none());
+
+    assert_eq!(session_repo.delete_expired(after_expiry).await.unwrap(), 1);
+    assert!(session_repo.find_active_user("active-hash", Utc::now()).await.unwrap().is_none());
 }
 
 #[tokio::test]
@@ -27,7 +80,7 @@ async fn test_sqlite_user_repository_crud() {
 
     let user = User::new(
         "admin",
-        hash_password("adminpass123"),
+        Argon2PasswordHasher::new().hash_password("adminpass123").unwrap(),
         UserRole::Admin,
     )
     .unwrap();
@@ -50,7 +103,7 @@ async fn test_sqlite_user_repository_crud() {
 
     let user2 = User::new(
         "reader_bob",
-        hash_password("bobpass123"),
+        Argon2PasswordHasher::new().hash_password("bobpass123").unwrap(),
         UserRole::Member,
     )
     .unwrap();

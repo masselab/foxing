@@ -11,6 +11,7 @@ pub mod update_book_metadata;
 pub mod generate_opds_feed;
 pub mod authenticate_user;
 pub mod create_user;
+pub mod manage_sessions;
 pub mod send_book_to_device;
 pub mod manage_devices;
 pub mod manage_smtp;
@@ -32,6 +33,10 @@ pub use update_book_metadata::UpdateBookMetadataUseCase;
 pub use generate_opds_feed::{GenerateOpdsFeedUseCase, OpdsFeedType};
 pub use authenticate_user::AuthenticateUserUseCase;
 pub use create_user::CreateUserUseCase;
+pub use manage_sessions::{
+    AdminBootstrapOutcome, BootstrapAdminUseCase, IssuedSession, LoginUseCase, LogoutUseCase,
+    ResolveSessionUseCase,
+};
 pub use send_book_to_device::SendBookToDeviceUseCase;
 pub use manage_devices::{CreateDeviceUseCase, DeleteDeviceUseCase, ListDevicesUseCase};
 pub use manage_smtp::{

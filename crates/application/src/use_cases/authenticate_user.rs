@@ -1,4 +1,4 @@
-use domain::{DomainError, PasswordHasher, User, UserRepository};
+use domain::{DomainError, PasswordHasher, PasswordVerification, User, UserRepository};
 use std::sync::Arc;
 
 pub struct AuthenticateUserUseCase {
@@ -25,7 +25,7 @@ impl AuthenticateUserUseCase {
             ));
         }
 
-        let user = self
+        let mut user = self
             .user_repo
             .get_by_username(trimmed_username)
             .await?
@@ -33,12 +33,16 @@ impl AuthenticateUserUseCase {
                 DomainError::AuthenticationError("Invalid username or password".to_string())
             })?;
 
-        if !self.password_hasher.verify_password(password, &user.password_hash) {
-            return Err(DomainError::AuthenticationError(
+        match self.password_hasher.verify_password(password, &user.password_hash) {
+            PasswordVerification::Invalid => Err(DomainError::AuthenticationError(
                 "Invalid username or password".to_string(),
-            ));
+            )),
+            PasswordVerification::Valid => Ok(user),
+            PasswordVerification::ValidNeedsRehash => {
+                user.password_hash = self.password_hasher.hash_password(password)?;
+                self.user_repo.save(&user).await?;
+                Ok(user)
+            }
         }
-
-        Ok(user)
     }
 }

@@ -10,6 +10,7 @@ use infrastructure::sqlite::{
     init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
     SqliteDeviceRepository, SqliteSmtpConfigRepository,
 };
+use infrastructure::crypto::{AppSecret, SecretCipher};
 use infrastructure::storage::LocalFileStorage;
 use sqlx::Row;
 use tempfile::tempdir;
@@ -242,7 +243,7 @@ async fn test_sqlite_device_repository_crud() {
 #[tokio::test]
 async fn test_sqlite_smtp_config_repository() {
     let pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
-    let repo = SqliteSmtpConfigRepository::new(pool);
+    let repo = SqliteSmtpConfigRepository::new(pool.clone(), test_cipher());
 
     let initial = repo.get_config().await.unwrap();
     assert!(initial.is_none());
@@ -267,6 +268,12 @@ async fn test_sqlite_smtp_config_repository() {
     assert_eq!(fetched.port, 587);
     assert_eq!(fetched.username, "user@gmail.com");
     assert_eq!(fetched.password, "secretpassword16");
+    let stored_password: String = sqlx::query_scalar("SELECT password FROM smtp_configs")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(stored_password.starts_with("enc:v1:"));
+    assert!(!stored_password.contains("secretpassword16"));
     assert_eq!(fetched.encryption, SmtpEncryption::StartTls);
     assert_eq!(fetched.sender_email, "user@gmail.com");
     assert_eq!(fetched.sender_name, Some("Calibre Rust".to_string()));
@@ -293,3 +300,48 @@ async fn test_sqlite_smtp_config_repository() {
 }
 
 
+
+fn test_cipher() -> SecretCipher {
+    let secret = AppSecret::from_passphrase("test-app-secret-with-at-least-32-chars").unwrap();
+    SecretCipher::new(&secret, "smtp-password")
+}
+
+#[tokio::test]
+async fn test_legacy_plaintext_smtp_password_is_encrypted_in_place() {
+    let pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+    sqlx::query(
+        "INSERT INTO smtp_configs (id, host, port, username, password, encryption, sender_email, sender_name, updated_at) \
+         VALUES ('00000000-0000-0000-0000-000000000001', 'smtp.example.com', 587, 'u@example.com', 'legacy-plain', 'starttls', 'u@example.com', NULL, '2026-01-01T00:00:00+00:00')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repo = SqliteSmtpConfigRepository::new(pool.clone(), test_cipher());
+
+    assert_eq!(repo.get_config().await.unwrap().unwrap().password, "legacy-plain");
+    assert_eq!(repo.encrypt_legacy_plaintext_passwords().await.unwrap(), 1);
+    assert_eq!(repo.encrypt_legacy_plaintext_passwords().await.unwrap(), 0);
+
+    let stored_password: String = sqlx::query_scalar("SELECT password FROM smtp_configs")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(stored_password.starts_with("enc:v1:"));
+    assert_eq!(repo.get_config().await.unwrap().unwrap().password, "legacy-plain");
+}
+
+#[test]
+fn test_secret_cipher_rejects_tampering_and_foreign_keys() {
+    let cipher = test_cipher();
+    let sealed = cipher.encrypt("hunter2").unwrap();
+    assert_eq!(cipher.decrypt(&sealed).unwrap(), "hunter2");
+
+    let other_secret = AppSecret::from_passphrase("another-secret-that-is-long-enough-too").unwrap();
+    assert!(SecretCipher::new(&other_secret, "smtp-password").decrypt(&sealed).is_err());
+
+    let mut tampered = sealed.clone();
+    tampered.pop();
+    tampered.push(if sealed.ends_with('A') { 'B' } else { 'A' });
+    assert!(cipher.decrypt(&tampered).is_err());
+    assert!(AppSecret::from_passphrase("too-short").is_err());
+}

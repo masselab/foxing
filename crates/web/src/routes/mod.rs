@@ -1,4 +1,6 @@
+pub mod access;
 pub mod auth;
+pub mod health;
 pub mod books;
 pub mod devices;
 pub mod language;
@@ -10,11 +12,14 @@ pub mod import;
 
 use crate::state::AppState;
 use axum::extract::DefaultBodyLimit;
+use axum::middleware::from_fn_with_state;
 use axum::routing::{delete, get, patch, post};
 use axum::Router;
 
 pub fn app_router(state: AppState) -> Router {
     Router::new()
+        .route("/healthz", get(health::healthz))
+        .route("/login", get(auth::render_login_page).post(auth::login_form))
         .route("/", get(page::render_index_page))
         .route("/set-language", get(language::handle_set_language))
         .route("/reader/:file_id", get(page::render_reader_page))
@@ -62,6 +67,7 @@ pub fn app_router(state: AppState) -> Router {
                 .put(plugins::save_plugin_config_json)
                 .post(plugins::save_plugin_config_form),
         )
+        .route_layer(from_fn_with_state(state.clone(), access::access_guard))
         .layer(DefaultBodyLimit::max(1024 * 1024 * 1024))
         .with_state(state)
 }

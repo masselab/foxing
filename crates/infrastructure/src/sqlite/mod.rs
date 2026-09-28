@@ -3,6 +3,7 @@ pub mod book_file_repo;
 pub mod book_repo;
 pub mod device_repo;
 pub mod plugin_config_repo;
+pub mod session_repo;
 pub mod smtp_repo;
 pub mod user_repo;
 
@@ -11,16 +12,17 @@ pub use book_file_repo::SqliteBookFileRepository;
 pub use book_repo::SqliteBookRepository;
 pub use device_repo::SqliteDeviceRepository;
 pub use plugin_config_repo::SqlitePluginConfigRepository;
+pub use session_repo::SqliteSessionRepository;
 pub use smtp_repo::SqliteSmtpConfigRepository;
 pub use user_repo::SqliteUserRepository;
 
 use domain::DomainError;
-use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::SqlitePool;
 use std::str::FromStr;
 use std::time::Duration;
 
-pub const INIT_MIGRATION_SQL: &str = include_str!("../../../../migrations/20240101000000_init.sql");
+pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
 
 pub async fn init_sqlite_pool(database_url: &str) -> Result<SqlitePool, DomainError> {
     let options = SqliteConnectOptions::from_str(database_url)
@@ -28,6 +30,7 @@ pub async fn init_sqlite_pool(database_url: &str) -> Result<SqlitePool, DomainEr
         .create_if_missing(true)
         .foreign_keys(true)
         .journal_mode(SqliteJournalMode::Wal)
+        .synchronous(SqliteSynchronous::Normal)
         .busy_timeout(Duration::from_secs(5));
 
     let pool = SqlitePoolOptions::new()
@@ -36,8 +39,8 @@ pub async fn init_sqlite_pool(database_url: &str) -> Result<SqlitePool, DomainEr
         .await
         .map_err(|e| DomainError::RepositoryError(format!("Failed to connect to SQLite: {e}")))?;
 
-    sqlx::raw_sql(INIT_MIGRATION_SQL)
-        .execute(&pool)
+    MIGRATOR
+        .run(&pool)
         .await
         .map_err(|e| DomainError::RepositoryError(format!("Migration failed: {e}")))?;
 
