@@ -1,0 +1,193 @@
+use crate::state::AppState;
+use application::{
+    AuthenticateUserUseCase, CompressBookUseCase, CreateDeviceUseCase, CreateUserUseCase,
+    DeleteDeviceUseCase, DeletePluginUseCase, DownloadBookUseCase, GenerateOpdsFeedUseCase,
+    GetBookCoverUseCase, GetBookResourceUseCase, GetPluginConfigUseCase, GetSmtpConfigUseCase,
+    ImportCalibreUseCase, InstallPluginUseCase, ListDevicesUseCase, ListPluginsUseCase,
+    PluginRegistry, ReadBookChapterUseCase, SavePluginConfigUseCase, SaveSmtpConfigUseCase,
+    SearchBooksUseCase, SendBookToDeviceUseCase, TestSmtpConnectionUseCase,
+    UpdateBookMetadataUseCase, UploadBookUseCase,
+};
+use domain::{
+    AuthorRepository, BookFileRepository, BookRepository, DeviceDeliveryService, DeviceRepository,
+    FileStorage, PluginConfigRepository, SmtpConfigRepository, SmtpTester, UserRepository,
+};
+use infrastructure::auth::Sha256PasswordHasher;
+use infrastructure::compressor::EpubCompressor;
+use infrastructure::delivery::{LocalDeviceDeliveryService, SmtpDeviceDeliveryService};
+use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry, PdfExtractor};
+use infrastructure::import::SqliteCalibreImporter;
+use infrastructure::plugins::FsPluginInstaller;
+use infrastructure::reader::EpubContentReader;
+use infrastructure::sqlite::{
+    SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
+    SqliteDeviceRepository, SqlitePluginConfigRepository, SqliteSmtpConfigRepository,
+    SqliteUserRepository,
+};
+use infrastructure::storage::LocalFileStorage;
+use sqlx::SqlitePool;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeliveryBackend {
+    SmtpWithLocalSpool,
+    LocalSpoolOnly,
+}
+
+#[derive(Clone, Debug)]
+pub struct AppConfig {
+    pub library_dir: PathBuf,
+    pub plugins_dir: PathBuf,
+    pub delivery: DeliveryBackend,
+}
+
+pub fn build_app_state(
+    pool: SqlitePool,
+    config: &AppConfig,
+    plugin_registry: PluginRegistry,
+) -> AppState {
+    let file_storage =
+        Arc::new(LocalFileStorage::new(&config.library_dir)) as Arc<dyn FileStorage>;
+    let author_repo =
+        Arc::new(SqliteAuthorRepository::new(pool.clone())) as Arc<dyn AuthorRepository>;
+    let book_repo = Arc::new(SqliteBookRepository::new(pool.clone())) as Arc<dyn BookRepository>;
+    let file_repo =
+        Arc::new(SqliteBookFileRepository::new(pool.clone())) as Arc<dyn BookFileRepository>;
+    let plugin_config_repo = Arc::new(SqlitePluginConfigRepository::new(pool.clone()))
+        as Arc<dyn PluginConfigRepository>;
+    let user_repo = Arc::new(SqliteUserRepository::new(pool.clone())) as Arc<dyn UserRepository>;
+    let device_repo =
+        Arc::new(SqliteDeviceRepository::new(pool.clone())) as Arc<dyn DeviceRepository>;
+    let smtp_config_repo = Arc::new(SqliteSmtpConfigRepository::new(pool.clone()))
+        as Arc<dyn SmtpConfigRepository>;
+
+    let plugin_registry = Arc::new(plugin_registry);
+
+    let mut extractor_registry = MetadataExtractorRegistry::new();
+    extractor_registry.register(Arc::new(EpubExtractor::new()));
+    extractor_registry.register(Arc::new(PdfExtractor::new()));
+    let extractor_service = Arc::new(extractor_registry);
+
+    let upload_use_case = Arc::new(
+        UploadBookUseCase::new(
+            author_repo.clone(),
+            book_repo.clone(),
+            file_repo.clone(),
+            file_storage.clone(),
+            extractor_service,
+        )
+        .with_plugins(plugin_registry.clone(), plugin_config_repo.clone()),
+    );
+
+    let reader = Arc::new(EpubContentReader::new());
+    let compressor = Arc::new(EpubCompressor::new());
+    let password_hasher = Arc::new(Sha256PasswordHasher::new());
+
+    let local_spool = Arc::new(LocalDeviceDeliveryService::new(
+        config.library_dir.join("outgoing"),
+    ));
+    let (delivery_service, smtp_tester): (Arc<dyn DeviceDeliveryService>, Arc<dyn SmtpTester>) =
+        match config.delivery {
+            DeliveryBackend::SmtpWithLocalSpool => {
+                let smtp = Arc::new(SmtpDeviceDeliveryService::new(
+                    smtp_config_repo.clone(),
+                    Some(local_spool as Arc<dyn DeviceDeliveryService>),
+                ));
+                (smtp.clone(), smtp)
+            }
+            DeliveryBackend::LocalSpoolOnly => (local_spool.clone(), local_spool),
+        };
+
+    let plugin_installer = Arc::new(FsPluginInstaller::new(&config.plugins_dir));
+    let calibre_importer = Arc::new(SqliteCalibreImporter::new(
+        author_repo.clone(),
+        book_repo.clone(),
+        file_repo.clone(),
+        file_storage.clone(),
+    ));
+
+    AppState {
+        upload_use_case,
+        download_use_case: Arc::new(DownloadBookUseCase::new(
+            file_repo.clone(),
+            file_storage.clone(),
+        )),
+        search_books_use_case: Arc::new(SearchBooksUseCase::new(book_repo.clone())),
+        get_book_cover_use_case: Arc::new(GetBookCoverUseCase::new(
+            book_repo.clone(),
+            file_storage.clone(),
+        )),
+        list_plugins_use_case: Arc::new(ListPluginsUseCase::new(
+            plugin_registry.clone(),
+            plugin_config_repo.clone(),
+        )),
+        get_plugin_config_use_case: Arc::new(GetPluginConfigUseCase::new(
+            plugin_registry.clone(),
+            plugin_config_repo.clone(),
+        )),
+        save_plugin_config_use_case: Arc::new(SavePluginConfigUseCase::new(
+            plugin_registry.clone(),
+            plugin_config_repo.clone(),
+        )),
+        install_plugin_use_case: Arc::new(InstallPluginUseCase::new(
+            plugin_registry.clone(),
+            plugin_installer.clone(),
+        )),
+        delete_plugin_use_case: Arc::new(DeletePluginUseCase::new(
+            plugin_registry,
+            plugin_config_repo,
+            plugin_installer,
+        )),
+        read_book_chapter_use_case: Arc::new(ReadBookChapterUseCase::new(
+            file_repo.clone(),
+            file_storage.clone(),
+            reader.clone(),
+        )),
+        get_book_resource_use_case: Arc::new(GetBookResourceUseCase::new(
+            file_repo.clone(),
+            file_storage.clone(),
+            reader,
+        )),
+        compress_book_use_case: Arc::new(CompressBookUseCase::new(
+            file_repo.clone(),
+            file_storage.clone(),
+            compressor,
+        )),
+        update_book_metadata_use_case: Arc::new(UpdateBookMetadataUseCase::new(
+            author_repo,
+            book_repo.clone(),
+        )),
+        generate_opds_feed_use_case: Arc::new(GenerateOpdsFeedUseCase::new(book_repo.clone())),
+        authenticate_user_use_case: Arc::new(AuthenticateUserUseCase::new(
+            user_repo.clone(),
+            password_hasher.clone(),
+        )),
+        create_user_use_case: Arc::new(CreateUserUseCase::new(
+            user_repo.clone(),
+            password_hasher,
+        )),
+        send_book_to_device_use_case: Arc::new(SendBookToDeviceUseCase::new(
+            book_repo.clone(),
+            file_repo.clone(),
+            file_storage.clone(),
+            delivery_service,
+        )),
+        list_devices_use_case: Arc::new(ListDevicesUseCase::new(device_repo.clone())),
+        create_device_use_case: Arc::new(CreateDeviceUseCase::new(device_repo.clone())),
+        delete_device_use_case: Arc::new(DeleteDeviceUseCase::new(device_repo.clone())),
+        get_smtp_config_use_case: Arc::new(GetSmtpConfigUseCase::new(smtp_config_repo.clone())),
+        save_smtp_config_use_case: Arc::new(SaveSmtpConfigUseCase::new(smtp_config_repo.clone())),
+        test_smtp_connection_use_case: Arc::new(TestSmtpConnectionUseCase::new(
+            smtp_config_repo.clone(),
+            smtp_tester,
+        )),
+        import_calibre_use_case: Arc::new(ImportCalibreUseCase::new(calibre_importer)),
+        user_repo,
+        file_storage,
+        book_repo,
+        file_repo,
+        device_repo,
+        smtp_config_repo,
+    }
+}

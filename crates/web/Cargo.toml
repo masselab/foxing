@@ -20,6 +20,7 @@ futures-util = { workspace = true }
 uuid = { workspace = true }
 chrono = { workspace = true }
 base64 = "0.22"
+sqlx = { workspace = true }
 
 leptos = { version = "0.8", features = ["islands", "ssr"] }
 
