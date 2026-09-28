@@ -3,7 +3,10 @@ set -euo pipefail
 
 python3 - << 'PYEOF'
 import os
+import re
 import sys
+
+DOC_ATTRIBUTE = re.compile(r'#\s*!?\s*\[\s*doc\s*=')
 
 def find_rust_comments(source):
     comments = []
@@ -14,6 +17,13 @@ def find_rust_comments(source):
     while i < n:
         c = source[i]
         
+        if c == '#' and DOC_ATTRIBUTE.match(source, i):
+            end = source.find('\n', i)
+            end = n if end == -1 else end
+            comments.append((line, source[i:end].strip()))
+            i = DOC_ATTRIBUTE.match(source, i).end()
+            continue
+
         if c == '/' and i + 1 < n and source[i + 1] == '/':
             start = i
             start_line = line
