@@ -35,8 +35,10 @@ fn is_pdf_delimiter_or_whitespace(b: u8) -> bool {
 fn decode_pdf_bytes(bytes: &[u8]) -> Option<String> {
     if bytes.starts_with(&[0xFE, 0xFF]) {
         let u16_chars: Vec<u16> = bytes[2..]
-            .chunks_exact(2)
-            .map(|chunk| u16::from_be_bytes([chunk[0], chunk[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_be_bytes(*pair))
             .collect();
         let decoded = String::from_utf16_lossy(&u16_chars);
         let trimmed = decoded.trim();
@@ -131,7 +133,7 @@ fn parse_pdf_string(slice: &[u8]) -> Option<(String, usize)> {
                 hex_digits.push(b'0');
             }
             let mut raw_bytes = Vec::new();
-            for chunk in hex_digits.chunks_exact(2) {
+            for chunk in hex_digits.as_chunks::<2>().0 {
                 if let Ok(s) = std::str::from_utf8(chunk) {
                     if let Ok(val) = u8::from_str_radix(s, 16) {
                         raw_bytes.push(val);

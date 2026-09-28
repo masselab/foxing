@@ -114,7 +114,7 @@ impl BookRepository for MockBookRepo {
             list.retain(|b| b.formats.contains(&fmt));
         }
         match sort {
-            BookSortOrder::Recent => list.sort_by(|a, b| b.created_at.cmp(&a.created_at)),
+            BookSortOrder::Recent => list.sort_by_key(|b| std::cmp::Reverse(b.created_at)),
             BookSortOrder::TitleAsc => list.sort_by(|a, b| a.title.cmp(&b.title)),
             BookSortOrder::TitleDesc => list.sort_by(|a, b| b.title.cmp(&a.title)),
             BookSortOrder::AuthorAsc => list.sort_by(|a, b| a.author_name.cmp(&b.author_name)),
