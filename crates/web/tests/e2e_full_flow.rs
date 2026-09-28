@@ -361,7 +361,7 @@ async fn test_ebook_full_lifecycle_e2e() {
     let author_storage_directory = base_storage_path.join("library").join(&fixture.author);
     let book_storage_directory = author_storage_directory.join(&fixture.title);
     let persisted_book_file =
-        book_storage_directory.join(format!("{}.epub", &fixture.title));
+        book_storage_directory.join(format!("{}.epub", fixture.title));
     let persisted_cover_file = book_storage_directory.join("cover.jpg");
 
     assert!(persisted_book_file.exists());
