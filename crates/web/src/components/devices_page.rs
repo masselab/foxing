@@ -70,7 +70,7 @@ pub fn DevicesPage(
                                 <h3 class="device-name">{device.name}</h3>
                                 <span class={format!("device-kind-badge {kind_badge_class}")}>{kind_label}</span>
                             </div>
-                            <span class="device-email">{device.email}</span>
+                            <span class="device-email">{device.email.to_string()}</span>
                             <span class="device-date">{format!("{added_prefix}{formatted_date}")}</span>
                         </div>
                         <div class="device-actions">

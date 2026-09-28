@@ -1,4 +1,4 @@
-use domain::{DomainError, SmtpConfig, SmtpConfigRepository, SmtpEncryption, SmtpTester};
+use domain::{DomainError, EmailAddress, SmtpConfig, SmtpConfigRepository, SmtpEncryption, SmtpTester};
 use std::sync::Arc;
 
 pub struct GetSmtpConfigUseCase {
@@ -121,21 +121,7 @@ impl TestSmtpConnectionUseCase {
                 })?,
         };
 
-        let trimmed_recipient = test_recipient.trim();
-        if trimmed_recipient.len() < 5 || trimmed_recipient.len() > 254 {
-            return Err(DomainError::ValidationError(
-                "Test recipient email length must be between 5 and 254 characters".to_string(),
-            ));
-        }
-        let at_pos = trimmed_recipient.find('@').ok_or_else(|| {
-            DomainError::ValidationError("Test recipient email must contain '@'".to_string())
-        })?;
-        if !trimmed_recipient[at_pos..].contains('.') {
-            return Err(DomainError::ValidationError(
-                "Test recipient email domain must contain a '.'".to_string(),
-            ));
-        }
-
-        self.smtp_tester.test_connection(&config, trimmed_recipient).await
+        let recipient = EmailAddress::parse(test_recipient)?;
+        self.smtp_tester.test_connection(&config, recipient.as_str()).await
     }
 }

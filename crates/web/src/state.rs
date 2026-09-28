@@ -7,12 +7,12 @@ use application::{
     TestSmtpConnectionUseCase, UpdateBookMetadataUseCase, UploadBookUseCase, GetBookResourceUseCase,
 };
 use domain::{
+    MessageSigner,
     BookFileRepository, BookRepository, DeviceRepository, FileStorage, SmtpConfigRepository,
     UserRepository,
 };
 use crate::security::SecurityConfig;
 use application::{AccountDirectoryUseCase, BootstrapAdminUseCase, LoginUseCase, LogoutUseCase, ResolveSessionUseCase};
-use infrastructure::crypto::HmacSigner;
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -53,6 +53,6 @@ pub struct AppState {
     pub bootstrap_admin_use_case: Arc<BootstrapAdminUseCase>,
     pub account_directory_use_case: Arc<AccountDirectoryUseCase>,
     pub security: Arc<SecurityConfig>,
-    pub reader_grant_signer: Arc<HmacSigner>,
+    pub reader_grant_signer: Arc<dyn MessageSigner>,
 }
 

@@ -1,7 +1,7 @@
 use base64::prelude::*;
 use chacha20poly1305::aead::{Aead, KeyInit};
 use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
-use domain::DomainError;
+use domain::{DomainError, MessageSigner};
 use hmac::{Hmac, Mac};
 use rand::rngs::OsRng;
 use rand::RngCore;
@@ -104,15 +104,17 @@ impl HmacSigner {
             key: secret.subkey(purpose.as_bytes()),
         }
     }
+}
 
-    pub fn sign(&self, message: &str) -> String {
+impl MessageSigner for HmacSigner {
+    fn sign(&self, message: &str) -> String {
         let mut mac =
             <HmacSha256 as Mac>::new_from_slice(&self.key).expect("HMAC accepts 32-byte keys");
         mac.update(message.as_bytes());
         BASE64_URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
     }
 
-    pub fn verify(&self, message: &str, signature: &str) -> bool {
+    fn verify(&self, message: &str, signature: &str) -> bool {
         self.sign(message)
             .as_bytes()
             .ct_eq(signature.as_bytes())

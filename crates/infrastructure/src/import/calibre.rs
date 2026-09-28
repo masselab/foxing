@@ -1,7 +1,8 @@
 use crate::archive::{extract_bounded, open_bounded, ArchiveLimits};
+use crate::text::html_to_plain_text;
 use async_trait::async_trait;
 use domain::{
-    clean_html_description, AuthorRepository, Book, BookFile, BookFileRepository, BookFormat,
+    AuthorRepository, Book, BookFile, BookFileRepository, BookFormat,
     BookRepository, CalibreImportReport, CalibreLibraryImporter, DomainError, FileStorage,
 };
 use sqlx::Row;
@@ -247,7 +248,7 @@ impl CalibreLibraryImporter for SqliteCalibreImporter {
             }
 
             let description = comment_text
-                .map(|c| clean_html_description(&c))
+                .map(|c| html_to_plain_text(&c))
                 .filter(|c| !c.is_empty());
 
             let book = match Book::new(&trimmed_title, author.id, description, cover_path) {

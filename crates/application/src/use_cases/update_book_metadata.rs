@@ -33,11 +33,7 @@ impl UpdateBookMetadataUseCase {
 
         let author = self.author_repo.get_or_create(&author_name).await?;
 
-        let cleaned_description = description
-            .map(|d| domain::clean_html_description(&d))
-            .filter(|d| !d.is_empty());
-
-        book.update_metadata(title, author.id, cleaned_description)?;
+        book.update_metadata(title, author.id, description)?;
         self.book_repo.update(&book).await?;
 
         Ok(book)

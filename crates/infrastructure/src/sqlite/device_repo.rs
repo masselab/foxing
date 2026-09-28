@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use chrono::DateTime;
-use domain::{Device, DeviceKind, DeviceRepository, DomainError};
+use domain::{EmailAddress, Device, DeviceKind, DeviceRepository, DomainError};
 use sqlx::{Row, SqlitePool};
 use std::str::FromStr;
 use uuid::Uuid;
@@ -40,7 +40,7 @@ impl DeviceRepository for SqliteDeviceRepository {
             devices.push(Device {
                 id,
                 name,
-                email,
+                email: EmailAddress::parse(&email)?,
                 kind,
                 created_at,
             });
@@ -71,7 +71,7 @@ impl DeviceRepository for SqliteDeviceRepository {
             Ok(Some(Device {
                 id,
                 name,
-                email,
+                email: EmailAddress::parse(&email)?,
                 kind,
                 created_at,
             }))
@@ -90,7 +90,7 @@ impl DeviceRepository for SqliteDeviceRepository {
         )
         .bind(id_str)
         .bind(&device.name)
-        .bind(&device.email)
+        .bind(device.email.as_str())
         .bind(kind_str)
         .bind(created_at_str)
         .execute(&self.pool)

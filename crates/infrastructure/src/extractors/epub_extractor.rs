@@ -1,6 +1,7 @@
+use crate::text::html_to_plain_text;
 use async_trait::async_trait;
 use domain::{
-    clean_html_description, BookFormat, DomainError, ExtractedCover, ExtractedMetadata,
+    BookFormat, DomainError, ExtractedCover, ExtractedMetadata,
     FormatExtractor,
 };
 use epub::doc::EpubDoc;
@@ -55,7 +56,7 @@ impl FormatExtractor for EpubExtractor {
 
         let description = doc
             .mdata("description")
-            .map(|d| clean_html_description(&d.value))
+            .map(|d| html_to_plain_text(&d.value))
             .filter(|d| !d.is_empty());
 
         let cover_image = doc.get_cover().map(|(data, mime)| {
