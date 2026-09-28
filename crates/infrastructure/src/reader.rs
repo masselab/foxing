@@ -18,22 +18,38 @@ impl Default for EpubContentReader {
     }
 }
 
-fn decode_url_path(s: &str) -> String {
-    let mut result = Vec::new();
-    let bytes = s.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Ok(byte) = u8::from_str_radix(std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or(""), 16) {
-                result.push(byte);
-                i += 3;
-                continue;
-            }
+fn percent_decode(raw: &str) -> Result<String, DomainError> {
+    let malformed = || DomainError::ValidationError(format!("Malformed percent-encoding in '{raw}'"));
+    let bytes = raw.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            let pair = bytes.get(index + 1..index + 3).ok_or_else(malformed)?;
+            let high = char::from(pair[0]).to_digit(16).ok_or_else(malformed)?;
+            let low = char::from(pair[1]).to_digit(16).ok_or_else(malformed)?;
+            decoded.push((high * 16 + low) as u8);
+            index += 3;
+        } else {
+            decoded.push(bytes[index]);
+            index += 1;
         }
-        result.push(bytes[i]);
-        i += 1;
     }
-    String::from_utf8_lossy(&result).to_string()
+    String::from_utf8(decoded).map_err(|_| malformed())
+}
+
+fn entry_matches(entry_name: &str, requested: &str) -> bool {
+    entry_name == requested || entry_name.ends_with(&format!("/{requested}"))
+}
+
+fn read_bounded_text(local_path: &Path, entry_name: &str) -> Result<String, DomainError> {
+    let mut archive = open_bounded_file(local_path, ArchiveLimits::EPUB)?;
+    let mut entry = archive
+        .by_name(entry_name)
+        .map_err(|e| DomainError::NotFound(format!("Chapter '{entry_name}' not found: {e}")))?;
+    let bytes = DecompressionBudget::new(ArchiveLimits::EPUB).read_entry(&mut entry)?;
+    String::from_utf8(bytes)
+        .map_err(|_| DomainError::ExtractionError(format!("Chapter '{entry_name}' is not valid UTF-8")))
 }
 
 async fn run_blocking<T: Send + 'static>(
@@ -68,79 +84,61 @@ impl BookContentReader for EpubContentReader {
 
 fn read_chapter_blocking(local_path: &Path, page_index: usize) -> Result<EpubChapter, DomainError> {
     open_bounded_file(local_path, ArchiveLimits::EPUB)?;
-    let mut doc = EpubDoc::new(local_path).map_err(|e| {
-        DomainError::ExtractionError(format!("Failed to open EPUB: {e}"))
-    })?;
+    let mut doc = EpubDoc::new(local_path)
+        .map_err(|e| DomainError::ExtractionError(format!("Failed to open EPUB: {e}")))?;
 
     let total_pages = doc.get_num_chapters();
     if total_pages == 0 {
-        return Ok(EpubChapter {
-            page_index: 0,
-            total_pages: 0,
-            title: doc.mdata("title").map(|t| t.value.clone()),
-            html_content: String::new(),
-            chapter_path: None,
-        });
+        return Err(DomainError::ExtractionError(
+            "EPUB has no readable chapters in its spine".to_string(),
+        ));
     }
-
-    let target_page = page_index.min(total_pages.saturating_sub(1));
-    doc.set_current_chapter(target_page);
-
-    let html_content = doc
-        .get_current_str()
-        .map(|(c, _mime)| c)
-        .unwrap_or_default();
+    if page_index >= total_pages {
+        return Err(DomainError::NotFound(format!(
+            "Chapter {page_index} does not exist (book has {total_pages} chapters)"
+        )));
+    }
+    doc.set_current_chapter(page_index);
 
     let chapter_path = doc
         .get_current_path()
-        .map(|p| p.to_string_lossy().replace('\\', "/"));
-
-    let title = doc.mdata("title").map(|t| t.value.clone());
+        .map(|p| p.to_string_lossy().replace('\\', "/"))
+        .ok_or_else(|| DomainError::ExtractionError(format!("Chapter {page_index} has no archive path")))?;
+    let html_content = read_bounded_text(local_path, &chapter_path)?;
 
     Ok(EpubChapter {
-        page_index: target_page,
+        page_index,
         total_pages,
-        title,
+        title: doc.mdata("title").map(|t| t.value.clone()),
         html_content,
-        chapter_path,
+        chapter_path: Some(chapter_path),
     })
 }
 
 fn read_resource_blocking(local_path: &Path, resource_path: &str) -> Result<(Vec<u8>, String), DomainError> {
-    let clean_path = resource_path.trim_start_matches('/');
-    if clean_path.contains("..") || clean_path.contains('\0') {
+    let decoded_path = percent_decode(resource_path.trim_start_matches('/'))?;
+    if decoded_path.is_empty() {
+        return Err(DomainError::ValidationError("Resource path cannot be empty".to_string()));
+    }
+    let has_traversal = decoded_path.split('/').any(|segment| segment == "..")
+        || decoded_path.contains('\0')
+        || decoded_path.contains('\\');
+    if has_traversal {
         return Err(DomainError::SecurityError(format!(
             "Invalid resource path: '{resource_path}'"
         )));
     }
 
     let mut archive = open_bounded_file(local_path, ArchiveLimits::EPUB)?;
-
-    let decoded_path = decode_url_path(clean_path);
-
-    let found_name = if archive.by_name(clean_path).is_ok() {
-        Some(clean_path.to_string())
-    } else if archive.by_name(&decoded_path).is_ok() {
-        Some(decoded_path.clone())
-    } else {
-        let names: Vec<String> = archive.file_names().map(|s| s.to_string()).collect();
-        names
-            .into_iter()
-            .find(|name| {
-                name.ends_with(clean_path)
-                    || name.ends_with(&decoded_path)
-                    || name.eq_ignore_ascii_case(clean_path)
-            })
-    };
-
-    let target_name = found_name.ok_or_else(|| {
-        DomainError::NotFound(format!("Resource '{clean_path}' not found in EPUB"))
-    })?;
+    let target_name = archive
+        .file_names()
+        .find(|name| entry_matches(name, &decoded_path))
+        .map(str::to_string)
+        .ok_or_else(|| DomainError::NotFound(format!("Resource '{decoded_path}' not found in EPUB")))?;
 
     let mut zip_entry = archive
         .by_name(&target_name)
         .map_err(|e| DomainError::NotFound(format!("Resource '{target_name}' not found: {e}")))?;
-
     let bytes = DecompressionBudget::new(ArchiveLimits::EPUB).read_entry(&mut zip_entry)?;
 
     let extension = Path::new(&target_name)
@@ -161,7 +159,6 @@ fn read_resource_blocking(local_path: &Path, resource_path: &str) -> Result<(Vec
         "woff2" => "font/woff2",
         "ttf" => "font/ttf",
         "otf" => "font/otf",
-        "js" => "application/javascript",
         _ => "application/octet-stream",
     };
 

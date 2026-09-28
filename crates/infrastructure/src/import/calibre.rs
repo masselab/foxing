@@ -1,3 +1,4 @@
+use crate::archive::{extract_bounded, open_bounded, ArchiveLimits};
 use async_trait::async_trait;
 use domain::{
     clean_html_description, AuthorRepository, Book, BookFile, BookFileRepository, BookFormat,
@@ -5,12 +6,10 @@ use domain::{
 };
 use sqlx::Row;
 use std::collections::HashSet;
-use std::io::Read;
+use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tempfile::tempdir;
-
-const MAX_ARCHIVE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 fn find_calibre_root(dir: &Path) -> Option<PathBuf> {
     if dir.join("metadata.db").exists() {
@@ -27,65 +26,11 @@ fn find_calibre_root(dir: &Path) -> Option<PathBuf> {
     None
 }
 
-fn extract_zip_safely(archive_bytes: &[u8], target_dir: &Path) -> Result<(), DomainError> {
-    use std::io::Write;
-
-    let cursor = std::io::Cursor::new(archive_bytes);
-    let mut archive = zip::ZipArchive::new(cursor)
-        .map_err(|e| DomainError::ExtractionError(format!("Invalid zip archive: {e}")))?;
-
-    let mut total_extracted: u64 = 0;
-
-    for i in 0..archive.len() {
-        let mut file = archive
-            .by_index(i)
-            .map_err(|e| DomainError::ExtractionError(format!("Failed to read zip entry: {e}")))?;
-
-        let enclosed = match file.enclosed_name() {
-            Some(p) => p.to_owned(),
-            None => {
-                return Err(DomainError::SecurityError(
-                    "Malicious relative path detected in archive entry".into(),
-                ));
-            }
-        };
-
-        let dest_path = target_dir.join(&enclosed);
-
-        if file.is_dir() {
-            std::fs::create_dir_all(&dest_path)
-                .map_err(|e| DomainError::StorageError(e.to_string()))?;
-        } else {
-            if let Some(parent) = dest_path.parent() {
-                std::fs::create_dir_all(parent)
-                    .map_err(|e| DomainError::StorageError(e.to_string()))?;
-            }
-
-            let mut out_file = std::fs::File::create(&dest_path)
-                .map_err(|e| DomainError::StorageError(e.to_string()))?;
-
-            let mut buffer = [0u8; 8192];
-            loop {
-                let n = file
-                    .read(&mut buffer)
-                    .map_err(|e| DomainError::ExtractionError(e.to_string()))?;
-                if n == 0 {
-                    break;
-                }
-                total_extracted += n as u64;
-                if total_extracted > MAX_ARCHIVE_BYTES {
-                    return Err(DomainError::SecurityError(
-                        "Archive extraction exceeded maximum limit of 2GB".into(),
-                    ));
-                }
-                out_file
-                    .write_all(&buffer[..n])
-                    .map_err(|e| DomainError::StorageError(e.to_string()))?;
-            }
-        }
-    }
-
-    Ok(())
+fn extract_calibre_archive(archive_bytes: Vec<u8>, target_dir: &Path) -> Result<PathBuf, DomainError> {
+    let mut archive = open_bounded(Cursor::new(archive_bytes), ArchiveLimits::CALIBRE_LIBRARY)?;
+    extract_bounded(&mut archive, target_dir, ArchiveLimits::CALIBRE_LIBRARY)?;
+    find_calibre_root(target_dir)
+        .ok_or_else(|| DomainError::NotFound("Archive does not contain metadata.db".into()))
 }
 
 pub struct SqliteCalibreImporter {
@@ -416,11 +361,13 @@ impl CalibreLibraryImporter for SqliteCalibreImporter {
 
     async fn import_from_archive(&self, archive_bytes: &[u8]) -> Result<CalibreImportReport, DomainError> {
         let temp = tempdir().map_err(|e| DomainError::StorageError(e.to_string()))?;
-        extract_zip_safely(archive_bytes, temp.path())?;
-
-        let calibre_root = find_calibre_root(temp.path()).ok_or_else(|| {
-            DomainError::NotFound("Archive does not contain metadata.db".into())
-        })?;
+        let extraction_dir = temp.path().to_path_buf();
+        let owned_bytes = archive_bytes.to_vec();
+        let calibre_root = tokio::task::spawn_blocking(move || {
+            extract_calibre_archive(owned_bytes, &extraction_dir)
+        })
+        .await
+        .map_err(|e| DomainError::StorageError(format!("Archive extraction task failed: {e}")))??;
 
         self.import_from_path(&calibre_root).await
     }
