@@ -134,6 +134,13 @@ impl Language {
         }
     }
 
+    pub fn smtp_password_keep_hint(&self) -> &'static str {
+        match self {
+            Self::Fr => "Laisser vide pour conserver le mot de passe enregistré",
+            Self::En => "Leave blank to keep the saved password",
+        }
+    }
+
     pub fn login_invalid_credentials(&self) -> &'static str {
         match self {
             Self::Fr => "Nom d'utilisateur ou mot de passe invalide.",

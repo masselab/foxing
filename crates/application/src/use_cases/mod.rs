@@ -40,7 +40,7 @@ pub use manage_sessions::{
 pub use send_book_to_device::SendBookToDeviceUseCase;
 pub use manage_devices::{CreateDeviceUseCase, DeleteDeviceUseCase, ListDevicesUseCase};
 pub use manage_smtp::{
-    GetSmtpConfigUseCase, SaveSmtpConfigInput, SaveSmtpConfigUseCase, TestSmtpConnectionUseCase,
+    GetSmtpConfigUseCase, SaveSmtpConfigInput, SaveSmtpConfigUseCase, SmtpPasswordInput, TestSmtpConnectionUseCase,
 };
 pub use install_plugin::InstallPluginUseCase;
 pub use delete_plugin::DeletePluginUseCase;

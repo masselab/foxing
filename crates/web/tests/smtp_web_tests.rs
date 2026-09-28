@@ -76,6 +76,7 @@ async fn test_smtp_settings_page_and_api_lifecycle() {
     assert_eq!(saved_page_res.status(), StatusCode::OK);
     let saved_body = String::from_utf8(saved_page_res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
     assert!(saved_body.contains("Configuration SMTP enregistrée avec succès"));
+    assert!(!saved_body.contains("secretpassword16"), "stored SMTP secret rendered into HTML");
 
     let api_after_res = app
         .clone()

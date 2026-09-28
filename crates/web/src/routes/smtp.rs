@@ -4,7 +4,7 @@ use crate::state::AppState;
 use axum::extract::{Query, State};
 use axum::response::{Html, IntoResponse, Redirect};
 use axum::Json;
-use domain::{SmtpConfig, SmtpEncryption};
+use domain::SmtpEncryption;
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
@@ -41,7 +41,7 @@ pub struct SmtpFormPayload {
     pub sender_name: Option<String>,
 }
 
-use application::SaveSmtpConfigInput;
+use application::{SaveSmtpConfigInput, SmtpPasswordInput};
 
 pub async fn handle_save_smtp_form(
     State(state): State<AppState>,
@@ -54,7 +54,7 @@ pub async fn handle_save_smtp_form(
             host: payload.host,
             port: payload.port,
             username: payload.username,
-            password: payload.password,
+            password: SmtpPasswordInput::from_submitted(payload.password),
             encryption,
             sender_email: payload.sender_email,
             sender_name: payload.sender_name,
@@ -117,20 +117,22 @@ pub async fn test_smtp_api(
     State(state): State<AppState>,
     Json(payload): Json<TestSmtpRequest>,
 ) -> Result<impl IntoResponse, AppError> {
-    let override_cfg = if let Some(raw) = payload.override_config {
-        let enc = SmtpEncryption::from_str(&raw.encryption)?;
-        let cfg = SmtpConfig::new(
-            raw.host,
-            raw.port,
-            raw.username,
-            raw.password,
-            enc,
-            raw.sender_email,
-            raw.sender_name,
-        )?;
-        Some(cfg)
-    } else {
-        None
+    let override_cfg = match payload.override_config {
+        Some(raw) => Some(
+            state
+                .save_smtp_config_use_case
+                .resolve(SaveSmtpConfigInput {
+                    encryption: SmtpEncryption::from_str(&raw.encryption)?,
+                    host: raw.host,
+                    port: raw.port,
+                    username: raw.username,
+                    password: SmtpPasswordInput::from_submitted(raw.password),
+                    sender_email: raw.sender_email,
+                    sender_name: raw.sender_name,
+                })
+                .await?,
+        ),
+        None => None,
     };
 
     state

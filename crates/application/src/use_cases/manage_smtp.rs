@@ -15,12 +15,28 @@ impl GetSmtpConfigUseCase {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SmtpPasswordInput {
+    KeepStored,
+    Replace(String),
+}
+
+impl SmtpPasswordInput {
+    pub fn from_submitted(raw: String) -> Self {
+        if raw.is_empty() {
+            Self::KeepStored
+        } else {
+            Self::Replace(raw)
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct SaveSmtpConfigInput {
     pub host: String,
     pub port: u16,
     pub username: String,
-    pub password: String,
+    pub password: SmtpPasswordInput,
     pub encryption: SmtpEncryption,
     pub sender_email: String,
     pub sender_name: Option<String>,
@@ -39,16 +55,34 @@ impl SaveSmtpConfigUseCase {
         &self,
         input: SaveSmtpConfigInput,
     ) -> Result<SmtpConfig, DomainError> {
-        let config = SmtpConfig::new(
+        let config = self.resolve(input).await?;
+        self.smtp_repo.save_config(&config).await?;
+        Ok(config)
+    }
+
+    pub async fn resolve(&self, input: SaveSmtpConfigInput) -> Result<SmtpConfig, DomainError> {
+        let stored = self.smtp_repo.get_config().await?;
+        let password = match input.password {
+            SmtpPasswordInput::Replace(password) => password,
+            SmtpPasswordInput::KeepStored => stored
+                .as_ref()
+                .map(|existing| existing.password.clone())
+                .ok_or_else(|| {
+                    DomainError::ValidationError("An SMTP password is required".to_string())
+                })?,
+        };
+        let mut config = SmtpConfig::new(
             input.host,
             input.port,
             input.username,
-            input.password,
+            password,
             input.encryption,
             input.sender_email,
             input.sender_name,
         )?;
-        self.smtp_repo.save_config(&config).await?;
+        if let Some(existing) = stored {
+            config.id = existing.id;
+        }
         Ok(config)
     }
 }
