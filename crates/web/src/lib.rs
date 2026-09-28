@@ -1,5 +1,6 @@
 #![recursion_limit = "512"]
 
+pub mod bootstrap;
 pub mod components;
 pub mod error;
 pub mod i18n;
