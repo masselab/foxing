@@ -96,6 +96,14 @@ pub async fn upload_plugin(
     headers: HeaderMap,
     mut multipart: axum::extract::Multipart,
 ) -> Result<impl IntoResponse, AppError> {
+    if !state.security.allow_plugin_upload {
+        return Err(domain::DomainError::AuthorizationError(
+            "Plugin upload is disabled on this server (set ALLOW_PLUGIN_UPLOAD=true to enable it)"
+                .to_string(),
+        )
+        .into());
+    }
+
     let mut zip_bytes = Vec::new();
     while let Some(field) = multipart
         .next_field()

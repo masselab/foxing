@@ -91,3 +91,47 @@ async fn test_external_plugin_execution_flow() {
         .unwrap();
     assert_eq!(untouched_res, BookPreprocessorResult::Untouched);
 }
+
+#[tokio::test]
+async fn external_plugin_runs_with_cleared_environment_outside_its_directory() {
+    let dir = tempdir().unwrap();
+    let plugin_dir = dir.path().join("probe_plugin");
+    fs::create_dir_all(&plugin_dir).unwrap();
+    let script_path = plugin_dir.join("run.sh");
+    fs::write(
+        &script_path,
+        "#!/bin/sh\n{ pwd; env; } > \"$3\"\n",
+    )
+    .unwrap();
+    fs::set_permissions(&script_path, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let manifest = PluginManifest {
+        id: "probe".to_string(),
+        name: "Probe".to_string(),
+        version: "0.1.0".to_string(),
+        description: "Reports its execution context".to_string(),
+        author: "Tester".to_string(),
+        r#type: "preprocessor".to_string(),
+        formats: vec![],
+        entrypoint: Some("run.sh".to_string()),
+        config_schema: None,
+    };
+    fs::write(plugin_dir.join("plugin.json"), serde_json::to_string(&manifest).unwrap()).unwrap();
+    let plugin = discover_external_plugins(dir.path()).unwrap().remove(0);
+
+    let input_path = dir.path().join("input.epub");
+    fs::write(&input_path, b"payload").unwrap();
+    let output_path = dir.path().join("report.txt");
+    plugin
+        .process(BookFormat::Epub, &input_path, &output_path, &PluginConfig::default())
+        .await
+        .unwrap();
+
+    let report = fs::read_to_string(&output_path).unwrap();
+    let working_dir = report.lines().next().unwrap();
+    let canonical_plugin_dir = fs::canonicalize(&plugin_dir).unwrap();
+    assert_ne!(std::path::Path::new(working_dir), canonical_plugin_dir.as_path());
+    assert!(!report.contains("CARGO_PKG_NAME"), "server environment leaked:\n{report}");
+    assert!(report.contains("CALIBRE_PLUGIN_FORMAT=epub"));
+    assert!(report.contains(&format!("CALIBRE_PLUGIN_DIR={}", canonical_plugin_dir.display())));
+}

@@ -11,6 +11,8 @@ use std::time::Duration;
 use tokio::process::Command;
 use tokio::time::timeout;
 
+const PLUGIN_SEARCH_PATH: &str = "/usr/local/bin:/usr/bin:/bin";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PluginManifest {
     pub id: String,
@@ -131,15 +133,29 @@ impl BookPreprocessorPlugin for ExternalPreprocessorPlugin {
             output_path.to_path_buf()
         };
 
+        let sandbox_dir = tempfile::tempdir().map_err(|e| {
+            DomainError::StorageError(format!("Cannot create plugin sandbox directory: {e}"))
+        })?;
+        let canonical_plugin_dir =
+            std::fs::canonicalize(&self.plugin_dir).unwrap_or_else(|_| self.plugin_dir.clone());
+
         let mut cmd = Command::new(&canonical_executable);
         cmd.arg(fmt_str)
             .arg(&canonical_input)
             .arg(&canonical_output)
-            .current_dir(&self.plugin_dir)
+            .current_dir(sandbox_dir.path())
+            .env_clear()
+            .env("PATH", PLUGIN_SEARCH_PATH)
+            .env("HOME", sandbox_dir.path())
+            .env("TMPDIR", sandbox_dir.path())
+            .env("LANG", "C.UTF-8")
+            .env("CALIBRE_PLUGIN_DIR", &canonical_plugin_dir)
             .env("CALIBRE_PLUGIN_FORMAT", fmt_str)
             .env("CALIBRE_PLUGIN_INPUT", &canonical_input)
             .env("CALIBRE_PLUGIN_OUTPUT", &canonical_output)
-            .env("CALIBRE_PLUGIN_CONFIG", config_json);
+            .env("CALIBRE_PLUGIN_CONFIG", config_json)
+            .stdin(std::process::Stdio::null())
+            .kill_on_drop(true);
 
         let process_future = cmd.output();
         let output = match timeout(Duration::from_secs(30), process_future).await {
