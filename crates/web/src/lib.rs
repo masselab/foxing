@@ -5,6 +5,7 @@ pub mod components;
 pub mod error;
 pub mod i18n;
 pub mod routes;
+pub mod security;
 pub mod state;
 
 pub use components::*;

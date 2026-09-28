@@ -1,26 +1,15 @@
 use crate::components::OpdsPortalPage;
 use crate::error::AppError;
-use crate::routes::auth::authenticate_request;
 use crate::state::AppState;
 use application::OpdsFeedType;
 use axum::extract::{Query, State};
-use axum::http::header::{CONTENT_TYPE, WWW_AUTHENTICATE};
+use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
-use domain::DomainError;
 use leptos::prelude::*;
 use serde::Deserialize;
 
 const OPDS_MIME_TYPE: &str = "application/atom+xml;profile=opds-catalog;charset=utf-8";
-
-fn unauthorized_response() -> Response {
-    let mut headers = HeaderMap::new();
-    headers.insert(
-        WWW_AUTHENTICATE,
-        "Basic realm=\"Calibre Library\", charset=\"UTF-8\"".parse().unwrap(),
-    );
-    (StatusCode::UNAUTHORIZED, headers, "Authentication required\n").into_response()
-}
 
 #[derive(Debug, Deserialize, Default)]
 pub struct OpdsRootQuery {
@@ -33,10 +22,6 @@ pub async fn root_opds_catalog(
     Query(query): Query<OpdsRootQuery>,
     lang: crate::i18n::Language,
 ) -> Result<Response, AppError> {
-    if let Err(DomainError::AuthenticationError(_)) = authenticate_request(&headers, &state).await {
-        return Ok(unauthorized_response());
-    }
-
     let accept = headers
         .get(axum::http::header::ACCEPT)
         .and_then(|h| h.to_str().ok())
@@ -63,12 +48,8 @@ pub async fn root_opds_catalog(
 
 pub async fn kindle_portal(
     State(state): State<AppState>,
-    headers: HeaderMap,
     lang: crate::i18n::Language,
 ) -> Result<Response, AppError> {
-    if let Err(DomainError::AuthenticationError(_)) = authenticate_request(&headers, &state).await {
-        return Ok(unauthorized_response());
-    }
     render_opds_portal(state, lang).await
 }
 
@@ -86,12 +67,7 @@ async fn render_opds_portal(state: AppState, lang: crate::i18n::Language) -> Res
 
 pub async fn all_books_opds(
     State(state): State<AppState>,
-    headers: HeaderMap,
 ) -> Result<Response, AppError> {
-    if let Err(DomainError::AuthenticationError(_)) = authenticate_request(&headers, &state).await {
-        return Ok(unauthorized_response());
-    }
-
     let xml = state
         .generate_opds_feed_use_case
         .execute(OpdsFeedType::AllBooks)
@@ -103,12 +79,7 @@ pub async fn all_books_opds(
 
 pub async fn recent_books_opds(
     State(state): State<AppState>,
-    headers: HeaderMap,
 ) -> Result<Response, AppError> {
-    if let Err(DomainError::AuthenticationError(_)) = authenticate_request(&headers, &state).await {
-        return Ok(unauthorized_response());
-    }
-
     let xml = state
         .generate_opds_feed_use_case
         .execute(OpdsFeedType::Recent)
@@ -125,13 +96,8 @@ pub struct OpdsSearchQuery {
 
 pub async fn search_books_opds(
     State(state): State<AppState>,
-    headers: HeaderMap,
     Query(query): Query<OpdsSearchQuery>,
 ) -> Result<Response, AppError> {
-    if let Err(DomainError::AuthenticationError(_)) = authenticate_request(&headers, &state).await {
-        return Ok(unauthorized_response());
-    }
-
     let q = query.q.unwrap_or_default();
     let xml = state
         .generate_opds_feed_use_case

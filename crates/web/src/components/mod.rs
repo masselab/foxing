@@ -11,6 +11,7 @@ pub mod devices_page;
 pub mod device_picker_modal;
 pub mod smtp_page;
 pub mod import_page;
+pub mod login_page;
 
 pub use book_card::BookCard;
 pub use book_grid::BookGrid;
@@ -25,5 +26,6 @@ pub use devices_page::DevicesPage;
 pub use device_picker_modal::DevicePickerModal;
 pub use smtp_page::SmtpPage;
 pub use import_page::ImportPage;
+pub use login_page::LoginPage;
 
 

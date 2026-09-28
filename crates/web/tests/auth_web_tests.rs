@@ -4,11 +4,11 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::Value;
-use support::TestApp;
+use support::{TestApp, TEST_ADMIN_PASSWORD, TEST_ADMIN_USERNAME};
 use tower::ServiceExt;
 
 async fn setup_app() -> axum::Router {
-    TestApp::new().await.router
+    TestApp::builder().without_admin().build().await.anonymous_router
 }
 
 #[tokio::test]
@@ -94,14 +94,18 @@ async fn test_auth_full_lifecycle() {
         .expect("set-cookie header")
         .to_str()
         .unwrap();
-    assert!(set_cookie.contains("calibre_user=admin_boss"));
+    assert!(set_cookie.starts_with("calibre_session="));
+    assert!(set_cookie.contains("HttpOnly"));
+    assert!(set_cookie.contains("SameSite=Lax"));
+    assert!(!set_cookie.contains("admin_boss"));
+    let session_pair = set_cookie.split(';').next().unwrap().to_string();
 
     let res_me_auth = app
         .clone()
         .oneshot(
             Request::builder()
                 .uri("/api/auth/me")
-                .header("Cookie", "calibre_user=admin_boss")
+                .header("Cookie", session_pair.as_str())
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -120,6 +124,7 @@ async fn test_auth_full_lifecycle() {
             Request::builder()
                 .method("POST")
                 .uri("/api/auth/logout")
+                .header("Cookie", session_pair.as_str())
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -133,4 +138,137 @@ async fn test_auth_full_lifecycle() {
         .to_str()
         .unwrap();
     assert!(logout_cookie.contains("Max-Age=0"));
+
+    let res_me_after_logout = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/auth/me")
+                .header("Cookie", session_pair.as_str())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let after_bytes = res_me_after_logout.into_body().collect().await.unwrap().to_bytes();
+    let after_json: Value = serde_json::from_slice(&after_bytes).unwrap();
+    assert_eq!(after_json["authenticated"], false);
+}
+
+#[tokio::test]
+async fn forged_username_cookie_is_rejected() {
+    let test_app = TestApp::new().await;
+
+    for forged_cookie in [
+        "calibre_user=test_admin".to_string(),
+        "calibre_session=test_admin".to_string(),
+        format!("calibre_session={}", "a".repeat(64)),
+    ] {
+        let response = test_app
+            .anonymous_router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/books/upload")
+                    .header("Cookie", forged_cookie.as_str())
+                    .header("Content-Type", "multipart/form-data; boundary=x")
+                    .body(Body::from("--x--\r\n"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "cookie {forged_cookie}");
+    }
+}
+
+#[tokio::test]
+async fn html_navigation_without_session_redirects_to_login() {
+    let test_app = TestApp::new().await;
+    let response = test_app
+        .anonymous_router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/settings/smtp")
+                .header("Accept", "text/html")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        response.headers().get("location").unwrap(),
+        "/login?next=/settings/smtp"
+    );
+}
+
+#[tokio::test]
+async fn login_form_sets_session_and_redirects_to_safe_target_only() {
+    let test_app = TestApp::new().await;
+    for (next, expected) in [("/settings", "/settings"), ("//evil.example", "/"), ("https://evil.example", "/")] {
+        let body = format!(
+            "username={TEST_ADMIN_USERNAME}&password={TEST_ADMIN_PASSWORD}&next={}",
+            next.replace(':', "%3A").replace('/', "%2F")
+        );
+        let response = test_app
+            .anonymous_router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/login")
+                    .header("Content-Type", "application/x-www-form-urlencoded")
+                    .body(Body::from(body))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        assert_eq!(response.headers().get("location").unwrap(), expected);
+        assert!(response
+            .headers()
+            .get("set-cookie")
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .starts_with("calibre_session="));
+    }
+}
+
+#[tokio::test]
+async fn cross_origin_post_is_rejected_even_with_valid_session() {
+    let test_app = TestApp::new().await;
+    let response = test_app
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/auth/logout")
+                .header("Host", "library.local:3000")
+                .header("Origin", "https://evil.example")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+    let same_origin = test_app
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/auth/logout")
+                .header("Host", "library.local:3000")
+                .header("Origin", "http://library.local:3000")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(same_origin.status(), StatusCode::OK);
 }

@@ -4,6 +4,7 @@ pub mod sqlite;
 pub mod storage;
 pub mod reader;
 pub mod compressor;
+pub mod crypto;
 pub mod auth;
 pub mod delivery;
 

@@ -1,3 +1,4 @@
+use crate::crypto::SecretCipher;
 use async_trait::async_trait;
 use chrono::DateTime;
 use domain::{DomainError, SmtpConfig, SmtpConfigRepository, SmtpEncryption};
@@ -8,11 +9,44 @@ use uuid::Uuid;
 #[derive(Clone)]
 pub struct SqliteSmtpConfigRepository {
     pool: SqlitePool,
+    cipher: SecretCipher,
 }
 
 impl SqliteSmtpConfigRepository {
-    pub fn new(pool: SqlitePool) -> Self {
-        Self { pool }
+    pub fn new(pool: SqlitePool, cipher: SecretCipher) -> Self {
+        Self { pool, cipher }
+    }
+
+    pub async fn encrypt_legacy_plaintext_passwords(&self) -> Result<u64, DomainError> {
+        let rows = sqlx::query("SELECT id, password FROM smtp_configs")
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+
+        let mut migrated = 0;
+        for row in rows {
+            let id: String = row.get("id");
+            let stored: String = row.get("password");
+            if SecretCipher::is_encrypted(&stored) {
+                continue;
+            }
+            sqlx::query("UPDATE smtp_configs SET password = ? WHERE id = ?")
+                .bind(self.cipher.encrypt(&stored)?)
+                .bind(id)
+                .execute(&self.pool)
+                .await
+                .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+            migrated += 1;
+        }
+        Ok(migrated)
+    }
+
+    fn reveal_password(&self, stored: String) -> Result<String, DomainError> {
+        if SecretCipher::is_encrypted(&stored) {
+            self.cipher.decrypt(&stored)
+        } else {
+            Ok(stored)
+        }
     }
 }
 
@@ -35,7 +69,7 @@ impl SmtpConfigRepository for SqliteSmtpConfigRepository {
             let port = u16::try_from(port_i64)
                 .map_err(|e| DomainError::RepositoryError(format!("Invalid port: {e}")))?;
             let username: String = r.get("username");
-            let password: String = r.get("password");
+            let password = self.reveal_password(r.get("password"))?;
             let enc_str: String = r.get("encryption");
             let encryption = SmtpEncryption::from_str(&enc_str)?;
             let sender_email: String = r.get("sender_email");
@@ -61,6 +95,7 @@ impl SmtpConfigRepository for SqliteSmtpConfigRepository {
     }
 
     async fn save_config(&self, config: &SmtpConfig) -> Result<(), DomainError> {
+        let encrypted_password = self.cipher.encrypt(&config.password)?;
         sqlx::query(
             r#"INSERT INTO smtp_configs (id, host, port, username, password, encryption, sender_email, sender_name, updated_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -78,7 +113,7 @@ impl SmtpConfigRepository for SqliteSmtpConfigRepository {
         .bind(&config.host)
         .bind(i64::from(config.port))
         .bind(&config.username)
-        .bind(&config.password)
+        .bind(encrypted_password)
         .bind(config.encryption.to_string())
         .bind(&config.sender_email)
         .bind(&config.sender_name)

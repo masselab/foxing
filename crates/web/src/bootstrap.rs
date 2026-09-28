@@ -1,4 +1,6 @@
+use crate::security::SecurityConfig;
 use crate::state::AppState;
+use application::{BootstrapAdminUseCase, LoginUseCase, LogoutUseCase, ResolveSessionUseCase};
 use application::{
     AuthenticateUserUseCase, CompressBookUseCase, CreateDeviceUseCase, CreateUserUseCase,
     DeleteDeviceUseCase, DeletePluginUseCase, DownloadBookUseCase, GenerateOpdsFeedUseCase,
@@ -9,10 +11,11 @@ use application::{
     UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
-    AuthorRepository, BookFileRepository, BookRepository, DeviceDeliveryService, DeviceRepository,
+    SessionRepository, SessionTokenService, AuthorRepository, BookFileRepository, BookRepository, DeviceDeliveryService, DeviceRepository,
     FileStorage, PluginConfigRepository, SmtpConfigRepository, SmtpTester, UserRepository,
 };
-use infrastructure::auth::Sha256PasswordHasher;
+use infrastructure::auth::{Argon2PasswordHasher, RandomSessionTokenService};
+use infrastructure::crypto::{AppSecret, HmacSigner, SecretCipher};
 use infrastructure::compressor::EpubCompressor;
 use infrastructure::delivery::{LocalDeviceDeliveryService, SmtpDeviceDeliveryService};
 use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry, PdfExtractor};
@@ -21,8 +24,8 @@ use infrastructure::plugins::FsPluginInstaller;
 use infrastructure::reader::EpubContentReader;
 use infrastructure::sqlite::{
     SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
-    SqliteDeviceRepository, SqlitePluginConfigRepository, SqliteSmtpConfigRepository,
-    SqliteUserRepository,
+    SqliteDeviceRepository, SqlitePluginConfigRepository, SqliteSessionRepository,
+    SqliteSmtpConfigRepository, SqliteUserRepository,
 };
 use infrastructure::storage::LocalFileStorage;
 use sqlx::SqlitePool;
@@ -40,6 +43,8 @@ pub struct AppConfig {
     pub library_dir: PathBuf,
     pub plugins_dir: PathBuf,
     pub delivery: DeliveryBackend,
+    pub security: SecurityConfig,
+    pub app_secret: AppSecret,
 }
 
 pub fn build_app_state(
@@ -59,8 +64,14 @@ pub fn build_app_state(
     let user_repo = Arc::new(SqliteUserRepository::new(pool.clone())) as Arc<dyn UserRepository>;
     let device_repo =
         Arc::new(SqliteDeviceRepository::new(pool.clone())) as Arc<dyn DeviceRepository>;
-    let smtp_config_repo = Arc::new(SqliteSmtpConfigRepository::new(pool.clone()))
-        as Arc<dyn SmtpConfigRepository>;
+    let smtp_repo = Arc::new(SqliteSmtpConfigRepository::new(
+        pool.clone(),
+        SecretCipher::new(&config.app_secret, "smtp-password"),
+    ));
+    let smtp_config_repo = smtp_repo as Arc<dyn SmtpConfigRepository>;
+    let session_repo =
+        Arc::new(SqliteSessionRepository::new(pool.clone())) as Arc<dyn SessionRepository>;
+    let session_tokens = Arc::new(RandomSessionTokenService::new()) as Arc<dyn SessionTokenService>;
 
     let plugin_registry = Arc::new(plugin_registry);
 
@@ -82,7 +93,7 @@ pub fn build_app_state(
 
     let reader = Arc::new(EpubContentReader::new());
     let compressor = Arc::new(EpubCompressor::new());
-    let password_hasher = Arc::new(Sha256PasswordHasher::new());
+    let password_hasher = Arc::new(Argon2PasswordHasher::new());
 
     let local_spool = Arc::new(LocalDeviceDeliveryService::new(
         config.library_dir.join("outgoing"),
@@ -98,6 +109,15 @@ pub fn build_app_state(
             }
             DeliveryBackend::LocalSpoolOnly => (local_spool.clone(), local_spool),
         };
+
+    let authenticate_user_use_case = Arc::new(AuthenticateUserUseCase::new(
+        user_repo.clone(),
+        password_hasher.clone(),
+    ));
+    let create_user_use_case = Arc::new(CreateUserUseCase::new(
+        user_repo.clone(),
+        password_hasher,
+    ));
 
     let plugin_installer = Arc::new(FsPluginInstaller::new(&config.plugins_dir));
     let calibre_importer = Arc::new(SqliteCalibreImporter::new(
@@ -159,14 +179,25 @@ pub fn build_app_state(
             book_repo.clone(),
         )),
         generate_opds_feed_use_case: Arc::new(GenerateOpdsFeedUseCase::new(book_repo.clone())),
-        authenticate_user_use_case: Arc::new(AuthenticateUserUseCase::new(
-            user_repo.clone(),
-            password_hasher.clone(),
+        authenticate_user_use_case: authenticate_user_use_case.clone(),
+        create_user_use_case: create_user_use_case.clone(),
+        login_use_case: Arc::new(LoginUseCase::new(
+            authenticate_user_use_case,
+            session_repo.clone(),
+            session_tokens.clone(),
+            config.security.session_ttl,
         )),
-        create_user_use_case: Arc::new(CreateUserUseCase::new(
-            user_repo.clone(),
-            password_hasher,
+        resolve_session_use_case: Arc::new(ResolveSessionUseCase::new(
+            session_repo.clone(),
+            session_tokens.clone(),
         )),
+        logout_use_case: Arc::new(LogoutUseCase::new(session_repo, session_tokens)),
+        bootstrap_admin_use_case: Arc::new(BootstrapAdminUseCase::new(
+            user_repo.clone(),
+            create_user_use_case,
+        )),
+        security: Arc::new(config.security.clone()),
+        reader_grant_signer: Arc::new(HmacSigner::new(&config.app_secret, "reader-grant")),
         send_book_to_device_use_case: Arc::new(SendBookToDeviceUseCase::new(
             book_repo.clone(),
             file_repo.clone(),

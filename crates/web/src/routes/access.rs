@@ -1,0 +1,240 @@
+use crate::error::AppError;
+use crate::security::{
+    basic_credentials_from, percent_encode_component, session_token_from, CurrentUser,
+};
+use crate::state::AppState;
+use axum::extract::{MatchedPath, Request, State};
+use axum::http::header::{ACCEPT, HOST, ORIGIN, REFERER, WWW_AUTHENTICATE};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Redirect, Response};
+use axum::Json;
+use domain::{DomainError, User, UserRole};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AccessPolicy {
+    Public,
+    Reader,
+    Member,
+    Admin,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct RoutePolicy {
+    pub method: &'static str,
+    pub path: &'static str,
+    pub policy: AccessPolicy,
+}
+
+const fn rule(method: &'static str, path: &'static str, policy: AccessPolicy) -> RoutePolicy {
+    RoutePolicy {
+        method,
+        path,
+        policy,
+    }
+}
+
+use AccessPolicy::{Admin, Member, Public, Reader};
+
+pub const ROUTE_POLICIES: &[RoutePolicy] = &[
+    rule("GET", "/healthz", Public),
+    rule("GET", "/set-language", Public),
+    rule("GET", "/login", Public),
+    rule("POST", "/login", Public),
+    rule("POST", "/api/auth/login", Public),
+    rule("POST", "/api/auth/logout", Public),
+    rule("GET", "/api/auth/me", Public),
+    rule("POST", "/api/auth/register", Public),
+    rule("GET", "/reader-content/:grant/:prefs/*path", Public),
+    rule("GET", "/", Reader),
+    rule("GET", "/reader/:file_id", Reader),
+    rule("GET", "/opds", Reader),
+    rule("GET", "/opds/portal", Reader),
+    rule("GET", "/kindle", Reader),
+    rule("GET", "/opds/books", Reader),
+    rule("GET", "/opds/recent", Reader),
+    rule("GET", "/opds/search", Reader),
+    rule("GET", "/api/books", Reader),
+    rule("GET", "/api/books/:file_id/download", Reader),
+    rule("GET", "/api/books/:file_id/stream", Reader),
+    rule("GET", "/api/books/:file_id/chapter/:page", Reader),
+    rule("GET", "/api/books/:file_id/chapter-html/:page", Reader),
+    rule("GET", "/api/books/:file_id/content/*path", Reader),
+    rule("GET", "/api/covers/:book_id", Reader),
+    rule("PATCH", "/api/books/:id", Member),
+    rule("POST", "/api/books/upload", Member),
+    rule("POST", "/api/books/:file_id/compress", Member),
+    rule("POST", "/api/books/:file_id/send-to-device", Member),
+    rule("GET", "/api/devices", Member),
+    rule("GET", "/settings", Admin),
+    rule("GET", "/settings/devices", Admin),
+    rule("GET", "/settings/smtp", Admin),
+    rule("POST", "/settings/smtp", Admin),
+    rule("GET", "/settings/plugins", Admin),
+    rule("GET", "/settings/import", Admin),
+    rule("POST", "/api/import/calibre/path", Admin),
+    rule("POST", "/api/import/calibre/upload", Admin),
+    rule("GET", "/api/settings/smtp", Admin),
+    rule("POST", "/api/settings/smtp/test", Admin),
+    rule("POST", "/api/devices", Admin),
+    rule("POST", "/api/devices/form", Admin),
+    rule("DELETE", "/api/devices/:id", Admin),
+    rule("POST", "/api/devices/:id/delete", Admin),
+    rule("GET", "/api/plugins", Admin),
+    rule("POST", "/api/plugins/upload", Admin),
+    rule("POST", "/api/plugins/:id/delete", Admin),
+    rule("DELETE", "/api/plugins/:id", Admin),
+    rule("GET", "/api/plugins/:id/config", Admin),
+    rule("PUT", "/api/plugins/:id/config", Admin),
+    rule("POST", "/api/plugins/:id/config", Admin),
+];
+
+pub fn policy_for(method: &Method, matched_path: &str) -> AccessPolicy {
+    let method = if method == Method::HEAD {
+        "GET"
+    } else {
+        method.as_str()
+    };
+    ROUTE_POLICIES
+        .iter()
+        .find(|route| route.method == method && route.path == matched_path)
+        .map(|route| route.policy)
+        .unwrap_or(Admin)
+}
+
+enum Denial {
+    Unauthenticated,
+    Forbidden(&'static str),
+}
+
+pub async fn access_guard(
+    State(state): State<AppState>,
+    matched_path: Option<MatchedPath>,
+    mut request: Request,
+    next: Next,
+) -> Response {
+    let policy = matched_path
+        .as_ref()
+        .map(|path| policy_for(request.method(), path.as_str()))
+        .unwrap_or(Admin);
+
+    if is_cross_origin_write(request.method(), request.headers()) {
+        return deny(&request, Denial::Forbidden("Cross-origin request rejected"));
+    }
+
+    let user = match resolve_user(&state, request.headers()).await {
+        Ok(user) => user,
+        Err(DomainError::AuthenticationError(_)) => {
+            return deny(&request, Denial::Unauthenticated);
+        }
+        Err(other) => return AppError(other).into_response(),
+    };
+
+    let verdict = match evaluate(policy, user.as_ref(), &state).await {
+        Ok(verdict) => verdict,
+        Err(error) => return AppError(error).into_response(),
+    };
+    if let Err(denial) = verdict {
+        return deny(&request, denial);
+    }
+
+    request.extensions_mut().insert(CurrentUser(user));
+    next.run(request).await
+}
+
+async fn evaluate(
+    policy: AccessPolicy,
+    user: Option<&User>,
+    state: &AppState,
+) -> Result<Result<(), Denial>, DomainError> {
+    let verdict = match (policy, user) {
+        (Public, _) => Ok(()),
+        (Reader, Some(_)) | (Member, Some(_)) => Ok(()),
+        (Reader, None) if state.user_repo.count().await? == 0 => Ok(()),
+        (Reader, None) | (Member, None) | (Admin, None) => Err(Denial::Unauthenticated),
+        (Admin, Some(user)) if user.role == UserRole::Admin => Ok(()),
+        (Admin, Some(_)) => Err(Denial::Forbidden("Administrator role required")),
+    };
+    Ok(verdict)
+}
+
+async fn resolve_user(state: &AppState, headers: &HeaderMap) -> Result<Option<User>, DomainError> {
+    if let Some(token) = session_token_from(headers) {
+        if let Some(user) = state.resolve_session_use_case.execute(&token).await? {
+            return Ok(Some(user));
+        }
+    }
+    match basic_credentials_from(headers) {
+        Some(credentials) => state
+            .authenticate_user_use_case
+            .execute(&credentials.username, &credentials.password)
+            .await
+            .map(Some),
+        None => Ok(None),
+    }
+}
+
+fn is_cross_origin_write(method: &Method, headers: &HeaderMap) -> bool {
+    if matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) {
+        return false;
+    }
+    let source = headers
+        .get(ORIGIN)
+        .or_else(|| headers.get(REFERER))
+        .and_then(|value| value.to_str().ok());
+    let Some(source) = source else {
+        return false;
+    };
+    let host = headers.get(HOST).and_then(|value| value.to_str().ok());
+    match host {
+        Some(host) => authority_of(source) != Some(host),
+        None => true,
+    }
+}
+
+fn authority_of(url: &str) -> Option<&str> {
+    let without_scheme = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))?;
+    without_scheme.split('/').next().filter(|a| !a.is_empty())
+}
+
+fn deny(request: &Request, denial: Denial) -> Response {
+    let headers = request.headers();
+    match denial {
+        Denial::Forbidden(message) => {
+            (StatusCode::FORBIDDEN, Json(serde_json::json!({ "error": message }))).into_response()
+        }
+        Denial::Unauthenticated if is_html_navigation(request.method(), headers) => {
+            let target = request
+                .uri()
+                .path_and_query()
+                .map(|pq| pq.as_str())
+                .unwrap_or("/");
+            Redirect::to(&format!("/login?next={}", percent_encode_component(target)))
+                .into_response()
+        }
+        Denial::Unauthenticated => {
+            let mut response = (
+                StatusCode::UNAUTHORIZED,
+                Json(serde_json::json!({ "error": "Authentication required" })),
+            )
+                .into_response();
+            if !headers.contains_key("sec-fetch-mode") {
+                response.headers_mut().insert(
+                    WWW_AUTHENTICATE,
+                    HeaderValue::from_static("Basic realm=\"Calibre Library\", charset=\"UTF-8\""),
+                );
+            }
+            response
+        }
+    }
+}
+
+fn is_html_navigation(method: &Method, headers: &HeaderMap) -> bool {
+    let accepts_html = headers
+        .get(ACCEPT)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|accept| accept.contains("text/html"));
+    *method == Method::GET && accepts_html
+}

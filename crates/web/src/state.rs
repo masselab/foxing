@@ -10,6 +10,9 @@ use domain::{
     BookFileRepository, BookRepository, DeviceRepository, FileStorage, SmtpConfigRepository,
     UserRepository,
 };
+use crate::security::SecurityConfig;
+use application::{BootstrapAdminUseCase, LoginUseCase, LogoutUseCase, ResolveSessionUseCase};
+use infrastructure::crypto::HmacSigner;
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -44,5 +47,11 @@ pub struct AppState {
     pub file_repo: Arc<dyn BookFileRepository>,
     pub device_repo: Arc<dyn DeviceRepository>,
     pub smtp_config_repo: Arc<dyn SmtpConfigRepository>,
+    pub login_use_case: Arc<LoginUseCase>,
+    pub resolve_session_use_case: Arc<ResolveSessionUseCase>,
+    pub logout_use_case: Arc<LogoutUseCase>,
+    pub bootstrap_admin_use_case: Arc<BootstrapAdminUseCase>,
+    pub security: Arc<SecurityConfig>,
+    pub reader_grant_signer: Arc<HmacSigner>,
 }
 
