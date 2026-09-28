@@ -112,6 +112,12 @@ pub fn open_bounded<R: Read + Seek>(
                 entry.name()
             )));
         }
+        if entry.is_symlink() {
+            return Err(DomainError::SecurityError(format!(
+                "Symbolic link entries are not allowed: {}",
+                entry.name()
+            )));
+        }
         if entry.size() > limits.max_entry_bytes {
             return Err(DomainError::SecurityError(format!(
                 "Archive entry '{}' declares {} bytes (limit {})",

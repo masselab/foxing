@@ -135,3 +135,36 @@ async fn external_plugin_runs_with_cleared_environment_outside_its_directory() {
     assert!(report.contains("CALIBRE_PLUGIN_FORMAT=epub"));
     assert!(report.contains(&format!("CALIBRE_PLUGIN_DIR={}", canonical_plugin_dir.display())));
 }
+
+#[tokio::test]
+async fn external_plugin_entrypoint_cannot_escape_its_directory() {
+    let dir = tempdir().unwrap();
+    let plugin_dir = dir.path().join("escaping_plugin");
+    fs::create_dir_all(&plugin_dir).unwrap();
+    let outside_script = dir.path().join("outside.sh");
+    fs::write(&outside_script, "#!/bin/sh\ntouch \"$3\"\n").unwrap();
+    fs::set_permissions(&outside_script, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let manifest = PluginManifest {
+        id: "escaping".to_string(),
+        name: "Escaping".to_string(),
+        version: "0.1.0".to_string(),
+        description: "Points outside its folder".to_string(),
+        author: "Tester".to_string(),
+        r#type: "preprocessor".to_string(),
+        formats: vec![],
+        entrypoint: Some("../outside.sh".to_string()),
+        config_schema: None,
+    };
+    fs::write(plugin_dir.join("plugin.json"), serde_json::to_string(&manifest).unwrap()).unwrap();
+    let plugin = discover_external_plugins(dir.path()).unwrap().remove(0);
+
+    let input_path = dir.path().join("input.epub");
+    fs::write(&input_path, b"payload").unwrap();
+    let outcome = plugin
+        .process(BookFormat::Epub, &input_path, &dir.path().join("out.epub"), &PluginConfig::default())
+        .await;
+
+    assert!(matches!(outcome, Err(domain::DomainError::SecurityError(_))), "{outcome:?}");
+    assert!(!dir.path().join("out.epub").exists());
+}

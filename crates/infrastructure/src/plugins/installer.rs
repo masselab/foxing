@@ -2,11 +2,13 @@ use crate::plugins::external::{ExternalPreprocessorPlugin, PluginManifest};
 use async_trait::async_trait;
 use domain::{BookPreprocessorPlugin, DomainError, PluginInstaller};
 use std::fs;
+use crate::archive::{extract_bounded, open_bounded, ArchiveLimits};
 use std::io::Cursor;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use uuid::Uuid;
-use zip::ZipArchive;
+
+const MAX_ARCHIVE_BYTES: usize = 50 * 1024 * 1024;
 
 #[derive(Clone)]
 pub struct FsPluginInstaller {
@@ -53,6 +55,118 @@ impl FsPluginInstaller {
     }
 }
 
+impl FsPluginInstaller {
+    fn locate_manifest(staging_dir: &Path) -> Result<(PathBuf, PluginManifest), DomainError> {
+        let plugin_root = if staging_dir.join("plugin.json").is_file() {
+            staging_dir.to_path_buf()
+        } else {
+            let entries = fs::read_dir(staging_dir).map_err(|e| {
+                DomainError::StorageError(format!("Failed to read temp install dir: {e}"))
+            })?;
+            let mut nested_root = None;
+            for entry in entries {
+                let path = entry
+                    .map_err(|e| DomainError::StorageError(format!("Failed to read temp install dir: {e}")))?
+                    .path();
+                if path.is_dir() && path.join("plugin.json").is_file() {
+                    nested_root = Some(path);
+                    break;
+                }
+            }
+            nested_root.ok_or_else(|| {
+                DomainError::ValidationError(
+                    "Plugin archive must contain 'plugin.json' at root or inside top-level folder"
+                        .to_string(),
+                )
+            })?
+        };
+
+        let manifest_content = fs::read_to_string(plugin_root.join("plugin.json"))
+            .map_err(|e| DomainError::ExtractionError(format!("Cannot read plugin.json: {e}")))?;
+        let manifest: PluginManifest = serde_json::from_str(&manifest_content)
+            .map_err(|e| DomainError::ValidationError(format!("Invalid plugin.json format: {e}")))?;
+
+        Self::validate_id(&manifest.id)?;
+        if manifest.name.trim().is_empty() {
+            return Err(DomainError::ValidationError(
+                "Plugin name cannot be empty".to_string(),
+            ));
+        }
+        if manifest.version.trim().is_empty() {
+            return Err(DomainError::ValidationError(
+                "Plugin version cannot be empty".to_string(),
+            ));
+        }
+        Ok((plugin_root, manifest))
+    }
+
+    fn prepare_entrypoint(plugin_root: &Path, manifest: &PluginManifest) -> Result<(), DomainError> {
+        let Some(entrypoint) = manifest.entrypoint.as_deref().map(str::trim).filter(|e| !e.is_empty()) else {
+            return Ok(());
+        };
+        Self::validate_zip_entry_name(entrypoint)?;
+        let entrypoint_path = plugin_root.join(entrypoint);
+        let is_regular_file = fs::symlink_metadata(&entrypoint_path)
+            .map(|meta| meta.file_type().is_file())
+            .unwrap_or(false);
+        if !is_regular_file {
+            return Err(DomainError::ValidationError(format!(
+                "Plugin entrypoint '{entrypoint}' declared in manifest is not a regular file"
+            )));
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&entrypoint_path, fs::Permissions::from_mode(0o755)).map_err(|e| {
+                DomainError::StorageError(format!("Cannot mark plugin entrypoint executable: {e}"))
+            })?;
+        }
+        Ok(())
+    }
+
+    fn replace_directory(&self, source: &Path, target: &Path) -> Result<(), DomainError> {
+        let backup = if target.exists() {
+            let backup = self
+                .plugins_dir
+                .join(format!(".tmp_replaced_{}", Uuid::new_v4()));
+            fs::rename(target, &backup).map_err(|e| {
+                DomainError::StorageError(format!(
+                    "Cannot move existing plugin '{}' aside: {e}",
+                    target.display()
+                ))
+            })?;
+            Some(backup)
+        } else {
+            None
+        };
+
+        if let Err(install_error) = fs::rename(source, target) {
+            if let Some(backup) = &backup {
+                fs::rename(backup, target).map_err(|restore_error| {
+                    DomainError::StorageError(format!(
+                        "Plugin install failed ({install_error}) and the previous version could not be restored from '{}': {restore_error}",
+                        backup.display()
+                    ))
+                })?;
+            }
+            return Err(DomainError::StorageError(format!(
+                "Failed to finalize plugin installation to '{}': {install_error}",
+                target.display()
+            )));
+        }
+
+        if let Some(backup) = backup {
+            if let Err(cleanup_error) = fs::remove_dir_all(&backup) {
+                tracing::warn!(
+                    "Replaced plugin kept a stale backup at '{}': {cleanup_error}",
+                    backup.display()
+                );
+            }
+        }
+        Ok(())
+    }
+}
+
 #[async_trait]
 impl PluginInstaller for FsPluginInstaller {
     async fn install_from_archive(
@@ -64,163 +178,35 @@ impl PluginInstaller for FsPluginInstaller {
                 "Plugin archive is empty".to_string(),
             ));
         }
-
-        const MAX_ARCHIVE_SIZE: usize = 50 * 1024 * 1024;
-        if archive_bytes.len() > MAX_ARCHIVE_SIZE {
+        if archive_bytes.len() > MAX_ARCHIVE_BYTES {
             return Err(DomainError::ValidationError(
                 "Plugin archive exceeds maximum allowed size of 50 MB".to_string(),
             ));
         }
 
-        if !self.plugins_dir.exists() {
-            fs::create_dir_all(&self.plugins_dir).map_err(|e| {
-                DomainError::StorageError(format!(
-                    "Failed to create plugins directory '{}': {e}",
-                    self.plugins_dir.display()
-                ))
-            })?;
-        }
-
-        let reader = Cursor::new(archive_bytes);
-        let mut zip = ZipArchive::new(reader)
-            .map_err(|e| DomainError::ExtractionError(format!("Invalid ZIP archive: {e}")))?;
-
-        const MAX_FILE_COUNT: usize = 500;
-        if zip.len() > MAX_FILE_COUNT {
-            return Err(DomainError::SecurityError(
-                "Plugin archive contains too many files".to_string(),
-            ));
-        }
-
-        const MAX_TOTAL_UNCOMPRESSED_SIZE: u64 = 100 * 1024 * 1024;
-        let mut total_uncompressed_size: u64 = 0;
-        for i in 0..zip.len() {
-            let file = zip.by_index(i).map_err(|e| {
-                DomainError::ExtractionError(format!("Cannot inspect archive entry: {e}"))
-            })?;
-            Self::validate_zip_entry_name(file.name())?;
-            total_uncompressed_size += file.size();
-            if total_uncompressed_size > MAX_TOTAL_UNCOMPRESSED_SIZE {
-                return Err(DomainError::SecurityError(
-                    "Plugin uncompressed content exceeds 100 MB limit".to_string(),
-                ));
-            }
-        }
-
-        let temp_dir_name = format!(".tmp_install_{}", Uuid::new_v4());
-        let temp_dir = self.plugins_dir.join(temp_dir_name);
-        fs::create_dir_all(&temp_dir).map_err(|e| {
-            DomainError::StorageError(format!("Failed to create temporary install dir: {e}"))
+        fs::create_dir_all(&self.plugins_dir).map_err(|e| {
+            DomainError::StorageError(format!(
+                "Failed to create plugins directory '{}': {e}",
+                self.plugins_dir.display()
+            ))
         })?;
 
-        let extract_result = (|| -> Result<(PathBuf, PluginManifest), DomainError> {
-            zip.extract(&temp_dir).map_err(|e| {
-                DomainError::ExtractionError(format!("Failed to extract plugin archive: {e}"))
+        let mut archive = open_bounded(Cursor::new(archive_bytes), ArchiveLimits::PLUGIN)?;
+        let staging = tempfile::Builder::new()
+            .prefix(".tmp_install_")
+            .tempdir_in(&self.plugins_dir)
+            .map_err(|e| {
+                DomainError::StorageError(format!("Failed to create temporary install dir: {e}"))
             })?;
+        extract_bounded(&mut archive, staging.path(), ArchiveLimits::PLUGIN)?;
 
-            let direct_manifest = temp_dir.join("plugin.json");
-            let (plugin_root, manifest_path) = if direct_manifest.is_file() {
-                (temp_dir.clone(), direct_manifest)
-            } else {
-                let mut found = None;
-                let entries = fs::read_dir(&temp_dir).map_err(|e| {
-                    DomainError::StorageError(format!("Failed to read temp install dir: {e}"))
-                })?;
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.is_dir() {
-                        let sub_manifest = path.join("plugin.json");
-                        if sub_manifest.is_file() {
-                            found = Some((path, sub_manifest));
-                            break;
-                        }
-                    }
-                }
-                found.ok_or_else(|| {
-                    DomainError::ValidationError(
-                        "Plugin archive must contain 'plugin.json' at root or inside top-level folder"
-                            .to_string(),
-                    )
-                })?
-            };
-
-            let manifest_content = fs::read_to_string(&manifest_path).map_err(|e| {
-                DomainError::ExtractionError(format!("Cannot read plugin.json: {e}"))
-            })?;
-
-            let manifest: PluginManifest = serde_json::from_str(&manifest_content).map_err(|e| {
-                DomainError::ValidationError(format!("Invalid plugin.json format: {e}"))
-            })?;
-
-            Self::validate_id(&manifest.id)?;
-
-            if manifest.name.trim().is_empty() {
-                return Err(DomainError::ValidationError(
-                    "Plugin name cannot be empty".to_string(),
-                ));
-            }
-            if manifest.version.trim().is_empty() {
-                return Err(DomainError::ValidationError(
-                    "Plugin version cannot be empty".to_string(),
-                ));
-            }
-
-            if let Some(entrypoint) = &manifest.entrypoint {
-                let clean_ep = entrypoint.trim();
-                if !clean_ep.is_empty() {
-                    Self::validate_zip_entry_name(clean_ep)?;
-                    let ep_path = plugin_root.join(clean_ep);
-                    if !ep_path.is_file() {
-                        return Err(DomainError::ValidationError(format!(
-                            "Plugin entrypoint '{clean_ep}' declared in manifest does not exist"
-                        )));
-                    }
-
-                    #[cfg(unix)]
-                    {
-                        use std::os::unix::fs::PermissionsExt;
-                        if let Ok(meta) = fs::metadata(&ep_path) {
-                            let mut perms = meta.permissions();
-                            perms.set_mode(0o755);
-                            let _ = fs::set_permissions(&ep_path, perms);
-                        }
-                    }
-                }
-            }
-
-            Ok((plugin_root, manifest))
-        })();
-
-        let (plugin_root, manifest) = match extract_result {
-            Ok(res) => res,
-            Err(e) => {
-                let _ = fs::remove_dir_all(&temp_dir);
-                return Err(e);
-            }
-        };
+        let (plugin_root, manifest) = Self::locate_manifest(staging.path())?;
+        Self::prepare_entrypoint(&plugin_root, &manifest)?;
 
         let target_dir = self.plugins_dir.join(&manifest.id);
-        if target_dir.exists() {
-            let _ = fs::remove_dir_all(&target_dir);
-        }
+        self.replace_directory(&plugin_root, &target_dir)?;
 
-        let move_result = if plugin_root == temp_dir {
-            fs::rename(&temp_dir, &target_dir)
-        } else {
-            let res = fs::rename(&plugin_root, &target_dir);
-            let _ = fs::remove_dir_all(&temp_dir);
-            res
-        };
-
-        if let Err(e) = move_result {
-            return Err(DomainError::StorageError(format!(
-                "Failed to finalize plugin installation to '{}': {e}",
-                target_dir.display()
-            )));
-        }
-
-        let plugin = ExternalPreprocessorPlugin::new(manifest, target_dir);
-        Ok(Arc::new(plugin))
+        Ok(Arc::new(ExternalPreprocessorPlugin::new(manifest, target_dir)))
     }
 
     async fn uninstall_plugin(&self, plugin_id: &str) -> Result<(), DomainError> {

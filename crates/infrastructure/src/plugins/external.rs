@@ -83,10 +83,7 @@ impl Plugin for ExternalPreprocessorPlugin {
 #[async_trait]
 impl BookPreprocessorPlugin for ExternalPreprocessorPlugin {
     fn can_handle(&self, format: BookFormat, _header_sample: &[u8]) -> bool {
-        let fmt_str = match format {
-            BookFormat::Epub => "epub",
-            BookFormat::Pdf => "pdf",
-        };
+        let fmt_str = format.extension();
         if self.manifest.formats.is_empty() {
             true
         } else {
@@ -109,35 +106,35 @@ impl BookPreprocessorPlugin for ExternalPreprocessorPlugin {
             _ => return Ok(BookPreprocessorResult::Untouched),
         };
 
-        let executable_path = self.plugin_dir.join(entrypoint);
-        if !executable_path.exists() {
-            return Err(DomainError::StorageError(format!(
-                "Plugin '{}' entrypoint not found at '{}'",
-                self.manifest.id,
-                executable_path.display()
+        let fmt_str = format.extension();
+        let config_json = serde_json::to_string(&config.values).map_err(|e| {
+            DomainError::ValidationError(format!(
+                "Plugin '{}' configuration cannot be serialized: {e}",
+                self.manifest.id
+            ))
+        })?;
+
+        let canonical_plugin_dir = canonicalize_existing(&self.plugin_dir, "plugin directory")?;
+        let canonical_executable =
+            canonicalize_existing(&self.plugin_dir.join(entrypoint.trim()), "plugin entrypoint")?;
+        if !canonical_executable.starts_with(&canonical_plugin_dir) {
+            return Err(DomainError::SecurityError(format!(
+                "Plugin '{}' entrypoint escapes its directory",
+                self.manifest.id
             )));
         }
-
-        let fmt_str = match format {
-            BookFormat::Epub => "epub",
-            BookFormat::Pdf => "pdf",
-        };
-
-        let config_json = serde_json::to_string(&config.values).unwrap_or_else(|_| "{}".to_string());
-
-        let canonical_executable = std::fs::canonicalize(&executable_path).unwrap_or(executable_path);
-        let canonical_input = std::fs::canonicalize(input_path).unwrap_or_else(|_| input_path.to_path_buf());
-        let canonical_output = if output_path.is_relative() {
-            std::env::current_dir().unwrap_or_default().join(output_path)
-        } else {
-            output_path.to_path_buf()
-        };
+        let canonical_input = canonicalize_existing(input_path, "plugin input")?;
+        let output_parent = output_path.parent().ok_or_else(|| {
+            DomainError::ValidationError("Plugin output path has no parent directory".to_string())
+        })?;
+        let output_name = output_path.file_name().ok_or_else(|| {
+            DomainError::ValidationError("Plugin output path has no file name".to_string())
+        })?;
+        let canonical_output = canonicalize_existing(output_parent, "plugin output directory")?.join(output_name);
 
         let sandbox_dir = tempfile::tempdir().map_err(|e| {
-            DomainError::StorageError(format!("Cannot create plugin sandbox directory: {e}"))
+            DomainError::StorageError(format!("Cannot create plugin working directory: {e}"))
         })?;
-        let canonical_plugin_dir =
-            std::fs::canonicalize(&self.plugin_dir).unwrap_or_else(|_| self.plugin_dir.clone());
 
         let mut cmd = Command::new(&canonical_executable);
         cmd.arg(fmt_str)
@@ -198,6 +195,12 @@ impl BookPreprocessorPlugin for ExternalPreprocessorPlugin {
     }
 }
 
+fn canonicalize_existing(path: &Path, role: &str) -> Result<PathBuf, DomainError> {
+    std::fs::canonicalize(path).map_err(|e| {
+        DomainError::StorageError(format!("Cannot resolve {role} '{}': {e}", path.display()))
+    })
+}
+
 pub fn discover_external_plugins(
     plugins_dir: &Path,
 ) -> Result<Vec<Arc<dyn BookPreprocessorPlugin>>, DomainError> {
@@ -221,26 +224,33 @@ pub fn discover_external_plugins(
     let mut plugins: Vec<Arc<dyn BookPreprocessorPlugin>> = Vec::new();
 
     for entry_result in entries {
-        let entry = match entry_result {
-            Ok(e) => e,
-            Err(_) => continue,
+        let path = match entry_result {
+            Ok(entry) => entry.path(),
+            Err(error) => {
+                tracing::warn!("Skipping unreadable plugins directory entry: {error}");
+                continue;
+            }
         };
-        let path = entry.path();
-        if path.is_dir() {
-            let manifest_path = path.join("plugin.json");
-            if manifest_path.is_file() {
-                let content = match fs::read_to_string(&manifest_path) {
-                    Ok(c) => c,
-                    Err(_) => continue,
-                };
-                let manifest: PluginManifest = match serde_json::from_str(&content) {
-                    Ok(m) => m,
-                    Err(_) => continue,
-                };
-                if manifest.r#type == "preprocessor" {
-                    let plugin = ExternalPreprocessorPlugin::new(manifest, path);
-                    plugins.push(Arc::new(plugin));
-                }
+        let manifest_path = path.join("plugin.json");
+        if !path.is_dir() || !manifest_path.is_file() {
+            continue;
+        }
+        let manifest = fs::read_to_string(&manifest_path)
+            .map_err(|e| e.to_string())
+            .and_then(|content| serde_json::from_str::<PluginManifest>(&content).map_err(|e| e.to_string()));
+        match manifest {
+            Ok(manifest) if manifest.r#type == "preprocessor" => {
+                plugins.push(Arc::new(ExternalPreprocessorPlugin::new(manifest, path)));
+            }
+            Ok(manifest) => {
+                tracing::warn!(
+                    "Skipping plugin '{}': unsupported type '{}'",
+                    manifest.id,
+                    manifest.r#type
+                );
+            }
+            Err(error) => {
+                tracing::warn!("Skipping plugin manifest '{}': {error}", manifest_path.display());
             }
         }
     }
