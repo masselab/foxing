@@ -97,13 +97,10 @@ pub async fn login_form(
             &state.security.session_cookie(issued.token.as_str()),
         ),
         Err(DomainError::AuthenticationError(_)) => {
-            let message = match lang {
-                Language::Fr => "Nom d'utilisateur ou mot de passe invalide.",
-                Language::En => "Invalid username or password.",
-            };
+            let message = lang.login_invalid_credentials().to_string();
             Ok((
                 StatusCode::UNAUTHORIZED,
-                render_login(lang, &next, Some(message.to_string())),
+                render_login(lang, &next, Some(message)),
             )
                 .into_response())
         }

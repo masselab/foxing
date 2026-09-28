@@ -1,4 +1,5 @@
 use crate::error::AppError;
+use crate::security::prefers_html;
 use crate::state::AppState;
 use axum::extract::{Form, Path, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -78,11 +79,7 @@ pub async fn save_plugin_config_form(
         .execute(&id, enabled, config)
         .await?;
 
-    let is_browser = headers
-        .get(axum::http::header::ACCEPT)
-        .and_then(|v| v.to_str().ok())
-        .map(|accept| accept.contains("text/html"))
-        .unwrap_or(true);
+    let is_browser = prefers_html(&headers);
 
     if is_browser {
         Ok(Redirect::to("/settings/plugins").into_response())
@@ -130,11 +127,7 @@ pub async fn upload_plugin(
 
     let metadata = state.install_plugin_use_case.execute(&zip_bytes).await?;
 
-    let is_browser = headers
-        .get(axum::http::header::ACCEPT)
-        .and_then(|v| v.to_str().ok())
-        .map(|accept| accept.contains("text/html"))
-        .unwrap_or(true);
+    let is_browser = prefers_html(&headers);
 
     if is_browser {
         Ok(Redirect::to("/settings/plugins?status=installed").into_response())
@@ -150,11 +143,7 @@ pub async fn delete_plugin_form(
 ) -> Result<impl IntoResponse, AppError> {
     state.delete_plugin_use_case.execute(&id).await?;
 
-    let is_browser = headers
-        .get(axum::http::header::ACCEPT)
-        .and_then(|v| v.to_str().ok())
-        .map(|accept| accept.contains("text/html"))
-        .unwrap_or(true);
+    let is_browser = prefers_html(&headers);
 
     if is_browser {
         Ok(Redirect::to("/settings/plugins?status=deleted").into_response())

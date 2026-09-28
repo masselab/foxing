@@ -272,3 +272,80 @@ async fn cross_origin_post_is_rejected_even_with_valid_session() {
         .unwrap();
     assert_eq!(same_origin.status(), StatusCode::OK);
 }
+
+#[test]
+fn redirect_targets_reject_scheme_relative_and_control_characters() {
+    use web::security::is_safe_redirect_target;
+    assert!(is_safe_redirect_target("/settings/devices?tab=1"));
+    for hostile in ["//evil.example", "/\\evil.example", "/\t/evil.example", "/\r\nSet-Cookie:x", "https://evil.example", "settings"] {
+        assert!(!is_safe_redirect_target(hostile), "accepted {hostile:?}");
+    }
+}
+
+#[tokio::test]
+async fn set_language_ignores_hostile_return_targets_and_rejects_unknown_codes() {
+    let test_app = TestApp::new().await;
+    let hostile = test_app
+        .anonymous_router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/set-language?lang=en&return_to=%2F%09%2Fevil.example")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(hostile.status(), StatusCode::SEE_OTHER);
+    assert_eq!(hostile.headers().get("location").unwrap(), "/");
+
+    let unknown = test_app
+        .anonymous_router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/set-language?lang=klingon")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(unknown.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn public_routes_ignore_invalid_basic_credentials() {
+    let test_app = TestApp::new().await;
+    let response = test_app
+        .anonymous_router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/healthz")
+                .header("Authorization", "Basic dGVzdF9hZG1pbjp3cm9uZw==")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn cross_site_fetch_metadata_rejects_writes() {
+    let test_app = TestApp::new().await;
+    let response = test_app
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/auth/logout")
+                .header("Sec-Fetch-Site", "cross-site")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}

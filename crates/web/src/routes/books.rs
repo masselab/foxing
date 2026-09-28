@@ -1,4 +1,5 @@
 use crate::error::AppError;
+use crate::security::prefers_html;
 use crate::state::AppState;
 use axum::body::Body;
 use axum::extract::{Multipart, Path, Query, State};
@@ -91,11 +92,7 @@ pub async fn upload_book(
         .execute(format, byte_stream, Some(filename))
         .await?;
 
-    let is_browser_form = headers
-        .get(axum::http::header::ACCEPT)
-        .and_then(|v| v.to_str().ok())
-        .map(|accept| accept.contains("text/html"))
-        .unwrap_or(false);
+    let is_browser_form = prefers_html(&headers);
 
     if is_browser_form {
         Ok(axum::response::Redirect::to("/").into_response())
