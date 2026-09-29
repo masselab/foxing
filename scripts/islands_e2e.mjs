@@ -28,7 +28,52 @@ async function openHydrated(page, url) {
   await waitFor(page, "document.documentElement.dataset.islands === 'ready'", "islands to hydrate");
 }
 
+const textOf = (selector) => `(document.querySelector(${JSON.stringify(selector)})?.textContent ?? '').trim()`;
+const isDisplayed = (selector) => `(() => { const el = document.querySelector(${JSON.stringify(selector)}); return !!el && getComputedStyle(el).display !== 'none'; })()`;
+
 const scenarios = [
+  {
+    name: "auth menu shows the signed-in user, signs out and signs back in",
+    async run(page) {
+      await openHydrated(page, `${baseUrl}/`);
+      await waitFor(page, `${textOf("#auth-btn-label")} === ${JSON.stringify(username)}`, "signed-in username on the auth button");
+      await evaluate(page, "document.getElementById('global-auth-btn').click()");
+      await waitFor(page, "document.getElementById('auth-modal-dialog').open", "auth dialog to open");
+      await waitFor(page, isDisplayed("#auth-logged-in-view"), "logged-in view");
+      const role = await evaluate(page, textOf("#auth-display-role"));
+      if (!/^(Administrator|Administrateur)$/.test(role)) throw new Error(`unexpected role label: ${role}`);
+
+      await evaluate(page, "document.querySelector('#auth-logged-in-view button').click()");
+      await waitFor(page, "!document.getElementById('auth-modal-dialog').open", "dialog to close after sign out");
+      await waitFor(page, `/^(Sign in|Connexion)$/.test(${textOf("#auth-btn-label")})`, "signed-out button label");
+
+      await evaluate(page, "document.getElementById('global-auth-btn').click()");
+      await waitFor(page, isDisplayed("#auth-logged-out-view"), "login form");
+      const beforeToggle = await evaluate(page, textOf("#auth-modal-title"));
+      await evaluate(page, "document.getElementById('auth-toggle-mode-btn').click()");
+      await waitFor(page, `${textOf("#auth-modal-title")} !== ${JSON.stringify(beforeToggle)}`, "register mode title");
+      await evaluate(page, "document.getElementById('auth-toggle-mode-btn').click()");
+      await waitFor(page, `${textOf("#auth-modal-title")} === ${JSON.stringify(beforeToggle)}`, "back to login mode");
+
+      await evaluate(page, `(() => {
+        const set = (id, value) => { const el = document.getElementById(id); el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); };
+        set('auth-username-input', ${JSON.stringify(username)});
+        set('auth-password-input', 'wrong-password-value');
+        document.getElementById('auth-login-form').requestSubmit();
+      })()`);
+      await waitFor(page, isDisplayed("#auth-error-banner"), "error banner after bad credentials");
+      if (await evaluate(page, "document.getElementById('auth-modal-dialog').open") !== true) throw new Error("dialog closed despite failed login");
+
+      await evaluate(page, `(() => {
+        const el = document.getElementById('auth-password-input');
+        el.value = ${JSON.stringify(password)};
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        document.getElementById('auth-login-form').requestSubmit();
+      })()`);
+      await waitFor(page, "!document.getElementById('auth-modal-dialog').open", "dialog to close after login");
+      await waitFor(page, `${textOf("#auth-btn-label")} === ${JSON.stringify(username)}`, "username after login");
+    },
+  },
   {
     name: "theme toggle cycles dark -> light -> black -> dark and persists",
     async run(page) {

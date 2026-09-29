@@ -5,6 +5,14 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 out_dir="${1:-$root/islands-pkg}"
 target="wasm32-unknown-unknown"
 
+cargo_bin="cargo"
+if command -v rustup >/dev/null 2>&1; then
+    proxies="$(dirname "$(command -v rustup)")"
+    export RUSTUP_TOOLCHAIN="$(awk -F'"' '/^channel/ {print $2}' "$root/rust-toolchain.toml")"
+    export RUSTC="$proxies/rustc"
+    cargo_bin="$proxies/cargo"
+fi
+
 locked_version="$(awk '/^name = "wasm-bindgen"$/ {getline; gsub(/[^0-9.]/, "", $0); print; exit}' "$root/Cargo.lock")"
 cli_version="$(wasm-bindgen --version | awk '{print $2}')"
 if [ "$locked_version" != "$cli_version" ]; then
@@ -14,7 +22,7 @@ if [ "$locked_version" != "$cli_version" ]; then
 fi
 
 cd "$root"
-cargo build -p islands --target "$target" --release --features hydrate
+"$cargo_bin" build -p islands --target "$target" --release --features hydrate
 
 rm -rf "$out_dir"
 mkdir -p "$out_dir"

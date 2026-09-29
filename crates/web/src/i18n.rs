@@ -78,16 +78,10 @@ impl Language {
         }
     }
 
-    pub fn theme_labels(&self) -> islands::ThemeLabels {
-        let (dark, light) = match self {
-            Self::Fr => ("Sombre", "Clair"),
-            Self::En => ("Dark", "Light"),
-        };
-        islands::ThemeLabels {
-            title: self.theme().to_string(),
-            dark: dark.to_string(),
-            light: light.to_string(),
-            black: "OLED".to_string(),
+    pub fn island_lang(&self) -> islands::Lang {
+        match self {
+            Self::Fr => islands::Lang::Fr,
+            Self::En => islands::Lang::En,
         }
     }
 
