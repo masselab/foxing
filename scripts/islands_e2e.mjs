@@ -1,4 +1,5 @@
 import { defaultChromePath, evaluate, navigate, waitFor, withChrome } from "./lib/chrome.mjs";
+import { uploadEpub } from "./lib/epub.mjs";
 
 const baseUrl = process.env.ISLANDS_E2E_BASE_URL;
 const username = process.env.ISLANDS_E2E_USERNAME;
@@ -28,10 +29,60 @@ async function openHydrated(page, url) {
   await waitFor(page, "document.documentElement.dataset.islands === 'ready'", "islands to hydrate");
 }
 
+const seededBooks = [
+  { title: "Zanzibar Chronicles", author: "Ada Quill" },
+  { title: "Quokka Tales", author: "Bo Marsh" },
+];
+
+const bookTitles = "[...document.querySelectorAll('.book-card .book-title')].map(el => el.textContent.trim()).sort()";
+const typeInto = (id, value) => `(() => { const el = document.getElementById(${JSON.stringify(id)}); el.focus(); el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('input', { bubbles: true })); })()`;
+
 const textOf = (selector) => `(document.querySelector(${JSON.stringify(selector)})?.textContent ?? '').trim()`;
 const isDisplayed = (selector) => `(() => { const el = document.querySelector(${JSON.stringify(selector)}); return !!el && getComputedStyle(el).display !== 'none'; })()`;
 
 const scenarios = [
+  {
+    name: "live search filters the grid, syncs the address bar and links, and clears",
+    async run(page) {
+      await openHydrated(page, `${baseUrl}/`);
+      await waitFor(page, `${bookTitles}.length === 2`, "both seeded books in the grid");
+
+      await evaluate(page, typeInto("search-input", "quokka"));
+      await waitFor(page, `${bookTitles}.length === 1 && ${bookTitles}[0] === 'Quokka Tales'`, "grid filtered to Quokka Tales");
+      await waitFor(page, "!document.getElementById('catalog-section').classList.contains('is-searching')", "searching state to end");
+      const address = await evaluate(page, "location.search");
+      if (address !== "?q=quokka") throw new Error(`address bar not synced: ${address}`);
+      const chipHref = await evaluate(page, "document.querySelector('.filter-chips a[href*=\"format=epub\"]').getAttribute('href')");
+      if (!chipHref.includes("q=quokka")) throw new Error(`filter chip did not keep the query: ${chipHref}`);
+      const sortValue = await evaluate(page, "document.querySelector('#sort-select option').value");
+      if (!sortValue.includes("q=quokka")) throw new Error(`sort option did not keep the query: ${sortValue}`);
+      if (!(await evaluate(page, isDisplayed("#search-clear-btn")))) throw new Error("clear button hidden while a query is set");
+
+      await evaluate(page, "document.getElementById('search-clear-btn').click()");
+      await waitFor(page, `${bookTitles}.length === 2`, "grid restored after clearing");
+      if ((await evaluate(page, "location.search")) !== "") throw new Error("query stayed in the address bar after clearing");
+      if (await evaluate(page, isDisplayed("#search-clear-btn"))) throw new Error("clear button still visible after clearing");
+
+      await evaluate(page, typeInto("search-input", "zanzibar"));
+      await waitFor(page, `${bookTitles}.length === 1`, "grid filtered to Zanzibar Chronicles");
+      await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await waitFor(page, `${bookTitles}.length === 2`, "Escape to clear the search");
+      if ((await evaluate(page, "document.getElementById('search-input').value")) !== "") throw new Error("Escape left text in the input");
+
+      await evaluate(page, typeInto("search-input", "no-such-book-anywhere"));
+      await waitFor(page, `${bookTitles}.length === 0`, "empty result set");
+    },
+  },
+  {
+    name: "sort select navigates to the selected ordering",
+    async run(page) {
+      await openHydrated(page, `${baseUrl}/`);
+      await evaluate(page, `(() => { const select = document.getElementById('sort-select'); select.value = [...select.options].find(o => o.value.includes('sort=title_asc')).value; select.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+      await waitFor(page, "location.search.includes('sort=title_asc')", "navigation to the title_asc ordering");
+      await waitFor(page, `${bookTitles}.length === 2`, "grid after sorting");
+    },
+  },
   {
     name: "auth menu shows the signed-in user, signs out and signs back in",
     async run(page) {
@@ -110,6 +161,7 @@ const scenarios = [
 
 async function main() {
   const sessionCookie = await sessionCookieFor(username, password);
+  for (const book of seededBooks) await uploadEpub(baseUrl, sessionCookie, book.title, book.author);
   const failures = [];
   await withChrome({ chromePath, debugPort, sessionCookie, baseUrl }, async (page) => {
     const consoleErrors = [];

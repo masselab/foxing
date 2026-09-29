@@ -3,10 +3,9 @@ use crate::components::device_picker_modal::DevicePickerModal;
 use crate::components::layout_script::{CATALOG_PAGE_SCRIPT, THEME_BOOTSTRAP_SCRIPT};
 use crate::components::book_grid::BookGrid;
 use crate::components::catalog_nav::{catalog_url, PagerState};
-use crate::components::search_bar::SearchBar;
 use crate::i18n::Language;
 use domain::BookSummary;
-use islands::{AuthMenu, ThemeToggle};
+use islands::{AuthMenu, SearchBar, SortOption, SortSelect, ThemeToggle};
 use leptos::prelude::*;
 
 fn make_catalog_url(q: Option<&str>, format: Option<&str>, sort: Option<&str>) -> String {
@@ -62,10 +61,20 @@ pub fn AppLayout(
         "PDF"
     };
 
-    let sort_url_recent = make_catalog_url(query.as_deref(), current_format.as_deref(), Some("recent"));
-    let sort_url_title_asc = make_catalog_url(query.as_deref(), current_format.as_deref(), Some("title_asc"));
-    let sort_url_title_desc = make_catalog_url(query.as_deref(), current_format.as_deref(), Some("title_desc"));
-    let sort_url_author_asc = make_catalog_url(query.as_deref(), current_format.as_deref(), Some("author_asc"));
+    let sort_choices = [
+        ("recent", lang.sort_recent()),
+        ("title_asc", lang.sort_title_asc()),
+        ("title_desc", lang.sort_title_desc()),
+        ("author_asc", lang.sort_author_asc()),
+    ];
+    let sort_options = sort_choices
+        .into_iter()
+        .map(|(code, label)| SortOption {
+            value: make_catalog_url(query.as_deref(), current_format.as_deref(), Some(code)),
+            label: label.to_string(),
+            selected: active_sort == code,
+        })
+        .collect::<Vec<_>>();
 
     let page_title = if lang == Language::Fr {
         "Bibliothèque d'Ebooks • Material Design 3"
@@ -108,7 +117,7 @@ pub fn AppLayout(
                             </a>
                         </div>
                         <div class="header-center">
-                            <SearchBar initial_query=query.clone() lang=lang />
+                            <SearchBar initial_query=query.clone() lang=lang.island_lang() />
                         </div>
                         <div class="header-actions">
                             <form action="/api/books/upload" method="post" enctype="multipart/form-data" class="hidden-form">
@@ -165,17 +174,8 @@ pub fn AppLayout(
                             </div>
                             <div class="sort-group">
                                 <label for="sort-select" class="sort-label">{format!("{} :", lang.sort_by())}</label>
-                                <select
-                                    id="sort-select"
-                                    class="sort-select"
-                                    aria-label={lang.sort_by()}
-                                    onchange="window.location.href = this.value"
-                                >
-                                    <option value={sort_url_recent} selected={active_sort == "recent"}>{lang.sort_recent()}</option>
-                                    <option value={sort_url_title_asc} selected={active_sort == "title_asc"}>{lang.sort_title_asc()}</option>
-                                    <option value={sort_url_title_desc} selected={active_sort == "title_desc"}>{lang.sort_title_desc()}</option>
-                                    <option value={sort_url_author_asc} selected={active_sort == "author_asc"}>{lang.sort_author_asc()}</option>
-                                </select>
+                                <SortSelect aria_label=lang.sort_by().to_string() options=sort_options />
+
                             </div>
                         </div>
                         <BookGrid books=books query=query format_filter=current_format lang=lang pager=pager />
