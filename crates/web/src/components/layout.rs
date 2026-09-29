@@ -1,5 +1,4 @@
 use crate::assets::{APP_CSS_PATH, ISLANDS_BOOT_PATH};
-use crate::components::auth_modal::AuthModal;
 use crate::components::device_picker_modal::DevicePickerModal;
 use crate::components::layout_script::{CATALOG_PAGE_SCRIPT, THEME_BOOTSTRAP_SCRIPT};
 use crate::components::book_grid::BookGrid;
@@ -7,7 +6,7 @@ use crate::components::catalog_nav::{catalog_url, PagerState};
 use crate::components::search_bar::SearchBar;
 use crate::i18n::Language;
 use domain::BookSummary;
-use islands::ThemeToggle;
+use islands::{AuthMenu, ThemeToggle};
 use leptos::prelude::*;
 
 fn make_catalog_url(q: Option<&str>, format: Option<&str>, sort: Option<&str>) -> String {
@@ -100,7 +99,6 @@ pub fn AppLayout(
                         <span class="dropzone-pill">{if lang == Language::Fr { "Relâchez pour ajouter à votre bibliothèque" } else { "Release to add to your library" }}</span>
                     </div>
                 </div>
-                <AuthModal lang=lang />
                 <DevicePickerModal lang=lang />
                 <div class="container container-catalog">
                     <header class="app-header">
@@ -142,18 +140,8 @@ pub fn AppLayout(
                                 <span aria-hidden="true">"📖"</span>
                                 <span>{lang.ereader_kindle()}</span>
                             </a>
-                            <button
-                                type="button"
-                                id="global-auth-btn"
-                                class="btn btn-ghost btn-settings"
-                                onclick="window.openAuthModal()"
-                                aria-label={lang.login()}
-                                title={lang.login()}
-                            >
-                                <span id="auth-btn-icon" aria-hidden="true">"👤"</span>
-                                <span id="auth-btn-label">{lang.login()}</span>
-                            </button>
-                            <ThemeToggle labels=lang.theme_labels() />
+                            <AuthMenu lang=lang.island_lang() />
+                            <ThemeToggle lang=lang.island_lang() />
                             <a
                                 href={format!("/set-language?lang={}&return_to=/", lang.toggle().as_str())}
                                 class="btn btn-ghost btn-settings"

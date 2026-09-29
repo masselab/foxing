@@ -1,6 +1,6 @@
 use crate::browser::{document_element, store_value, stored_value};
+use crate::lang::Lang;
 use leptos::prelude::*;
-use serde::{Deserialize, Serialize};
 
 const STORAGE_KEY: &str = "calibre-theme";
 const THEME_ATTRIBUTE: &str = "data-theme";
@@ -37,6 +37,14 @@ impl Theme {
         }
     }
 
+    fn label(self, lang: Lang) -> &'static str {
+        match self {
+            Self::Dark => lang.pick("Sombre", "Dark"),
+            Self::Light => lang.pick("Clair", "Light"),
+            Self::Black => "OLED",
+        }
+    }
+
     fn next(self) -> Self {
         match self {
             Self::Dark => Self::Light,
@@ -56,26 +64,8 @@ impl Theme {
     }
 }
 
-#[derive(Clone, Serialize, Deserialize)]
-pub struct ThemeLabels {
-    pub title: String,
-    pub dark: String,
-    pub light: String,
-    pub black: String,
-}
-
-impl ThemeLabels {
-    fn for_theme(&self, theme: Theme) -> String {
-        match theme {
-            Theme::Dark => self.dark.clone(),
-            Theme::Light => self.light.clone(),
-            Theme::Black => self.black.clone(),
-        }
-    }
-}
-
 #[island]
-pub fn ThemeToggle(labels: ThemeLabels) -> impl IntoView {
+pub fn ThemeToggle(lang: Lang) -> impl IntoView {
     let theme = RwSignal::new(Theme::Dark);
     Effect::new(move |_| theme.set(Theme::from_stored(stored_value(STORAGE_KEY))));
 
@@ -86,19 +76,18 @@ pub fn ThemeToggle(labels: ThemeLabels) -> impl IntoView {
         theme.set(next);
     };
 
-    let title = labels.title.clone();
-    let aria_label = labels.title.clone();
+    let title = lang.pick("Thème", "Theme");
     view! {
         <button
             type="button"
             id="global-theme-toggle"
             class="btn btn-ghost btn-settings"
-            aria-label=aria_label
+            aria-label=title
             title=title
             on:click=cycle
         >
             <span id="theme-toggle-icon" aria-hidden="true">{move || theme.get().icon()}</span>
-            <span id="theme-toggle-label">{move || labels.for_theme(theme.get())}</span>
+            <span id="theme-toggle-label">{move || theme.get().label(lang)}</span>
         </button>
     }
 }
