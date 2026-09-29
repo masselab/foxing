@@ -81,6 +81,22 @@ const scenarios = [
     },
   },
   {
+    name: "clearing right after typing cancels the pending debounced search",
+    async run(page) {
+      await openHydrated(page, `${baseUrl}/`);
+      await waitFor(page, `${bookTitles}.length === ${seededBooks.length}`, "the full grid");
+      await evaluate(page, typeInto("search-input", "quokka"));
+      await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      const state = await evaluate(page, `JSON.stringify({ search: location.search, input: document.getElementById('search-input').value, cards: ${bookTitles}.length })`);
+      const parsed = JSON.parse(state);
+      if (parsed.search !== "" || parsed.input !== "" || parsed.cards !== seededBooks.length) {
+        throw new Error(`stale debounced search survived the clear: ${state}`);
+      }
+    },
+  },
+  {
     name: "book card opens its modal, edits metadata inline and persists it",
     async run(page) {
       await openHydrated(page, `${baseUrl}/`);
@@ -232,6 +248,7 @@ const scenarios = [
       const cardSelector = ".device-card";
       const doomedCard = `[...document.querySelectorAll('${cardSelector}')].find(c => c.textContent.includes('Doomed Kobo'))`;
       await waitFor(page, `!!(${doomedCard})`, "the Doomed Kobo card");
+      await waitFor(page, `${doomedCard}.querySelector('button[type=submit]').disabled === false`, "the delete button to become active after hydration");
 
       const answerNextDialog = (accept) => new Promise((resolve) => {
         let answered = false;

@@ -5,8 +5,6 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::{Deserialize, Serialize};
 
-const DEFAULT_PORT: u16 = 587;
-
 #[derive(Serialize)]
 struct SmtpOverride {
     host: String,
@@ -36,18 +34,17 @@ enum TestOutcome {
     Failure(String),
 }
 
-fn form_override(recipient: &str) -> SmtpOverride {
-    let sender_email = field_value("smtp_sender_email").trim().to_string();
+fn form_override() -> Option<SmtpOverride> {
     let sender_name = field_value("smtp_sender_name").trim().to_string();
-    SmtpOverride {
+    Some(SmtpOverride {
         host: field_value("smtp_host").trim().to_string(),
-        port: field_value("smtp_port").trim().parse().unwrap_or(DEFAULT_PORT),
+        port: field_value("smtp_port").trim().parse().ok()?,
         encryption: field_value("smtp_encryption"),
         username: field_value("smtp_username").trim().to_string(),
         password: field_value("smtp_password"),
-        sender_email: if sender_email.is_empty() { recipient.to_string() } else { sender_email },
+        sender_email: field_value("smtp_sender_email").trim().to_string(),
         sender_name: (!sender_name.is_empty()).then_some(sender_name),
-    }
+    })
 }
 
 #[island]
@@ -69,10 +66,15 @@ pub fn SmtpTestPanel(lang: Lang, subtitle: String, recipient_label: String, butt
             focus_element("test_recipient_input");
             return;
         }
-        let request = SmtpTestRequest {
-            override_config: form_override(&target),
-            test_recipient: target,
+        let Some(override_config) = form_override() else {
+            alert(lang.pick(
+                "Le port SMTP doit être un nombre entre 1 et 65535.",
+                "The SMTP port must be a number between 1 and 65535.",
+            ));
+            focus_element("smtp_port");
+            return;
         };
+        let request = SmtpTestRequest { override_config, test_recipient: target };
         outcome.set(Some(TestOutcome::Running));
         spawn_local(async move {
             let failure = lang.pick("Erreur lors du test SMTP", "SMTP test failed");

@@ -33,6 +33,7 @@ pub fn OpdsFeedUrl(
 ) -> impl IntoView {
     let url = RwSignal::new(FEED_PATH.to_string());
     let copied = RwSignal::new(false);
+    let field = NodeRef::<leptos::html::Input>::new();
 
     Effect::new(move |_| {
         if let Some(origin) = origin() {
@@ -46,6 +47,8 @@ pub fn OpdsFeedUrl(
             if copy_to_clipboard(&text).await {
                 copied.set(true);
                 set_timeout(move || copied.set(false), TOAST_DURATION);
+            } else if let Some(field) = field.get_untracked() {
+                field.select();
             }
         });
     };
@@ -57,6 +60,7 @@ pub fn OpdsFeedUrl(
                 id="opds-feed-url-input"
                 class="url-input"
                 readonly=true
+                node_ref=field
                 aria-label=aria_label
                 prop:value=move || url.get()
                 value=FEED_PATH

@@ -102,6 +102,20 @@ fn test_devices_page_bilingual_rendering() {
 }
 
 #[test]
+fn test_delete_buttons_render_disabled_until_the_island_hydrates() {
+    let device = domain::Device::new("Kobo Libra", "libra@kobo.com", domain::DeviceKind::Kobo).unwrap();
+    let html = view! { <DevicesPage devices=vec![device] lang=Language::En /> }.to_html();
+
+    let island_start = html.find("data-component=\"DeleteButton_").expect("delete island rendered");
+    let button_start = island_start + html[island_start..].find("<button").expect("button inside the island");
+    let button_end = button_start + html[button_start..].find('>').expect("button tag closed");
+    let button_tag = &html[button_start..button_end];
+    assert!(button_tag.contains("disabled"), "delete must stay inert before hydration: {button_tag}");
+    assert!(button_tag.contains("type=\"submit\""));
+    assert!(html.contains("Do you really want to delete this e-reader?"));
+}
+
+#[test]
 fn test_standalone_pages_apply_the_saved_theme() {
     use web::components::import_page::ImportPage;
     use web::components::login_page::LoginPage;
