@@ -11,6 +11,8 @@ use web::assets::APP_CSS;
 
 const STYLESHEET_LINK: &str = "<link rel=\"stylesheet\" href=\"/assets/app.css\"";
 const TOKEN_DECLARATION: &str = "--md-sys-color-surface-container-highest:";
+const DESKTOP_GRID_COLUMNS: &str = "grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));";
+const MOBILE_GRID_COLUMNS: &str = "grid-template-columns: repeat(2, minmax(min(140px, 100%), 1fr));";
 
 async fn fetch(router: &Router, uri: &str) -> (StatusCode, axum::http::HeaderMap, String) {
     let response = router
@@ -87,4 +89,10 @@ async fn every_page_links_the_shared_stylesheet_without_duplicating_tokens() {
     assert_eq!(status, StatusCode::OK);
     assert!(login_html.contains(STYLESHEET_LINK));
     assert!(!login_html.contains(TOKEN_DECLARATION));
+}
+
+#[test]
+fn book_grid_uses_the_specified_column_widths() {
+    assert!(APP_CSS.contains(DESKTOP_GRID_COLUMNS));
+    assert!(APP_CSS.contains(MOBILE_GRID_COLUMNS));
 }

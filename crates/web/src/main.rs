@@ -6,10 +6,18 @@ use web::bootstrap::build_app_state;
 use web::routes::app_router;
 use web::startup::{bootstrap_admin, discover_plugins, encrypt_legacy_secrets, settings_from_env};
 
+fn report_signal_listener_failure(signal_name: &str, error: &std::io::Error) {
+    tracing::error!("Cannot listen for {signal_name}: {error}");
+}
+
+fn report_shutdown_started() {
+    tracing::info!("Shutdown signal received, draining in-flight requests...");
+}
+
 async fn shutdown_signal() {
     let ctrl_c = async {
         if let Err(error) = tokio::signal::ctrl_c().await {
-            tracing::error!("Cannot listen for Ctrl+C: {error}");
+            report_signal_listener_failure("Ctrl+C", &error);
             std::future::pending::<()>().await;
         }
     };
@@ -21,7 +29,7 @@ async fn shutdown_signal() {
                 signal.recv().await;
             }
             Err(error) => {
-                tracing::error!("Cannot listen for SIGTERM: {error}");
+                report_signal_listener_failure("SIGTERM", &error);
                 std::future::pending::<()>().await;
             }
         }
@@ -30,11 +38,8 @@ async fn shutdown_signal() {
     #[cfg(not(unix))]
     let terminate = std::future::pending::<()>();
 
-    tokio::select! {
-        _ = ctrl_c => {},
-        _ = terminate => {},
-    }
-    tracing::info!("Shutdown signal received, draining in-flight requests...");
+    futures_util::future::select(Box::pin(ctrl_c), Box::pin(terminate)).await;
+    report_shutdown_started();
 }
 
 #[tokio::main]

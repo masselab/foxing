@@ -1,4 +1,5 @@
 use crate::assets::APP_CSS_PATH;
+use crate::components::layout_script::THEME_BOOTSTRAP_SCRIPT;
 use crate::i18n::Language;
 use application::use_cases::PluginSummary;
 use domain::PluginConfigFieldType;
@@ -272,6 +273,7 @@ pub fn SettingsPage(
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <title>{page_title}</title>
+                <script>{THEME_BOOTSTRAP_SCRIPT}</script>
                 <link rel="stylesheet" href=APP_CSS_PATH />
                 <style>
                     {r#"
