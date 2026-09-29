@@ -18,6 +18,8 @@ struct AuthStatus {
     #[serde(default)]
     users_exist: bool,
     user: Option<AuthUser>,
+    #[serde(skip)]
+    loaded: bool,
 }
 
 #[derive(Serialize)]
@@ -39,6 +41,7 @@ struct AuthText {
 impl AuthText {
     fn button(self, status: &AuthStatus) -> String {
         match &status.user {
+            _ if !status.loaded => self.lang.pick("Connexion", "Login").to_string(),
             Some(user) if status.authenticated => user.username.clone(),
             _ if status.users_exist => self.lang.pick("Connexion", "Sign in").to_string(),
             _ => self.lang.pick("Initialiser", "Initialize").to_string(),
@@ -97,14 +100,18 @@ impl AuthText {
     }
 }
 
-async fn refresh_status(status: RwSignal<AuthStatus>, register_mode: RwSignal<bool>) {
-    let Ok(fresh) = get_json::<AuthStatus>("/api/auth/me", "auth status").await else {
-        return;
-    };
+async fn refresh_status(
+    status: RwSignal<AuthStatus>,
+    register_mode: RwSignal<bool>,
+    failure: &str,
+) -> Result<(), String> {
+    let mut fresh = get_json::<AuthStatus>("/api/auth/me", failure).await?;
+    fresh.loaded = true;
     if !fresh.authenticated && !fresh.users_exist {
         register_mode.set(true);
     }
     status.set(fresh);
+    Ok(())
 }
 
 #[island]
@@ -118,8 +125,14 @@ pub fn AuthMenu(lang: Lang) -> impl IntoView {
     let password = RwSignal::new(String::new());
     let dialog = NodeRef::<leptos::html::Dialog>::new();
 
+    let status_failure = lang.pick("Impossible de vérifier la session", "Could not check the session");
+
     Effect::new(move |_| {
-        spawn_local(refresh_status(status, register_mode));
+        spawn_local(async move {
+            if let Err(message) = refresh_status(status, register_mode, status_failure).await {
+                error.set(Some(message));
+            }
+        });
     });
 
     let close_dialog = move || {
@@ -141,7 +154,7 @@ pub fn AuthMenu(lang: Lang) -> impl IntoView {
             return;
         }
         let registering = register_mode.get_untracked();
-        let first_account = !status.get_untracked().users_exist;
+        let first_account = status.with_untracked(|s| s.loaded && !s.users_exist);
         busy.set(true);
         error.set(None);
         spawn_local(async move {
@@ -158,8 +171,10 @@ pub fn AuthMenu(lang: Lang) -> impl IntoView {
             match outcome {
                 Ok(()) => {
                     password.set(String::new());
-                    refresh_status(status, register_mode).await;
-                    close_dialog();
+                    match refresh_status(status, register_mode, status_failure).await {
+                        Ok(()) => close_dialog(),
+                        Err(message) => error.set(Some(message)),
+                    }
                 }
                 Err(message) => error.set(Some(message)),
             }
@@ -170,9 +185,12 @@ pub fn AuthMenu(lang: Lang) -> impl IntoView {
     let sign_out = move |_| {
         spawn_local(async move {
             let failure = lang.pick("Déconnexion impossible", "Sign out failed");
-            if post_empty_ignoring_response("/api/auth/logout", failure).await.is_ok() {
-                refresh_status(status, register_mode).await;
-                close_dialog();
+            match post_empty_ignoring_response("/api/auth/logout", failure).await {
+                Ok(()) => match refresh_status(status, register_mode, status_failure).await {
+                    Ok(()) => close_dialog(),
+                    Err(message) => error.set(Some(message)),
+                },
+                Err(message) => error.set(Some(message)),
             }
         });
     };
@@ -190,7 +208,7 @@ pub fn AuthMenu(lang: Lang) -> impl IntoView {
     };
 
     let signed_in = move || status.with(|s| s.authenticated && s.user.is_some());
-    let users_exist = move || status.with(|s| s.users_exist);
+    let users_exist = move || status.with(|s| !s.loaded || s.users_exist);
     let display_name = move || status.with(|s| s.user.as_ref().map(|u| u.username.clone()).unwrap_or_default());
     let display_role = move || {
         status.with(|s| {
@@ -263,7 +281,7 @@ pub fn AuthMenu(lang: Lang) -> impl IntoView {
                                     style=FIELD_STYLE
                                     required=true
                                     minlength="6"
-                                    autocomplete="current-password"
+                                    autocomplete=move || if register_mode.get() { "new-password" } else { "current-password" }
                                     placeholder="••••••••"
                                     prop:value=move || password.get()
                                     on:input=move |ev| password.set(event_target_value(&ev))

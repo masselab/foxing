@@ -36,4 +36,7 @@ rm -rf "$out_dir"
 mkdir -p "$out_dir"
 wasm-bindgen "$CARGO_TARGET_DIR/$target/release/islands.wasm" --target web --no-typescript --out-dir "$out_dir" --out-name islands
 cp crates/islands/boot.js "$out_dir/boot.js"
+for asset in "$out_dir"/*.js "$out_dir"/*.wasm; do
+    gzip -9 -n -k "$asset"
+done
 echo "Islands bundle written to $out_dir"

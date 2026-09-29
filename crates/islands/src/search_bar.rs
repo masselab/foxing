@@ -67,6 +67,7 @@ fn sync_address_bar_and_links(query: &str) {
     let Ok(pathname) = window.location().pathname() else { return };
     let Some(params) = location_params() else { return };
     let trimmed = query.trim();
+    params.delete("page");
     if trimmed.is_empty() {
         params.delete("q");
     } else {
@@ -108,7 +109,10 @@ pub fn SearchBar(initial_query: Option<String>, lang: Lang) -> impl IntoView {
     let in_flight = StoredValue::new(None::<AbortController>);
 
     let run_search = move |text: String| {
-        sync_address_bar_and_links(&text);
+        if let Some(handle) = pending_search.get_value() {
+            handle.clear();
+            pending_search.set_value(None);
+        }
         if let Some(previous) = in_flight.get_value() {
             previous.abort();
         }
@@ -122,9 +126,9 @@ pub fn SearchBar(initial_query: Option<String>, lang: Lang) -> impl IntoView {
             if controller.signal().aborted() {
                 return;
             }
-            let swapped = outcome.ok().and_then(|html| swap_catalog_section(&html));
-            if swapped.is_none() {
-                mark_searching(false);
+            match outcome.ok().and_then(|html| swap_catalog_section(&html)) {
+                Some(()) => sync_address_bar_and_links(&text),
+                None => mark_searching(false),
             }
         });
     };

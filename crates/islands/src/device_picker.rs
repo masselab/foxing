@@ -52,7 +52,7 @@ fn default_selection(devices: &[DeviceEntry], last_used: &str) -> String {
     devices
         .iter()
         .find(|device| !last_used.is_empty() && device.email == last_used)
-        .or_else(|| devices.first().filter(|_| last_used.is_empty()))
+        .or_else(|| devices.first())
         .map(|device| device.email.clone())
         .unwrap_or_default()
 }
