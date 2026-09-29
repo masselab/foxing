@@ -47,6 +47,7 @@ pub const ROUTE_POLICIES: &[RoutePolicy] = &[
     rule("POST", "/api/auth/register", Public),
     rule("GET", "/reader-content/:grant/:prefs/*path", Public),
     rule("GET", "/", Reader),
+    rule("GET", "/fragments/books", Reader),
     rule("GET", "/reader/:file_id", Reader),
     rule("GET", "/opds", Reader),
     rule("GET", "/opds/portal", Reader),

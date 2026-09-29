@@ -23,6 +23,7 @@ pub fn app_router(state: AppState) -> Router {
         .route("/healthz", get(health::healthz))
         .route("/login", get(auth::render_login_page).post(auth::login_form))
         .route("/", get(page::render_index_page))
+        .route("/fragments/books", get(page::render_catalog_fragment))
         .route("/set-language", get(language::handle_set_language))
         .route("/reader/:file_id", get(page::render_reader_page))
         .route("/settings", get(devices::render_devices_settings_page))

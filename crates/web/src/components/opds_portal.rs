@@ -87,8 +87,8 @@ pub fn OpdsPortalPage(
                         --md-sys-color-on-primary: #ffffff;
                     }
                     [data-theme="black"] {
-                        --bg-primary: #000000;
-                        --md-sys-color-surface: #000000;
+                        --bg-primary: #05070a;
+                        --md-sys-color-surface: #05070a;
                         --md-sys-color-surface-container: #0d0d0d;
                         --md-sys-color-surface-container-high: #141414;
                         --md-sys-color-surface-container-highest: #1f1f1f;

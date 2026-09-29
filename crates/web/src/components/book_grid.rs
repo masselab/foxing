@@ -1,4 +1,5 @@
 use crate::components::book_card::BookCard;
+use crate::components::catalog_nav::{CatalogPager, PagerState};
 use crate::i18n::Language;
 use domain::BookSummary;
 use leptos::prelude::*;
@@ -9,6 +10,7 @@ pub fn BookGrid(
     #[prop(default = None)] query: Option<String>,
     #[prop(default = None)] format_filter: Option<String>,
     #[prop(default = Language::Fr)] lang: Language,
+    #[prop(default = None)] pager: Option<PagerState>,
 ) -> impl IntoView {
     let content = if books.is_empty() {
         if let Some(q) = query.filter(|q| !q.trim().is_empty()) {
@@ -78,8 +80,9 @@ pub fn BookGrid(
     };
 
     view! {
-        <section id="catalog-section" class="catalog-section">
+        <section id="catalog-section" class="catalog-section" aria-live="polite">
             {content}
+            {pager.map(|state| view! { <CatalogPager state=state lang=lang /> })}
         </section>
     }
 }

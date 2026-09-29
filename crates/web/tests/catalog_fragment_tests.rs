@@ -1,0 +1,92 @@
+mod support;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use domain::Book;
+use http_body_util::BodyExt;
+use support::TestApp;
+use tower::ServiceExt;
+use web::components::catalog_nav::{catalog_url, CATALOG_PAGE_SIZE};
+
+async fn seed_books(app: &TestApp, count: u32) {
+    let author = app.author_repo.get_or_create("Pager Author").await.unwrap();
+    for index in 0..count {
+        let book = Book::new(format!("Livre {index:03}"), author.id, None, None).unwrap();
+        app.state.book_repo.insert(&book).await.unwrap();
+    }
+}
+
+async fn body_of(app: &TestApp, uri: &str) -> (StatusCode, String) {
+    let response = app
+        .router
+        .clone()
+        .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    (status, String::from_utf8(bytes.to_vec()).unwrap())
+}
+
+#[tokio::test]
+async fn fragment_returns_server_rendered_page_with_pager() {
+    let app = TestApp::new().await;
+    seed_books(&app, CATALOG_PAGE_SIZE + 2).await;
+
+    let (status, first) = body_of(&app, "/fragments/books?sort=title_asc").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        first.starts_with("<section id=\"catalog-section\""),
+        "{}",
+        &first[..80]
+    );
+    assert!(!first.contains("<html"));
+    assert_eq!(
+        first.matches("class=\"book-card").count(),
+        CATALOG_PAGE_SIZE as usize
+    );
+    assert!(first.contains("Page 1 sur 2"));
+    assert!(
+        first.contains("href=\"/?sort=title_asc&amp;page=2\"")
+            || first.contains("href=\"/?sort=title_asc&page=2\"")
+    );
+
+    let (_, second) = body_of(&app, "/fragments/books?sort=title_asc&page=2").await;
+    assert_eq!(second.matches("class=\"book-card").count(), 2);
+    assert!(second.contains("rel=\"prev\""));
+    assert!(!second.contains("rel=\"next\""));
+}
+
+#[tokio::test]
+async fn index_page_paginates_and_empty_search_renders_server_empty_state() {
+    let app = TestApp::new().await;
+    seed_books(&app, CATALOG_PAGE_SIZE + 1).await;
+
+    let (_, index) = body_of(&app, "/").await;
+    assert_eq!(
+        index.matches("class=\"book-card").count(),
+        CATALOG_PAGE_SIZE as usize
+    );
+    assert!(index.contains("class=\"catalog-pager\""));
+
+    let (_, empty) = body_of(&app, "/fragments/books?q=introuvable").await;
+    assert!(empty.contains("empty-state"));
+    assert!(empty.contains("introuvable"));
+    assert!(!empty.contains("catalog-pager"));
+
+    let (status, _) = body_of(&app, "/fragments/books?page=0").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[test]
+fn catalog_urls_encode_utf8_bytes() {
+    assert_eq!(
+        catalog_url("/", Some("été"), None, None, 1),
+        "/?q=%C3%A9t%C3%A9"
+    );
+    assert_eq!(
+        catalog_url("/", Some("a b"), Some("pdf"), Some("title_asc"), 3),
+        "/?q=a+b&format=pdf&sort=title_asc&page=3"
+    );
+    assert_eq!(catalog_url("/", None, Some("all"), Some("recent"), 1), "/");
+}

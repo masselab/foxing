@@ -137,7 +137,7 @@ fn test_leptos_catalog_controls_and_modal_rendering() {
     assert!(html.contains("EPUB"));
     assert!(html.contains("PDF"));
     assert!(html.contains("id=\"sort-select\""));
-    assert!(html.contains("btn-details"));
+    assert!(html.contains("class=\"btn-card-info\""));
     assert!(html.contains("Voir les détails de Dune"));
     assert!(html.contains(&format!("id=\"modal-{book_id}\"")));
     assert!(html.contains("class=\"book-modal-dialog\""));

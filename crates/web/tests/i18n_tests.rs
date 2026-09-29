@@ -54,7 +54,7 @@ fn test_app_layout_bilingual_rendering() {
     .to_html();
 
     assert!(html_en.contains("lang=\"en\""));
-    assert!(html_en.contains("Add a book"));
+    assert!(html_en.contains("Add book"));
     assert!(html_en.contains("Your library is empty"));
     assert!(html_en.contains("Settings"));
     assert!(html_en.contains("E-reader / Kindle"));
@@ -126,7 +126,7 @@ async fn test_set_language_endpoint_and_cookie_negotiation() {
     assert_eq!(res_en.status(), StatusCode::OK);
     let body_en = res_en.into_body().collect().await.unwrap().to_bytes();
     let html_en = String::from_utf8(body_en.to_vec()).unwrap();
-    assert!(html_en.contains("Add a book"));
+    assert!(html_en.contains("Add book"));
     assert!(html_en.contains("Settings"));
     assert!(html_en.contains("lang=\"en\""));
 

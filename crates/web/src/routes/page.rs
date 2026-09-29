@@ -1,40 +1,72 @@
-use crate::components::{AppLayout, SettingsPage};
+use crate::components::catalog_nav::{PagerState, CATALOG_PAGE_SIZE};
+use crate::components::{AppLayout, BookGrid, SettingsPage};
 use crate::error::AppError;
 use crate::i18n::Language;
 use crate::routes::books::SearchQuery;
 use crate::state::AppState;
 use axum::extract::{Query, State};
 use axum::response::Html;
-use domain::BookFormat;
+use domain::{BookFormat, BookSummary};
 use leptos::prelude::*;
+
+async fn catalog_page(state: &AppState, params: &SearchQuery) -> Result<(Vec<BookSummary>, PagerState), AppError> {
+    let result = state
+        .search_books_use_case
+        .execute_page(
+            params.q.clone(),
+            params.format_filter()?,
+            params.sort_order()?,
+            params.page_request(CATALOG_PAGE_SIZE)?,
+        )
+        .await?;
+    let pager = PagerState {
+        page: result.page,
+        page_count: result.page_count(),
+        total: result.total,
+        query: params.q.clone(),
+        format: params.format.clone(),
+        sort: params.sort.clone(),
+    };
+    Ok((result.items, pager))
+}
 
 pub async fn render_index_page(
     State(state): State<AppState>,
     Query(params): Query<SearchQuery>,
     lang: Language,
 ) -> Result<Html<String>, AppError> {
-    let query_param = params.q.clone();
-    let format_param = params.format.clone();
-    let sort_param = params.sort.clone();
-
-    let books = state
-        .search_books_use_case
-        .execute(params.q.clone(), params.format_filter()?, params.sort_order()?)
-        .await?;
-
+    let (books, pager) = catalog_page(&state, &params).await?;
     let rendered_html = view! {
         <AppLayout
             books=books
-            query=query_param
-            current_format=format_param
-            current_sort=sort_param
+            query=params.q.clone()
+            current_format=params.format.clone()
+            current_sort=params.sort.clone()
             lang=lang
+            pager=Some(pager)
         />
     }
     .to_html();
-    let html = format!("<!DOCTYPE html>\n{rendered_html}");
+    Ok(Html(format!("<!DOCTYPE html>\n{rendered_html}")))
+}
 
-    Ok(Html(html))
+pub async fn render_catalog_fragment(
+    State(state): State<AppState>,
+    Query(params): Query<SearchQuery>,
+    lang: Language,
+) -> Result<Html<String>, AppError> {
+    let (books, pager) = catalog_page(&state, &params).await?;
+    let fragment = view! {
+        <BookGrid
+            books=books
+            query=params.q.clone()
+            format_filter=params.format.clone()
+            lang=lang
+            pager=Some(pager)
+        />
+    }
+    .to_html();
+    Ok(Html(fragment))
 }
 
 #[derive(serde::Deserialize, Default)]
