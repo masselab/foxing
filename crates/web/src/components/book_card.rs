@@ -38,8 +38,8 @@ pub fn BookCard(
         let read_url = format!("/reader/{fid}");
         let read_aria = format!("{} {}", read_label, title);
         let dl_url = format!("/api/books/{fid}/download");
-        let dl_aria = format!("Télécharger {} au format {}", title, fmt);
-        let dl_title = format!("Télécharger ({fmt})");
+        let dl_aria = lang.download_book_in_format(&title, &fmt.to_string());
+        let dl_title = lang.download_format_title(&fmt.to_string());
         let dl_label = fmt.to_string();
         view! {
             <div class="card-actions">

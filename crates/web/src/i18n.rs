@@ -966,6 +966,20 @@ impl Language {
         }
     }
 
+    pub fn download_format_title(&self, format: &str) -> String {
+        match self {
+            Self::Fr => format!("Télécharger ({format})"),
+            Self::En => format!("Download ({format})"),
+        }
+    }
+
+    pub fn devices_page_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Gestion des Liseuses",
+            Self::En => "Device management",
+        }
+    }
+
     pub fn download_book_in_format(&self, title: &str, format: &str) -> String {
         match self {
             Self::Fr => format!("Télécharger {title} au format {format}"),

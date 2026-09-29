@@ -193,7 +193,7 @@ async fn resolve_user(
 }
 
 fn is_cross_origin_write(method: &Method, headers: &HeaderMap) -> bool {
-    if matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) {
+    if [Method::GET, Method::HEAD, Method::OPTIONS].contains(method) {
         return false;
     }
     let fetch_site = headers

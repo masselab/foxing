@@ -97,6 +97,25 @@ fn test_devices_page_bilingual_rendering() {
     assert!(html_en.contains("My E-Readers"));
     assert!(html_en.contains("Add e-reader"));
     assert!(html_en.contains("No e-readers registered"));
+    assert!(html_en.contains("<title>Device management"));
+    assert!(html_fr.contains("<title>Gestion des Liseuses"));
+}
+
+#[test]
+fn test_standalone_pages_apply_the_saved_theme() {
+    use web::components::import_page::ImportPage;
+    use web::components::login_page::LoginPage;
+
+    let pages = [
+        view! { <DevicesPage devices=vec![] lang=Language::En /> }.to_html(),
+        view! { <SmtpPage config=None saved=false lang=Language::En /> }.to_html(),
+        view! { <LoginPage lang=Language::En next="/".to_string() error=None /> }.to_html(),
+        view! { <ImportPage lang=Language::En status=None error_msg=None report=None /> }.to_html(),
+        view! { <OpdsPortalPage books=vec![] lang=Language::En /> }.to_html(),
+    ];
+    for html in pages {
+        assert!(html.contains("localStorage.getItem('calibre-theme')"));
+    }
 }
 
 #[tokio::test]

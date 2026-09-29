@@ -1,4 +1,5 @@
 use crate::assets::APP_CSS_PATH;
+use crate::components::layout_script::THEME_BOOTSTRAP_SCRIPT;
 use crate::i18n::Language;
 use domain::BookSummary;
 use leptos::prelude::*;
@@ -51,6 +52,7 @@ pub fn OpdsPortalPage(
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <title>{lang.opds_portal_page_title()}</title>
+                <script>{THEME_BOOTSTRAP_SCRIPT}</script>
                 <link rel="stylesheet" href=APP_CSS_PATH />
                 <style>
                     {r#"
@@ -286,10 +288,6 @@ pub fn OpdsPortalPage(
                 <script>
                     {r#"
                     (function() {
-                        var curTheme = localStorage.getItem('calibre-theme') || 'dark';
-                        if (curTheme !== 'dark') {
-                            document.documentElement.setAttribute('data-theme', curTheme);
-                        }
                         var fullUrl = window.location.origin + '/opds?format=xml';
                         var inp = document.getElementById('opds-feed-url-input');
                         if (inp) inp.value = fullUrl;
