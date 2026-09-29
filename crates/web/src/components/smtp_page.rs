@@ -1,6 +1,7 @@
-use crate::assets::{APP_CSS_PATH, THEME_INIT_PATH};
+use crate::assets::{APP_CSS_PATH, ISLANDS_BOOT_PATH, THEME_INIT_PATH};
 use crate::i18n::Language;
 use domain::{SmtpConfig, SmtpEncryption};
+use islands::SmtpTestPanel;
 use leptos::prelude::*;
 
 #[component]
@@ -59,6 +60,7 @@ pub fn SmtpPage(
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <title>{format!("{} • {}", lang.tab_smtp(), lang.settings())}</title>
                 <script src=THEME_INIT_PATH></script>
+                <script type="module" src=ISLANDS_BOOT_PATH></script>
                 <link rel="stylesheet" href=APP_CSS_PATH />
                 <style>
                     {r#"
@@ -322,130 +324,16 @@ pub fn SmtpPage(
                                 {lang.smtp_test_title()}
                             </h2>
 
-                            <div class="test-panel">
-                                <p style="font-size: 0.85rem; color: var(--text-secondary);">
-                                    {test_subtitle}
-                                </p>
-
-                                <div class="test-row">
-                                    <div class="form-group test-input">
-                                        <label for="test_recipient_input">{lang.smtp_test_recipient()}</label>
-                                        <input
-                                            type="email"
-                                            id="test_recipient_input"
-                                            class="form-control"
-                                            placeholder="destinataire@example.com"
-                                            value=""
-                                        />
-                                    </div>
-                                    <div>
-                                        <button
-                                            type="button"
-                                            id="btn-run-smtp-test"
-                                            class="btn btn-secondary"
-                                            onclick="window.executeSmtpTest()"
-                                        >
-                                            <span aria-hidden="true">"📨 "</span>
-                                            {lang.smtp_test_btn()}
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <div id="smtp-test-result" class="test-status" role="alert"></div>
-                            </div>
+                            <SmtpTestPanel
+                                lang=lang.island_lang()
+                                subtitle=test_subtitle.to_string()
+                                recipient_label=lang.smtp_test_recipient().to_string()
+                                button_label=lang.smtp_test_btn().to_string()
+                            />
                         </section>
                     </main>
                 </div>
 
-                <script>
-                    {r#"
-                    window.executeSmtpTest = function() {
-                        var btn = document.getElementById('btn-run-smtp-test');
-                        var statusEl = document.getElementById('smtp-test-result');
-                        var recipientInput = document.getElementById('test_recipient_input');
-                        var senderEmailInput = document.getElementById('smtp_sender_email');
-
-                        var recipient = recipientInput && recipientInput.value.trim() !== ''
-                            ? recipientInput.value.trim()
-                            : (senderEmailInput ? senderEmailInput.value.trim() : '');
-
-                        if (!recipient) {
-                            alert('Veuillez saisir une adresse e-mail destinataire pour le test.');
-                            if (recipientInput) recipientInput.focus();
-                            return;
-                        }
-
-                        var host = document.getElementById('smtp_host').value.trim();
-                        var port = parseInt(document.getElementById('smtp_port').value.trim(), 10) || 587;
-                        var encryption = document.getElementById('smtp_encryption').value;
-                        var username = document.getElementById('smtp_username').value.trim();
-                        var password = document.getElementById('smtp_password').value;
-                        var senderEmail = senderEmailInput ? senderEmailInput.value.trim() : recipient;
-                        var senderName = document.getElementById('smtp_sender_name').value.trim();
-
-                        var payload = {
-                            test_recipient: recipient,
-                            override_config: {
-                                host: host,
-                                port: port,
-                                encryption: encryption,
-                                username: username,
-                                password: password,
-                                sender_email: senderEmail,
-                                sender_name: senderName || null
-                            }
-                        };
-
-                        if (btn) {
-                            btn.disabled = true;
-                            btn.innerHTML = '<span>⏳ Envoi en cours...</span>';
-                        }
-                        if (statusEl) {
-                            statusEl.style.display = 'block';
-                            statusEl.style.background = 'rgba(168, 199, 250, 0.15)';
-                            statusEl.style.border = '1px solid rgba(168, 199, 250, 0.3)';
-                            statusEl.style.color = '#a8c7fa';
-                            statusEl.innerHTML = '⏳ Connexion SMTP en cours...';
-                        }
-
-                        fetch('/api/settings/smtp/test', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify(payload)
-                        })
-                        .then(function(res) {
-                            return res.json().then(function(data) {
-                                if (!res.ok) {
-                                    throw new Error(data.error || 'Erreur lors du test SMTP');
-                                }
-                                return data;
-                            });
-                        })
-                        .then(function(data) {
-                            if (statusEl) {
-                                statusEl.style.background = 'rgba(74, 222, 128, 0.15)';
-                                statusEl.style.border = '1px solid rgba(74, 222, 128, 0.4)';
-                                statusEl.style.color = '#86efac';
-                                statusEl.innerHTML = '✅ <strong>Succès !</strong> ' + (data.message || 'Connexion SMTP réussie.');
-                            }
-                        })
-                        .catch(function(err) {
-                            if (statusEl) {
-                                statusEl.style.background = 'rgba(239, 68, 68, 0.15)';
-                                statusEl.style.border = '1px solid rgba(239, 68, 68, 0.4)';
-                                statusEl.style.color = '#fca5a5';
-                                statusEl.innerHTML = '❌ <strong>Échec :</strong> ' + err.message;
-                            }
-                        })
-                        .finally(function() {
-                            if (btn) {
-                                btn.disabled = false;
-                                btn.innerHTML = '<span aria-hidden="true">📨 </span>Tester';
-                            }
-                        });
-                    };
-                    "#}
-                </script>
             </body>
         </html>
     }

@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -9,16 +9,17 @@ export function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function waitForDebugger(debugPort) {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    try {
-      const response = await fetch(`http://127.0.0.1:${debugPort}/json/version`);
-      if (response.ok) return;
-    } catch {
-      await sleep(100);
+async function waitForDebugPort(profileDir, chrome) {
+  const portFile = join(profileDir, "DevToolsActivePort");
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    if (chrome.exitCode !== null) throw new Error(`Chrome exited early with code ${chrome.exitCode}`);
+    if (existsSync(portFile)) {
+      const port = Number(readFileSync(portFile, "utf8").split("\n")[0]);
+      if (port > 0) return port;
     }
+    await sleep(100);
   }
-  throw new Error("Chrome remote debugging endpoint did not come up");
+  throw new Error("Chrome did not publish its remote debugging port");
 }
 
 async function openTarget(debugPort) {
@@ -85,13 +86,13 @@ export async function waitFor(page, expression, description, timeoutMs = 8000) {
   throw new Error(`timed out waiting for ${description}`);
 }
 
-export async function withChrome({ chromePath = defaultChromePath, debugPort = 9333, sessionCookie, baseUrl }, run) {
+export async function withChrome({ chromePath = defaultChromePath, sessionCookie, baseUrl }, run) {
   const profileDir = mkdtempSync(join(tmpdir(), "calibre-chrome-"));
   const chrome = spawn(
     chromePath,
     [
       "--headless=new",
-      `--remote-debugging-port=${debugPort}`,
+      "--remote-debugging-port=0",
       `--user-data-dir=${profileDir}`,
       "--no-first-run",
       "--no-default-browser-check",
@@ -99,8 +100,10 @@ export async function withChrome({ chromePath = defaultChromePath, debugPort = 9
     ],
     { stdio: "ignore" },
   );
+  const stopChrome = () => chrome.kill("SIGKILL");
+  process.once("exit", stopChrome);
   try {
-    await waitForDebugger(debugPort);
+    const debugPort = await waitForDebugPort(profileDir, chrome);
     const page = await openTarget(debugPort);
     await page.send("Page.enable");
     await page.send("Network.enable");
@@ -115,7 +118,8 @@ export async function withChrome({ chromePath = defaultChromePath, debugPort = 9
       page.close();
     }
   } finally {
-    chrome.kill("SIGTERM");
+    stopChrome();
+    process.removeListener("exit", stopChrome);
     await sleep(300);
     rmSync(profileDir, { recursive: true, force: true });
   }

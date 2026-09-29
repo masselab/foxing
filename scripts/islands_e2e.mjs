@@ -5,7 +5,6 @@ const baseUrl = process.env.ISLANDS_E2E_BASE_URL;
 const username = process.env.ISLANDS_E2E_USERNAME;
 const password = process.env.ISLANDS_E2E_PASSWORD;
 const chromePath = process.env.ISLANDS_E2E_CHROME ?? defaultChromePath;
-const debugPort = Number(process.env.ISLANDS_E2E_DEBUG_PORT ?? 9444);
 
 if (!baseUrl || !username || !password) {
   console.error("ISLANDS_E2E_BASE_URL, ISLANDS_E2E_USERNAME and ISLANDS_E2E_PASSWORD are required");
@@ -33,7 +32,9 @@ const seededBooks = [
   { title: "Zanzibar Chronicles", author: "Ada Quill" },
   { title: "Quokka Tales", author: "Bo Marsh" },
   { title: "Editable Tome", author: "Cy Vale" },
+  { title: "Serial Saga", author: "Di Ashe", chapters: 3 },
 ];
+const seededFiles = new Map();
 
 const bookTitles = "[...document.querySelectorAll('.book-card .book-title')].map(el => el.textContent.trim()).sort()";
 const typeInto = (id, value) => `(() => { const el = document.getElementById(${JSON.stringify(id)}); el.focus(); el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('input', { bubbles: true })); })()`;
@@ -255,6 +256,82 @@ const scenarios = [
     },
   },
   {
+    name: "reader navigates chapters, cycles themes, zooms and remembers preferences",
+    async run(page) {
+      const fileId = seededFiles.get("Serial Saga");
+      if (!fileId) throw new Error("no file id recorded for the Serial Saga fixture");
+      await openHydrated(page, `${baseUrl}/reader/${fileId}`);
+      const frameSrc = "document.getElementById('epub-frame').getAttribute('src')";
+      const label = textOf("#chapter-label");
+      await waitFor(page, `${label} === '1 / 3'`, "initial chapter label");
+
+      await evaluate(page, "document.getElementById('next-btn').click()");
+      await waitFor(page, `${label} === '2 / 3' && ${frameSrc}.includes('/chapter-html/1')`, "second chapter");
+      await evaluate(page, "document.getElementById('next-bottom-btn').click()");
+      await waitFor(page, `${label} === '3 / 3' && ${textOf("#chapter-label-bottom")} === '3 / 3'`, "third chapter, both labels");
+      await evaluate(page, "document.getElementById('next-btn').click()");
+      await new Promise((r) => setTimeout(r, 300));
+      if ((await evaluate(page, label)) !== "3 / 3") throw new Error("navigated past the last chapter");
+
+      await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 });
+      await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 });
+      await waitFor(page, `${label} === '2 / 3'`, "ArrowLeft to go back one chapter");
+
+      await evaluate(page, "document.getElementById('theme-btn').click()");
+      await waitFor(page, `${frameSrc}.includes('theme=sepia') && document.getElementById('epub-viewport').classList.contains('theme-sepia')`, "sepia theme");
+      await evaluate(page, "document.getElementById('zoom-in-btn').click()");
+      await waitFor(page, `${frameSrc}.includes('font=20')`, "font size 20");
+      await evaluate(page, "document.getElementById('zoom-out-btn').click(); document.getElementById('zoom-out-btn').click();");
+      await waitFor(page, `${frameSrc}.includes('font=16')`, "font size 16");
+      const stored = await evaluate(page, "localStorage.getItem('calibre-reader-prefs')");
+      if (!stored || !stored.includes('"sepia"') || !stored.includes('16')) throw new Error(`preferences not persisted: ${stored}`);
+
+      await openHydrated(page, `${baseUrl}/reader/${fileId}`);
+      await waitFor(page, `${frameSrc}.includes('theme=sepia') && ${frameSrc}.includes('font=16')`, "saved preferences restored after reload");
+      await waitFor(page, "document.getElementById('epub-viewport').classList.contains('theme-sepia')", "saved theme applied to the viewport");
+    },
+  },
+  {
+    name: "smtp test panel validates input and reports a failed connection",
+    async run(page) {
+      await openHydrated(page, `${baseUrl}/settings/smtp`);
+      await page.send("Page.enable");
+      const dialogSeen = new Promise((resolve) => page.on((m) => m.method === "Page.javascriptDialogOpening" && resolve(m.params.message)));
+      evaluate(page, "document.getElementById('btn-run-smtp-test').click()").catch(() => {});
+      const message = await Promise.race([dialogSeen, new Promise((r) => setTimeout(() => r(null), 3000))]);
+      await page.send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {});
+      if (!message) throw new Error("no validation alert when neither recipient nor sender email is set");
+
+      await evaluate(page, `(() => {
+        const set = (id, value) => { const el = document.getElementById(id); el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); };
+        set('smtp_host', '127.0.0.1');
+        set('smtp_port', '9');
+        set('smtp_username', 'nobody');
+        set('smtp_password', 'secret');
+        set('smtp_sender_email', 'sender@example.com');
+        set('test_recipient_input', 'someone@example.com');
+        document.getElementById('btn-run-smtp-test').click();
+      })()`);
+      await waitFor(page, `${isDisplayed("#smtp-test-result")}`, "the test status area");
+      await waitFor(page, `/Échec|Failed/.test(document.getElementById('smtp-test-result').textContent)`, "a failure report from the unreachable server", 20000);
+      await waitFor(page, "!document.getElementById('btn-run-smtp-test').disabled", "the test button to unlock");
+    },
+  },
+  {
+    name: "opds portal shows absolute addresses and copies the feed url",
+    async run(page) {
+      await page.send("Browser.grantPermissions", { permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"], origin: baseUrl });
+      await openHydrated(page, `${baseUrl}/kindle`);
+      await waitFor(page, `document.getElementById('opds-feed-url-input').value === ${JSON.stringify(baseUrl + "/opds?format=xml")}`, "absolute feed url");
+      await waitFor(page, `${textOf("#kindle-addr-display")} === ${JSON.stringify(baseUrl + "/opds")}`, "absolute catalog address");
+      if (await evaluate(page, isDisplayed("#copy-toast"))) throw new Error("copy toast visible before copying");
+      await evaluate(page, "document.querySelector('.url-copy-row button').click()");
+      await waitFor(page, isDisplayed("#copy-toast"), "the copy confirmation toast");
+      const copied = await evaluate(page, "navigator.clipboard.readText()");
+      if (copied !== `${baseUrl}/opds?format=xml`) throw new Error(`clipboard holds ${copied}`);
+    },
+  },
+  {
     name: "sort select navigates to the selected ordering",
     async run(page) {
       await openHydrated(page, `${baseUrl}/`);
@@ -320,6 +397,7 @@ const scenarios = [
         label: document.getElementById('theme-toggle-label').textContent.trim(),
       })`;
       const click = `document.getElementById('global-theme-toggle').click()`;
+      await evaluate(page, `(() => { window.__clicks = 0; window.__mutations = []; document.getElementById('global-theme-toggle').addEventListener('click', () => window.__clicks++); new MutationObserver(() => window.__mutations.push(document.documentElement.getAttribute('data-theme'))).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); })()`);
       const lang = await evaluate(page, "document.documentElement.lang");
       const labels = lang === "fr" ? { light: "Clair", dark: "Sombre" } : { light: "Light", dark: "Dark" };
       const expectations = [
@@ -329,7 +407,12 @@ const scenarios = [
       ];
       for (const expected of expectations) {
         await evaluate(page, click);
-        await waitFor(page, `${readState}.label === ${JSON.stringify(expected.label)}`, `label ${expected.label}`);
+        try {
+          await waitFor(page, `${readState}.label === ${JSON.stringify(expected.label)}`, `label ${expected.label}`);
+        } catch (error) {
+          const snapshot = await evaluate(page, `JSON.stringify({ state: ${readState}, clicks: window.__clicks, mutations: window.__mutations, islands: document.documentElement.dataset.islands, lang: document.documentElement.lang })`);
+          throw new Error(`${error.message}; page state ${snapshot}`);
+        }
         const state = await evaluate(page, readState);
         if (state.attr !== expected.attr || state.stored !== expected.stored) {
           throw new Error(`expected ${JSON.stringify(expected)}, got ${JSON.stringify(state)}`);
@@ -344,16 +427,25 @@ const scenarios = [
   },
 ];
 
+process.on("unhandledRejection", (error) => {
+  console.error("unhandled rejection:", error);
+  process.exit(2);
+});
+
 async function main() {
   const sessionCookie = await sessionCookieFor(username, password);
-  for (const book of seededBooks) await uploadEpub(baseUrl, sessionCookie, book.title, book.author);
+  for (const book of seededBooks) {
+    const created = await uploadEpub(baseUrl, sessionCookie, book.title, book.author, book.chapters ?? 1);
+    seededFiles.set(book.title, created.file_ids[0]);
+  }
   const failures = [];
-  await withChrome({ chromePath, debugPort, sessionCookie, baseUrl }, async (page) => {
+  await withChrome({ chromePath, sessionCookie, baseUrl }, async (page) => {
     const consoleErrors = [];
     page.on((m) => {
       if (m.method === "Runtime.exceptionThrown") consoleErrors.push(m.params.exceptionDetails.text + " " + (m.params.exceptionDetails.exception?.description ?? ""));
     });
-    for (const scenario of scenarios) {
+    const only = process.env.ISLANDS_E2E_ONLY;
+    for (const scenario of scenarios.filter((s) => !only || s.name.includes(only))) {
       try {
         await scenario.run(page);
         console.log(`PASS ${scenario.name}`);

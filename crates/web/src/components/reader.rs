@@ -1,6 +1,7 @@
-use crate::assets::APP_CSS_PATH;
+use crate::assets::{APP_CSS_PATH, ISLANDS_BOOT_PATH};
 use crate::i18n::Language;
 use domain::{BookFile, BookFormat, BookSummary, EpubChapter};
+use islands::EpubReader;
 use leptos::prelude::*;
 
 #[component]
@@ -19,11 +20,6 @@ pub fn ReaderPage(
 
     let initial_page = initial_chapter.as_ref().map(|c| c.page_index).unwrap_or(0);
     let total_pages = initial_chapter.as_ref().map(|c| c.total_pages).unwrap_or(1);
-    let initial_chapter_url = if !is_pdf {
-        format!("/api/books/{file_id}/chapter-html/{initial_page}?theme=dark&font=18")
-    } else {
-        stream_url.clone()
-    };
 
     view! {
         <html lang={lang.as_str()}>
@@ -32,6 +28,7 @@ pub fn ReaderPage(
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <title>{format!("{} • Calibre Reader", title)}</title>
                 <link rel="stylesheet" href=APP_CSS_PATH />
+                <script type="module" src=ISLANDS_BOOT_PATH></script>
                 <style>
                     {r#"
                     body {
@@ -173,184 +170,43 @@ pub fn ReaderPage(
                 </style>
             </head>
             <body>
-                <header class="reader-header">
-                    <div class="reader-title-group">
-                        <a href="/" class="btn btn-ghost" aria-label={lang.reader_back()}>
-                            <span aria-hidden="true">"← "</span>
-                            <span class="btn-reader-back-text">{lang.reader_back()}</span>
-                        </a>
-                        <div class="reader-heading">
-                            <h1 class="reader-book-title">{title}</h1>
-                            <p class="reader-book-author">{author}</p>
-                        </div>
-                    </div>
-                    <div class="reader-controls">
-                        {if !is_pdf {
-                            view! {
-                                <button type="button" id="prev-btn" class="btn btn-ghost" aria-label={lang.reader_prev()} title={lang.reader_prev()}>"←"</button>
-                                <span id="chapter-label" class="chapter-indicator">{format!("{} / {}", initial_page + 1, total_pages)}</span>
-                                <button type="button" id="next-btn" class="btn btn-ghost" aria-label={lang.reader_next()} title={lang.reader_next()}>"→"</button>
-                                <button type="button" id="theme-btn" class="btn btn-ghost" aria-label="Theme" title="Theme">"🎨"</button>
-                                <button type="button" id="zoom-out-btn" class="btn btn-ghost" aria-label="A-">"A-"</button>
-                                <button type="button" id="zoom-in-btn" class="btn btn-ghost" aria-label="A+">"A+"</button>
-                            }.into_any()
-                        } else {
-                            view! {
-                                <span class="chapter-indicator">"PDF"</span>
-                            }.into_any()
-                        }}
-                        <a href={download_url} class="btn btn-primary" download aria-label={lang.download()}>
-                            <span aria-hidden="true">"📥"</span>
-                            <span class="btn-reader-dl-text">{format!(" {}", lang.download())}</span>
-                        </a>
-                    </div>
-                </header>
-                <main class="reader-main">
-                    {if is_pdf {
-                        view! {
-                            <iframe src={stream_url} class="reader-viewer-frame" title="PDF Viewer"></iframe>
-                        }.into_any()
-                    } else {
-                        view! {
-                            <div id="epub-viewport" class="epub-viewport theme-dark">
-                                <iframe
-                                    id="epub-frame"
-                                    src={initial_chapter_url}
-                                    class="reader-viewer-frame"
-                                    title="EPUB Reader"
-                                    sandbox=""
-                                    referrerpolicy="no-referrer"
-                                ></iframe>
-                            </div>
-                        }.into_any()
-                    }}
-                </main>
-                {(!is_pdf).then(|| {
+                {if is_pdf {
                     view! {
-                        <nav class="reader-bottom-bar" aria-label="Navigation">
-                            <button type="button" id="prev-bottom-btn" class="btn btn-ghost" aria-label={lang.reader_prev()} style="min-height: 44px; padding: 0.5rem 1rem; flex: 1;">
-                                <span aria-hidden="true">"← "</span>
-                                {lang.reader_prev()}
-                            </button>
-                            <span id="chapter-label-bottom" class="chapter-indicator" style="white-space: nowrap;">{format!("{} / {}", initial_page + 1, total_pages)}</span>
-                            <button type="button" id="next-bottom-btn" class="btn btn-primary" aria-label={lang.reader_next()} style="min-height: 44px; padding: 0.5rem 1rem; flex: 1;">
-                                {lang.reader_next()}
-                                <span aria-hidden="true">" →"</span>
-                            </button>
-                        </nav>
-                    }
-                })}
-                <script>
-                    {format!(
-                        r#"
-                        (function() {{
-                            var fileId = "{}";
-                            var currentPage = {};
-                            var totalPages = {};
-                            var isPdf = {};
-                            if (isPdf) return;
-
-                            var themes = ['dark', 'sepia', 'light'];
-                            var minFont = 12, maxFont = 32, fontStep = 2;
-                            var prefs = {{ theme: 'dark', font: 18 }};
-                            try {{
-                                var saved = JSON.parse(localStorage.getItem('calibre-reader-prefs') || '{{}}');
-                                if (themes.indexOf(saved.theme) >= 0) prefs.theme = saved.theme;
-                                if (saved.font >= minFont && saved.font <= maxFont) prefs.font = saved.font;
-                            }} catch (e) {{}}
-
-                            var frame = document.getElementById('epub-frame');
-                            var viewport = document.getElementById('epub-viewport');
-                            var labels = [document.getElementById('chapter-label'), document.getElementById('chapter-label-bottom')];
-
-                            function persist() {{
-                                try {{ localStorage.setItem('calibre-reader-prefs', JSON.stringify(prefs)); }} catch (e) {{}}
-                            }}
-
-                            function chapterUrl(page) {{
-                                return '/api/books/' + fileId + '/chapter-html/' + page
-                                    + '?theme=' + prefs.theme + '&font=' + prefs.font;
-                            }}
-
-                            function showChapter(page) {{
-                                if (page < 0 || page >= totalPages) return;
-                                currentPage = page;
-                                if (frame) {{
-                                    frame.style.opacity = '0.35';
-                                    frame.src = chapterUrl(page);
-                                }}
-                                labels.forEach(function(label) {{
-                                    if (label) label.textContent = (currentPage + 1) + ' / ' + totalPages;
-                                }});
-                            }}
-
-                            function applyViewportTheme() {{
-                                if (!viewport) return;
-                                themes.forEach(function(theme) {{ viewport.classList.remove('theme-' + theme); }});
-                                viewport.classList.add('theme-' + prefs.theme);
-                            }}
-
-                            function bind(id, handler) {{
-                                var element = document.getElementById(id);
-                                if (element) element.addEventListener('click', handler);
-                            }}
-
-                            if (frame) {{
-                                frame.addEventListener('load', function() {{ frame.style.opacity = '1'; }});
-                            }}
-
-                            bind('prev-btn', function() {{ showChapter(currentPage - 1); }});
-                            bind('prev-bottom-btn', function() {{ showChapter(currentPage - 1); }});
-                            bind('next-btn', function() {{ showChapter(currentPage + 1); }});
-                            bind('next-bottom-btn', function() {{ showChapter(currentPage + 1); }});
-                            bind('theme-btn', function() {{
-                                prefs.theme = themes[(themes.indexOf(prefs.theme) + 1) % themes.length];
-                                persist();
-                                applyViewportTheme();
-                                showChapter(currentPage);
-                            }});
-                            bind('zoom-in-btn', function() {{
-                                if (prefs.font + fontStep > maxFont) return;
-                                prefs.font += fontStep;
-                                persist();
-                                showChapter(currentPage);
-                            }});
-                            bind('zoom-out-btn', function() {{
-                                if (prefs.font - fontStep < minFont) return;
-                                prefs.font -= fontStep;
-                                persist();
-                                showChapter(currentPage);
-                            }});
-
-                            window.addEventListener('keydown', function(event) {{
-                                if (event.key === 'ArrowLeft') showChapter(currentPage - 1);
-                                if (event.key === 'ArrowRight') showChapter(currentPage + 1);
-                            }});
-
-                            var touchStartX = 0, touchStartY = 0;
-                            if (viewport) {{
-                                viewport.addEventListener('touchstart', function(event) {{
-                                    if (!event.changedTouches.length) return;
-                                    touchStartX = event.changedTouches[0].clientX;
-                                    touchStartY = event.changedTouches[0].clientY;
-                                }}, {{ passive: true }});
-                                viewport.addEventListener('touchend', function(event) {{
-                                    if (!event.changedTouches.length) return;
-                                    var diffX = event.changedTouches[0].clientX - touchStartX;
-                                    var diffY = event.changedTouches[0].clientY - touchStartY;
-                                    if (Math.abs(diffX) > 50 && Math.abs(diffX) > Math.abs(diffY) * 1.5) {{
-                                        showChapter(diffX < 0 ? currentPage + 1 : currentPage - 1);
-                                    }}
-                                }}, {{ passive: true }});
-                            }}
-
-                            applyViewportTheme();
-                            if (prefs.theme !== 'dark' || prefs.font !== 18) showChapter(currentPage);
-                        }})();
-                        "#,
-                        file_id, initial_page, total_pages, is_pdf
-                    )}
-                </script>
+                        <header class="reader-header">
+                            <div class="reader-title-group">
+                                <a href="/" class="btn btn-ghost" aria-label={lang.reader_back()}>
+                                    <span aria-hidden="true">"← "</span>
+                                    <span class="btn-reader-back-text">{lang.reader_back()}</span>
+                                </a>
+                                <div class="reader-heading">
+                                    <h1 class="reader-book-title">{title.clone()}</h1>
+                                    <p class="reader-book-author">{author.clone()}</p>
+                                </div>
+                            </div>
+                            <div class="reader-controls">
+                                <span class="chapter-indicator">"PDF"</span>
+                                <a href={download_url.clone()} class="btn btn-primary" download aria-label={lang.download()}>
+                                    <span aria-hidden="true">"📥"</span>
+                                    <span class="btn-reader-dl-text">{format!(" {}", lang.download())}</span>
+                                </a>
+                            </div>
+                        </header>
+                        <main class="reader-main">
+                            <iframe src={stream_url.clone()} class="reader-viewer-frame" title="PDF Viewer"></iframe>
+                        </main>
+                    }.into_any()
+                } else {
+                    view! {
+                        <EpubReader
+                            file_id=file_id.to_string()
+                            initial_page=initial_page
+                            total_pages=total_pages
+                            title=title.clone()
+                            author=author.clone()
+                            lang=lang.island_lang()
+                        />
+                    }.into_any()
+                }}
             </body>
         </html>
     }

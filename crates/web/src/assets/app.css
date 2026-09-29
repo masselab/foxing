@@ -1260,3 +1260,8 @@ footer {
     padding-top: 2.5rem;
     border-top: 1px solid var(--md-sys-color-outline-variant);
 }
+
+leptos-island,
+leptos-children {
+    display: contents;
+}

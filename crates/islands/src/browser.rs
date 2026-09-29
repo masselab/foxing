@@ -1,4 +1,5 @@
-use web_sys::{Document, Element, HtmlDialogElement, Storage, Window};
+use wasm_bindgen::JsCast;
+use web_sys::{Document, Element, HtmlDialogElement, HtmlElement, Storage, Window};
 
 pub fn window() -> Option<Window> {
     web_sys::window()
@@ -46,4 +47,21 @@ pub fn open_modal(dialog: &HtmlDialogElement) {
 
 pub fn origin() -> Option<String> {
     window()?.location().origin().ok()
+}
+
+pub fn field_value(id: &str) -> String {
+    document()
+        .and_then(|document| document.get_element_by_id(id))
+        .and_then(|element| js_sys::Reflect::get(&element, &wasm_bindgen::JsValue::from_str("value")).ok())
+        .and_then(|value| value.as_string())
+        .unwrap_or_default()
+}
+
+pub fn focus_element(id: &str) {
+    let target = document()
+        .and_then(|document| document.get_element_by_id(id))
+        .and_then(|element| element.dyn_into::<HtmlElement>().ok());
+    if let Some(target) = target {
+        let _ = target.focus();
+    }
 }

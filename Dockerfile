@@ -1,3 +1,37 @@
+FROM rust:1.98.1-slim-bookworm AS islands
+
+WORKDIR /app
+
+ARG WASM_BINDGEN_VERSION=0.2.127
+RUN cargo install wasm-bindgen-cli --version "${WASM_BINDGEN_VERSION}" --locked
+
+COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
+COPY crates/domain/Cargo.toml crates/domain/Cargo.toml
+COPY crates/application/Cargo.toml crates/application/Cargo.toml
+COPY crates/infrastructure/Cargo.toml crates/infrastructure/Cargo.toml
+COPY crates/islands/Cargo.toml crates/islands/Cargo.toml
+COPY crates/web/Cargo.toml crates/web/Cargo.toml
+
+ENV CARGO_TARGET_DIR=/app/target/islands
+
+RUN for crate in domain application infrastructure islands web; do \
+        mkdir -p "crates/${crate}/src" && touch "crates/${crate}/src/lib.rs"; \
+    done \
+    && echo 'fn main() {}' > crates/web/src/main.rs \
+    && cargo fetch --locked \
+    && cargo build --release --locked -p islands --target wasm32-unknown-unknown --features hydrate \
+    && rm -rf crates/*/src \
+    && rm -rf target/islands/wasm32-unknown-unknown/release/.fingerprint/islands-* \
+              target/islands/wasm32-unknown-unknown/release/deps/islands-* \
+              target/islands/wasm32-unknown-unknown/release/deps/libislands-* \
+              target/islands/wasm32-unknown-unknown/release/islands.wasm
+
+COPY crates ./crates
+COPY scripts/build_islands.sh scripts/build_islands.sh
+
+RUN find crates -type f -exec touch {} + \
+    && scripts/build_islands.sh /islands-out
+
 FROM rust:1.98.1-slim-bookworm AS builder
 
 WORKDIR /app
@@ -6,9 +40,10 @@ COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY crates/domain/Cargo.toml crates/domain/Cargo.toml
 COPY crates/application/Cargo.toml crates/application/Cargo.toml
 COPY crates/infrastructure/Cargo.toml crates/infrastructure/Cargo.toml
+COPY crates/islands/Cargo.toml crates/islands/Cargo.toml
 COPY crates/web/Cargo.toml crates/web/Cargo.toml
 
-RUN for crate in domain application infrastructure web; do \
+RUN for crate in domain application infrastructure islands web; do \
         mkdir -p "crates/${crate}/src" && touch "crates/${crate}/src/lib.rs"; \
     done \
     && echo 'fn main() {}' > crates/web/src/main.rs \
@@ -18,10 +53,12 @@ RUN for crate in domain application infrastructure web; do \
     && rm -rf target/release/.fingerprint/domain-* \
               target/release/.fingerprint/application-* \
               target/release/.fingerprint/infrastructure-* \
+              target/release/.fingerprint/islands-* \
               target/release/.fingerprint/web-* \
               target/release/deps/libdomain-* \
               target/release/deps/libapplication-* \
               target/release/deps/libinfrastructure-* \
+              target/release/deps/libislands-* \
               target/release/deps/libweb-* \
               target/release/deps/web-* \
               target/release/web
@@ -45,6 +82,7 @@ RUN groupadd --system --gid 10001 calibre \
     && chown -R calibre:calibre /data
 
 COPY --from=builder /app/target/release/web /usr/local/bin/calibre-web
+COPY --from=islands /islands-out /opt/calibre/islands
 COPY --chown=root:root plugins /opt/calibre/plugins-default
 RUN chmod -R a+rX /opt/calibre/plugins-default \
     && find /opt/calibre/plugins-default -name '*.sh' -exec chmod a+x {} +
@@ -52,6 +90,7 @@ RUN chmod -R a+rX /opt/calibre/plugins-default \
 ENV DATABASE_URL="sqlite:///data/library.db?mode=rwc" \
     LIBRARY_PATH="/data/library" \
     PLUGINS_PATH="/data/plugins" \
+    ISLANDS_PATH="/opt/calibre/islands" \
     PORT="3000" \
     ALLOW_PLUGIN_UPLOAD="false" \
     IMPORT_ROOT="/import" \

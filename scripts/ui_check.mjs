@@ -4,7 +4,6 @@ const baseUrl = process.env.UI_CHECK_BASE_URL;
 const sessionCookie = process.env.UI_CHECK_SESSION;
 const readerFileId = process.env.UI_CHECK_READER_FILE_ID;
 const chromePath = process.env.UI_CHECK_CHROME ?? defaultChromePath;
-const debugPort = Number(process.env.UI_CHECK_DEBUG_PORT ?? 9333);
 
 if (!baseUrl || !sessionCookie) {
   console.error("UI_CHECK_BASE_URL and UI_CHECK_SESSION are required");
@@ -86,7 +85,7 @@ const auditInPage = `(() => {
 async function main() {
   const failures = [];
   const results = [];
-  await withChrome({ chromePath, debugPort, sessionCookie, baseUrl }, async (page) => {
+  await withChrome({ chromePath, sessionCookie, baseUrl }, async (page) => {
 
     for (const viewport of viewports) {
       await page.send("Emulation.setDeviceMetricsOverride", {

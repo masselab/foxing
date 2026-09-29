@@ -88,6 +88,10 @@ pub fn settings_from_env() -> Result<RuntimeSettings, DomainError> {
     })
 }
 
+pub fn islands_bundle_present(config: &AppConfig) -> bool {
+    config.islands_dir.join("boot.js").is_file() && config.islands_dir.join("islands_bg.wasm").is_file()
+}
+
 pub fn discover_plugins(config: &AppConfig) -> Result<PluginRegistry, DomainError> {
     let registry = PluginRegistry::new();
     for plugin in discover_external_plugins(&config.plugins_dir)? {

@@ -104,8 +104,10 @@ async fn test_reader_page_and_stream_and_chapter() {
     assert!(html.contains("reader-bottom-bar"));
     assert!(html.contains("prev-bottom-btn"));
     assert!(html.contains("next-bottom-btn"));
-    assert!(html.contains("touchstart"));
-    assert!(html.contains("touchend"));
+    assert!(html.contains("<leptos-island data-component=\"EpubReader_"));
+    assert!(html.contains(&format!("&quot;file_id&quot;:&quot;{}&quot;", book_file.id)));
+    assert!(html.contains("/islands/boot.js"));
+    assert!(!html.contains("<script>"));
 
     let stream_req = Request::builder()
         .uri(format!("/api/books/{}/stream", book_file.id))
