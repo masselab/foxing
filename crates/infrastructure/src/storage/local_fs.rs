@@ -1,10 +1,13 @@
 use async_trait::async_trait;
-use domain::{ByteStream, DomainError, FileStorage, StaticByteStream};
+use domain::{ByteStream, ContentDigest, DomainError, FileFingerprint, FileStorage, StaticByteStream};
+use sha2::{Digest, Sha256};
 use futures_util::{StreamExt, TryStreamExt};
 use std::path::{Component, Path, PathBuf};
 use tokio::fs;
 use tokio::io::AsyncWriteExt;
 use tokio_util::codec::{BytesCodec, FramedRead};
+
+const MAX_DIRECTORY_CLAIMS: usize = 1000;
 
 #[derive(Clone)]
 pub struct LocalFileStorage {
@@ -118,9 +121,20 @@ impl FileStorage for LocalFileStorage {
                 .map_err(|e| DomainError::StorageError(format!("Failed to create target directory: {e}")))?;
         }
 
-        fs::rename(&from_full, &to_full)
+        match fs::hard_link(&from_full, &to_full).await {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                return Err(DomainError::Conflict(format!(
+                    "Refusing to overwrite existing file '{to_relative_path}'"
+                )));
+            }
+            Err(error) => {
+                return Err(DomainError::StorageError(format!("Failed to move file: {error}")));
+            }
+        }
+        fs::remove_file(&from_full)
             .await
-            .map_err(|e| DomainError::StorageError(format!("Failed to move file: {e}")))?;
+            .map_err(|e| DomainError::StorageError(format!("Failed to remove moved source: {e}")))?;
 
         Ok(())
     }
@@ -135,6 +149,63 @@ impl FileStorage for LocalFileStorage {
         }
 
         Ok(())
+    }
+
+    async fn fingerprint(&self, relative_path: &str) -> Result<FileFingerprint, DomainError> {
+        let full_path = self.resolve_safe_path(relative_path)?;
+        let (hex, size_bytes) = tokio::task::spawn_blocking(move || -> Result<(String, u64), DomainError> {
+            let mut file = std::fs::File::open(&full_path)
+                .map_err(|e| DomainError::StorageError(format!("Failed to open file for hashing: {e}")))?;
+            let mut hasher = Sha256::new();
+            let size_bytes = std::io::copy(&mut file, &mut hasher)
+                .map_err(|e| DomainError::StorageError(format!("Failed to hash file: {e}")))?;
+            Ok((format!("{:x}", hasher.finalize()), size_bytes))
+        })
+        .await
+        .map_err(|e| DomainError::StorageError(format!("Hashing task failed: {e}")))??;
+        Ok(FileFingerprint {
+            digest: ContentDigest::from_hex(hex)?,
+            size_bytes,
+        })
+    }
+
+    async fn claim_unique_directory(&self, relative_base: &str) -> Result<String, DomainError> {
+        for attempt in 1..=MAX_DIRECTORY_CLAIMS {
+            let candidate = if attempt == 1 {
+                relative_base.to_string()
+            } else {
+                format!("{relative_base} ({attempt})")
+            };
+            let full_path = self.resolve_safe_path(&candidate)?;
+            if let Some(parent) = full_path.parent() {
+                fs::create_dir_all(parent).await.map_err(|e| {
+                    DomainError::StorageError(format!("Failed to create directories: {e}"))
+                })?;
+            }
+            match fs::create_dir(&full_path).await {
+                Ok(()) => return Ok(candidate),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(error) => {
+                    return Err(DomainError::StorageError(format!(
+                        "Failed to create directory '{candidate}': {error}"
+                    )));
+                }
+            }
+        }
+        Err(DomainError::Conflict(format!(
+            "No free directory name for '{relative_base}' after {MAX_DIRECTORY_CLAIMS} attempts"
+        )))
+    }
+
+    async fn remove_empty_directory(&self, relative_path: &str) -> Result<(), DomainError> {
+        let full_path = self.resolve_safe_path(relative_path)?;
+        match fs::remove_dir(&full_path).await {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(DomainError::StorageError(format!(
+                "Failed to remove directory '{relative_path}': {error}"
+            ))),
+        }
     }
 
     fn sanitize_path_component(&self, name: &str) -> Result<String, DomainError> {

@@ -160,8 +160,8 @@ async fn test_import_from_upload_db_and_zip() {
     let res_db = app.router.clone().oneshot(req_db).await.unwrap();
     assert_eq!(res_db.status(), StatusCode::CREATED);
     let db_rep: Value = serde_json::from_slice(&res_db.into_body().collect().await.unwrap().to_bytes()).unwrap();
-    assert_eq!(db_rep["books_imported"], 1);
-    assert_eq!(db_rep["authors_imported"], 1);
+    assert_eq!(db_rep["books_imported"], 0);
+    assert_eq!(db_rep["books_skipped"], 1);
 
     let mut zip_buffer = Vec::new();
     {
@@ -196,7 +196,9 @@ async fn test_import_from_upload_db_and_zip() {
     let res_zip = app.router.clone().oneshot(req_zip).await.unwrap();
     assert_eq!(res_zip.status(), StatusCode::CREATED);
     let zip_rep: Value = serde_json::from_slice(&res_zip.into_body().collect().await.unwrap().to_bytes()).unwrap();
-    assert_eq!(zip_rep["books_skipped"], 1);
+    assert_eq!(zip_rep["books_imported"], 1);
+    assert_eq!(zip_rep["files_imported"], 1);
+    assert_eq!(zip_rep["books_skipped"], 0);
 }
 
 fn path_import_request(path: &str) -> Request<Body> {

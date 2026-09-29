@@ -1,3 +1,4 @@
+pub mod catalog;
 pub mod email;
 pub mod entities;
 pub mod errors;
@@ -10,6 +11,7 @@ pub mod auth;
 pub mod delivery;
 pub mod import;
 
+pub use catalog::*;
 pub use email::EmailAddress;
 pub use entities::*;
 pub use errors::*;

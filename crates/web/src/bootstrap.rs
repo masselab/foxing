@@ -14,6 +14,7 @@ use application::{
     UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
+    LibraryUnitOfWork,
     AuthorRepository, BookFileRepository, BookRepository, DeviceDeliveryService, DeviceRepository,
     FileStorage, PluginConfigRepository, SessionRepository, SessionTokenService,
     SmtpConfigRepository, SmtpTester, UserRepository,
@@ -28,7 +29,7 @@ use infrastructure::plugins::FsPluginInstaller;
 use infrastructure::reader::EpubContentReader;
 use infrastructure::sqlite::{
     SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository, SqliteDeviceRepository,
-    SqlitePluginConfigRepository, SqliteSessionRepository, SqliteSmtpConfigRepository,
+    SqliteLibraryUnitOfWork, SqlitePluginConfigRepository, SqliteSessionRepository, SqliteSmtpConfigRepository,
     SqliteUserRepository,
 };
 use infrastructure::storage::LocalFileStorage;
@@ -76,6 +77,8 @@ pub fn build_app_state(
         Arc::new(SqliteSessionRepository::new(pool.clone())) as Arc<dyn SessionRepository>;
     let session_tokens = Arc::new(RandomSessionTokenService::new()) as Arc<dyn SessionTokenService>;
 
+    let library_catalog =
+        Arc::new(SqliteLibraryUnitOfWork::new(pool.clone())) as Arc<dyn LibraryUnitOfWork>;
     let plugin_registry = Arc::new(plugin_registry);
 
     let mut extractor_registry = MetadataExtractorRegistry::new();
@@ -85,8 +88,7 @@ pub fn build_app_state(
 
     let upload_use_case = Arc::new(
         UploadBookUseCase::new(
-            author_repo.clone(),
-            book_repo.clone(),
+            library_catalog.clone(),
             file_repo.clone(),
             file_storage.clone(),
             extractor_service,
@@ -121,6 +123,7 @@ pub fn build_app_state(
 
     let plugin_installer = Arc::new(FsPluginInstaller::new(&config.plugins_dir));
     let calibre_importer = Arc::new(SqliteCalibreImporter::new(
+        library_catalog.clone(),
         author_repo.clone(),
         book_repo.clone(),
         file_repo.clone(),

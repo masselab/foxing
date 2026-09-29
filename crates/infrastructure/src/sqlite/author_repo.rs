@@ -47,6 +47,21 @@ impl AuthorRepository for SqliteAuthorRepository {
         Ok(author)
     }
 
+    async fn find_by_name(&self, name: &str) -> Result<Option<Author>, DomainError> {
+        let row = sqlx::query("SELECT id, name FROM authors WHERE name = ?")
+            .bind(name.trim())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        row.map(|r| {
+            let id_str: String = r.get("id");
+            let id = Uuid::parse_str(&id_str)
+                .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID in database: {e}")))?;
+            Ok(Author { id, name: r.get("name") })
+        })
+        .transpose()
+    }
+
     async fn get_by_id(&self, id: Uuid) -> Result<Option<Author>, DomainError> {
         let row = sqlx::query("SELECT id, name FROM authors WHERE id = ?")
             .bind(id.to_string())

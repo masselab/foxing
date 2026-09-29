@@ -41,6 +41,10 @@ impl BookFileRepository for MockBookFileRepo {
         Ok(files.values().filter(|f| f.book_id == book_id).cloned().collect())
     }
 
+    async fn find_by_digest(&self, _digest: &domain::ContentDigest) -> Result<Option<BookFile>, DomainError> {
+        Ok(None)
+    }
+
     async fn delete(&self, id: Uuid) -> Result<(), DomainError> {
         let mut files = self.files.lock().unwrap();
         files.remove(&id);
@@ -66,6 +70,18 @@ impl FileStorage for MockFileStorage {
     }
 
     async fn move_file(&self, _from: &str, _to: &str) -> Result<(), DomainError> {
+        Ok(())
+    }
+
+    async fn fingerprint(&self, relative_path: &str) -> Result<domain::FileFingerprint, DomainError> {
+        Err(DomainError::StorageError(format!("fingerprint not supported for '{relative_path}'")))
+    }
+
+    async fn claim_unique_directory(&self, relative_base: &str) -> Result<String, DomainError> {
+        Ok(relative_base.to_string())
+    }
+
+    async fn remove_empty_directory(&self, _relative_path: &str) -> Result<(), DomainError> {
         Ok(())
     }
 
