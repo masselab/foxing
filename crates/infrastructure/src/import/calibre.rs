@@ -2,7 +2,7 @@ use crate::archive::{extract_bounded, open_bounded, ArchiveLimits};
 use crate::text::html_to_plain_text;
 use async_trait::async_trait;
 use domain::{
-    AuthorRepository, Book, BookFile, BookFileRepository, BookFormat,
+    AuthorRepository, BookFileRepository, BookFormat, BookRegistration, LibraryUnitOfWork, NewBookFile,
     BookRepository, CalibreImportReport, CalibreLibraryImporter, DomainError, FileStorage,
 };
 use sqlx::Row;
@@ -35,24 +35,194 @@ fn extract_calibre_archive(archive_bytes: Vec<u8>, target_dir: &Path) -> Result<
 }
 
 pub struct SqliteCalibreImporter {
+    catalog: Arc<dyn LibraryUnitOfWork>,
     author_repo: Arc<dyn AuthorRepository>,
     book_repo: Arc<dyn BookRepository>,
     book_file_repo: Arc<dyn BookFileRepository>,
     file_storage: Arc<dyn FileStorage>,
 }
 
+struct CalibreBookRow {
+    calibre_id: i64,
+    title: String,
+    relative_dir: String,
+    author_name: String,
+    description: Option<String>,
+}
+
+enum BookOutcome {
+    Imported { author_name: String, files: usize },
+    Skipped(Option<String>),
+}
+
 impl SqliteCalibreImporter {
     pub fn new(
+        catalog: Arc<dyn LibraryUnitOfWork>,
         author_repo: Arc<dyn AuthorRepository>,
         book_repo: Arc<dyn BookRepository>,
         book_file_repo: Arc<dyn BookFileRepository>,
         file_storage: Arc<dyn FileStorage>,
     ) -> Self {
         Self {
+            catalog,
             author_repo,
             book_repo,
             book_file_repo,
             file_storage,
+        }
+    }
+
+    async fn is_already_imported(&self, row: &CalibreBookRow) -> Result<bool, DomainError> {
+        match self.author_repo.find_by_name(&row.author_name).await? {
+            Some(author) => Ok(self
+                .book_repo
+                .find_by_title_and_author(&row.title, author.id)
+                .await?
+                .is_some()),
+            None => Ok(false),
+        }
+    }
+
+    async fn stage_files(
+        &self,
+        pool: &sqlx::SqlitePool,
+        row: &CalibreBookRow,
+        source_dir: &Path,
+        book_dir: &str,
+        title_file: &str,
+        staged: &mut Vec<String>,
+    ) -> Result<Vec<NewBookFile>, DomainError> {
+        let data_rows = sqlx::query("SELECT format, name FROM data WHERE book = ? ORDER BY id ASC")
+            .bind(row.calibre_id)
+            .fetch_all(pool)
+            .await
+            .map_err(|e| DomainError::RepositoryError(format!("Cannot list formats: {e}")))?;
+
+        let mut files = Vec::new();
+        for data_row in data_rows {
+            let format_name: String = data_row.get("format");
+            let data_name: String = data_row.get("name");
+            let Ok(format) = BookFormat::from_extension(&format_name) else {
+                continue;
+            };
+            let candidates = [
+                source_dir.join(format!("{data_name}.{}", format.extension())),
+                source_dir.join(format!("{data_name}.{}", format_name.to_uppercase())),
+            ];
+            let Some(source) = candidates.into_iter().find(|c| c.is_file()) else {
+                continue;
+            };
+            let bytes = tokio::fs::read(&source).await.map_err(|e| {
+                DomainError::StorageError(format!("Cannot read '{}': {e}", source.display()))
+            })?;
+            if bytes.is_empty() {
+                continue;
+            }
+            let target = format!("{book_dir}/{title_file}.{}", format.extension());
+            self.file_storage.save_bytes(&target, &bytes).await?;
+            staged.push(target.clone());
+            let fingerprint = self.file_storage.fingerprint(&target).await?;
+            if self.book_file_repo.find_by_digest(&fingerprint.digest).await?.is_some() {
+                continue;
+            }
+            files.push(NewBookFile {
+                format,
+                file_path: target,
+                size_bytes: fingerprint.size_bytes,
+                digest: fingerprint.digest,
+            });
+        }
+        Ok(files)
+    }
+
+    async fn stage_cover(&self, source_dir: &Path, book_dir: &str, staged: &mut Vec<String>) -> Result<Option<String>, DomainError> {
+        for extension in ["jpg", "jpeg", "png"] {
+            let candidate = source_dir.join(format!("cover.{extension}"));
+            if !candidate.is_file() {
+                continue;
+            }
+            let bytes = tokio::fs::read(&candidate).await.map_err(|e| {
+                DomainError::StorageError(format!("Cannot read cover '{}': {e}", candidate.display()))
+            })?;
+            let target = format!("{book_dir}/cover.{extension}");
+            self.file_storage.save_bytes(&target, &bytes).await?;
+            staged.push(target.clone());
+            return Ok(Some(target));
+        }
+        Ok(None)
+    }
+
+    async fn import_book(
+        &self,
+        pool: &sqlx::SqlitePool,
+        library_dir: &Path,
+        row: CalibreBookRow,
+    ) -> Result<BookOutcome, DomainError> {
+        if self.is_already_imported(&row).await? {
+            return Ok(BookOutcome::Skipped(None));
+        }
+        let author_dir = self.file_storage.sanitize_path_component(&row.author_name)?;
+        let title_file = self.file_storage.sanitize_path_component(&row.title)?;
+        let book_dir = self
+            .file_storage
+            .claim_unique_directory(&format!("library/{author_dir}/{title_file}"))
+            .await?;
+        let source_dir = library_dir.join(&row.relative_dir);
+
+        let mut staged = Vec::new();
+        let outcome = self
+            .register_staged_book(pool, &row, &source_dir, &book_dir, &title_file, &mut staged)
+            .await;
+        if !matches!(outcome, Ok(BookOutcome::Imported { .. })) {
+            self.discard(staged, &book_dir).await;
+        }
+        outcome
+    }
+
+    async fn register_staged_book(
+        &self,
+        pool: &sqlx::SqlitePool,
+        row: &CalibreBookRow,
+        source_dir: &Path,
+        book_dir: &str,
+        title_file: &str,
+        staged: &mut Vec<String>,
+    ) -> Result<BookOutcome, DomainError> {
+        let files = self
+            .stage_files(pool, row, source_dir, book_dir, title_file, staged)
+            .await?;
+        if files.is_empty() {
+            return Ok(BookOutcome::Skipped(Some(format!(
+                "Book ID {} ('{}'): no importable EPUB/PDF file (missing or already in library)",
+                row.calibre_id, row.title
+            ))));
+        }
+        let cover_path = self.stage_cover(source_dir, book_dir, staged).await?;
+        let file_count = files.len();
+        let registered = self
+            .catalog
+            .register_book(BookRegistration {
+                author_name: row.author_name.clone(),
+                title: row.title.clone(),
+                description: row.description.clone(),
+                cover_path,
+                files,
+            })
+            .await?;
+        Ok(BookOutcome::Imported {
+            author_name: registered.author.name,
+            files: file_count,
+        })
+    }
+
+    async fn discard(&self, staged: Vec<String>, book_dir: &str) {
+        for path in staged.into_iter().rev() {
+            if let Err(error) = self.file_storage.delete_file(&path).await {
+                tracing::warn!("Import rollback could not delete '{path}': {error}");
+            }
+        }
+        if let Err(error) = self.file_storage.remove_empty_directory(book_dir).await {
+            tracing::warn!("Import rollback could not remove '{book_dir}': {error}");
         }
     }
 }
@@ -107,7 +277,7 @@ impl CalibreLibraryImporter for SqliteCalibreImporter {
             })?;
 
         let mut report = CalibreImportReport::default();
-        let mut imported_author_ids = HashSet::new();
+        let mut imported_authors = HashSet::new();
 
         let book_rows = sqlx::query(
             r#"
@@ -143,220 +313,49 @@ impl CalibreLibraryImporter for SqliteCalibreImporter {
         for b_row in book_rows {
             let calibre_id: i64 = b_row.get("id");
             let title: String = b_row.get("title");
-            let book_path: String = b_row.get("path");
-            let author_names: Option<String> = b_row.try_get("author_names").ok().flatten();
-            let comment_text: Option<String> = b_row.try_get("comment_text").ok().flatten();
-
             let trimmed_title = title.trim().to_string();
             if trimmed_title.is_empty() {
+                report.errors.push(format!("Book ID {calibre_id}: empty title"));
+                report.books_skipped += 1;
+                continue;
+            }
+            let author_names: Option<String> = b_row.get("author_names");
+            let Some(author_name) = author_names.map(|a| a.trim().to_string()).filter(|a| !a.is_empty()) else {
                 report
                     .errors
-                    .push(format!("Book ID {calibre_id}: empty title"));
+                    .push(format!("Book ID {calibre_id} ('{trimmed_title}'): missing or empty author"));
                 report.books_skipped += 1;
                 continue;
-            }
+            };
+            let comment_text: Option<String> = b_row.get("comment_text");
+            let row = CalibreBookRow {
+                calibre_id,
+                title: trimmed_title.clone(),
+                relative_dir: b_row.get("path"),
+                author_name,
+                description: comment_text.map(|c| html_to_plain_text(&c)).filter(|c| !c.is_empty()),
+            };
 
-            let author_name = match author_names {
-                Some(ref a) if !a.trim().is_empty() => a.trim().to_string(),
-                _ => {
+            match self.import_book(&pool, &library_dir, row).await {
+                Ok(BookOutcome::Imported { author_name, files }) => {
+                    report.books_imported += 1;
+                    report.files_imported += files;
+                    imported_authors.insert(author_name);
+                }
+                Ok(BookOutcome::Skipped(reason)) => {
+                    report.books_skipped += 1;
+                    report.errors.extend(reason);
+                }
+                Err(error) => {
+                    report.books_skipped += 1;
                     report
                         .errors
-                        .push(format!("Book ID {calibre_id} ('{trimmed_title}'): missing or empty author"));
-                    report.books_skipped += 1;
-                    continue;
-                }
-            };
-
-            let author = match self.author_repo.get_or_create(&author_name).await {
-                Ok(a) => a,
-                Err(e) => {
-                    report.errors.push(format!(
-                        "Book ID {calibre_id} ('{trimmed_title}'): author error '{author_name}': {e}"
-                    ));
-                    report.books_skipped += 1;
-                    continue;
-                }
-            };
-
-            let existing = match self
-                .book_repo
-                .find_by_title_and_author(&trimmed_title, author.id)
-                .await
-            {
-                Ok(b) => b,
-                Err(e) => {
-                    report.errors.push(format!(
-                        "Book ID {calibre_id} ('{trimmed_title}'): lookup error: {e}"
-                    ));
-                    report.books_skipped += 1;
-                    continue;
-                }
-            };
-
-            if existing.is_some() {
-                report.books_skipped += 1;
-                continue;
-            }
-
-            let sanitized_author = match self.file_storage.sanitize_path_component(&author.name) {
-                Ok(s) => s,
-                Err(e) => {
-                    report.errors.push(format!(
-                        "Book ID {calibre_id} ('{trimmed_title}'): author path sanitization error: {e}"
-                    ));
-                    report.books_skipped += 1;
-                    continue;
-                }
-            };
-
-            let sanitized_title = match self.file_storage.sanitize_path_component(&trimmed_title) {
-                Ok(s) => s,
-                Err(e) => {
-                    report.errors.push(format!(
-                        "Book ID {calibre_id} ('{trimmed_title}'): title path sanitization error: {e}"
-                    ));
-                    report.books_skipped += 1;
-                    continue;
-                }
-            };
-
-            let calibre_book_dir = library_dir.join(&book_path);
-            let mut cover_path = None;
-            let possible_covers = ["cover.jpg", "cover.jpeg", "cover.png"];
-            for cover_filename in &possible_covers {
-                let candidate = calibre_book_dir.join(cover_filename);
-                if candidate.exists() && candidate.is_file() {
-                    if let Ok(cover_bytes) = tokio::fs::read(&candidate).await {
-                        let ext = candidate
-                            .extension()
-                            .and_then(|e| e.to_str())
-                            .unwrap_or("jpg");
-                        let target_cover_rel = format!(
-                            "library/{sanitized_author}/{sanitized_title}/cover.{ext}"
-                        );
-                        if self
-                            .file_storage
-                            .save_bytes(&target_cover_rel, &cover_bytes)
-                            .await
-                            .is_ok()
-                        {
-                            cover_path = Some(target_cover_rel);
-                            break;
-                        }
-                    }
+                        .push(format!("Book ID {calibre_id} ('{trimmed_title}'): {error}"));
                 }
             }
-
-            let description = comment_text
-                .map(|c| html_to_plain_text(&c))
-                .filter(|c| !c.is_empty());
-
-            let book = match Book::new(&trimmed_title, author.id, description, cover_path) {
-                Ok(b) => b,
-                Err(e) => {
-                    report.errors.push(format!(
-                        "Book ID {calibre_id} ('{trimmed_title}'): book creation error: {e}"
-                    ));
-                    report.books_skipped += 1;
-                    continue;
-                }
-            };
-
-            if let Err(e) = self.book_repo.insert(&book).await {
-                report.errors.push(format!(
-                    "Book ID {calibre_id} ('{trimmed_title}'): book insert error: {e}"
-                ));
-                report.books_skipped += 1;
-                continue;
-            }
-
-            let data_rows = sqlx::query(
-                "SELECT id, format, name, uncompressed_size FROM data WHERE book = ? ORDER BY id ASC",
-            )
-            .bind(calibre_id)
-            .fetch_all(&pool)
-            .await
-            .unwrap_or_default();
-
-            for d_row in data_rows {
-                let format_str: String = d_row.get("format");
-                let data_name: String = d_row.get("name");
-                let uncompressed_size: i64 = d_row.try_get("uncompressed_size").unwrap_or(0);
-
-                let book_format = match BookFormat::from_extension(&format_str) {
-                    Ok(fmt) => fmt,
-                    Err(_) => continue,
-                };
-
-                let ext = book_format.extension();
-                let candidate_lower = calibre_book_dir.join(format!("{data_name}.{ext}"));
-                let candidate_upper =
-                    calibre_book_dir.join(format!("{data_name}.{}", format_str.to_uppercase()));
-
-                let candidate_file = if candidate_lower.exists() && candidate_lower.is_file() {
-                    Some(candidate_lower)
-                } else if candidate_upper.exists() && candidate_upper.is_file() {
-                    Some(candidate_upper)
-                } else {
-                    None
-                };
-
-                if let Some(src) = candidate_file {
-                    match tokio::fs::read(&src).await {
-                        Ok(file_bytes) => {
-                            let size_bytes = if file_bytes.is_empty() {
-                                uncompressed_size.max(0) as u64
-                            } else {
-                                file_bytes.len() as u64
-                            };
-                            if size_bytes == 0 {
-                                continue;
-                            }
-                            let target_file_rel = format!(
-                                "library/{sanitized_author}/{sanitized_title}/{sanitized_title}.{ext}"
-                            );
-                            if let Err(e) = self
-                                .file_storage
-                                .save_bytes(&target_file_rel, &file_bytes)
-                                .await
-                            {
-                                report.errors.push(format!(
-                                    "Book ID {calibre_id} ('{trimmed_title}'): failed to save file: {e}"
-                                ));
-                                continue;
-                            }
-                            match BookFile::new(book.id, book_format, target_file_rel, size_bytes) {
-                                Ok(bf) => {
-                                    if let Err(e) = self.book_file_repo.insert(&bf).await {
-                                        report.errors.push(format!(
-                                            "Book ID {calibre_id} ('{trimmed_title}'): failed to insert book file: {e}"
-                                        ));
-                                    } else {
-                                        report.files_imported += 1;
-                                    }
-                                }
-                                Err(e) => {
-                                    report.errors.push(format!(
-                                        "Book ID {calibre_id} ('{trimmed_title}'): invalid book file entity: {e}"
-                                    ));
-                                }
-                            }
-                        }
-                        Err(e) => {
-                            report.errors.push(format!(
-                                "Book ID {calibre_id} ('{trimmed_title}'): failed to read file {}: {e}",
-                                src.display()
-                            ));
-                        }
-                    }
-                }
-            }
-
-            report.books_imported += 1;
-            imported_author_ids.insert(author.id);
         }
 
-        report.authors_imported = imported_author_ids.len();
+        report.authors_imported = imported_authors.len();
         Ok(report)
     }
 

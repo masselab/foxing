@@ -90,7 +90,7 @@ pub async fn upload_book(
 
     let summary = state
         .upload_use_case
-        .execute(format, byte_stream, Some(filename))
+        .execute(format, byte_stream)
         .await?;
 
     let is_browser_form = prefers_html(&headers);

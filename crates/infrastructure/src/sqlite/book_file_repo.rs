@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use domain::{BookFile, BookFileRepository, BookFormat, DomainError};
+use domain::{ContentDigest, BookFile, BookFileRepository, BookFormat, DomainError};
 use sqlx::{Row, SqlitePool};
 use uuid::Uuid;
 
@@ -103,6 +103,23 @@ impl BookFileRepository for SqliteBookFileRepository {
         }
 
         Ok(files)
+    }
+
+    async fn find_by_digest(&self, digest: &ContentDigest) -> Result<Option<BookFile>, DomainError> {
+        let row = sqlx::query("SELECT id FROM book_files WHERE content_sha256 = ?")
+            .bind(digest.as_str())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        match row {
+            Some(r) => {
+                let id_str: String = r.get("id");
+                let id = Uuid::parse_str(&id_str)
+                    .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID: {e}")))?;
+                self.get_by_id(id).await
+            }
+            None => Ok(None),
+        }
     }
 
     async fn update_size(&self, id: Uuid, size_bytes: u64) -> Result<(), DomainError> {

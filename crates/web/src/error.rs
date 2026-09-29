@@ -32,6 +32,7 @@ impl IntoResponse for AppError {
             DomainError::ExtractionError(msg) => (StatusCode::UNPROCESSABLE_ENTITY, msg),
             DomainError::DrmError(msg) => (StatusCode::UNPROCESSABLE_ENTITY, msg),
             DomainError::DeliveryError(msg) => (StatusCode::BAD_GATEWAY, msg),
+            DomainError::Conflict(msg) => (StatusCode::CONFLICT, msg),
             server_fault @ (DomainError::RepositoryError(_)
             | DomainError::StorageError(_)
             | DomainError::Internal(_)) => {

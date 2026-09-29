@@ -1,6 +1,7 @@
-use domain::{BookFormat, BookRepository, CalibreLibraryImporter};
+use domain::{AuthorRepository, BookFormat, BookRepository, CalibreLibraryImporter};
 use infrastructure::import::SqliteCalibreImporter;
 use infrastructure::sqlite::{
+    SqliteLibraryUnitOfWork,
     init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
 };
 use infrastructure::storage::LocalFileStorage;
@@ -124,6 +125,7 @@ async fn test_calibre_import_from_path_and_idempotency() {
     std::fs::write(book2_dir.join("Clean Code.pdf"), b"dummy pdf content").unwrap();
 
     let importer = SqliteCalibreImporter::new(
+        Arc::new(SqliteLibraryUnitOfWork::new(app_pool.clone())),
         author_repo.clone(),
         book_repo.clone(),
         file_repo.clone(),
@@ -207,6 +209,7 @@ async fn test_calibre_import_from_archive() {
     }
 
     let importer = SqliteCalibreImporter::new(
+        Arc::new(SqliteLibraryUnitOfWork::new(app_pool.clone())),
         author_repo.clone(),
         book_repo.clone(),
         file_repo.clone(),
@@ -260,6 +263,7 @@ async fn test_calibre_import_from_db_file() {
     let db_bytes = std::fs::read(&calibre_db_path).unwrap();
 
     let importer = SqliteCalibreImporter::new(
+        Arc::new(SqliteLibraryUnitOfWork::new(app_pool.clone())),
         author_repo.clone(),
         book_repo.clone(),
         file_repo.clone(),
@@ -268,15 +272,14 @@ async fn test_calibre_import_from_db_file() {
 
     let report = importer.import_from_db_file(&db_bytes).await.unwrap();
 
-    assert_eq!(report.books_imported, 1);
-    assert_eq!(report.authors_imported, 1);
+    assert_eq!(report.books_imported, 0);
+    assert_eq!(report.authors_imported, 0);
     assert_eq!(report.files_imported, 0);
-    assert_eq!(report.books_skipped, 0);
+    assert_eq!(report.books_skipped, 1);
+    assert!(report.errors[0].contains("no importable EPUB/PDF file"), "{:?}", report.errors);
 
-    let summaries = book_repo.list_summaries().await.unwrap();
-    assert_eq!(summaries.len(), 1);
-    assert_eq!(summaries[0].title, "Dracula");
-    assert_eq!(summaries[0].author_name, "Bram Stoker");
-    assert_eq!(summaries[0].description.as_deref(), Some("Gothic horror novel"));
+    assert!(book_repo.list_summaries().await.unwrap().is_empty());
+    assert!(author_repo.list_all().await.unwrap().is_empty());
+    assert_eq!(std::fs::read_dir(app_storage_dir.path().join("library/Bram Stoker")).unwrap().count(), 0);
 }
 

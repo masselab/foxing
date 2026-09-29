@@ -1,0 +1,61 @@
+use crate::entities::{Author, Book, BookFile, BookFormat};
+use crate::errors::DomainError;
+use async_trait::async_trait;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContentDigest(String);
+
+impl ContentDigest {
+    pub fn from_hex(raw: impl Into<String>) -> Result<Self, DomainError> {
+        let raw = raw.into();
+        let is_sha256_hex = raw.len() == 64 && raw.chars().all(|c| c.is_ascii_hexdigit());
+        if !is_sha256_hex {
+            return Err(DomainError::ValidationError(format!(
+                "Content digest must be 64 hexadecimal characters, got '{raw}'"
+            )));
+        }
+        Ok(Self(raw.to_ascii_lowercase()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileFingerprint {
+    pub digest: ContentDigest,
+    pub size_bytes: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewBookFile {
+    pub format: BookFormat,
+    pub file_path: String,
+    pub size_bytes: u64,
+    pub digest: ContentDigest,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BookRegistration {
+    pub author_name: String,
+    pub title: String,
+    pub description: Option<String>,
+    pub cover_path: Option<String>,
+    pub files: Vec<NewBookFile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegisteredBook {
+    pub author: Author,
+    pub book: Book,
+    pub files: Vec<BookFile>,
+}
+
+#[async_trait]
+pub trait LibraryUnitOfWork: Send + Sync {
+    async fn register_book(
+        &self,
+        registration: BookRegistration,
+    ) -> Result<RegisteredBook, DomainError>;
+}

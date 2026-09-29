@@ -1,6 +1,7 @@
 use crate::entities::{
     Author, Book, BookFile, BookFormat, BookSortOrder, BookSummary, Device, SmtpConfig, User,
 };
+use crate::catalog::ContentDigest;
 use crate::errors::DomainError;
 use async_trait::async_trait;
 use uuid::Uuid;
@@ -8,6 +9,7 @@ use uuid::Uuid;
 #[async_trait]
 pub trait AuthorRepository: Send + Sync {
     async fn get_or_create(&self, name: &str) -> Result<Author, DomainError>;
+    async fn find_by_name(&self, name: &str) -> Result<Option<Author>, DomainError>;
     async fn get_by_id(&self, id: Uuid) -> Result<Option<Author>, DomainError>;
     async fn list_all(&self) -> Result<Vec<Author>, DomainError>;
 }
@@ -34,6 +36,7 @@ pub trait BookFileRepository: Send + Sync {
     async fn insert(&self, file: &BookFile) -> Result<(), DomainError>;
     async fn get_by_id(&self, id: Uuid) -> Result<Option<BookFile>, DomainError>;
     async fn get_by_book_id(&self, book_id: Uuid) -> Result<Vec<BookFile>, DomainError>;
+    async fn find_by_digest(&self, digest: &ContentDigest) -> Result<Option<BookFile>, DomainError>;
     async fn update_size(&self, id: Uuid, size_bytes: u64) -> Result<(), DomainError>;
     async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
 }
