@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 use futures_util::{StreamExt, TryStreamExt};
 use std::path::{Component, Path, PathBuf};
 use tokio::fs;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio_util::codec::{BytesCodec, FramedRead};
 
 const MAX_DIRECTORY_CLAIMS: usize = 1000;
@@ -108,6 +108,26 @@ impl FileStorage for LocalFileStorage {
             .map_ok(|bytes_mut| bytes_mut.freeze())
             .boxed();
 
+        Ok(stream)
+    }
+
+    async fn get_file_range_stream(
+        &self,
+        relative_path: &str,
+        start: u64,
+        length: u64,
+    ) -> Result<StaticByteStream, DomainError> {
+        let full_path = self.resolve_safe_path(relative_path)?;
+        let mut file = fs::File::open(&full_path).await.map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => DomainError::NotFound(format!("File not found: {relative_path}")),
+            _ => DomainError::StorageError(format!("Failed to open file: {e}")),
+        })?;
+        file.seek(std::io::SeekFrom::Start(start))
+            .await
+            .map_err(|e| DomainError::StorageError(format!("Failed to seek file: {e}")))?;
+        let stream: StaticByteStream = FramedRead::new(file.take(length), BytesCodec::new())
+            .map_ok(|bytes_mut| bytes_mut.freeze())
+            .boxed();
         Ok(stream)
     }
 

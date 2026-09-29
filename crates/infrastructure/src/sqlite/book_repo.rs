@@ -1,6 +1,8 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use domain::{Book, BookFormat, BookRepository, BookSortOrder, BookSummary, DomainError};
+use domain::{
+    Book, BookFormat, BookPage, BookRepository, BookSortOrder, BookSummary, DomainError, PageRequest,
+};
 use sqlx::{Row, SqlitePool};
 use uuid::Uuid;
 
@@ -84,67 +86,69 @@ impl BookRepository for SqliteBookRepository {
         format: Option<BookFormat>,
         sort: BookSortOrder,
     ) -> Result<Vec<BookSummary>, DomainError> {
-        let mut where_clauses = Vec::new();
-        let mut bindings: Vec<String> = Vec::new();
+        let filter = CatalogFilter::new(query, format);
+        let sql = format!("{SUMMARY_SELECT} {} GROUP BY b.id ORDER BY {}", filter.where_sql(), order_sql(sort));
+        let rows = filter
+            .bind_all(sqlx::query(&sql))
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        map_summary_rows(rows)
+    }
 
-        if let Some(q) = query.filter(|s| !s.trim().is_empty()) {
-            where_clauses.push("(b.title LIKE ? OR a.name LIKE ?)");
-            let pattern = format!("%{}%", q.trim());
-            bindings.push(pattern.clone());
-            bindings.push(pattern);
-        }
-
-        if let Some(fmt) = format {
-            where_clauses.push(
-                "EXISTS (SELECT 1 FROM book_files bf WHERE bf.book_id = b.id AND bf.format = ?)",
-            );
-            bindings.push(fmt.extension().to_string());
-        }
-
-        let where_sql = if where_clauses.is_empty() {
-            String::new()
-        } else {
-            format!("WHERE {}", where_clauses.join(" AND "))
-        };
-
-        let order_sql = match sort {
-            BookSortOrder::Recent => "b.created_at DESC",
-            BookSortOrder::TitleAsc => "b.title COLLATE NOCASE ASC",
-            BookSortOrder::TitleDesc => "b.title COLLATE NOCASE DESC",
-            BookSortOrder::AuthorAsc => "a.name COLLATE NOCASE ASC",
-        };
-
-        let sql = format!(
-            r#"
-            SELECT 
-                b.id as book_id,
-                b.title as book_title,
-                b.description as book_description,
-                b.cover_path as book_cover_path,
-                b.created_at as book_created_at,
-                a.name as author_name,
-                COALESCE(GROUP_CONCAT(f.format, ','), '') as formats_concat,
-                COALESCE(GROUP_CONCAT(f.id, ','), '') as file_ids_concat
-            FROM books b
-            JOIN authors a ON b.author_id = a.id
-            LEFT JOIN book_files f ON b.id = f.book_id
-            {where_sql}
-            GROUP BY b.id
-            ORDER BY {order_sql}
-            "#
+    async fn search_page(
+        &self,
+        query: Option<&str>,
+        format: Option<BookFormat>,
+        sort: BookSortOrder,
+        page: PageRequest,
+    ) -> Result<BookPage, DomainError> {
+        let filter = CatalogFilter::new(query, format);
+        let count_sql = format!(
+            "SELECT COUNT(*) AS total FROM books b JOIN authors a ON b.author_id = a.id {}",
+            filter.where_sql()
         );
+        let total: i64 = filter
+            .bind_all(sqlx::query(&count_sql))
+            .fetch_one(&self.pool)
+            .await
+            .map_err(|e| DomainError::RepositoryError(e.to_string()))?
+            .get("total");
 
-        let mut query_builder = sqlx::query(&sql);
-        for bind in &bindings {
-            query_builder = query_builder.bind(bind);
-        }
-
-        let rows = query_builder
+        let page_sql = format!(
+            "{SUMMARY_SELECT} {} GROUP BY b.id ORDER BY {}, b.id LIMIT ? OFFSET ?",
+            filter.where_sql(),
+            order_sql(sort)
+        );
+        let offset = i64::try_from(page.offset())
+            .map_err(|_| DomainError::ValidationError("Page offset is too large".to_string()))?;
+        let rows = filter
+            .bind_all(sqlx::query(&page_sql))
+            .bind(i64::from(page.per_page()))
+            .bind(offset)
             .fetch_all(&self.pool)
             .await
             .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
 
-        map_summary_rows(rows)
+        Ok(BookPage {
+            items: map_summary_rows(rows)?,
+            total: u64::try_from(total)
+                .map_err(|_| DomainError::RepositoryError("Negative book count".to_string()))?,
+            page: page.page(),
+            per_page: page.per_page(),
+        })
+    }
+
+    async fn find_summary_by_file_id(&self, file_id: Uuid) -> Result<Option<BookSummary>, DomainError> {
+        let sql = format!(
+            "{SUMMARY_SELECT} WHERE b.id = (SELECT book_id FROM book_files WHERE id = ?) GROUP BY b.id"
+        );
+        let rows = sqlx::query(&sql)
+            .bind(file_id.to_string())
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        Ok(map_summary_rows(rows)?.into_iter().next())
     }
 
     async fn update(&self, book: &Book) -> Result<(), DomainError> {
@@ -214,6 +218,80 @@ impl BookRepository for SqliteBookRepository {
         })
         .transpose()
     }
+}
+
+const SUMMARY_SELECT: &str = "SELECT \
+        b.id AS book_id, \
+        b.title AS book_title, \
+        b.description AS book_description, \
+        b.cover_path AS book_cover_path, \
+        b.created_at AS book_created_at, \
+        a.name AS author_name, \
+        COALESCE(GROUP_CONCAT(f.format, ','), '') AS formats_concat, \
+        COALESCE(GROUP_CONCAT(f.id, ','), '') AS file_ids_concat \
+    FROM books b \
+    JOIN authors a ON b.author_id = a.id \
+    LEFT JOIN book_files f ON b.id = f.book_id";
+
+struct CatalogFilter {
+    clauses: Vec<&'static str>,
+    bindings: Vec<String>,
+}
+
+impl CatalogFilter {
+    fn new(query: Option<&str>, format: Option<BookFormat>) -> Self {
+        let mut clauses = Vec::new();
+        let mut bindings = Vec::new();
+        if let Some(q) = query.map(str::trim).filter(|q| !q.is_empty()) {
+            clauses.push("(b.title LIKE ? ESCAPE '\\' OR a.name LIKE ? ESCAPE '\\')");
+            let pattern = format!("%{}%", escape_like(q));
+            bindings.push(pattern.clone());
+            bindings.push(pattern);
+        }
+        if let Some(fmt) = format {
+            clauses.push("EXISTS (SELECT 1 FROM book_files bf WHERE bf.book_id = b.id AND bf.format = ?)");
+            bindings.push(fmt.extension().to_string());
+        }
+        Self { clauses, bindings }
+    }
+
+    fn where_sql(&self) -> String {
+        if self.clauses.is_empty() {
+            String::new()
+        } else {
+            format!("WHERE {}", self.clauses.join(" AND "))
+        }
+    }
+
+    fn bind_all<'q>(
+        &'q self,
+        mut query: sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>,
+    ) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>> {
+        for binding in &self.bindings {
+            query = query.bind(binding);
+        }
+        query
+    }
+}
+
+fn order_sql(sort: BookSortOrder) -> &'static str {
+    match sort {
+        BookSortOrder::Recent => "b.created_at DESC",
+        BookSortOrder::TitleAsc => "b.title COLLATE NOCASE ASC",
+        BookSortOrder::TitleDesc => "b.title COLLATE NOCASE DESC",
+        BookSortOrder::AuthorAsc => "a.name COLLATE NOCASE ASC",
+    }
+}
+
+fn escape_like(raw: &str) -> String {
+    let mut escaped = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        if matches!(ch, '%' | '_' | '\\') {
+            escaped.push('\\');
+        }
+        escaped.push(ch);
+    }
+    escaped
 }
 
 fn map_summary_rows(rows: Vec<sqlx::sqlite::SqliteRow>) -> Result<Vec<BookSummary>, DomainError> {

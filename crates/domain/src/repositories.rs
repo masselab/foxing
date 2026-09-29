@@ -1,5 +1,6 @@
 use crate::entities::{
-    Author, Book, BookFile, BookFormat, BookSortOrder, BookSummary, Device, SmtpConfig, User,
+    Author, Book, BookFile, BookFormat, BookPage, BookSortOrder, BookSummary, Device, PageRequest,
+    SmtpConfig, User,
 };
 use crate::catalog::ContentDigest;
 use crate::errors::DomainError;
@@ -26,6 +27,14 @@ pub trait BookRepository: Send + Sync {
         format: Option<BookFormat>,
         sort: BookSortOrder,
     ) -> Result<Vec<BookSummary>, DomainError>;
+    async fn search_page(
+        &self,
+        query: Option<&str>,
+        format: Option<BookFormat>,
+        sort: BookSortOrder,
+        page: PageRequest,
+    ) -> Result<BookPage, DomainError>;
+    async fn find_summary_by_file_id(&self, file_id: Uuid) -> Result<Option<BookSummary>, DomainError>;
     async fn update(&self, book: &Book) -> Result<(), DomainError>;
     async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
     async fn find_by_title_and_author(&self, title: &str, author_id: Uuid) -> Result<Option<Book>, DomainError>;

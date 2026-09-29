@@ -151,3 +151,60 @@ impl TestApp {
         Self::builder().build().await
     }
 }
+
+pub fn minimal_epub(title: &str, author: &str, chapter_xhtml: &str) -> Vec<u8> {
+    use std::io::Write;
+    use zip::write::SimpleFileOptions;
+    use zip::{CompressionMethod, ZipWriter};
+
+    let mut writer = ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    writer.start_file("mimetype", stored).unwrap();
+    writer.write_all(b"application/epub+zip").unwrap();
+    writer
+        .start_file("META-INF/container.xml", deflated)
+        .unwrap();
+    writer
+        .write_all(br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#)
+        .unwrap();
+    writer.start_file("OEBPS/content.opf", deflated).unwrap();
+    writer
+        .write_all(format!(r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>{title}</dc:title><dc:creator>{author}</dc:creator><dc:identifier id="id">fixture</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch1"/></spine></package>"#).as_bytes())
+        .unwrap();
+    writer.start_file("OEBPS/ch1.xhtml", deflated).unwrap();
+    writer.write_all(chapter_xhtml.as_bytes()).unwrap();
+    writer.finish().unwrap().into_inner()
+}
+
+pub async fn upload_epub(app: &TestApp, epub: Vec<u8>) -> uuid::Uuid {
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+
+    let boundary = "fixture-boundary";
+    let mut body = Vec::new();
+    body.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"fixture.epub\"\r\nContent-Type: application/epub+zip\r\n\r\n").as_bytes());
+    body.extend_from_slice(&epub);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    let response = app
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/books/upload")
+                .header(
+                    "Content-Type",
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
+                .header("Accept", "application/json")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), axum::http::StatusCode::CREATED);
+    let json: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    uuid::Uuid::parse_str(json["file_ids"][0].as_str().unwrap()).unwrap()
+}

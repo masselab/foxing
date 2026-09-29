@@ -364,3 +364,37 @@ fn test_app_secret_file_is_private_and_reused() {
     let error = AppSecret::load_or_create(&secret_path).unwrap_err().to_string();
     assert!(error.contains("Secret file"), "{error}");
 }
+
+#[tokio::test]
+async fn test_search_page_paginates_counts_and_escapes_wildcards() {
+    use domain::PageRequest;
+    let pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+    let authors = SqliteAuthorRepository::new(pool.clone());
+    let books = SqliteBookRepository::new(pool.clone());
+    let author = authors.get_or_create("Pagination Author").await.unwrap();
+    for title in ["100% Pure", "Alpha", "Beta", "Gamma", "Under_score"] {
+        books.insert(&Book::new(title, author.id, None, None).unwrap()).await.unwrap();
+    }
+
+    let first = books
+        .search_page(None, None, BookSortOrder::TitleAsc, PageRequest::new(1, 2).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(first.total, 5);
+    assert_eq!(first.page_count(), 3);
+    assert_eq!(first.items.iter().map(|b| b.title.as_str()).collect::<Vec<_>>(), ["100% Pure", "Alpha"]);
+
+    let last = books
+        .search_page(None, None, BookSortOrder::TitleAsc, PageRequest::new(3, 2).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(last.items.len(), 1);
+
+    let percent = books.search_with_filter(Some("%"), None, BookSortOrder::TitleAsc).await.unwrap();
+    assert_eq!(percent.iter().map(|b| b.title.as_str()).collect::<Vec<_>>(), ["100% Pure"]);
+    let underscore = books.search_with_filter(Some("_"), None, BookSortOrder::TitleAsc).await.unwrap();
+    assert_eq!(underscore.iter().map(|b| b.title.as_str()).collect::<Vec<_>>(), ["Under_score"]);
+
+    assert!(PageRequest::new(0, 10).is_err());
+    assert!(PageRequest::new(1, PageRequest::MAX_PER_PAGE + 1).is_err());
+}

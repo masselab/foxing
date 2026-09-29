@@ -4,16 +4,12 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use infrastructure::crypto::{AppSecret, HmacSigner};
-use serde_json::Value;
-use std::io::Write;
-use support::TestApp;
+use support::{minimal_epub, upload_epub, TestApp};
 use tower::ServiceExt;
 use uuid::Uuid;
 use web::routes::reader_content::{
     issue_grant, sanitize_chapter_html, verify_grant, READER_GRANT_TTL_SECONDS,
 };
-use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipWriter};
 
 const HOSTILE_CHAPTER: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Ch</title></head>
@@ -21,53 +17,11 @@ const HOSTILE_CHAPTER: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 <script>document.cookie</script><a href="javascript:alert(1)">x</a></body></html>"#;
 
 fn hostile_epub() -> Vec<u8> {
-    let mut writer = ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-    let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-    writer.start_file("mimetype", stored).unwrap();
-    writer.write_all(b"application/epub+zip").unwrap();
-    writer
-        .start_file("META-INF/container.xml", deflated)
-        .unwrap();
-    writer
-        .write_all(br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#)
-        .unwrap();
-    writer.start_file("OEBPS/content.opf", deflated).unwrap();
-    writer
-        .write_all(br#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Isolation Probe</dc:title><dc:creator>Red Team</dc:creator><dc:identifier id="id">probe</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch1"/></spine></package>"#)
-        .unwrap();
-    writer.start_file("OEBPS/ch1.xhtml", deflated).unwrap();
-    writer.write_all(HOSTILE_CHAPTER.as_bytes()).unwrap();
-    writer.finish().unwrap().into_inner()
+    minimal_epub("Isolation Probe", "Red Team", HOSTILE_CHAPTER)
 }
 
 async fn upload_hostile_book(app: &TestApp) -> Uuid {
-    let boundary = "isolation-boundary";
-    let mut body = Vec::new();
-    body.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"probe.epub\"\r\nContent-Type: application/epub+zip\r\n\r\n").as_bytes());
-    body.extend_from_slice(&hostile_epub());
-    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
-    let response = app
-        .router
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/books/upload")
-                .header(
-                    "Content-Type",
-                    format!("multipart/form-data; boundary={boundary}"),
-                )
-                .header("Accept", "application/json")
-                .body(Body::from(body))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::CREATED);
-    let json: Value =
-        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
-    Uuid::parse_str(json["file_ids"][0].as_str().unwrap()).unwrap()
+    upload_epub(app, hostile_epub()).await
 }
 
 fn get(uri: &str) -> Request<Body> {

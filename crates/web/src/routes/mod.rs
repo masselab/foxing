@@ -3,6 +3,7 @@ pub mod auth;
 pub mod health;
 pub mod books;
 pub mod devices;
+pub mod file_response;
 pub mod language;
 pub mod opds;
 pub mod page;

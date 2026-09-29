@@ -252,49 +252,57 @@ impl FormatExtractor for PdfExtractor {
     }
 
     async fn extract_from_path(&self, file_path: &Path) -> Result<ExtractedMetadata, DomainError> {
-        let bytes = tokio::fs::read(file_path).await.map_err(|e| {
-            DomainError::ExtractionError(format!(
-                "Failed to read PDF file '{}': {e}",
-                file_path.display()
-            ))
-        })?;
+        let path = file_path.to_path_buf();
+        tokio::task::spawn_blocking(move || extract_pdf_metadata(&path))
+            .await
+            .map_err(|e| DomainError::ExtractionError(format!("Metadata extraction task failed: {e}")))?
+    }
 
-        if bytes.len() < 5 || !bytes[..1024.min(bytes.len())].windows(5).any(|w| w == b"%PDF-") {
-            return Err(DomainError::ExtractionError(format!(
-                "File '{}' is not a valid PDF: missing '%PDF-' header",
-                file_path.display()
-            )));
-        }
+}
 
-        let (xmp_title, xmp_author, xmp_desc) = extract_xmp_metadata(&bytes);
-        let pdf_title = extract_pdf_info_entry(&bytes, b"/Title".as_slice());
-        let pdf_author = extract_pdf_info_entry(&bytes, b"/Author".as_slice());
-        let pdf_desc = extract_pdf_info_entry(&bytes, b"/Subject".as_slice());
-        let (fn_author, fn_title) = parse_filename_metadata(file_path);
+fn extract_pdf_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainError> {
+    let bytes = std::fs::read(file_path).map_err(|e| {
+        DomainError::ExtractionError(format!(
+            "Failed to read PDF file '{}': {e}",
+            file_path.display()
+        ))
+    })?;
 
-        let title = pdf_title
-            .or(xmp_title)
-            .or(fn_title)
-            .filter(|s| !s.trim().is_empty());
+    if bytes.len() < 5 || !bytes[..1024.min(bytes.len())].windows(5).any(|w| w == b"%PDF-") {
+        return Err(DomainError::ExtractionError(format!(
+            "File '{}' is not a valid PDF: missing '%PDF-' header",
+            file_path.display()
+        )));
+    }
 
-        let author = pdf_author
-            .or(xmp_author)
-            .or(fn_author)
-            .filter(|s| !s.trim().is_empty());
+    let (xmp_title, xmp_author, xmp_desc) = extract_xmp_metadata(&bytes);
+    let pdf_title = extract_pdf_info_entry(&bytes, b"/Title".as_slice());
+    let pdf_author = extract_pdf_info_entry(&bytes, b"/Author".as_slice());
+    let pdf_desc = extract_pdf_info_entry(&bytes, b"/Subject".as_slice());
+    let (fn_author, fn_title) = parse_filename_metadata(file_path);
 
-        let description = pdf_desc.or(xmp_desc).filter(|s| !s.trim().is_empty());
+    let title = pdf_title
+        .or(xmp_title)
+        .or(fn_title)
+        .filter(|s| !s.trim().is_empty());
 
-        match (title, author) {
-            (Some(title), Some(author)) => Ok(ExtractedMetadata {
-                title,
-                author,
-                description,
-                cover_image: None,
-            }),
-            _ => Err(DomainError::ExtractionError(format!(
-                "Cannot extract metadata from PDF '{}': missing title or author in embedded metadata and filename does not match 'Author - Title.pdf' format",
-                file_path.display()
-            ))),
-        }
+    let author = pdf_author
+        .or(xmp_author)
+        .or(fn_author)
+        .filter(|s| !s.trim().is_empty());
+
+    let description = pdf_desc.or(xmp_desc).filter(|s| !s.trim().is_empty());
+
+    match (title, author) {
+        (Some(title), Some(author)) => Ok(ExtractedMetadata {
+            title,
+            author,
+            description,
+            cover_image: None,
+        }),
+        _ => Err(DomainError::ExtractionError(format!(
+            "Cannot extract metadata from PDF '{}': missing title or author in embedded metadata and filename does not match 'Author - Title.pdf' format",
+            file_path.display()
+        ))),
     }
 }

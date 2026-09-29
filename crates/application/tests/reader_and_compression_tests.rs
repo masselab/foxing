@@ -73,6 +73,29 @@ impl FileStorage for MockFileStorage {
         Ok(())
     }
 
+    async fn get_file_range_stream(
+        &self,
+        relative_path: &str,
+        start: u64,
+        length: u64,
+    ) -> Result<StaticByteStream, DomainError> {
+        let full = self.get_file_stream(relative_path).await?;
+        let collected: Vec<u8> = full
+            .map(|chunk| chunk.map(|bytes| bytes.to_vec()))
+            .collect::<Vec<_>>()
+            .await
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| DomainError::StorageError(e.to_string()))?
+            .concat();
+        let slice = collected
+            .into_iter()
+            .skip(start as usize)
+            .take(length as usize)
+            .collect::<Vec<u8>>();
+        Ok(futures_util::stream::iter(vec![Ok::<bytes::Bytes, std::io::Error>(bytes::Bytes::from(slice))]).boxed())
+    }
+
     async fn fingerprint(&self, relative_path: &str) -> Result<domain::FileFingerprint, DomainError> {
         Err(DomainError::StorageError(format!("fingerprint not supported for '{relative_path}'")))
     }

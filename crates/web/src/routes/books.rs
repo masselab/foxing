@@ -1,14 +1,15 @@
 use crate::error::AppError;
 use crate::security::prefers_html;
+use crate::routes::file_response::{book_file_response, Disposition};
 use crate::state::AppState;
 use infrastructure::text::html_to_plain_text;
 use axum::body::Body;
 use axum::extract::{Multipart, Path, Query, State};
-use axum::http::header::{CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_TYPE};
+use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderMap, StatusCode};
-use axum::response::IntoResponse;
+use axum::response::{IntoResponse, Response};
 use axum::Json;
-use domain::{BookFormat, BookSortOrder, DomainError};
+use domain::{BookFormat, BookSortOrder, DomainError, PageRequest};
 use futures_util::{StreamExt, TryStreamExt};
 use serde::Deserialize;
 use std::io;
@@ -20,25 +21,46 @@ pub struct SearchQuery {
     pub q: Option<String>,
     pub format: Option<String>,
     pub sort: Option<String>,
+    pub page: Option<u32>,
+    pub per_page: Option<u32>,
+}
+
+pub const API_DEFAULT_PER_PAGE: u32 = 100;
+
+impl SearchQuery {
+    pub fn format_filter(&self) -> Result<Option<BookFormat>, DomainError> {
+        match self.format.as_deref().map(str::trim) {
+            Some(format) if !format.is_empty() && format != "all" => {
+                BookFormat::from_extension(format).map(Some)
+            }
+            _ => Ok(None),
+        }
+    }
+
+    pub fn sort_order(&self) -> Result<Option<BookSortOrder>, DomainError> {
+        match self.sort.as_deref().map(str::trim) {
+            Some(sort) if !sort.is_empty() => BookSortOrder::from_str_opt(sort).map(Some),
+            _ => Ok(None),
+        }
+    }
+
+    pub fn page_request(&self, default_per_page: u32) -> Result<PageRequest, DomainError> {
+        PageRequest::new(self.page.unwrap_or(1), self.per_page.unwrap_or(default_per_page))
+    }
 }
 
 pub async fn list_or_search_books(
     State(state): State<AppState>,
     Query(params): Query<SearchQuery>,
 ) -> Result<impl IntoResponse, AppError> {
-    let format_filter = match &params.format {
-        Some(f) if !f.trim().is_empty() && f != "all" => Some(BookFormat::from_extension(f)?),
-        _ => None,
-    };
-    let sort_order = match &params.sort {
-        Some(s) if !s.trim().is_empty() => Some(BookSortOrder::from_str_opt(s)?),
-        _ => None,
-    };
-    let books = state
+    let page = params.page_request(API_DEFAULT_PER_PAGE)?;
+    let result = state
         .search_books_use_case
-        .execute(params.q, format_filter, sort_order)
+        .execute_page(params.q.clone(), params.format_filter()?, params.sort_order()?, page)
         .await?;
-    Ok(Json(books))
+    let mut headers = HeaderMap::new();
+    headers.insert("x-total-count", axum::http::HeaderValue::from(result.total));
+    Ok((headers, Json(result.items)))
 }
 
 pub async fn upload_book(
@@ -105,33 +127,9 @@ pub async fn upload_book(
 pub async fn download_book_file(
     State(state): State<AppState>,
     Path(file_id): Path<Uuid>,
-) -> Result<impl IntoResponse, AppError> {
-    let (book_file, stream) = state.download_use_case.execute(file_id).await?;
-
-    let filename = FilePath::new(&book_file.file_path)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("book.bin");
-
-    let mime = match book_file.format {
-        BookFormat::Epub => "application/epub+zip",
-        BookFormat::Pdf => "application/pdf",
-    };
-
-    let safe_filename = filename.replace('"', "\\\"");
-    let mut headers = HeaderMap::new();
-    if let Ok(val) = mime.parse() {
-        headers.insert(CONTENT_TYPE, val);
-    }
-    if let Ok(val) = format!("attachment; filename=\"{safe_filename}\"").parse() {
-        headers.insert(CONTENT_DISPOSITION, val);
-    }
-    if let Ok(val) = book_file.size_bytes.to_string().parse() {
-        headers.insert(CONTENT_LENGTH, val);
-    }
-
-    let body = Body::from_stream(stream);
-    Ok((headers, body))
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    book_file_response(&state, file_id, Disposition::Attachment, &headers).await
 }
 
 pub async fn get_book_cover(
@@ -140,18 +138,24 @@ pub async fn get_book_cover(
 ) -> Result<impl IntoResponse, AppError> {
     let (cover_path, stream) = state.get_book_cover_use_case.execute(book_id).await?;
 
-    let mime = if cover_path.ends_with(".png") {
-        "image/png"
-    } else if cover_path.ends_with(".webp") {
-        "image/webp"
-    } else {
-        "image/jpeg"
+    let extension = FilePath::new(&cover_path)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(str::to_ascii_lowercase);
+    let mime = match extension.as_deref() {
+        Some("png") => "image/png",
+        Some("webp") => "image/webp",
+        Some("gif") => "image/gif",
+        Some("jpg" | "jpeg") => "image/jpeg",
+        _ => "application/octet-stream",
     };
 
     let mut headers = HeaderMap::new();
-    if let Ok(val) = mime.parse() {
-        headers.insert(CONTENT_TYPE, val);
-    }
+    headers.insert(CONTENT_TYPE, axum::http::HeaderValue::from_static(mime));
+    headers.insert(
+        axum::http::header::X_CONTENT_TYPE_OPTIONS,
+        axum::http::HeaderValue::from_static("nosniff"),
+    );
 
     let body = Body::from_stream(stream);
     Ok((headers, body))
@@ -160,33 +164,9 @@ pub async fn get_book_cover(
 pub async fn stream_book_file(
     State(state): State<AppState>,
     Path(file_id): Path<Uuid>,
-) -> Result<impl IntoResponse, AppError> {
-    let (book_file, stream) = state.download_use_case.execute(file_id).await?;
-
-    let filename = FilePath::new(&book_file.file_path)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("book.bin");
-
-    let mime = match book_file.format {
-        BookFormat::Epub => "application/epub+zip",
-        BookFormat::Pdf => "application/pdf",
-    };
-
-    let safe_filename = filename.replace('"', "\\\"");
-    let mut headers = HeaderMap::new();
-    if let Ok(val) = mime.parse() {
-        headers.insert(CONTENT_TYPE, val);
-    }
-    if let Ok(val) = format!("inline; filename=\"{safe_filename}\"").parse() {
-        headers.insert(CONTENT_DISPOSITION, val);
-    }
-    if let Ok(val) = book_file.size_bytes.to_string().parse() {
-        headers.insert(CONTENT_LENGTH, val);
-    }
-
-    let body = Body::from_stream(stream);
-    Ok((headers, body))
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    book_file_response(&state, file_id, Disposition::Inline, &headers).await
 }
 
 pub async fn read_book_chapter(
