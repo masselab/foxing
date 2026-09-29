@@ -2,6 +2,7 @@ use chrono::Utc;
 use domain::{BookFormat, BookSummary};
 use leptos::prelude::*;
 use uuid::Uuid;
+use web::assets::APP_CSS;
 use web::components::AppLayout;
 
 #[test]
@@ -38,17 +39,19 @@ fn test_leptos_app_layout_ssr_rendering() {
     assert!(html.contains("aria-label=\"Lancer la recherche\""));
     assert!(html.contains("aria-label=\"Télécharger Le Comte de Monte-Cristo au format EPUB\""));
     assert!(html.contains("aria-hidden=\"true\">📥 </span>"));
-    assert!(html.contains("--elevation-1"));
-    assert!(html.contains("--elevation-2"));
-    assert!(html.contains("--radius-sm"));
-    assert!(html.contains("--radius-md"));
-    assert!(html.contains("--radius-lg"));
-    assert!(html.contains(":focus-visible"));
-    assert!(html.contains("@media (prefers-reduced-motion: reduce)"));
-    assert!(html.contains("@media (max-width: 640px)"));
-    assert!(html.contains("grid-template-columns: repeat(5, 1fr)"));
-    assert!(html.contains("flex-wrap: wrap;"));
+    assert!(html.contains("<link rel=\"stylesheet\" href=\"/assets/app.css\""));
     assert!(!html.contains("color: #000;"));
+    assert!(APP_CSS.contains("--elevation-1"));
+    assert!(APP_CSS.contains("--elevation-2"));
+    assert!(APP_CSS.contains("--radius-sm"));
+    assert!(APP_CSS.contains("--radius-md"));
+    assert!(APP_CSS.contains("--radius-lg"));
+    assert!(APP_CSS.contains(":focus-visible"));
+    assert!(APP_CSS.contains("@media (prefers-reduced-motion: reduce)"));
+    assert!(APP_CSS.contains("@media (max-width: 640px)"));
+    assert!(APP_CSS.contains("grid-template-columns: repeat(5, 1fr)"));
+    assert!(APP_CSS.contains("flex-wrap: wrap;"));
+    assert!(!APP_CSS.contains("color: #000;"));
 }
 
 #[test]
@@ -203,7 +206,8 @@ fn test_leptos_book_card_balanced_layout() {
     assert!(html.contains("class=\"btn-card-info\""));
     assert!(html.contains("class=\"card-actions\""));
     assert!(html.contains("class=\"btn btn-secondary btn-sm btn-read\""));
-    assert!(html.contains("grid-template-columns: 1fr 1fr;"));
+    assert!(html.contains("<link rel=\"stylesheet\" href=\"/assets/app.css\""));
+    assert!(APP_CSS.contains("grid-template-columns: 1fr 1fr;"));
 }
 
 

@@ -1,3 +1,4 @@
+use crate::assets::APP_CSS_PATH;
 use crate::error::AppError;
 use crate::security::{
     basic_credentials_from, percent_encode_path, prefers_html, session_token_from, CurrentUser,
@@ -38,6 +39,7 @@ use AccessPolicy::{Admin, Member, Public, Reader};
 
 pub const ROUTE_POLICIES: &[RoutePolicy] = &[
     rule("GET", "/healthz", Public),
+    rule("GET", APP_CSS_PATH, Public),
     rule("GET", "/set-language", Public),
     rule("GET", "/login", Public),
     rule("POST", "/login", Public),

@@ -791,6 +791,187 @@ impl Language {
             Self::En => "No warnings or errors.",
         }
     }
+    pub fn opds_portal_page_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Synchronisation Liseuse & OPDS — Ebook Server",
+            Self::En => "E-Reader & OPDS Sync — Ebook Server",
+        }
+    }
+
+    pub fn opds_back_to_catalog_aria(&self) -> &'static str {
+        match self {
+            Self::Fr => "Retour au catalogue complet",
+            Self::En => "Back to the full catalog",
+        }
+    }
+
+    pub fn opds_kindle_guide_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Guide Amazon Kindle",
+            Self::En => "Amazon Kindle Guide",
+        }
+    }
+
+    pub fn opds_kindle_guide_intro(&self) -> &'static str {
+        match self {
+            Self::Fr => "Pour transférer vos ebooks sur votre liseuse Kindle, vous disposez de deux méthodes simples et rapides :",
+            Self::En => "To transfer your ebooks to your Kindle e-reader, you have two quick and simple methods:",
+        }
+    }
+
+    pub fn opds_method_browser_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Méthode 1 : Téléchargement direct depuis le navigateur du Kindle (Recommandé)",
+            Self::En => "Method 1: Direct download from the Kindle web browser (Recommended)",
+        }
+    }
+
+    pub fn opds_step_open_browser_prefix(&self) -> &'static str {
+        match self {
+            Self::Fr => "Sur votre Kindle, ouvrez le menu (⋮) et appuyez sur ",
+            Self::En => "On your Kindle, open the menu (⋮) and tap ",
+        }
+    }
+
+    pub fn opds_step_open_browser_emphasis(&self) -> &'static str {
+        match self {
+            Self::Fr => "Navigateur Web",
+            Self::En => "Web Browser",
+        }
+    }
+
+    pub fn opds_step_open_browser_suffix(&self) -> &'static str {
+        match self {
+            Self::Fr => " (ou Navigateur expérimental).",
+            Self::En => " (or Experimental Browser).",
+        }
+    }
+
+    pub fn opds_step_type_address(&self) -> &'static str {
+        match self {
+            Self::Fr => "Tapez l'adresse de cette page : ",
+            Self::En => "Type the address of this page: ",
+        }
+    }
+
+    pub fn opds_step_download_prefix(&self) -> &'static str {
+        match self {
+            Self::Fr => "Appuyez sur le bouton ",
+            Self::En => "Tap the ",
+        }
+    }
+
+    pub fn opds_step_download_suffix(&self) -> &'static str {
+        match self {
+            Self::Fr => " en face de votre livre dans la liste ci-dessous. Le livre s'ajoute directement à votre bibliothèque Kindle !",
+            Self::En => " button next to your book in the list below. The book is added straight to your Kindle library!",
+        }
+    }
+
+    pub fn opds_method_email_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Méthode 2 : Envoi sans fil par email (Send-to-Kindle)",
+            Self::En => "Method 2: Wireless delivery by email (Send-to-Kindle)",
+        }
+    }
+
+    pub fn opds_method_email_prefix(&self) -> &'static str {
+        match self {
+            Self::Fr => "Sur la page d'accueil de la bibliothèque, cliquez sur la fiche du livre souhaité puis sur le bouton ",
+            Self::En => "On the library home page, open the card of the book you want, then tap the ",
+        }
+    }
+
+    pub fn opds_method_email_middle(&self) -> &'static str {
+        match self {
+            Self::Fr => ". Entrez votre adresse Kindle (",
+            Self::En => ". Enter your Kindle address (",
+        }
+    }
+
+    pub fn opds_kindle_address_example(&self) -> &'static str {
+        match self {
+            Self::Fr => "votre_nom@kindle.com",
+            Self::En => "your_name@kindle.com",
+        }
+    }
+
+    pub fn opds_method_email_suffix(&self) -> &'static str {
+        match self {
+            Self::Fr => ") pour recevoir le livre sans fil !",
+            Self::En => ") to receive the book wirelessly!",
+        }
+    }
+
+    pub fn opds_feed_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Flux OPDS pour Applications Mobiles",
+            Self::En => "OPDS Feed for Mobile Apps",
+        }
+    }
+
+    pub fn opds_feed_intro(&self) -> &'static str {
+        match self {
+            Self::Fr => "Pour synchroniser vos liseuses Kobo ou vos applications (Moon+ Reader, FBReader, KOReader, Thorium), collez cette adresse dans l'onglet Catalogues OPDS :",
+            Self::En => "To sync your Kobo e-readers or your apps (Moon+ Reader, FBReader, KOReader, Thorium), paste this address into the OPDS Catalogs tab:",
+        }
+    }
+
+    pub fn opds_feed_url_aria(&self) -> &'static str {
+        match self {
+            Self::Fr => "URL du flux OPDS",
+            Self::En => "OPDS feed URL",
+        }
+    }
+
+    pub fn opds_copy_feed_url(&self) -> &'static str {
+        match self {
+            Self::Fr => "Copier l'URL OPDS",
+            Self::En => "Copy OPDS URL",
+        }
+    }
+
+    pub fn opds_raw_feed_hint(&self) -> &'static str {
+        match self {
+            Self::Fr => "Afficher le flux XML brut",
+            Self::En => "Show the raw XML feed",
+        }
+    }
+
+    pub fn opds_raw_feed(&self) -> &'static str {
+        match self {
+            Self::Fr => "Flux XML brut",
+            Self::En => "Raw XML feed",
+        }
+    }
+
+    pub fn opds_feed_url_copied(&self) -> &'static str {
+        match self {
+            Self::Fr => "✅ URL copiée dans le presse-papier !",
+            Self::En => "✅ URL copied to the clipboard!",
+        }
+    }
+
+    pub fn opds_available_books_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Livres Disponibles (Téléchargement Direct)",
+            Self::En => "Available Books (Direct Download)",
+        }
+    }
+
+    pub fn opds_available_books_intro(&self) -> &'static str {
+        match self {
+            Self::Fr => "Téléchargez directement vos livres au format EPUB ou PDF :",
+            Self::En => "Download your books directly in EPUB or PDF format:",
+        }
+    }
+
+    pub fn download_book_in_format(&self, title: &str, format: &str) -> String {
+        match self {
+            Self::Fr => format!("Télécharger {title} au format {format}"),
+            Self::En => format!("Download {title} in {format} format"),
+        }
+    }
 }
 
 #[axum::async_trait]

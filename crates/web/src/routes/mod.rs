@@ -1,4 +1,5 @@
 pub mod access;
+pub mod assets;
 pub mod auth;
 pub mod health;
 pub mod books;
@@ -12,6 +13,7 @@ pub mod reader_content;
 pub mod smtp;
 pub mod import;
 
+use crate::assets::APP_CSS_PATH;
 use crate::state::AppState;
 use axum::extract::DefaultBodyLimit;
 use axum::middleware::from_fn_with_state;
@@ -21,6 +23,7 @@ use axum::Router;
 pub fn app_router(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(health::healthz))
+        .route(APP_CSS_PATH, get(assets::serve_app_css))
         .route("/login", get(auth::render_login_page).post(auth::login_form))
         .route("/", get(page::render_index_page))
         .route("/fragments/books", get(page::render_catalog_fragment))

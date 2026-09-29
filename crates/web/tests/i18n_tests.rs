@@ -9,6 +9,7 @@ use support::TestApp;
 use tower::ServiceExt;
 use web::components::devices_page::DevicesPage;
 use web::components::layout::AppLayout;
+use web::components::opds_portal::OpdsPortalPage;
 use web::components::smtp_page::SmtpPage;
 use web::i18n::Language;
 
@@ -142,4 +143,67 @@ async fn test_set_language_endpoint_and_cookie_negotiation() {
     assert!(html_fr.contains("Ajouter un livre"));
     assert!(html_fr.contains("Paramètres"));
     assert!(html_fr.contains("lang=\"fr\""));
+}
+
+#[test]
+fn test_opds_portal_renders_fully_in_english() {
+    let book = domain::BookSummary {
+        id: uuid::Uuid::new_v4(),
+        title: "Portal Fixture".to_string(),
+        author_name: "Portal Author".to_string(),
+        description: None,
+        cover_path: None,
+        formats: vec![domain::BookFormat::Epub],
+        file_ids: vec![uuid::Uuid::new_v4()],
+        created_at: chrono::Utc::now(),
+    };
+
+    let html = view! {
+        <OpdsPortalPage books=vec![book] lang=Language::En />
+    }
+    .to_html();
+
+    assert!(html.contains("lang=\"en\""));
+    for english in [
+        "E-Reader &amp; OPDS Sync — Ebook Server",
+        "Back to the full catalog",
+        "Library",
+        "Amazon Kindle Guide",
+        "Method 1: Direct download from the Kindle web browser (Recommended)",
+        "Web Browser",
+        "Type the address of this page: ",
+        "Method 2: Wireless delivery by email (Send-to-Kindle)",
+        "your_name@kindle.com",
+        "OPDS Feed for Mobile Apps",
+        "OPDS feed URL",
+        "Copy OPDS URL",
+        "Raw XML feed",
+        "URL copied to the clipboard!",
+        "Available Books (Direct Download)",
+        "Download Portal Fixture in EPUB format",
+        "Download EPUB",
+    ] {
+        assert!(html.contains(english), "missing English text: {english}");
+    }
+    for french in [
+        "Synchronisation",
+        "Retour au catalogue",
+        "Bibliothèque",
+        "Guide Amazon",
+        "Méthode",
+        "Navigateur",
+        "Tapez",
+        "Appuyez",
+        "votre_nom",
+        "Flux OPDS",
+        "Copier",
+        "presse-papier",
+        "Livres Disponibles",
+        "Téléchargez",
+        "Télécharger",
+        "au format",
+        "Liseuse",
+    ] {
+        assert!(!html.contains(french), "leftover French text: {french}");
+    }
 }

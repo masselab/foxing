@@ -1,3 +1,4 @@
+use crate::assets::APP_CSS_PATH;
 use crate::i18n::Language;
 use domain::{SmtpConfig, SmtpEncryption};
 use leptos::prelude::*;
@@ -57,182 +58,11 @@ pub fn SmtpPage(
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <title>{format!("{} • {}", lang.tab_smtp(), lang.settings())}</title>
+                <link rel="stylesheet" href=APP_CSS_PATH />
                 <style>
                     {r#"
-                    :root {
-                        --md-sys-color-primary: #a8c7fa;
-                        --md-sys-color-on-primary: #083063;
-                        --md-sys-color-primary-container: #23477b;
-                        --md-sys-color-on-primary-container: #d3e3fd;
-                        --md-sys-color-surface: #111318;
-                        --md-sys-color-surface-dim: #111318;
-                        --md-sys-color-surface-bright: #37393e;
-                        --md-sys-color-surface-container-lowest: #0c0e13;
-                        --md-sys-color-surface-container-low: #191c20;
-                        --md-sys-color-surface-container: #1d2024;
-                        --md-sys-color-surface-container-high: #282a2f;
-                        --md-sys-color-surface-container-highest: #33353a;
-                        --md-sys-color-on-surface: #e2e2e9;
-                        --md-sys-color-on-surface-variant: #c4c6d0;
-                        --md-sys-color-outline: #8e9099;
-                        --md-sys-color-outline-variant: #44474f;
-                        --md-sys-color-secondary-container: #33435c;
-                        --md-sys-color-on-secondary-container: #d2e4ff;
-
-                        --bg-primary: var(--md-sys-color-surface);
-                        --bg-surface: var(--md-sys-color-surface-container-low);
-                        --bg-surface-elevated: var(--md-sys-color-surface-container-high);
-                        --border-subtle: var(--md-sys-color-outline-variant);
-                        --border-default: var(--md-sys-color-outline);
-                        --border-focus: var(--md-sys-color-primary);
-                        --text-primary: var(--md-sys-color-on-surface);
-                        --text-secondary: var(--md-sys-color-on-surface-variant);
-                        --text-muted: var(--md-sys-color-outline);
-                        --accent: var(--md-sys-color-primary);
-                        --accent-hover: #b8d3ff;
-                        --accent-subtle: rgba(168, 199, 250, 0.14);
-                        --accent-border: rgba(168, 199, 250, 0.32);
-                        --danger: #f87171;
-                        --success: #4ade80;
-                        --warning: #facc15;
-
-                        --radius-xs: 4px;
-                        --radius-sm: 8px;
-                        --radius-md: 12px;
-                        --radius-lg: 16px;
-                        --radius-xl: 28px;
-                        --radius-full: 9999px;
-
-                        --elevation-1: 0 1px 3px 1px rgba(0, 0, 0, 0.15), 0 1px 2px 0 rgba(0, 0, 0, 0.3);
-                        --elevation-2: 0 2px 6px 2px rgba(0, 0, 0, 0.15), 0 1px 2px 0 rgba(0, 0, 0, 0.3);
-
-                        --font: Roboto, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-                    }
-                    * {
-                        box-sizing: border-box;
-                        margin: 0;
-                        padding: 0;
-                    }
-                    body {
-                        background-color: var(--bg-primary);
-                        color: var(--text-primary);
-                        font-family: var(--font);
-                        padding: 1.5rem;
-                        line-height: 1.5;
-                        min-height: 100vh;
-                        display: flex;
-                        flex-direction: column;
-                    }
-                    button:focus-visible,
-                    input:focus-visible,
-                    select:focus-visible,
-                    a:focus-visible {
-                        outline: 2px solid var(--md-sys-color-primary);
-                        outline-offset: 2px;
-                    }
-                    .container {
-                        max-width: 900px;
-                        margin: 0 auto;
-                        width: 100%;
-                        display: flex;
-                        flex-direction: column;
-                        gap: 1.25rem;
-                    }
-                    .header {
-                        display: flex;
-                        justify-content: space-between;
-                        align-items: center;
-                        gap: 1rem;
-                        padding-bottom: 0.75rem;
-                        border-bottom: 1px solid var(--md-sys-color-outline-variant);
-                    }
-                    .brand-title {
-                        font-size: 1.35rem;
-                        font-weight: 800;
-                        letter-spacing: -0.025em;
-                    }
-                    .header-actions {
-                        display: flex;
-                        align-items: center;
-                        gap: 0.5rem;
-                    }
-                    .btn {
-                        min-height: 44px;
-                        padding: 0.55rem 1.15rem;
-                        border-radius: var(--radius-full);
-                        font-size: 0.875rem;
-                        font-weight: 600;
-                        font-family: inherit;
-                        cursor: pointer;
-                        display: inline-flex;
-                        align-items: center;
-                        justify-content: center;
-                        gap: 0.5rem;
-                        border: none;
-                        text-decoration: none;
-                        transition: background-color 0.2s, transform 0.1s, box-shadow 0.2s;
-                    }
                     .btn:active {
                         transform: scale(0.98);
-                    }
-                    .btn-primary {
-                        background-color: var(--md-sys-color-primary);
-                        color: var(--md-sys-color-on-primary);
-                        box-shadow: var(--elevation-1);
-                    }
-                    .btn-primary:hover {
-                        background-color: var(--accent-hover);
-                        box-shadow: var(--elevation-2);
-                    }
-                    .btn-secondary {
-                        background-color: var(--md-sys-color-secondary-container);
-                        color: var(--md-sys-color-on-secondary-container);
-                    }
-                    .btn-secondary:hover {
-                        background-color: var(--md-sys-color-primary-container);
-                        color: var(--md-sys-color-on-primary-container);
-                    }
-                    .btn-ghost {
-                        background: var(--md-sys-color-surface-container-high);
-                        color: var(--text-primary);
-                        border: 1px solid var(--md-sys-color-outline-variant);
-                    }
-                    .btn-ghost:hover {
-                        border-color: var(--md-sys-color-primary);
-                        color: var(--md-sys-color-primary);
-                    }
-                    .settings-nav-tabs {
-                        display: flex;
-                        gap: 0.5rem;
-                        border-bottom: 1px solid var(--md-sys-color-outline-variant);
-                        padding-bottom: 0.5rem;
-                        overflow-x: auto;
-                        -webkit-overflow-scrolling: touch;
-                    }
-                    .tab-item {
-                        display: inline-flex;
-                        align-items: center;
-                        gap: 0.5rem;
-                        padding: 0.5rem 1rem;
-                        border-radius: var(--radius-full);
-                        font-size: 0.875rem;
-                        font-weight: 600;
-                        text-decoration: none;
-                        color: var(--text-secondary);
-                        background: transparent;
-                        border: 1px solid transparent;
-                        transition: all 0.2s;
-                        min-height: 44px;
-                        white-space: nowrap;
-                    }
-                    .tab-item:hover {
-                        background: var(--md-sys-color-surface-container);
-                        color: var(--text-primary);
-                    }
-                    .tab-item.active {
-                        background: var(--md-sys-color-secondary-container);
-                        color: var(--md-sys-color-on-secondary-container);
-                        border-color: var(--accent-border);
                     }
                     .alert-banner {
                         padding: 0.75rem 1rem;
@@ -241,46 +71,6 @@ pub fn SmtpPage(
                         display: flex;
                         align-items: center;
                         gap: 0.5rem;
-                    }
-                    .alert-success {
-                        background: rgba(74, 222, 128, 0.15);
-                        border: 1px solid rgba(74, 222, 128, 0.4);
-                        color: #86efac;
-                    }
-                    .guide-details {
-                        background: var(--md-sys-color-surface-container-low);
-                        border: 1px solid var(--md-sys-color-outline-variant);
-                        border-radius: var(--radius-md);
-                        padding: 0.5rem 1rem;
-                        transition: all 0.2s;
-                    }
-                    .guide-details[open] {
-                        background: var(--md-sys-color-surface-container);
-                        padding-bottom: 0.85rem;
-                        box-shadow: var(--elevation-1);
-                    }
-                    .guide-summary {
-                        font-size: 0.875rem;
-                        font-weight: 600;
-                        cursor: pointer;
-                        color: var(--md-sys-color-primary);
-                        list-style: none;
-                        display: flex;
-                        align-items: center;
-                        gap: 0.5rem;
-                        user-select: none;
-                        min-height: 40px;
-                    }
-                    .guide-summary::-webkit-details-marker {
-                        display: none;
-                    }
-                    .guide-summary-arrow {
-                        margin-left: auto;
-                        font-size: 0.8rem;
-                        transition: transform 0.2s;
-                    }
-                    .guide-details[open] .guide-summary-arrow {
-                        transform: rotate(180deg);
                     }
                     .guide-content {
                         margin-top: 0.5rem;
@@ -303,60 +93,21 @@ pub fn SmtpPage(
                         color: var(--text-secondary);
                     }
                     .guide-link {
+                        display: inline-flex;
+                        align-items: center;
+                        min-height: 44px;
                         color: var(--accent);
                         text-decoration: underline;
                         font-size: 0.8rem;
-                    }
-                    .section-card {
-                        background: var(--md-sys-color-surface-container-low);
-                        border: 1px solid var(--md-sys-color-outline-variant);
-                        border-radius: var(--radius-lg);
-                        padding: 1.5rem;
-                        box-shadow: var(--elevation-1);
-                    }
-                    .section-title {
-                        font-size: 1.15rem;
-                        font-weight: 700;
-                        margin-bottom: 1rem;
-                        color: var(--text-primary);
-                        display: flex;
-                        align-items: center;
-                        gap: 0.5rem;
                     }
                     .form-grid {
                         display: grid;
                         grid-template-columns: repeat(2, 1fr);
                         gap: 1rem;
-                    }
-                    .form-group {
-                        display: flex;
-                        flex-direction: column;
-                        gap: 0.35rem;
+                        margin-bottom: 0;
                     }
                     .form-group.full-width {
                         grid-column: 1 / -1;
-                    }
-                    .form-group label {
-                        font-size: 0.85rem;
-                        font-weight: 600;
-                        color: var(--text-primary);
-                    }
-                    .form-control {
-                        width: 100%;
-                        padding: 0.65rem 0.85rem;
-                        background: var(--md-sys-color-surface-container);
-                        border: 1px solid var(--md-sys-color-outline-variant);
-                        border-radius: var(--radius-sm);
-                        color: var(--text-primary);
-                        font-size: 1rem;
-                        font-family: inherit;
-                        min-height: 44px;
-                        transition: border-color 0.2s, box-shadow 0.2s;
-                    }
-                    .form-control:focus {
-                        border-color: var(--md-sys-color-primary);
-                        outline: none;
-                        box-shadow: 0 0 0 2px var(--accent-subtle);
                     }
                     .test-panel {
                         display: flex;
@@ -380,16 +131,6 @@ pub fn SmtpPage(
                         font-size: 0.85rem;
                     }
                     @media (max-width: 640px) {
-                        body {
-                            padding: 0.75rem;
-                        }
-                        .header {
-                            flex-direction: column;
-                            align-items: stretch;
-                        }
-                        .header-actions {
-                            justify-content: space-between;
-                        }
                         .form-grid {
                             grid-template-columns: 1fr;
                         }
