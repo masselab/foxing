@@ -114,7 +114,7 @@ fn test_standalone_pages_apply_the_saved_theme() {
         view! { <OpdsPortalPage books=vec![] lang=Language::En /> }.to_html(),
     ];
     for html in pages {
-        assert!(html.contains("localStorage.getItem('calibre-theme')"));
+        assert!(html.contains("<script src=\"/assets/theme-init.js\"></script>"));
     }
 }
 

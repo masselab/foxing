@@ -1,17 +1,26 @@
 mod auth_menu;
+mod book_card;
 mod browser;
+mod bus;
+mod confirm_button;
+mod device_picker;
 mod http;
 mod lang;
 mod rehydrate;
 mod search_bar;
 mod sort_select;
 mod theme_toggle;
+mod upload;
 
 pub use auth_menu::AuthMenu;
+pub use book_card::{BookCardData, BookCardIsland, BookFileData};
+pub use confirm_button::DeleteButton;
+pub use device_picker::DevicePicker;
 pub use lang::Lang;
 pub use search_bar::SearchBar;
 pub use sort_select::{SortOption, SortSelect};
 pub use theme_toggle::ThemeToggle;
+pub use upload::{AddBookButton, UploadDropzone};
 
 #[cfg(feature = "hydrate")]
 #[wasm_bindgen::prelude::wasm_bindgen]

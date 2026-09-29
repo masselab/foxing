@@ -2,6 +2,7 @@ use crate::components::book_card::BookCard;
 use crate::components::catalog_nav::{CatalogPager, PagerState};
 use crate::i18n::Language;
 use domain::BookSummary;
+use islands::AddBookButton;
 use leptos::prelude::*;
 
 #[component]
@@ -52,15 +53,7 @@ pub fn BookGrid(
                     <h2>{lang.empty_library_title()}</h2>
                     <p>{lang.empty_library_desc()}</p>
                     <div class="empty-actions">
-                        <button
-                            type="button"
-                            class="btn btn-primary"
-                            onclick="document.getElementById('hidden-file-input').click()"
-                            aria-label={lang.add_book()}
-                        >
-                            <span aria-hidden="true">"＋"</span>
-                            {lang.add_book()}
-                        </button>
+                        <AddBookButton lang=lang.island_lang() class="btn btn-primary".to_string() hint=None />
                     </div>
                 </div>
             }

@@ -102,6 +102,7 @@ fn mark_searching(searching: bool) {
 pub fn SearchBar(initial_query: Option<String>, lang: Lang) -> impl IntoView {
     let initial = initial_query.unwrap_or_default();
     let query = RwSignal::new(initial.clone());
+    let initial_value = initial;
     let input = NodeRef::<leptos::html::Input>::new();
     let pending_search = StoredValue::new(None::<TimeoutHandle>);
     let in_flight = StoredValue::new(None::<AbortController>);
@@ -186,6 +187,7 @@ pub fn SearchBar(initial_query: Option<String>, lang: Lang) -> impl IntoView {
                     aria-label=search_aria
                     autocomplete="off"
                     node_ref=input
+                    value=initial_value
                     prop:value=move || query.get()
                     on:input=on_input
                     on:keydown=on_keydown

@@ -1,5 +1,4 @@
-use crate::assets::APP_CSS_PATH;
-use crate::components::layout_script::THEME_BOOTSTRAP_SCRIPT;
+use crate::assets::{APP_CSS_PATH, THEME_INIT_PATH};
 use crate::i18n::Language;
 use domain::CalibreImportReport;
 use leptos::prelude::*;
@@ -103,7 +102,7 @@ pub fn ImportPage(
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <title>{format!("{brand_title} • {}", lang.settings())}</title>
-                <script>{THEME_BOOTSTRAP_SCRIPT}</script>
+                <script src=THEME_INIT_PATH></script>
                 <link rel="stylesheet" href=APP_CSS_PATH />
                 <style>
                     {r#"
