@@ -4,10 +4,12 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 out_dir="${1:-$root/islands-pkg}"
 target="wasm32-unknown-unknown"
+export CARGO_TARGET_DIR="${ISLANDS_TARGET_DIR:-$root/target/islands}"
 
 cargo_bin="cargo"
 if command -v rustup >/dev/null 2>&1; then
     proxies="$(dirname "$(command -v rustup)")"
+    export PATH="$proxies:$PATH"
     export RUSTUP_TOOLCHAIN="$(awk -F'"' '/^channel/ {print $2}' "$root/rust-toolchain.toml")"
     export RUSTC="$proxies/rustc"
     cargo_bin="$proxies/cargo"
@@ -22,10 +24,16 @@ if [ "$locked_version" != "$cli_version" ]; then
 fi
 
 cd "$root"
+
+if [ "${1:-}" = "--clippy" ]; then
+    "$cargo_bin" clippy -p islands --target "$target" --features hydrate -- -D warnings
+    exit 0
+fi
+
 "$cargo_bin" build -p islands --target "$target" --release --features hydrate
 
 rm -rf "$out_dir"
 mkdir -p "$out_dir"
-wasm-bindgen "target/$target/release/islands.wasm" --target web --no-typescript --out-dir "$out_dir" --out-name islands
+wasm-bindgen "$CARGO_TARGET_DIR/$target/release/islands.wasm" --target web --no-typescript --out-dir "$out_dir" --out-name islands
 cp crates/islands/boot.js "$out_dir/boot.js"
 echo "Islands bundle written to $out_dir"

@@ -142,6 +142,15 @@ until [ "$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/healthz" || true)
 done
 echo "Health check OK"
 
+echo "Checking that the interactive islands bundle is served..."
+boot_type="$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "${BASE_URL}/islands/boot.js")"
+wasm_type="$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "${BASE_URL}/islands/islands_bg.wasm")"
+if [ "$boot_type" != "200 text/javascript; charset=utf-8" ] || [ "$wasm_type" != "200 application/wasm" ]; then
+    echo "Islands bundle not served correctly (boot.js: ${boot_type}, wasm: ${wasm_type})" >&2
+    exit 1
+fi
+echo "Islands bundle OK"
+
 echo "Logging in as ${SMOKE_USERNAME}..."
 login_payload="$(printf '{"username":"%s","password":"%s"}' "$SMOKE_USERNAME" "$SMOKE_PASSWORD")"
 curl -fsS -c "$COOKIE_JAR" \

@@ -11,3 +11,4 @@ calibre-import/
 .env.*
 !.env.example
 **/.DS_Store
+islands-pkg/

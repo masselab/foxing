@@ -1,0 +1,159 @@
+use crate::browser::{alert, field_value, focus_element};
+use crate::http::post_json;
+use crate::lang::Lang;
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+use serde::{Deserialize, Serialize};
+
+const DEFAULT_PORT: u16 = 587;
+
+#[derive(Serialize)]
+struct SmtpOverride {
+    host: String,
+    port: u16,
+    encryption: String,
+    username: String,
+    password: String,
+    sender_email: String,
+    sender_name: Option<String>,
+}
+
+#[derive(Serialize)]
+struct SmtpTestRequest {
+    test_recipient: String,
+    override_config: SmtpOverride,
+}
+
+#[derive(Deserialize)]
+struct SmtpTestResponse {
+    message: Option<String>,
+}
+
+#[derive(Clone)]
+enum TestOutcome {
+    Running,
+    Success(String),
+    Failure(String),
+}
+
+fn form_override(recipient: &str) -> SmtpOverride {
+    let sender_email = field_value("smtp_sender_email").trim().to_string();
+    let sender_name = field_value("smtp_sender_name").trim().to_string();
+    SmtpOverride {
+        host: field_value("smtp_host").trim().to_string(),
+        port: field_value("smtp_port").trim().parse().unwrap_or(DEFAULT_PORT),
+        encryption: field_value("smtp_encryption"),
+        username: field_value("smtp_username").trim().to_string(),
+        password: field_value("smtp_password"),
+        sender_email: if sender_email.is_empty() { recipient.to_string() } else { sender_email },
+        sender_name: (!sender_name.is_empty()).then_some(sender_name),
+    }
+}
+
+#[island]
+pub fn SmtpTestPanel(lang: Lang, subtitle: String, recipient_label: String, button_label: String) -> impl IntoView {
+    let recipient = RwSignal::new(String::new());
+    let outcome = RwSignal::new(None::<TestOutcome>);
+
+    let run_test = move |_| {
+        if matches!(outcome.get_untracked(), Some(TestOutcome::Running)) {
+            return;
+        }
+        let typed = recipient.get_untracked().trim().to_string();
+        let target = if typed.is_empty() { field_value("smtp_sender_email").trim().to_string() } else { typed };
+        if target.is_empty() {
+            alert(lang.pick(
+                "Veuillez saisir une adresse e-mail destinataire pour le test.",
+                "Please enter a recipient email address for the test.",
+            ));
+            focus_element("test_recipient_input");
+            return;
+        }
+        let request = SmtpTestRequest {
+            override_config: form_override(&target),
+            test_recipient: target,
+        };
+        outcome.set(Some(TestOutcome::Running));
+        spawn_local(async move {
+            let failure = lang.pick("Erreur lors du test SMTP", "SMTP test failed");
+            match post_json::<_, SmtpTestResponse>("/api/settings/smtp/test", &request, failure).await {
+                Ok(response) => {
+                    let message = response
+                        .message
+                        .filter(|text| !text.is_empty())
+                        .unwrap_or_else(|| lang.pick("Connexion SMTP réussie.", "SMTP connection successful.").to_string());
+                    outcome.set(Some(TestOutcome::Success(message)));
+                }
+                Err(message) => outcome.set(Some(TestOutcome::Failure(message))),
+            }
+        });
+    };
+
+    let running = move || matches!(outcome.get(), Some(TestOutcome::Running));
+    let button_text = move || {
+        if running() {
+            format!("⏳ {}", lang.pick("Envoi en cours...", "Sending..."))
+        } else {
+            format!("📨 {button_label}")
+        }
+    };
+    let status_style = move || match outcome.get() {
+        None => "display: none;",
+        Some(TestOutcome::Running) => {
+            "display: block; background: rgba(168, 199, 250, 0.15); border: 1px solid rgba(168, 199, 250, 0.3); color: #a8c7fa;"
+        }
+        Some(TestOutcome::Success(_)) => {
+            "display: block; background: rgba(74, 222, 128, 0.15); border: 1px solid rgba(74, 222, 128, 0.4); color: #86efac;"
+        }
+        Some(TestOutcome::Failure(_)) => {
+            "display: block; background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5;"
+        }
+    };
+    let status_body = move || match outcome.get() {
+        None => ().into_any(),
+        Some(TestOutcome::Running) => {
+            view! { <span>{format!("⏳ {}", lang.pick("Connexion SMTP en cours...", "Connecting to the SMTP server..."))}</span> }.into_any()
+        }
+        Some(TestOutcome::Success(message)) => view! {
+            <span>"✅ "<strong>{lang.pick("Succès !", "Success!")}</strong>{format!(" {message}")}</span>
+        }
+        .into_any(),
+        Some(TestOutcome::Failure(message)) => view! {
+            <span>"❌ "<strong>{lang.pick("Échec :", "Failed:")}</strong>{format!(" {message}")}</span>
+        }
+        .into_any(),
+    };
+
+    view! {
+        <div class="test-panel">
+            <p style="font-size: 0.85rem; color: var(--text-secondary);">{subtitle}</p>
+            <div class="test-row">
+                <div class="form-group test-input">
+                    <label for="test_recipient_input">{recipient_label}</label>
+                    <input
+                        type="email"
+                        id="test_recipient_input"
+                        class="form-control"
+                        placeholder="destinataire@example.com"
+                        prop:value=move || recipient.get()
+                        on:input=move |ev| recipient.set(event_target_value(&ev))
+                    />
+                </div>
+                <div>
+                    <button
+                        type="button"
+                        id="btn-run-smtp-test"
+                        class="btn btn-secondary"
+                        prop:disabled=running
+                        on:click=run_test
+                    >
+                        {button_text}
+                    </button>
+                </div>
+            </div>
+            <div id="smtp-test-result" class="test-status" role="alert" style=status_style>
+                {status_body}
+            </div>
+        </div>
+    }
+}

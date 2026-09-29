@@ -4,7 +4,9 @@ use tokio::net::TcpListener;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 use web::bootstrap::build_app_state;
 use web::routes::app_router;
-use web::startup::{bootstrap_admin, discover_plugins, encrypt_legacy_secrets, settings_from_env};
+use web::startup::{
+    bootstrap_admin, discover_plugins, encrypt_legacy_secrets, islands_bundle_present, settings_from_env,
+};
 
 fn report_signal_listener_failure(signal_name: &str, error: &std::io::Error) {
     tracing::error!("Cannot listen for {signal_name}: {error}");
@@ -57,6 +59,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing::info!("Initializing SQLite database at '{}'...", settings.database_url);
     let pool = init_sqlite_pool(&settings.database_url).await?;
     encrypt_legacy_secrets(&pool, &settings.app).await?;
+
+    if !islands_bundle_present(&settings.app) {
+        tracing::warn!(
+            "Islands bundle not found in '{}': pages render but stay non-interactive. Build it with scripts/build_islands.sh or set ISLANDS_PATH.",
+            settings.app.islands_dir.display()
+        );
+    }
 
     let plugin_registry = discover_plugins(&settings.app)?;
     let state = build_app_state(pool, &settings.app, plugin_registry);

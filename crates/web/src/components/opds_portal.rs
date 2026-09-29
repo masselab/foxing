@@ -1,5 +1,6 @@
-use crate::assets::{APP_CSS_PATH, THEME_INIT_PATH};
+use crate::assets::{APP_CSS_PATH, ISLANDS_BOOT_PATH, THEME_INIT_PATH};
 use crate::i18n::Language;
+use islands::{KindleAddress, OpdsFeedUrl};
 use domain::BookSummary;
 use leptos::prelude::*;
 
@@ -52,6 +53,7 @@ pub fn OpdsPortalPage(
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <title>{lang.opds_portal_page_title()}</title>
                 <script src=THEME_INIT_PATH></script>
+                <script type="module" src=ISLANDS_BOOT_PATH></script>
                 <link rel="stylesheet" href=APP_CSS_PATH />
                 <style>
                     {r#"
@@ -223,7 +225,7 @@ pub fn OpdsPortalPage(
                                     </li>
                                     <li class="step-item">
                                         <span class="step-num">"2"</span>
-                                        <span>{lang.opds_step_type_address()}<code class="code-badge" id="kindle-addr-display">"http://.../opds"</code></span>
+                                        <span>{lang.opds_step_type_address()}<KindleAddress /></span>
                                     </li>
                                     <li class="step-item">
                                         <span class="step-num">"3"</span>
@@ -249,25 +251,13 @@ pub fn OpdsPortalPage(
                             <p class="section-desc">
                                 {lang.opds_feed_intro()}
                             </p>
-                            <div class="url-copy-row">
-                                <input
-                                    type="text"
-                                    id="opds-feed-url-input"
-                                    class="url-input"
-                                    readonly=true
-                                    value="/opds?format=xml"
-                                    aria-label={lang.opds_feed_url_aria()}
-                                />
-                                <button type="button" class="btn btn-primary" onclick="copyOpdsUrl(this)">
-                                    <span aria-hidden="true">"📋 "</span>
-                                    <span>{lang.opds_copy_feed_url()}</span>
-                                </button>
-                                <a href="/opds?format=xml" class="btn btn-secondary" title={lang.opds_raw_feed_hint()}>
-                                    <span aria-hidden="true">"🔗 "</span>
-                                    <span>{lang.opds_raw_feed()}</span>
-                                </a>
-                            </div>
-                            <span id="copy-toast" class="copy-toast">{lang.opds_feed_url_copied()}</span>
+                            <OpdsFeedUrl
+                                copy_label=lang.opds_copy_feed_url().to_string()
+                                copied_label=lang.opds_feed_url_copied().to_string()
+                                aria_label=lang.opds_feed_url_aria().to_string()
+                                raw_label=lang.opds_raw_feed().to_string()
+                                raw_hint=lang.opds_raw_feed_hint().to_string()
+                            />
                         </section>
 
                         <section class="section-card">
@@ -284,29 +274,6 @@ pub fn OpdsPortalPage(
                         </section>
                     </main>
                 </div>
-                <script>
-                    {r#"
-                    (function() {
-                        var fullUrl = window.location.origin + '/opds?format=xml';
-                        var inp = document.getElementById('opds-feed-url-input');
-                        if (inp) inp.value = fullUrl;
-                        var kindleDisp = document.getElementById('kindle-addr-display');
-                        if (kindleDisp) kindleDisp.textContent = window.location.origin + '/opds';
-                    })();
-
-                    function copyOpdsUrl(btn) {
-                        var inp = document.getElementById('opds-feed-url-input');
-                        if (!inp) return;
-                        navigator.clipboard.writeText(inp.value).then(function() {
-                            var toast = document.getElementById('copy-toast');
-                            if (toast) {
-                                toast.style.display = 'inline';
-                                setTimeout(function() { toast.style.display = 'none'; }, 3000);
-                            }
-                        });
-                    }
-                    "#}
-                </script>
             </body>
         </html>
     }

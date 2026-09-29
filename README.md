@@ -94,12 +94,38 @@ APP_SECRET=$(openssl rand -hex 32) ADMIN_USERNAME=admin ADMIN_PASSWORD=changeme 
 
 Defaults: database `library.db` and library `./library` in the current directory, plugins from `./plugins`, port 3000.
 
+### Interactive islands (WebAssembly)
+
+Pages are rendered on the server; the interactive parts (live search, book modals, device picker, uploads, reader controls, theme and account menus) are Leptos islands in `crates/islands`, compiled to WebAssembly and served from `/islands/`. The server reads the bundle from `ISLANDS_PATH` (default `./islands-pkg`; `/opt/calibre/islands` in the Docker image, which builds it in its own stage). Without a bundle the pages still render and every link and form keeps working, but the interactive parts stay static.
+
+One-time setup, with a `rustup`-managed toolchain (the WASM target is declared in `rust-toolchain.toml`):
+
+```sh
+cargo install wasm-bindgen-cli --version "$(awk '/^name = "wasm-bindgen"$/ {getline; gsub(/[^0-9.]/, ""); print; exit}' Cargo.lock)" --locked
+```
+
+Build the bundle after changing `crates/islands`:
+
+```sh
+./scripts/build_islands.sh          # writes ./islands-pkg (its own target dir: target/islands)
+./scripts/build_islands.sh --clippy # lints the WASM build
+```
+
+Real-browser check of every island (needs Chrome, Node 22 and `zip`; builds everything, starts a throwaway server and drives headless Chrome):
+
+```sh
+./scripts/islands_e2e.sh                            # ISLANDS_E2E_CHROME=/path/to/chrome to override the binary
+ISLANDS_E2E_ONLY="live search" ./scripts/islands_e2e.sh
+```
+
 Quality gates:
 
 ```sh
 ./scripts/lint_no_comments.sh
 cargo clippy --workspace --all-targets -- -D warnings
+./scripts/build_islands.sh --clippy
 cargo test --workspace
+./scripts/islands_e2e.sh
 ./scripts/smoke_compose.sh   # builds the image, uploads and downloads an EPUB, compares SHA-256
 ```
 

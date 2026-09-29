@@ -57,20 +57,6 @@ impl Language {
         }
     }
 
-    pub fn search_placeholder(&self) -> &'static str {
-        match self {
-            Self::Fr => "Rechercher un livre, auteur...",
-            Self::En => "Search books, authors...",
-        }
-    }
-
-    pub fn add_book(&self) -> &'static str {
-        match self {
-            Self::Fr => "Ajouter un livre",
-            Self::En => "Add book",
-        }
-    }
-
     pub fn theme(&self) -> &'static str {
         match self {
             Self::Fr => "Thème",
@@ -169,13 +155,6 @@ impl Language {
         }
     }
 
-    pub fn optimize(&self) -> &'static str {
-        match self {
-            Self::Fr => "Optimiser",
-            Self::En => "Optimize",
-        }
-    }
-
     pub fn edit(&self) -> &'static str {
         match self {
             Self::Fr => "Éditer",
@@ -187,13 +166,6 @@ impl Language {
         match self {
             Self::Fr => "Enregistrer",
             Self::En => "Save",
-        }
-    }
-
-    pub fn cancel(&self) -> &'static str {
-        match self {
-            Self::Fr => "Annuler",
-            Self::En => "Cancel",
         }
     }
 
@@ -250,55 +222,6 @@ impl Language {
         match self {
             Self::Fr => "Réinitialiser la recherche",
             Self::En => "Reset search",
-        }
-    }
-
-    pub fn author_label(&self) -> &'static str {
-        match self {
-            Self::Fr => "Auteur : ",
-            Self::En => "Author: ",
-        }
-    }
-
-    pub fn added_label(&self) -> &'static str {
-        match self {
-            Self::Fr => "Ajouté le : ",
-            Self::En => "Added: ",
-        }
-    }
-
-    pub fn synopsis_label(&self) -> &'static str {
-        match self {
-            Self::Fr => "Résumé",
-            Self::En => "Summary",
-        }
-    }
-
-    pub fn synopsis_empty(&self) -> &'static str {
-        match self {
-            Self::Fr => "Aucun résumé disponible.",
-            Self::En => "No summary available.",
-        }
-    }
-
-    pub fn title_field(&self) -> &'static str {
-        match self {
-            Self::Fr => "Titre :",
-            Self::En => "Title:",
-        }
-    }
-
-    pub fn author_field(&self) -> &'static str {
-        match self {
-            Self::Fr => "Auteur :",
-            Self::En => "Author:",
-        }
-    }
-
-    pub fn synopsis_field(&self) -> &'static str {
-        match self {
-            Self::Fr => "Résumé :",
-            Self::En => "Summary:",
         }
     }
 
@@ -544,20 +467,6 @@ impl Language {
         match self {
             Self::Fr => "Bibliothèque",
             Self::En => "Library",
-        }
-    }
-
-    pub fn reader_prev(&self) -> &'static str {
-        match self {
-            Self::Fr => "Précédent",
-            Self::En => "Previous",
-        }
-    }
-
-    pub fn reader_next(&self) -> &'static str {
-        match self {
-            Self::Fr => "Suivant",
-            Self::En => "Next",
         }
     }
 
@@ -970,13 +879,6 @@ impl Language {
         match self {
             Self::Fr => "Téléchargez directement vos livres au format EPUB ou PDF :",
             Self::En => "Download your books directly in EPUB or PDF format:",
-        }
-    }
-
-    pub fn download_format_title(&self, format: &str) -> String {
-        match self {
-            Self::Fr => format!("Télécharger ({format})"),
-            Self::En => format!("Download ({format})"),
         }
     }
 
