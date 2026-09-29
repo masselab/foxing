@@ -11,7 +11,7 @@ use domain::{
     BookSortOrder, BookSummary, ByteStream, Device, DeviceKind, DeviceRepository, DomainError,
     ExtractedCover, ExtractedMetadata, FileStorage, MetadataExtractorService, SmtpConfig,
     SmtpConfigRepository, SmtpEncryption, SmtpTester, StaticByteStream, BookRegistration,
-    ContentDigest, FileFingerprint, LibraryUnitOfWork, RegisteredBook,
+    BookPage, ContentDigest, FileFingerprint, LibraryUnitOfWork, PageRequest, RegisteredBook,
 };
 use futures_util::stream;
 use futures_util::StreamExt;
@@ -128,6 +128,33 @@ impl BookRepository for MockBookRepo {
         Ok(list)
     }
 
+    async fn search_page(
+        &self,
+        query: Option<&str>,
+        format: Option<BookFormat>,
+        sort: BookSortOrder,
+        page: PageRequest,
+    ) -> Result<BookPage, DomainError> {
+        let all = self.search_with_filter(query, format, sort).await?;
+        let items = all
+            .iter()
+            .skip(page.offset() as usize)
+            .take(page.per_page() as usize)
+            .cloned()
+            .collect();
+        Ok(BookPage {
+            items,
+            total: all.len() as u64,
+            page: page.page(),
+            per_page: page.per_page(),
+        })
+    }
+
+    async fn find_summary_by_file_id(&self, file_id: Uuid) -> Result<Option<BookSummary>, DomainError> {
+        let all = self.list_summaries().await?;
+        Ok(all.into_iter().find(|summary| summary.file_ids.contains(&file_id)))
+    }
+
     async fn update(&self, book: &Book) -> Result<(), DomainError> {
         self.books.lock().unwrap().insert(book.id, book.clone());
         Ok(())
@@ -221,6 +248,29 @@ impl FileStorage for MockStorage {
 
         let stream: StaticByteStream = stream::iter(vec![Ok::<Bytes, std::io::Error>(Bytes::from(data))]).boxed();
         Ok(stream)
+    }
+
+    async fn get_file_range_stream(
+        &self,
+        relative_path: &str,
+        start: u64,
+        length: u64,
+    ) -> Result<StaticByteStream, DomainError> {
+        let full = self.get_file_stream(relative_path).await?;
+        let collected: Vec<u8> = full
+            .map(|chunk| chunk.map(|bytes| bytes.to_vec()))
+            .collect::<Vec<_>>()
+            .await
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| DomainError::StorageError(e.to_string()))?
+            .concat();
+        let slice = collected
+            .into_iter()
+            .skip(start as usize)
+            .take(length as usize)
+            .collect::<Vec<u8>>();
+        Ok(futures_util::stream::iter(vec![Ok::<bytes::Bytes, std::io::Error>(bytes::Bytes::from(slice))]).boxed())
     }
 
     async fn move_file(&self, from: &str, to: &str) -> Result<(), DomainError> {

@@ -5,7 +5,7 @@ use crate::routes::books::SearchQuery;
 use crate::state::AppState;
 use axum::extract::{Query, State};
 use axum::response::Html;
-use domain::{BookFormat, BookSortOrder};
+use domain::BookFormat;
 use leptos::prelude::*;
 
 pub async fn render_index_page(
@@ -17,18 +17,9 @@ pub async fn render_index_page(
     let format_param = params.format.clone();
     let sort_param = params.sort.clone();
 
-    let format_filter = match &params.format {
-        Some(f) if !f.trim().is_empty() && f != "all" => Some(BookFormat::from_extension(f)?),
-        _ => None,
-    };
-    let sort_order = match &params.sort {
-        Some(s) if !s.trim().is_empty() => Some(BookSortOrder::from_str_opt(s)?),
-        _ => None,
-    };
-
     let books = state
         .search_books_use_case
-        .execute(params.q, format_filter, sort_order)
+        .execute(params.q.clone(), params.format_filter()?, params.sort_order()?)
         .await?;
 
     let rendered_html = view! {
@@ -77,13 +68,7 @@ pub async fn render_reader_page(
         .await?
         .ok_or_else(|| domain::DomainError::NotFound(format!("File '{file_id}' not found")))?;
 
-    let summary = state
-        .search_books_use_case
-        .execute(None, None, None)
-        .await?
-        .into_iter()
-        .find(|s| s.file_ids.contains(&file_id))
-        .ok_or_else(|| domain::DomainError::NotFound(format!("Book for file '{file_id}' not found")))?;
+    let summary = state.search_books_use_case.find_by_file_id(file_id).await?;
 
     let initial_chapter = if book_file.format == BookFormat::Epub {
         state.read_book_chapter_use_case.execute(file_id, 0).await.ok()

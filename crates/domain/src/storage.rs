@@ -13,6 +13,12 @@ pub trait FileStorage: Send + Sync {
     async fn save_file(&self, relative_path: &str, stream: ByteStream<'_>) -> Result<u64, DomainError>;
     async fn save_bytes(&self, relative_path: &str, data: &[u8]) -> Result<u64, DomainError>;
     async fn get_file_stream(&self, relative_path: &str) -> Result<StaticByteStream, DomainError>;
+    async fn get_file_range_stream(
+        &self,
+        relative_path: &str,
+        start: u64,
+        length: u64,
+    ) -> Result<StaticByteStream, DomainError>;
     async fn move_file(&self, from_relative_path: &str, to_relative_path: &str) -> Result<(), DomainError>;
     async fn delete_file(&self, relative_path: &str) -> Result<(), DomainError>;
     async fn fingerprint(&self, relative_path: &str) -> Result<crate::catalog::FileFingerprint, DomainError>;

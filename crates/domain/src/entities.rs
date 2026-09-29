@@ -166,6 +166,58 @@ pub struct BookSummary {
     pub created_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PageRequest {
+    page: u32,
+    per_page: u32,
+}
+
+impl PageRequest {
+    pub const MAX_PER_PAGE: u32 = 200;
+
+    pub fn new(page: u32, per_page: u32) -> Result<Self, DomainError> {
+        if page == 0 {
+            return Err(DomainError::ValidationError(
+                "Page numbers start at 1".to_string(),
+            ));
+        }
+        if per_page == 0 || per_page > Self::MAX_PER_PAGE {
+            return Err(DomainError::ValidationError(format!(
+                "Page size must be between 1 and {}",
+                Self::MAX_PER_PAGE
+            )));
+        }
+        Ok(Self { page, per_page })
+    }
+
+    pub fn page(&self) -> u32 {
+        self.page
+    }
+
+    pub fn per_page(&self) -> u32 {
+        self.per_page
+    }
+
+    pub fn offset(&self) -> u64 {
+        u64::from(self.page - 1) * u64::from(self.per_page)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BookPage {
+    pub items: Vec<BookSummary>,
+    pub total: u64,
+    pub page: u32,
+    pub per_page: u32,
+}
+
+impl BookPage {
+    pub fn page_count(&self) -> u32 {
+        let pages = self.total.div_ceil(u64::from(self.per_page.max(1)));
+        u32::try_from(pages.max(1)).unwrap_or(u32::MAX)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum BookSortOrder {
     #[default]
