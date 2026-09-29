@@ -1,4 +1,4 @@
-use crate::assets::APP_CSS;
+use crate::assets::{APP_CSS, THEME_INIT_JS};
 use crate::state::AppState;
 use axum::extract::{Path, State};
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
@@ -12,6 +12,16 @@ pub async fn serve_app_css() -> impl IntoResponse {
             (CACHE_CONTROL, "public, max-age=3600"),
         ],
         APP_CSS,
+    )
+}
+
+pub async fn serve_theme_init() -> impl IntoResponse {
+    (
+        [
+            (CONTENT_TYPE, "text/javascript; charset=utf-8"),
+            (CACHE_CONTROL, "public, max-age=3600"),
+        ],
+        THEME_INIT_JS,
     )
 }
 

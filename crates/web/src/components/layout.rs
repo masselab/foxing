@@ -1,11 +1,9 @@
-use crate::assets::{APP_CSS_PATH, ISLANDS_BOOT_PATH};
-use crate::components::device_picker_modal::DevicePickerModal;
-use crate::components::layout_script::{CATALOG_PAGE_SCRIPT, THEME_BOOTSTRAP_SCRIPT};
+use crate::assets::{APP_CSS_PATH, ISLANDS_BOOT_PATH, THEME_INIT_PATH};
 use crate::components::book_grid::BookGrid;
 use crate::components::catalog_nav::{catalog_url, PagerState};
 use crate::i18n::Language;
 use domain::BookSummary;
-use islands::{AuthMenu, SearchBar, SortOption, SortSelect, ThemeToggle};
+use islands::{AddBookButton, AuthMenu, DevicePicker, SearchBar, SortOption, SortSelect, ThemeToggle, UploadDropzone};
 use leptos::prelude::*;
 
 fn make_catalog_url(q: Option<&str>, format: Option<&str>, sort: Option<&str>) -> String {
@@ -88,27 +86,13 @@ pub fn AppLayout(
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <title>{page_title}</title>
-                <script>{THEME_BOOTSTRAP_SCRIPT}</script>
+                <script src=THEME_INIT_PATH></script>
                 <link rel="stylesheet" href=APP_CSS_PATH />
                 <script type="module" src=ISLANDS_BOOT_PATH></script>
             </head>
             <body>
-                <div
-                    id="upload-dropzone"
-                    class="dropzone-overlay"
-                    style="display: none;"
-                    ondragover="event.preventDefault();"
-                    ondragleave="if (event.target === this) this.style.display = 'none';"
-                    ondrop="event.preventDefault(); this.style.display = 'none'; if (event.dataTransfer && event.dataTransfer.files.length > 0) { const inp = document.getElementById('hidden-file-input'); if (inp) { inp.files = event.dataTransfer.files; inp.form.submit(); } }"
-                >
-                    <div class="dropzone-modal">
-                        <span class="dropzone-icon" aria-hidden="true">"📥"</span>
-                        <h3 class="dropzone-title">{if lang == Language::Fr { "Déposez vos ebooks ici" } else { "Drop your ebooks here" }}</h3>
-                        <p class="dropzone-desc">{if lang == Language::Fr { "Formats EPUB ou PDF acceptés • Importation automatique" } else { "EPUB or PDF formats accepted • Automatic import" }}</p>
-                        <span class="dropzone-pill">{if lang == Language::Fr { "Relâchez pour ajouter à votre bibliothèque" } else { "Release to add to your library" }}</span>
-                    </div>
-                </div>
-                <DevicePickerModal lang=lang />
+                <UploadDropzone lang=lang.island_lang() />
+                <DevicePicker lang=lang.island_lang() />
                 <div class="container container-catalog">
                     <header class="app-header">
                         <div class="brand-row">
@@ -120,27 +104,11 @@ pub fn AppLayout(
                             <SearchBar initial_query=query.clone() lang=lang.island_lang() />
                         </div>
                         <div class="header-actions">
-                            <form action="/api/books/upload" method="post" enctype="multipart/form-data" class="hidden-form">
-                                <input
-                                    type="file"
-                                    id="hidden-file-input"
-                                    name="file"
-                                    accept=".epub,.pdf"
-                                    required
-                                    aria-label={if lang == Language::Fr { "Sélectionner un fichier ebook (EPUB ou PDF)" } else { "Select an ebook file (EPUB or PDF)" }}
-                                    onchange="if (this.files && this.files.length > 0) this.form.submit()"
-                                />
-                            </form>
-                            <button
-                                type="button"
-                                class="btn btn-primary btn-upload-trigger"
-                                onclick="document.getElementById('hidden-file-input').click()"
-                                aria-label={lang.add_book()}
-                                title={if lang == Language::Fr { "Formats acceptés : EPUB, PDF" } else { "Accepted formats: EPUB, PDF" }}
-                            >
-                                <span aria-hidden="true">"＋"</span>
-                                <span>{lang.add_book()}</span>
-                            </button>
+                            <AddBookButton
+                                lang=lang.island_lang()
+                                class="btn btn-primary btn-upload-trigger".to_string()
+                                hint=Some(if lang == Language::Fr { "Formats acceptés : EPUB, PDF" } else { "Accepted formats: EPUB, PDF" }.to_string())
+                            />
                             <a href="/settings/devices" class="btn btn-ghost btn-settings" aria-label={lang.settings()} title={lang.settings()}>
                                 <span aria-hidden="true">"⚙️"</span>
                                 <span>{lang.settings()}</span>
@@ -184,10 +152,6 @@ pub fn AppLayout(
                         <p>{lang.footer_text()}</p>
                     </footer>
                 </div>
-                <script>
-                    {format!("window.__CALIBRE_LANG__ = '{}';", lang.as_str())}
-                </script>
-                <script>{CATALOG_PAGE_SCRIPT}</script>
             </body>
         </html>
     }

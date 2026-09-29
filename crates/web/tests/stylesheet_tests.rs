@@ -96,3 +96,13 @@ fn book_grid_uses_the_specified_column_widths() {
     assert!(APP_CSS.contains(DESKTOP_GRID_COLUMNS));
     assert!(APP_CSS.contains(MOBILE_GRID_COLUMNS));
 }
+
+#[tokio::test]
+async fn theme_init_script_is_public_and_restores_the_saved_theme() {
+    let app = TestApp::new().await;
+    let (status, headers, body) = fetch(&app.anonymous_router, "/assets/theme-init.js").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(headers[CONTENT_TYPE].to_str().unwrap().starts_with("text/javascript"));
+    assert!(body.contains("calibre-theme"));
+    assert!(body.contains("data-theme"));
+}

@@ -1,8 +1,8 @@
-use crate::assets::APP_CSS_PATH;
-use crate::components::layout_script::THEME_BOOTSTRAP_SCRIPT;
+use crate::assets::{APP_CSS_PATH, ISLANDS_BOOT_PATH, THEME_INIT_PATH};
 use crate::i18n::Language;
 use application::use_cases::PluginSummary;
 use domain::PluginConfigFieldType;
+use islands::DeleteButton;
 use leptos::prelude::*;
 
 #[component]
@@ -211,11 +211,13 @@ pub fn SettingsPage(
                 let delete_action = format!("/api/plugins/{id}/delete");
                 let confirm_msg = lang.plugins_delete_confirm();
                 Some(view! {
-                    <form action={delete_action} method="post" onsubmit={format!("return confirm('{confirm_msg}')")}>
-                        <button type="submit" class="btn btn-danger btn-delete">
-                            <span aria-hidden="true">"🗑️ "</span>
-                            {lang.plugins_delete_btn()}
-                        </button>
+                    <form action={delete_action} method="post">
+                        <DeleteButton
+                            message=confirm_msg.to_string()
+                            label=lang.plugins_delete_btn().to_string()
+                            class="btn btn-danger btn-delete".to_string()
+                            aria_label=None
+                        />
                     </form>
                 })
             } else {
@@ -273,7 +275,8 @@ pub fn SettingsPage(
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <title>{page_title}</title>
-                <script>{THEME_BOOTSTRAP_SCRIPT}</script>
+                <script src=THEME_INIT_PATH></script>
+                <script type="module" src=ISLANDS_BOOT_PATH></script>
                 <link rel="stylesheet" href=APP_CSS_PATH />
                 <style>
                     {r#"

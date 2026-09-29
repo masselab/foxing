@@ -13,7 +13,7 @@ pub mod reader_content;
 pub mod smtp;
 pub mod import;
 
-use crate::assets::{APP_CSS_PATH, ISLANDS_ROUTE};
+use crate::assets::{APP_CSS_PATH, ISLANDS_ROUTE, THEME_INIT_PATH};
 use crate::state::AppState;
 use axum::extract::DefaultBodyLimit;
 use axum::middleware::from_fn_with_state;
@@ -24,6 +24,7 @@ pub fn app_router(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(health::healthz))
         .route(APP_CSS_PATH, get(assets::serve_app_css))
+        .route(THEME_INIT_PATH, get(assets::serve_theme_init))
         .route(ISLANDS_ROUTE, get(assets::serve_islands_asset))
         .route("/login", get(auth::render_login_page).post(auth::login_form))
         .route("/", get(page::render_index_page))

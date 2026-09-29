@@ -1,0 +1,104 @@
+use crate::browser::document;
+use crate::lang::Lang;
+use leptos::ev;
+use leptos::prelude::*;
+use wasm_bindgen::JsCast;
+use web_sys::HtmlInputElement;
+
+const FILE_INPUT_ID: &str = "hidden-file-input";
+
+#[island]
+pub fn UploadDropzone(lang: Lang) -> impl IntoView {
+    let drag_depth = RwSignal::new(0_i32);
+    let input = NodeRef::<leptos::html::Input>::new();
+    let form = NodeRef::<leptos::html::Form>::new();
+
+    let submit_selected_files = move || {
+        let has_files = input
+            .get_untracked()
+            .and_then(|input| input.files())
+            .is_some_and(|files| files.length() > 0);
+        if has_files {
+            if let Some(form) = form.get_untracked() {
+                let _ = form.submit();
+            }
+        }
+    };
+
+    Effect::new(move |_| {
+        window_event_listener(ev::dragenter, move |event| {
+            event.prevent_default();
+            drag_depth.update(|depth| *depth += 1);
+        });
+        window_event_listener(ev::dragover, move |event| event.prevent_default());
+        window_event_listener(ev::dragleave, move |event| {
+            event.prevent_default();
+            drag_depth.update(|depth| *depth = (*depth - 1).max(0));
+        });
+        window_event_listener(ev::drop, move |event| {
+            event.prevent_default();
+            drag_depth.set(0);
+            let dropped = event.data_transfer().and_then(|transfer| transfer.files());
+            let files = dropped.filter(|files| files.length() > 0);
+            if let (Some(files), Some(input)) = (files, input.get_untracked()) {
+                input.set_files(Some(&files));
+                submit_selected_files();
+            }
+        });
+    });
+
+    let overlay_display = move || if drag_depth.get() > 0 { "flex" } else { "none" };
+
+    view! {
+        <div id="upload-dropzone" class="dropzone-overlay" style:display=overlay_display>
+            <div class="dropzone-modal">
+                <span class="dropzone-icon" aria-hidden="true">"📥"</span>
+                <h3 class="dropzone-title">{lang.pick("Déposez vos ebooks ici", "Drop your ebooks here")}</h3>
+                <p class="dropzone-desc">
+                    {lang.pick(
+                        "Formats EPUB ou PDF acceptés • Importation automatique",
+                        "EPUB or PDF formats accepted • Automatic import",
+                    )}
+                </p>
+                <span class="dropzone-pill">
+                    {lang.pick("Relâchez pour ajouter à votre bibliothèque", "Release to add to your library")}
+                </span>
+            </div>
+        </div>
+        <form action="/api/books/upload" method="post" enctype="multipart/form-data" class="hidden-form" node_ref=form>
+            <input
+                type="file"
+                id=FILE_INPUT_ID
+                name="file"
+                accept=".epub,.pdf"
+                required
+                node_ref=input
+                aria-label=lang.pick(
+                    "Sélectionner un fichier ebook (EPUB ou PDF)",
+                    "Select an ebook file (EPUB or PDF)",
+                )
+                on:change=move |_| submit_selected_files()
+            />
+        </form>
+    }
+}
+
+#[island]
+pub fn AddBookButton(lang: Lang, class: String, hint: Option<String>) -> impl IntoView {
+    let open_file_picker = move |_| {
+        let picker = document()
+            .and_then(|document| document.get_element_by_id(FILE_INPUT_ID))
+            .and_then(|element| element.dyn_into::<HtmlInputElement>().ok());
+        if let Some(picker) = picker {
+            picker.click();
+        }
+    };
+    let label = lang.pick("Ajouter un livre", "Add book");
+
+    view! {
+        <button type="button" class=class aria-label=label title=hint on:click=open_file_picker>
+            <span aria-hidden="true">"＋"</span>
+            <span>{label}</span>
+        </button>
+    }
+}

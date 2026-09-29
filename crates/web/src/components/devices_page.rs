@@ -1,7 +1,7 @@
-use crate::assets::APP_CSS_PATH;
-use crate::components::layout_script::THEME_BOOTSTRAP_SCRIPT;
+use crate::assets::{APP_CSS_PATH, ISLANDS_BOOT_PATH, THEME_INIT_PATH};
 use crate::i18n::Language;
 use domain::{Device, DeviceKind};
+use islands::DeleteButton;
 use leptos::prelude::*;
 
 #[component]
@@ -76,11 +76,13 @@ pub fn DevicesPage(
                             <span class="device-date">{format!("{added_prefix}{formatted_date}")}</span>
                         </div>
                         <div class="device-actions">
-                            <form action={delete_url} method="post" onsubmit={format!("return confirm('{delete_confirm}');")}>
-                                <button type="submit" class="btn btn-danger btn-sm" aria-label={lang.delete()}>
-                                    <span aria-hidden="true">"🗑️ "</span>
-                                    {lang.delete()}
-                                </button>
+                            <form action={delete_url} method="post">
+                                <DeleteButton
+                                    message=delete_confirm.to_string()
+                                    label=lang.delete().to_string()
+                                    class="btn btn-danger btn-sm".to_string()
+                                    aria_label=Some(lang.delete().to_string())
+                                />
                             </form>
                         </div>
                     </div>
@@ -102,7 +104,8 @@ pub fn DevicesPage(
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <title>{format!("{} • {}", lang.devices_page_title(), lang.settings())}</title>
-                <script>{THEME_BOOTSTRAP_SCRIPT}</script>
+                <script src=THEME_INIT_PATH></script>
+                <script type="module" src=ISLANDS_BOOT_PATH></script>
                 <link rel="stylesheet" href=APP_CSS_PATH />
                 <style>
                     {r#"
