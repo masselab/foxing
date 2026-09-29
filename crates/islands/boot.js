@@ -31,6 +31,8 @@ async function traverse(node) {
   for (const child of node.children) await traverse(child);
 }
 
+globalThis.hydrateIslandsIn = (root) => traverse(root);
+
 await init();
 islands.hydrate();
 await traverse(document.body);
