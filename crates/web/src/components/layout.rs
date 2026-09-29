@@ -1,37 +1,14 @@
 use crate::components::auth_modal::AuthModal;
 use crate::components::device_picker_modal::DevicePickerModal;
 use crate::components::book_grid::BookGrid;
+use crate::components::catalog_nav::{catalog_url, PagerState};
 use crate::components::search_bar::SearchBar;
 use crate::i18n::Language;
 use domain::BookSummary;
 use leptos::prelude::*;
 
-fn encode_url_param(val: &str) -> String {
-    val.chars()
-        .map(|c| match c {
-            'a'..='z' | 'A'..='Z' | '0'..='9' | '-' | '_' | '.' | '~' => c.to_string(),
-            ' ' => "+".to_string(),
-            _ => format!("%{:02X}", c as u32),
-        })
-        .collect()
-}
-
 fn make_catalog_url(q: Option<&str>, format: Option<&str>, sort: Option<&str>) -> String {
-    let mut params = Vec::new();
-    if let Some(q_val) = q.filter(|s| !s.trim().is_empty()) {
-        params.push(format!("q={}", encode_url_param(q_val)));
-    }
-    if let Some(f_val) = format.filter(|s| !s.trim().is_empty() && *s != "all") {
-        params.push(format!("format={f_val}"));
-    }
-    if let Some(s_val) = sort.filter(|s| !s.trim().is_empty() && *s != "recent") {
-        params.push(format!("sort={s_val}"));
-    }
-    if params.is_empty() {
-        "/".to_string()
-    } else {
-        format!("/?{}", params.join("&"))
-    }
+    catalog_url("/", q, format, sort, 1)
 }
 
 #[component]
@@ -41,6 +18,7 @@ pub fn AppLayout(
     #[prop(default = None)] current_format: Option<String>,
     #[prop(default = None)] current_sort: Option<String>,
     #[prop(default = Language::Fr)] lang: Language,
+    #[prop(default = None)] pager: Option<PagerState>,
 ) -> impl IntoView {
     let active_format = current_format.as_deref().unwrap_or("all");
     let active_sort = current_sort.as_deref().unwrap_or("recent");
@@ -191,13 +169,13 @@ pub fn AppLayout(
                     }
                     [data-theme="black"] {
                         --md-sys-color-primary: #a8c7fa;
-                        --md-sys-color-on-primary: #000000;
+                        --md-sys-color-on-primary: #04121f;
                         --md-sys-color-primary-container: #162a45;
                         --md-sys-color-on-primary-container: #d3e3fd;
-                        --md-sys-color-surface: #000000;
-                        --md-sys-color-surface-dim: #000000;
+                        --md-sys-color-surface: #05070a;
+                        --md-sys-color-surface-dim: #05070a;
                         --md-sys-color-surface-bright: #202020;
-                        --md-sys-color-surface-container-lowest: #000000;
+                        --md-sys-color-surface-container-lowest: #030407;
                         --md-sys-color-surface-container-low: #080808;
                         --md-sys-color-surface-container: #121212;
                         --md-sys-color-surface-container-high: #1a1a1a;
@@ -687,6 +665,22 @@ pub fn AppLayout(
                         width: 100%;
                         margin-bottom: 0.25rem;
                     }
+                    .catalog-pager {
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        flex-wrap: wrap;
+                        gap: 0.75rem;
+                        margin: 2rem 0 1rem;
+                    }
+                    .pager-link {
+                        min-height: 44px;
+                        min-width: 44px;
+                    }
+                    .pager-position {
+                        color: var(--md-sys-color-on-surface-variant);
+                        font-size: 0.875rem;
+                    }
                     .btn-card-info {
                         background: transparent;
                         border: none;
@@ -698,8 +692,8 @@ pub fn AppLayout(
                         display: inline-flex;
                         align-items: center;
                         justify-content: center;
-                        min-width: 36px;
-                        min-height: 36px;
+                        min-width: 44px;
+                        min-height: 44px;
                         transition: color 0.15s, background-color 0.15s;
                     }
                     .btn-card-info:hover {
@@ -1263,7 +1257,7 @@ pub fn AppLayout(
                                 </select>
                             </div>
                         </div>
-                        <BookGrid books=books query=query format_filter=current_format lang=lang />
+                        <BookGrid books=books query=query format_filter=current_format lang=lang pager=pager />
                     </main>
                     <footer>
                         <p>{lang.footer_text()}</p>
@@ -1316,167 +1310,6 @@ pub fn AppLayout(
                         var debounceTimer = null;
                         var abortController = null;
 
-                        function escapeHtml(str) {
-                            if (!str) return '';
-                            return String(str)
-                                .replace(/&/g, '&amp;')
-                                .replace(/</g, '&lt;')
-                                .replace(/>/g, '&gt;')
-                                .replace(/"/g, '&quot;')
-                                .replace(/'/g, '&#39;');
-                        }
-
-                        function formatDate(isoStr) {
-                            if (!isoStr) return '';
-                            var d = new Date(isoStr);
-                            if (isNaN(d.getTime())) return '';
-                            var dd = String(d.getDate()).padStart(2, '0');
-                            var mm = String(d.getMonth() + 1).padStart(2, '0');
-                            var yyyy = d.getFullYear();
-                            return dd + '/' + mm + '/' + yyyy;
-                        }
-
-                        function renderBookCard(book) {
-                            var isEn = window.__CALIBRE_LANG__ === 'en';
-                            var modalId = 'modal-' + book.id;
-                            var title = escapeHtml(book.title);
-                            var author = escapeHtml(book.author_name);
-                            var desc = book.description ? escapeHtml(book.description) : null;
-                            var descPreview = '';
-                            if (desc) {
-                                var truncated = desc.length > 100 ? desc.slice(0, 100) + '…' : desc;
-                                descPreview = '<p class="book-desc-preview" title="' + desc + '">' + truncated + '</p>';
-                            }
-
-                            var coverHtml = '';
-                            if (book.cover_path) {
-                                coverHtml = '<img src="/api/covers/' + book.id + '" alt="' + title + '" class="book-cover" loading="lazy" />';
-                            } else {
-                                coverHtml = '<div class="placeholder-cover"><span class="icon" aria-hidden="true">📖</span><span class="format-badge">EBOOK</span></div>';
-                            }
-
-                            var modalCoverHtml = '';
-                            if (book.cover_path) {
-                                modalCoverHtml = '<img src="/api/covers/' + book.id + '" alt="' + (isEn ? 'Cover of ' : 'Couverture de ') + title + '" class="modal-cover" loading="lazy" />';
-                            } else {
-                                modalCoverHtml = '<div class="modal-placeholder-cover"><span class="icon" aria-hidden="true">📖</span><span class="format-badge">EBOOK</span></div>';
-                            }
-
-                            var formatBadges = '';
-                            var modalActionLinks = '';
-
-                            for (var i = 0; i < book.file_ids.length; i++) {
-                                var fileId = book.file_ids[i];
-                                var format = book.formats[i] || 'EBOOK';
-                                formatBadges += '<span class="card-format-tag">' + format + '</span>';
-                                modalActionLinks += '<div class="modal-file-action-row" style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">' +
-                                    '<a href="/reader/' + fileId + '" class="btn btn-primary btn-read-modal" aria-label="' + (isEn ? 'Read ' : 'Lire ') + title + '"><span aria-hidden="true">📖 </span>' + (isEn ? 'Read (' : 'Lire (') + format + ')</a>' +
-                                    '<a href="/api/books/' + fileId + '/download" class="btn btn-ghost btn-download-modal" download aria-label="' + (isEn ? 'Download ' : 'Télécharger ') + title + ' (' + format + ')"><span aria-hidden="true">📥 </span>' + (isEn ? 'Download (' : 'Télécharger (') + format + ')</a>' +
-                                    '<button type="button" class="btn btn-ghost btn-sm btn-compress-modal" onclick="compressBookFile(\'' + fileId + '\', this)" title="' + (isEn ? 'Optimize and reduce size' : 'Optimiser et réduire la taille') + '"><span aria-hidden="true">🗜️ </span>' + (isEn ? 'Optimize' : 'Optimiser') + '</button>' +
-                                    '<button type="button" class="btn btn-ghost btn-sm btn-send-modal" onclick="sendBookToDevice(\'' + fileId + '\', \'' + title.replace(/'/g, "\\'") + '\', this)" title="' + (isEn ? 'Send to e-reader' : 'Envoyer vers une liseuse') + '"><span aria-hidden="true">📱 </span>' + (isEn ? 'E-reader' : 'Liseuse') + '</button>' +
-                                    '</div>';
-                            }
-
-                            var primaryFileId = book.file_ids && book.file_ids.length > 0 ? book.file_ids[0] : null;
-                            var primaryFormat = book.formats && book.formats.length > 0 ? book.formats[0] : 'EBOOK';
-                            var cardActionRow = '';
-                            if (primaryFileId) {
-                                cardActionRow = '<div class="card-actions">' +
-                                    '<a href="/reader/' + primaryFileId + '" class="btn btn-secondary btn-sm btn-read" aria-label="' + (isEn ? 'Read ' : 'Lire ') + title + '"><span aria-hidden="true">📖 </span>' + (isEn ? 'Read' : 'Lire') + '</a>' +
-                                    '<a href="/api/books/' + primaryFileId + '/download" class="btn btn-secondary btn-sm btn-download" download aria-label="' + (isEn ? 'Download ' : 'Télécharger ') + title + ' (' + primaryFormat + ')"><span aria-hidden="true">📥 </span>' + primaryFormat + '</a>' +
-                                    '</div>';
-                            } else {
-                                cardActionRow = '<div class="card-actions card-actions-single">' +
-                                    '<button type="button" class="btn btn-ghost btn-sm btn-details" onclick="' + modalScript + '" aria-label="' + (isEn ? 'Details of ' : 'Voir les détails de ') + title + '"><span aria-hidden="true">ℹ️ </span>' + (isEn ? 'Details' : 'Détails') + '</button>' +
-                                    '</div>';
-                            }
-
-                            var modalDescHtml = '';
-                            if (desc) {
-                                modalDescHtml = '<div class="modal-synopsis"><h4>' + (isEn ? 'Synopsis' : 'Résumé') + '</h4><p class="synopsis-text">' + desc + '</p></div>';
-                            } else {
-                                modalDescHtml = '<div class="modal-synopsis modal-synopsis-empty"><p>' + (isEn ? 'No synopsis available.' : 'Aucun résumé disponible pour cet ebook.') + '</p></div>';
-                            }
-
-                            var dateStr = formatDate(book.created_at);
-                            var modalScript = "document.getElementById('" + modalId + "').showModal()";
-                            var closeScript = "document.getElementById('" + modalId + "').close()";
-
-                            return '<article class="book-card" data-book-id="' + book.id + '">' +
-                                '<div class="cover-wrapper" onclick="' + modalScript + '" style="cursor: pointer;">' + coverHtml + '</div>' +
-                                '<div class="book-details">' +
-                                    '<div class="card-meta-row">' +
-                                        '<div class="card-format-tags">' + formatBadges + '</div>' +
-                                        '<button type="button" class="btn-card-info" onclick="' + modalScript + '" aria-label="' + (isEn ? 'Details of ' : 'Voir la fiche détaillée de ') + title + '" title="' + (isEn ? 'Details' : 'Voir la fiche détaillée') + '"><span aria-hidden="true">ℹ️</span></button>' +
-                                    '</div>' +
-                                    '<h3 class="book-title" title="' + title + '" onclick="' + modalScript + '" style="cursor: pointer;">' + title + '</h3>' +
-                                    '<p class="book-author">' + author + '</p>' +
-                                    descPreview +
-                                    cardActionRow +
-                                '</div>' +
-                                '<dialog id="' + modalId + '" class="book-modal-dialog" onclick="if (event.target === this) this.close()">' +
-                                    '<div class="modal-card">' +
-                                        '<div class="modal-header">' +
-                                            '<h3 class="modal-title">' + title + '</h3>' +
-                                            '<div class="modal-header-actions" style="display: flex; align-items: center; gap: 0.5rem;">' +
-                                                '<button type="button" class="btn btn-ghost btn-sm btn-edit-toggle" onclick="toggleBookEdit(\'' + book.id + '\')" aria-label="' + (isEn ? 'Edit metadata' : 'Modifier les métadonnées') + '" title="' + (isEn ? 'Edit' : 'Modifier') + '"><span aria-hidden="true">✏️ </span>' + (isEn ? 'Edit' : 'Éditer') + '</button>' +
-                                                '<button type="button" class="btn-modal-close" onclick="' + closeScript + '" aria-label="' + (isEn ? 'Close' : 'Fermer') + '" title="' + (isEn ? 'Close (Esc)' : 'Fermer (Échap)') + '"><span aria-hidden="true">✕</span><kbd class="kbd-hint">' + (isEn ? 'Esc' : 'Échap') + '</kbd></button>' +
-                                            '</div>' +
-                                        '</div>' +
-                                        '<div class="modal-body">' +
-                                            '<div class="modal-media">' + modalCoverHtml + '</div>' +
-                                            '<div class="modal-info">' +
-                                                '<div id="modal-view-' + book.id + '" class="modal-view-pane">' +
-                                                    '<p class="modal-meta"><span class="meta-label">' + (isEn ? 'Author : ' : 'Auteur : ') + '</span><span class="meta-value">' + author + '</span></p>' +
-                                                    '<p class="modal-meta"><span class="meta-label">' + (isEn ? 'Added on : ' : 'Ajouté le : ') + '</span><span class="meta-value">' + dateStr + '</span></p>' +
-                                                    modalDescHtml +
-                                                    '<div class="modal-actions">' + modalActionLinks + '</div>' +
-                                                '</div>' +
-                                                '<div id="modal-edit-' + book.id + '" class="modal-edit-pane" style="display: none; flex-direction: column; gap: 0.85rem;">' +
-                                                    '<div class="form-group" style="display: flex; flex-direction: column; gap: 0.35rem;"><label class="form-label" style="font-size: 0.875rem; font-weight: 600; color: var(--md-sys-color-on-surface-variant);">' + (isEn ? 'Title :' : 'Titre :') + '</label><input type="text" id="edit-title-' + book.id + '" value="' + title + '" class="search-input" style="width: 100%; border-radius: var(--md-sys-shape-corner-medium); border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); padding: 0.6rem 0.85rem; font-size: 1rem;" required /></div>' +
-                                                    '<div class="form-group" style="display: flex; flex-direction: column; gap: 0.35rem;"><label class="form-label" style="font-size: 0.875rem; font-weight: 600; color: var(--md-sys-color-on-surface-variant);">' + (isEn ? 'Author :' : 'Auteur :') + '</label><input type="text" id="edit-author-' + book.id + '" value="' + author + '" class="search-input" style="width: 100%; border-radius: var(--md-sys-shape-corner-medium); border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); padding: 0.6rem 0.85rem; font-size: 1rem;" required /></div>' +
-                                                    '<div class="form-group" style="display: flex; flex-direction: column; gap: 0.35rem;"><label class="form-label" style="font-size: 0.875rem; font-weight: 600; color: var(--md-sys-color-on-surface-variant);">' + (isEn ? 'Synopsis :' : 'Résumé :') + '</label><textarea id="edit-desc-' + book.id + '" class="search-input" rows="4" style="width: 100%; border-radius: var(--md-sys-shape-corner-medium); border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); padding: 0.6rem 0.85rem; font-size: 1rem; resize: vertical;">' + (desc || '') + '</textarea></div>' +
-                                                    '<div class="edit-actions" style="display: flex; gap: 0.75rem; align-items: center; margin-top: 0.5rem;"><button type="button" class="btn btn-primary" onclick="saveBookMetadata(\'' + book.id + '\')" style="min-height: 44px;"><span aria-hidden="true">💾 </span>' + (isEn ? 'Save' : 'Enregistrer') + '</button><button type="button" class="btn btn-ghost" onclick="toggleBookEdit(\'' + book.id + '\')" style="min-height: 44px;">' + (isEn ? 'Cancel' : 'Annuler') + '</button></div>' +
-                                                '</div>' +
-                                            '</div>' +
-                                        '</div>' +
-                                    '</div>' +
-                                '</dialog>' +
-                            '</article>';
-                        }
-
-                        function renderEmptyState(query, format) {
-                            var isEn = window.__CALIBRE_LANG__ === 'en';
-                            if (query && query.trim()) {
-                                return '<div class="empty-state" role="status" aria-live="polite">' +
-                                    '<span class="empty-icon" aria-hidden="true">🔍</span>' +
-                                    '<h2>' + (isEn ? 'No results found' : 'Aucun résultat trouvé') + '</h2>' +
-                                    '<p>' + (isEn ? ('No ebooks match your search "' + escapeHtml(query.trim()) + '".') : ('Aucun ebook ne correspond à votre recherche « ' + escapeHtml(query.trim()) + ' ».')) + '</p>' +
-                                    '<div class="empty-actions">' +
-                                        '<button type="button" class="btn btn-ghost btn-sm" id="reset-search-btn">' + (isEn ? 'Reset search' : 'Réinitialiser la recherche') + '</button>' +
-                                    '</div>' +
-                                '</div>';
-                            } else if (format && format !== 'all') {
-                                return '<div class="empty-state" role="status" aria-live="polite">' +
-                                    '<span class="empty-icon" aria-hidden="true">📂</span>' +
-                                    '<h2>' + (isEn ? 'No ebooks for this format' : 'Aucun ebook pour ce format') + '</h2>' +
-                                    '<p>' + (isEn ? ('No books available in ' + escapeHtml(format.toUpperCase()) + ' format.') : ('Aucun livre n\'est actuellement disponible au format ' + escapeHtml(format.toUpperCase()) + '.')) + '</p>' +
-                                    '<div class="empty-actions">' +
-                                        '<a href="/" class="btn btn-ghost btn-sm">' + (isEn ? 'Show all formats' : 'Afficher tous les formats') + '</a>' +
-                                    '</div>' +
-                                '</div>';
-                            } else {
-                                return '<div class="empty-state" role="status" aria-live="polite">' +
-                                    '<span class="empty-icon" aria-hidden="true">📚</span>' +
-                                    '<h2>' + (isEn ? 'Your library is empty' : 'Votre bibliothèque est vide') + '</h2>' +
-                                    '<p>' + (isEn ? 'Upload your first ebook (EPUB or PDF) above to get started.' : 'Téléversez votre premier ebook (EPUB ou PDF) ci-dessus pour démarrer.') + '</p>' +
-                                    '<div class="empty-actions">' +
-                                        '<button type="button" class="btn btn-primary" onclick="document.getElementById(\'hidden-file-input\').click()" aria-label="' + (isEn ? 'Add a book' : 'Ajouter un livre') + '"><span aria-hidden="true">＋</span>' + (isEn ? 'Add a book' : 'Ajouter un livre') + '</button>' +
-                                    '</div>' +
-                                '</div>';
-                            }
-                        }
-
                         function getParam(key) {
                             var params = new URLSearchParams(window.location.search);
                             return params.get(key) || '';
@@ -1528,44 +1361,29 @@ pub fn AppLayout(
                             }
                             abortController = new AbortController();
 
+                            var params = new URLSearchParams();
                             var format = getParam('format');
                             var sort = getParam('sort');
-                            var apiUrl = '/api/books?';
-                            var params = [];
-                            if (query && query.trim()) params.push('q=' + encodeURIComponent(query.trim()));
-                            if (format && format !== 'all') params.push('format=' + encodeURIComponent(format));
-                            if (sort) params.push('sort=' + encodeURIComponent(sort));
-                            apiUrl += params.join('&');
+                            if (query && query.trim()) params.set('q', query.trim());
+                            if (format && format !== 'all') params.set('format', format);
+                            if (sort) params.set('sort', sort);
 
                             catalogSection.classList.add('is-searching');
-
-                            fetch(apiUrl, { signal: abortController.signal })
+                            fetch('/fragments/books?' + params.toString(), {
+                                signal: abortController.signal,
+                                headers: { 'Accept': 'text/html' }
+                            })
                                 .then(function(res) {
                                     if (!res.ok) throw new Error('Search failed');
-                                    return res.json();
+                                    return res.text();
                                 })
-                                .then(function(books) {
-                                    catalogSection.classList.remove('is-searching');
-                                    if (!books || books.length === 0) {
-                                        catalogSection.innerHTML = renderEmptyState(query, format);
-                                        var resetBtn = document.getElementById('reset-search-btn');
-                                        if (resetBtn) {
-                                            resetBtn.addEventListener('click', function() {
-                                                searchInput.value = '';
-                                                if (clearBtn) clearBtn.style.display = 'none';
-                                                updateUrl('');
-                                                executeSearch('');
-                                                searchInput.focus();
-                                            });
-                                        }
-                                    } else {
-                                        var html = '<div class="book-grid">';
-                                        for (var i = 0; i < books.length; i++) {
-                                            html += renderBookCard(books[i]);
-                                        }
-                                        html += '</div>';
-                                        catalogSection.innerHTML = html;
-                                    }
+                                .then(function(html) {
+                                    var template = document.createElement('template');
+                                    template.innerHTML = html.trim();
+                                    var freshSection = template.content.getElementById('catalog-section');
+                                    if (!freshSection) throw new Error('Unexpected catalog fragment');
+                                    catalogSection.replaceWith(freshSection);
+                                    catalogSection = freshSection;
                                 })
                                 .catch(function(err) {
                                     if (err.name === 'AbortError') return;
