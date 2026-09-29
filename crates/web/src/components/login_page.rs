@@ -1,64 +1,47 @@
+use crate::assets::APP_CSS_PATH;
 use crate::i18n::Language;
 use leptos::prelude::*;
 
 const LOGIN_CSS: &str = r#"
-:root {
-    --surface: #111318;
-    --surface-container: #1d2024;
-    --on-surface: #e2e2e9;
-    --on-surface-variant: #c4c6d0;
-    --outline-variant: #44474f;
-    --primary: #a8c7fa;
-    --on-primary: #083063;
-    --error: #ffb4ab;
-}
-* { box-sizing: border-box; }
 body {
-    margin: 0;
-    min-height: 100vh;
     display: grid;
     place-items: center;
     padding: 16px;
-    background: var(--surface);
-    color: var(--on-surface);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    line-height: 1.5;
 }
 .login-card {
     width: 100%;
     max-width: 400px;
-    background: var(--surface-container);
-    border: 1px solid var(--outline-variant);
-    border-radius: 28px;
+    background: var(--md-sys-color-surface-container);
+    border: 1px solid var(--md-sys-color-outline-variant);
+    border-radius: var(--radius-xl);
     padding: 32px 24px;
 }
 h1 { font-size: 24px; line-height: 1.2; margin: 0 0 8px; }
-p.login-hint { color: var(--on-surface-variant); font-size: 15px; margin: 0 0 24px; }
-label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; color: var(--on-surface-variant); }
+p.login-hint { color: var(--md-sys-color-on-surface-variant); font-size: 15px; margin: 0 0 24px; }
+label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; color: var(--md-sys-color-on-surface-variant); }
 input {
     width: 100%;
     min-height: 44px;
     font-size: 16px;
     padding: 10px 14px;
     margin-bottom: 16px;
-    border-radius: 12px;
-    border: 1px solid var(--outline-variant);
-    background: var(--surface);
-    color: var(--on-surface);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--md-sys-color-outline-variant);
+    background: var(--md-sys-color-surface);
+    color: var(--md-sys-color-on-surface);
 }
-input:focus-visible, button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 button {
     width: 100%;
     min-height: 44px;
     font-size: 15px;
     font-weight: 700;
     border: none;
-    border-radius: 999px;
-    background: var(--primary);
-    color: var(--on-primary);
+    border-radius: var(--radius-full);
+    background: var(--md-sys-color-primary);
+    color: var(--md-sys-color-on-primary);
     cursor: pointer;
 }
-.login-error { color: var(--error); font-size: 15px; margin: 0 0 16px; }
+.login-error { color: var(--md-sys-color-error); font-size: 15px; margin: 0 0 16px; }
 "#;
 
 #[component]
@@ -90,6 +73,7 @@ pub fn LoginPage(
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <title>{title}</title>
+                <link rel="stylesheet" href=APP_CSS_PATH />
                 <style>{LOGIN_CSS}</style>
             </head>
             <body>

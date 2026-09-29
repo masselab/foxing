@@ -1,3 +1,4 @@
+use crate::assets::APP_CSS_PATH;
 use crate::i18n::Language;
 use domain::{Device, DeviceKind};
 use leptos::prelude::*;
@@ -100,172 +101,9 @@ pub fn DevicesPage(
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <title>"Gestion des Liseuses • Paramètres"</title>
+                <link rel="stylesheet" href=APP_CSS_PATH />
                 <style>
                     {r#"
-                    :root {
-                        --md-sys-color-primary: #a8c7fa;
-                        --md-sys-color-on-primary: #083063;
-                        --md-sys-color-primary-container: #23477b;
-                        --md-sys-color-on-primary-container: #d3e3fd;
-                        --md-sys-color-surface: #111318;
-                        --md-sys-color-surface-dim: #111318;
-                        --md-sys-color-surface-bright: #37393e;
-                        --md-sys-color-surface-container-lowest: #0c0e13;
-                        --md-sys-color-surface-container-low: #191c20;
-                        --md-sys-color-surface-container: #1d2024;
-                        --md-sys-color-surface-container-high: #282a2f;
-                        --md-sys-color-surface-container-highest: #33353a;
-                        --md-sys-color-on-surface: #e2e2e9;
-                        --md-sys-color-on-surface-variant: #c4c6d0;
-                        --md-sys-color-outline: #8e9099;
-                        --md-sys-color-outline-variant: #44474f;
-                        --md-sys-color-secondary-container: #33435c;
-                        --md-sys-color-on-secondary-container: #d2e4ff;
-
-                        --bg-primary: var(--md-sys-color-surface);
-                        --bg-surface: var(--md-sys-color-surface-container-low);
-                        --bg-surface-elevated: var(--md-sys-color-surface-container-high);
-                        --border-subtle: var(--md-sys-color-outline-variant);
-                        --border-default: var(--md-sys-color-outline);
-                        --border-focus: var(--md-sys-color-primary);
-                        --text-primary: var(--md-sys-color-on-surface);
-                        --text-secondary: var(--md-sys-color-on-surface-variant);
-                        --text-muted: var(--md-sys-color-outline);
-                        --accent: var(--md-sys-color-primary);
-                        --accent-hover: #b8d3ff;
-                        --accent-subtle: rgba(168, 199, 250, 0.14);
-                        --accent-border: rgba(168, 199, 250, 0.32);
-                        --danger: #f87171;
-                        --success: #4ade80;
-                        --warning: #facc15;
-
-                        --radius-xs: 4px;
-                        --radius-sm: 8px;
-                        --radius-md: 12px;
-                        --radius-lg: 16px;
-                        --radius-xl: 28px;
-                        --radius-full: 9999px;
-
-                        --elevation-1: 0 1px 3px 1px rgba(0, 0, 0, 0.15), 0 1px 2px 0 rgba(0, 0, 0, 0.3);
-                        --elevation-2: 0 2px 6px 2px rgba(0, 0, 0, 0.15), 0 1px 2px 0 rgba(0, 0, 0, 0.3);
-
-                        --font: Roboto, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-                    }
-                    * {
-                        box-sizing: border-box;
-                        margin: 0;
-                        padding: 0;
-                    }
-                    body {
-                        background-color: var(--bg-primary);
-                        color: var(--text-primary);
-                        font-family: var(--font);
-                        padding: 1.5rem;
-                        line-height: 1.5;
-                        min-height: 100vh;
-                        display: flex;
-                        flex-direction: column;
-                    }
-                    button:focus-visible,
-                    input:focus-visible,
-                    select:focus-visible,
-                    a:focus-visible {
-                        outline: 2px solid var(--md-sys-color-primary);
-                        outline-offset: 2px;
-                    }
-                    .container {
-                        max-width: 900px;
-                        margin: 0 auto;
-                        width: 100%;
-                        display: flex;
-                        flex-direction: column;
-                        gap: 1.25rem;
-                    }
-                    .header {
-                        display: flex;
-                        justify-content: space-between;
-                        align-items: center;
-                        gap: 1rem;
-                        padding-bottom: 0.75rem;
-                        border-bottom: 1px solid var(--md-sys-color-outline-variant);
-                    }
-                    .brand-title {
-                        font-size: 1.35rem;
-                        font-weight: 800;
-                        letter-spacing: -0.025em;
-                    }
-                    .header-actions {
-                        display: flex;
-                        align-items: center;
-                        gap: 0.5rem;
-                    }
-                    .settings-nav-tabs {
-                        display: flex;
-                        gap: 0.5rem;
-                        border-bottom: 1px solid var(--md-sys-color-outline-variant);
-                        padding-bottom: 0.5rem;
-                        overflow-x: auto;
-                        -webkit-overflow-scrolling: touch;
-                    }
-                    .tab-item {
-                        display: inline-flex;
-                        align-items: center;
-                        gap: 0.5rem;
-                        padding: 0.5rem 1rem;
-                        border-radius: var(--radius-full);
-                        font-size: 0.875rem;
-                        font-weight: 600;
-                        text-decoration: none;
-                        color: var(--text-secondary);
-                        background: transparent;
-                        border: 1px solid transparent;
-                        transition: all 0.2s;
-                        min-height: 44px;
-                        white-space: nowrap;
-                    }
-                    .tab-item:hover {
-                        background: var(--md-sys-color-surface-container);
-                        color: var(--text-primary);
-                    }
-                    .tab-item.active {
-                        background: var(--md-sys-color-secondary-container);
-                        color: var(--md-sys-color-on-secondary-container);
-                        border-color: var(--accent-border);
-                    }
-                    .btn {
-                        min-height: 44px;
-                        padding: 0.55rem 1.15rem;
-                        border-radius: var(--radius-full);
-                        font-size: 0.875rem;
-                        font-weight: 600;
-                        font-family: inherit;
-                        cursor: pointer;
-                        display: inline-flex;
-                        align-items: center;
-                        justify-content: center;
-                        gap: 0.5rem;
-                        border: none;
-                        text-decoration: none;
-                        transition: all 0.2s;
-                    }
-                    .btn-primary {
-                        background: var(--md-sys-color-primary);
-                        color: var(--md-sys-color-on-primary);
-                        box-shadow: var(--elevation-1);
-                    }
-                    .btn-primary:hover {
-                        background: var(--accent-hover);
-                        box-shadow: var(--elevation-2);
-                    }
-                    .btn-ghost {
-                        background: var(--md-sys-color-surface-container-high);
-                        color: var(--text-primary);
-                        border: 1px solid var(--md-sys-color-outline-variant);
-                    }
-                    .btn-ghost:hover {
-                        border-color: var(--md-sys-color-primary);
-                        color: var(--md-sys-color-primary);
-                    }
                     .btn-danger {
                         background: rgba(248, 113, 113, 0.12);
                         color: var(--danger);
@@ -274,60 +112,6 @@ pub fn DevicesPage(
                     .btn-danger:hover {
                         background: var(--danger);
                         color: #111318;
-                    }
-                    .btn-sm {
-                        min-height: 44px;
-                        padding: 0.4rem 0.9rem;
-                        font-size: 0.825rem;
-                    }
-                    .section-card {
-                        background: var(--md-sys-color-surface-container-low);
-                        border: 1px solid var(--md-sys-color-outline-variant);
-                        border-radius: var(--radius-lg);
-                        padding: 1.5rem;
-                        box-shadow: var(--elevation-1);
-                    }
-                    .section-title {
-                        font-size: 1.15rem;
-                        font-weight: 700;
-                        margin-bottom: 1rem;
-                        color: var(--text-primary);
-                        display: flex;
-                        align-items: center;
-                        gap: 0.5rem;
-                    }
-                    .form-grid {
-                        display: grid;
-                        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-                        gap: 1rem;
-                        margin-bottom: 1rem;
-                    }
-                    .form-group {
-                        display: flex;
-                        flex-direction: column;
-                        gap: 0.35rem;
-                    }
-                    .form-group label {
-                        font-size: 0.85rem;
-                        font-weight: 600;
-                        color: var(--text-primary);
-                    }
-                    .form-control {
-                        width: 100%;
-                        padding: 0.65rem 0.85rem;
-                        background: var(--md-sys-color-surface-container);
-                        border: 1px solid var(--md-sys-color-outline-variant);
-                        border-radius: var(--radius-sm);
-                        color: var(--text-primary);
-                        font-size: 1rem;
-                        font-family: inherit;
-                        min-height: 44px;
-                        transition: border-color 0.2s, box-shadow 0.2s;
-                    }
-                    .form-control:focus {
-                        border-color: var(--md-sys-color-primary);
-                        outline: none;
-                        box-shadow: 0 0 0 2px var(--accent-subtle);
                     }
                     .empty-state-card {
                         text-align: center;
@@ -383,21 +167,6 @@ pub fn DevicesPage(
                         padding: 0.2rem 0.5rem;
                         border-radius: var(--radius-full);
                     }
-                    .badge-kindle {
-                        background: rgba(245, 158, 11, 0.2);
-                        color: #fbbf24;
-                        border: 1px solid rgba(245, 158, 11, 0.4);
-                    }
-                    .badge-kobo {
-                        background: rgba(59, 130, 246, 0.2);
-                        color: #93c5fd;
-                        border: 1px solid rgba(59, 130, 246, 0.4);
-                    }
-                    .badge-generic {
-                        background: var(--md-sys-color-surface-container-high);
-                        color: var(--text-secondary);
-                        border: 1px solid var(--md-sys-color-outline-variant);
-                    }
                     .device-email {
                         display: block;
                         font-size: 0.85rem;
@@ -416,55 +185,6 @@ pub fn DevicesPage(
                         justify-content: flex-end;
                         border-top: 1px solid var(--md-sys-color-outline-variant);
                         padding-top: 0.5rem;
-                    }
-                    .guide-details {
-                        background: var(--md-sys-color-surface-container-low);
-                        border: 1px solid var(--md-sys-color-outline-variant);
-                        border-radius: var(--radius-md);
-                        padding: 0.5rem 1rem;
-                        transition: all 0.2s;
-                    }
-                    .guide-details[open] {
-                        background: var(--md-sys-color-surface-container);
-                        padding-bottom: 0.75rem;
-                    }
-                    .guide-summary {
-                        font-size: 0.85rem;
-                        font-weight: 600;
-                        cursor: pointer;
-                        color: var(--md-sys-color-primary);
-                        list-style: none;
-                        display: flex;
-                        align-items: center;
-                        gap: 0.5rem;
-                        user-select: none;
-                        min-height: 38px;
-                    }
-                    .guide-summary::-webkit-details-marker {
-                        display: none;
-                    }
-                    .guide-summary-arrow {
-                        margin-left: auto;
-                        font-size: 0.75rem;
-                        transition: transform 0.2s;
-                    }
-                    .guide-details[open] .guide-summary-arrow {
-                        transform: rotate(180deg);
-                    }
-                    @media (max-width: 640px) {
-                        body {
-                            padding: 0.75rem;
-                        }
-                        .header {
-                            flex-direction: column;
-                            align-items: stretch;
-                        }
-                        .header-actions {
-                            justify-content: space-between;
-                        }
-                        .form-grid {
-                            grid-template-columns: 1fr;
-                        }
                     }
                     "#}
                 </style>

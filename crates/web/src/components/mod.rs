@@ -3,6 +3,7 @@ pub mod book_grid;
 pub mod book_modal;
 pub mod catalog_nav;
 pub mod layout;
+pub mod layout_script;
 pub mod search_bar;
 pub mod settings;
 pub mod reader;

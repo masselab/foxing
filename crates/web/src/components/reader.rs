@@ -1,3 +1,4 @@
+use crate::assets::APP_CSS_PATH;
 use crate::i18n::Language;
 use domain::{BookFile, BookFormat, BookSummary, EpubChapter};
 use leptos::prelude::*;
@@ -30,49 +31,24 @@ pub fn ReaderPage(
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <title>{format!("{} • Calibre Reader", title)}</title>
+                <link rel="stylesheet" href=APP_CSS_PATH />
                 <style>
                     {r#"
-                    :root {
-                        --md-sys-color-primary: #a8c7fa;
-                        --md-sys-color-on-primary: #083063;
-                        --md-sys-color-surface: #111318;
-                        --md-sys-color-surface-container-lowest: #0c0e13;
-                        --md-sys-color-surface-container-low: #191c20;
-                        --md-sys-color-surface-container: #1d2024;
-                        --md-sys-color-surface-container-high: #282a2f;
-                        --md-sys-color-surface-container-highest: #33353a;
-                        --md-sys-color-on-surface: #e2e2e9;
-                        --md-sys-color-on-surface-variant: #c4c6d0;
-                        --md-sys-color-outline: #8e9099;
-                        --md-sys-color-outline-variant: #44474f;
-                        --md-sys-color-secondary-container: #33435c;
-                        --md-sys-color-on-secondary-container: #d2e4ff;
-
-                        --bg-primary: var(--md-sys-color-surface);
-                        --bg-surface: var(--md-sys-color-surface-container-low);
-                        --accent: var(--md-sys-color-primary);
-                        --radius-md: 12px;
-                        --radius-lg: 16px;
-                        --radius-full: 9999px;
-                        --elevation-1: 0 1px 3px 1px rgba(0, 0, 0, 0.15);
-                    }
-
-                    * {
-                        box-sizing: border-box;
-                        margin: 0;
-                        padding: 0;
-                    }
-
                     body {
-                        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-                        background: var(--md-sys-color-surface);
-                        color: var(--md-sys-color-on-surface);
-                        display: flex;
-                        flex-direction: column;
                         height: 100vh;
                         overflow: hidden;
+                        padding: 0;
+                        line-height: normal;
                     }
-
+                    .reader-header .btn, .reader-bottom-bar .btn {
+                        padding: 0.4rem 0.75rem;
+                    }
+                    .reader-header .btn-ghost, .reader-bottom-bar .btn-ghost {
+                        background: transparent;
+                    }
+                    .reader-header .btn-ghost:hover, .reader-bottom-bar .btn-ghost:hover {
+                        background: var(--md-sys-color-surface-container-highest);
+                    }
                     .reader-header {
                         display: flex;
                         justify-content: space-between;
@@ -84,7 +60,6 @@ pub fn ReaderPage(
                         gap: 0.5rem;
                         min-height: 56px;
                     }
-
                     .reader-title-group {
                         display: flex;
                         align-items: center;
@@ -92,11 +67,9 @@ pub fn ReaderPage(
                         min-width: 0;
                         flex: 1;
                     }
-
                     .reader-heading {
                         min-width: 0;
                     }
-
                     .reader-book-title {
                         font-size: 1rem;
                         font-weight: 700;
@@ -105,7 +78,6 @@ pub fn ReaderPage(
                         text-overflow: ellipsis;
                         max-width: 300px;
                     }
-
                     .reader-book-author {
                         font-size: 0.8rem;
                         color: var(--md-sys-color-on-surface-variant);
@@ -114,53 +86,18 @@ pub fn ReaderPage(
                         text-overflow: ellipsis;
                         max-width: 250px;
                     }
-
                     .reader-controls {
                         display: flex;
                         align-items: center;
                         gap: 0.4rem;
                         flex-wrap: wrap;
                     }
-
-                    .btn {
-                        display: inline-flex;
-                        align-items: center;
-                        justify-content: center;
-                        font-family: inherit;
-                        font-size: 0.875rem;
-                        font-weight: 600;
-                        padding: 0.4rem 0.75rem;
-                        border-radius: var(--radius-full);
-                        border: none;
-                        cursor: pointer;
-                        text-decoration: none;
-                        min-height: 44px;
-                        transition: background-color 0.15s, color 0.15s;
-                    }
-
-                    .btn-ghost {
-                        background: transparent;
-                        color: var(--md-sys-color-on-surface);
-                        border: 1px solid var(--md-sys-color-outline-variant);
-                    }
-
-                    .btn-ghost:hover {
-                        background: var(--md-sys-color-surface-container-highest);
-                        color: var(--md-sys-color-primary);
-                    }
-
-                    .btn-primary {
-                        background: var(--md-sys-color-primary);
-                        color: var(--md-sys-color-on-primary);
-                    }
-
                     .chapter-indicator {
                         font-size: 0.85rem;
                         font-weight: 600;
                         padding: 0 0.5rem;
                         color: var(--md-sys-color-on-surface-variant);
                     }
-
                     .reader-main {
                         flex: 1;
                         display: flex;
@@ -170,7 +107,6 @@ pub fn ReaderPage(
                         height: 100%;
                         min-height: 0;
                     }
-
                     .reader-viewer-frame {
                         width: 100%;
                         height: 100%;
@@ -179,7 +115,6 @@ pub fn ReaderPage(
                         background: transparent;
                         transition: opacity 0.2s ease-in-out;
                     }
-
                     .epub-viewport {
                         flex: 1;
                         display: flex;
@@ -191,19 +126,15 @@ pub fn ReaderPage(
                         overflow: hidden;
                         transition: background-color 0.2s, color 0.2s;
                     }
-
                     .theme-dark {
                         background: #111318;
                     }
-
                     .theme-sepia {
                         background: #f4ecd8;
                     }
-
                     .theme-light {
                         background: #fcfcfc;
                     }
-
                     .reader-bottom-bar {
                         display: flex;
                         justify-content: space-between;
@@ -214,13 +145,11 @@ pub fn ReaderPage(
                         min-height: 56px;
                         gap: 0.75rem;
                     }
-
                     @media (min-width: 601px) {
                         .reader-bottom-bar {
                             display: none;
                         }
                     }
-
                     @media (max-width: 600px) {
                         .reader-book-title {
                             max-width: 140px;

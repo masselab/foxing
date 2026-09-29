@@ -1,3 +1,4 @@
+use crate::assets::APP_CSS_PATH;
 use crate::i18n::Language;
 use domain::BookSummary;
 use leptos::prelude::*;
@@ -19,11 +20,11 @@ pub fn OpdsPortalPage(
                 .map(|(fid, fmt)| {
                     let dl_url = format!("/api/books/{fid}/download");
                     let label = fmt.to_string();
-                    let aria = format!("Télécharger {} au format {}", title, label);
+                    let aria = lang.download_book_in_format(&title, &label);
                     view! {
                         <a href={dl_url} class="btn btn-secondary btn-sm kindle-dl-btn" download aria-label={aria}>
                             <span aria-hidden="true">"📥 "</span>
-                            {format!("Télécharger {label}")}
+                            {format!("{} {label}", lang.download())}
                         </a>
                     }
                 })
@@ -49,68 +50,15 @@ pub fn OpdsPortalPage(
             <head>
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-                <title>"Synchronisation Liseuse & OPDS — Ebook Server"</title>
+                <title>{lang.opds_portal_page_title()}</title>
+                <link rel="stylesheet" href=APP_CSS_PATH />
                 <style>
                     {r#"
-                    :root {
-                        --bg-primary: #0f172a;
-                        --accent: #38bdf8;
-                        --accent-hover: #0284c7;
-                        --accent-border: rgba(56, 189, 248, 0.4);
-                        --md-sys-color-surface: #0f172a;
-                        --md-sys-color-surface-container: #1e293b;
-                        --md-sys-color-surface-container-high: #243247;
-                        --md-sys-color-surface-container-highest: #2d3d56;
-                        --md-sys-color-on-surface: #f8fafc;
-                        --md-sys-color-on-surface-variant: #94a3b8;
-                        --md-sys-color-outline: #64748b;
-                        --md-sys-color-outline-variant: #334155;
-                        --md-sys-color-primary: #38bdf8;
-                        --md-sys-color-on-primary: #0f172a;
-                        --md-sys-shape-corner-medium: 12px;
-                        --md-sys-shape-corner-large: 16px;
-                        --md-sys-shape-corner-extra-large: 24px;
-                        --elevation-1: 0 1px 3px rgba(0, 0, 0, 0.2);
-                        --elevation-2: 0 4px 6px -1px rgba(0, 0, 0, 0.25);
-                    }
-                    [data-theme="light"] {
-                        --bg-primary: #fdfbf7;
-                        --md-sys-color-surface: #fdfbf7;
-                        --md-sys-color-surface-container: #f4efe6;
-                        --md-sys-color-surface-container-high: #eae3d6;
-                        --md-sys-color-surface-container-highest: #ded5c4;
-                        --md-sys-color-on-surface: #1e293b;
-                        --md-sys-color-on-surface-variant: #475569;
-                        --md-sys-color-outline: #94a3b8;
-                        --md-sys-color-outline-variant: #cbd5e1;
-                        --md-sys-color-primary: #0284c7;
-                        --md-sys-color-on-primary: #ffffff;
-                    }
-                    [data-theme="black"] {
-                        --bg-primary: #05070a;
-                        --md-sys-color-surface: #05070a;
-                        --md-sys-color-surface-container: #0d0d0d;
-                        --md-sys-color-surface-container-high: #141414;
-                        --md-sys-color-surface-container-highest: #1f1f1f;
-                        --md-sys-color-outline-variant: #262626;
-                    }
-                    * {
-                        box-sizing: border-box;
-                        margin: 0;
-                        padding: 0;
-                    }
                     body {
-                        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-                        background: var(--md-sys-color-surface);
-                        color: var(--md-sys-color-on-surface);
-                        line-height: 1.5;
                         padding: 1rem;
                     }
                     .container {
                         max-width: 860px;
-                        margin: 0 auto;
-                        display: flex;
-                        flex-direction: column;
                         gap: 1.5rem;
                     }
                     header {
@@ -119,61 +67,6 @@ pub fn OpdsPortalPage(
                         align-items: center;
                         padding: 0.75rem 0;
                         border-bottom: 1px solid var(--md-sys-color-outline-variant);
-                    }
-                    .brand {
-                        font-size: 1.25rem;
-                        font-weight: 700;
-                        color: var(--md-sys-color-on-surface);
-                        text-decoration: none;
-                        display: flex;
-                        align-items: center;
-                        gap: 0.5rem;
-                    }
-                    .btn {
-                        display: inline-flex;
-                        align-items: center;
-                        justify-content: center;
-                        gap: 0.5rem;
-                        font-family: inherit;
-                        font-size: 0.875rem;
-                        font-weight: 600;
-                        border-radius: var(--md-sys-shape-corner-medium);
-                        min-height: 44px;
-                        padding: 0.625rem 1.25rem;
-                        cursor: pointer;
-                        text-decoration: none;
-                        border: 1px solid transparent;
-                        transition: all 0.2s cubic-bezier(0.2, 0, 0, 1);
-                    }
-                    .btn-primary {
-                        background: var(--md-sys-color-primary);
-                        color: var(--md-sys-color-on-primary);
-                    }
-                    .btn-secondary {
-                        background: var(--md-sys-color-surface-container-highest);
-                        color: var(--md-sys-color-on-surface);
-                        border-color: var(--md-sys-color-outline-variant);
-                    }
-                    .btn-ghost {
-                        background: transparent;
-                        color: var(--md-sys-color-on-surface);
-                        border-color: var(--md-sys-color-outline-variant);
-                    }
-                    .section-card {
-                        background: var(--md-sys-color-surface-container);
-                        border: 1px solid var(--md-sys-color-outline-variant);
-                        border-radius: var(--md-sys-shape-corner-large);
-                        padding: 1.5rem;
-                        box-shadow: var(--elevation-1);
-                    }
-                    .section-title {
-                        font-size: 1.25rem;
-                        font-weight: 700;
-                        margin-bottom: 0.75rem;
-                        display: flex;
-                        align-items: center;
-                        gap: 0.5rem;
-                        color: var(--md-sys-color-on-surface);
                     }
                     .section-desc {
                         font-size: 0.95rem;
@@ -303,9 +196,9 @@ pub fn OpdsPortalPage(
                             <span aria-hidden="true">"📚"</span>
                             <span>"Ebook Server"</span>
                         </a>
-                        <a href="/" class="btn btn-ghost" aria-label="Retour au catalogue complet">
+                        <a href="/" class="btn btn-ghost" aria-label={lang.opds_back_to_catalog_aria()}>
                             <span aria-hidden="true">"← "</span>
-                            <span>"Bibliothèque"</span>
+                            <span>{lang.brand()}</span>
                         </a>
                     </header>
 
@@ -313,36 +206,36 @@ pub fn OpdsPortalPage(
                         <section class="section-card" style="border-left: 4px solid var(--md-sys-color-primary);">
                             <h2 class="section-title">
                                 <span aria-hidden="true">"📱"</span>
-                                "Guide Amazon Kindle"
+                                {lang.opds_kindle_guide_title()}
                             </h2>
                             <p class="section-desc">
-                                "Pour transférer vos ebooks sur votre liseuse Kindle, vous disposez de deux méthodes simples et rapides :"
+                                {lang.opds_kindle_guide_intro()}
                             </p>
                             <div style="margin-bottom: 1.5rem;">
                                 <h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--md-sys-color-primary);">
-                                    "Méthode 1 : Téléchargement direct depuis le navigateur du Kindle (Recommandé)"
+                                    {lang.opds_method_browser_title()}
                                 </h3>
                                 <ul class="steps-list">
                                     <li class="step-item">
                                         <span class="step-num">"1"</span>
-                                        <span>"Sur votre Kindle, ouvrez le menu (⋮) et appuyez sur "<strong style="color: var(--md-sys-color-on-surface);">"Navigateur Web"</strong>" (ou Navigateur expérimental)."</span>
+                                        <span>{lang.opds_step_open_browser_prefix()}<strong style="color: var(--md-sys-color-on-surface);">{lang.opds_step_open_browser_emphasis()}</strong>{lang.opds_step_open_browser_suffix()}</span>
                                     </li>
                                     <li class="step-item">
                                         <span class="step-num">"2"</span>
-                                        <span>"Tapez l'adresse de cette page : "<code class="code-badge" id="kindle-addr-display">"http://.../opds"</code></span>
+                                        <span>{lang.opds_step_type_address()}<code class="code-badge" id="kindle-addr-display">"http://.../opds"</code></span>
                                     </li>
                                     <li class="step-item">
                                         <span class="step-num">"3"</span>
-                                        <span>"Appuyez sur le bouton "<strong style="color: var(--md-sys-color-primary);">"Télécharger"</strong>" en face de votre livre dans la liste ci-dessous. Le livre s'ajoute directement à votre bibliothèque Kindle !"</span>
+                                        <span>{lang.opds_step_download_prefix()}<strong style="color: var(--md-sys-color-primary);">{lang.download()}</strong>{lang.opds_step_download_suffix()}</span>
                                     </li>
                                 </ul>
                             </div>
                             <div>
                                 <h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--md-sys-color-primary);">
-                                    "Méthode 2 : Envoi sans fil par email (Send-to-Kindle)"
+                                    {lang.opds_method_email_title()}
                                 </h3>
                                 <p class="section-desc" style="margin-bottom: 0;">
-                                    "Sur la page d'accueil de la bibliothèque, cliquez sur la fiche du livre souhaité puis sur le bouton "<strong style="color: var(--md-sys-color-on-surface);">"📱 Liseuse"</strong>". Entrez votre adresse Kindle ("<code class="code-badge">"votre_nom@kindle.com"</code>") pour recevoir le livre sans fil !"
+                                    {lang.opds_method_email_prefix()}<strong style="color: var(--md-sys-color-on-surface);">{format!("📱 {}", lang.send_to_device())}</strong>{lang.opds_method_email_middle()}<code class="code-badge">{lang.opds_kindle_address_example()}</code>{lang.opds_method_email_suffix()}
                                 </p>
                             </div>
                         </section>
@@ -350,10 +243,10 @@ pub fn OpdsPortalPage(
                         <section class="section-card">
                             <h2 class="section-title">
                                 <span aria-hidden="true">"📡"</span>
-                                "Flux OPDS pour Applications Mobiles"
+                                {lang.opds_feed_title()}
                             </h2>
                             <p class="section-desc">
-                                "Pour synchroniser vos liseuses Kobo ou vos applications (Moon+ Reader, FBReader, KOReader, Thorium), collez cette adresse dans l'onglet Catalogues OPDS :"
+                                {lang.opds_feed_intro()}
                             </p>
                             <div class="url-copy-row">
                                 <input
@@ -362,27 +255,27 @@ pub fn OpdsPortalPage(
                                     class="url-input"
                                     readonly=true
                                     value="/opds?format=xml"
-                                    aria-label="URL du flux OPDS"
+                                    aria-label={lang.opds_feed_url_aria()}
                                 />
                                 <button type="button" class="btn btn-primary" onclick="copyOpdsUrl(this)">
                                     <span aria-hidden="true">"📋 "</span>
-                                    <span>"Copier l'URL OPDS"</span>
+                                    <span>{lang.opds_copy_feed_url()}</span>
                                 </button>
-                                <a href="/opds?format=xml" class="btn btn-secondary" title="Afficher le flux XML brut">
+                                <a href="/opds?format=xml" class="btn btn-secondary" title={lang.opds_raw_feed_hint()}>
                                     <span aria-hidden="true">"🔗 "</span>
-                                    <span>"Flux XML brut"</span>
+                                    <span>{lang.opds_raw_feed()}</span>
                                 </a>
                             </div>
-                            <span id="copy-toast" class="copy-toast">"✅ URL copiée dans le presse-papier !"</span>
+                            <span id="copy-toast" class="copy-toast">{lang.opds_feed_url_copied()}</span>
                         </section>
 
                         <section class="section-card">
                             <h2 class="section-title">
                                 <span aria-hidden="true">"📖"</span>
-                                "Livres Disponibles (Téléchargement Direct)"
+                                {lang.opds_available_books_title()}
                             </h2>
                             <p class="section-desc">
-                                "Téléchargez directement vos livres au format EPUB ou PDF :"
+                                {lang.opds_available_books_intro()}
                             </p>
                             <div style="background: var(--md-sys-color-surface-container-high); border-radius: var(--md-sys-shape-corner-medium); overflow: hidden; border: 1px solid var(--md-sys-color-outline-variant);">
                                 {book_items}
