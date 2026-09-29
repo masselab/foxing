@@ -47,6 +47,7 @@ pub enum DeliveryBackend {
 pub struct AppConfig {
     pub library_dir: PathBuf,
     pub plugins_dir: PathBuf,
+    pub islands_dir: PathBuf,
     pub delivery: DeliveryBackend,
     pub security: SecurityConfig,
     pub app_secret: AppSecret,
@@ -198,6 +199,7 @@ pub fn build_app_state(
         bootstrap_admin_use_case: Arc::new(BootstrapAdminUseCase::new(create_user_use_case)),
         account_directory_use_case: Arc::new(AccountDirectoryUseCase::new(user_repo.clone())),
         security: Arc::new(config.security.clone()),
+        islands_dir: Arc::new(config.islands_dir.clone()),
         reader_grant_signer: Arc::new(HmacSigner::new(&config.app_secret, "reader-grant")),
         send_book_to_device_use_case: Arc::new(SendBookToDeviceUseCase::new(
             book_repo.clone(),

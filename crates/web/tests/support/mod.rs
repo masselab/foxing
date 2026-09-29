@@ -100,6 +100,7 @@ impl TestAppBuilder {
         let config = AppConfig {
             library_dir: dir.path().to_path_buf(),
             plugins_dir: dir.path().join("plugins"),
+            islands_dir: dir.path().join("islands-pkg"),
             delivery: DeliveryBackend::LocalSpoolOnly,
             security: self.security.unwrap_or_default(),
             app_secret: AppSecret::from_passphrase("integration-test-secret-0123456789abcdef")

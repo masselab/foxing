@@ -1,0 +1,122 @@
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+export const defaultChromePath = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+
+export function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitForDebugger(debugPort) {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${debugPort}/json/version`);
+      if (response.ok) return;
+    } catch {
+      await sleep(100);
+    }
+  }
+  throw new Error("Chrome remote debugging endpoint did not come up");
+}
+
+async function openTarget(debugPort) {
+  const response = await fetch(`http://127.0.0.1:${debugPort}/json/new?about:blank`, { method: "PUT" });
+  const target = await response.json();
+  return new Promise((resolve, reject) => {
+    const socket = new WebSocket(target.webSocketDebuggerUrl);
+    let nextId = 1;
+    const pending = new Map();
+    const listeners = [];
+    socket.addEventListener("message", (event) => {
+      const message = JSON.parse(event.data);
+      if (message.id && pending.has(message.id)) {
+        const { resolve: done, reject: fail } = pending.get(message.id);
+        pending.delete(message.id);
+        if (message.error) fail(new Error(message.error.message));
+        else done(message.result);
+      } else if (message.method) {
+        listeners.forEach((listener) => listener(message));
+      }
+    });
+    socket.addEventListener("open", () =>
+      resolve({
+        send(method, params = {}) {
+          const id = nextId++;
+          socket.send(JSON.stringify({ id, method, params }));
+          return new Promise((done, fail) => pending.set(id, { resolve: done, reject: fail }));
+        },
+        on(listener) {
+          listeners.push(listener);
+        },
+        close() {
+          socket.close();
+        },
+      }),
+    );
+    socket.addEventListener("error", reject);
+  });
+}
+
+export async function navigate(page, url) {
+  const loaded = new Promise((resolve) => page.on((m) => m.method === "Page.loadEventFired" && resolve()));
+  await page.send("Page.navigate", { url });
+  await Promise.race([loaded, sleep(10000)]);
+  await sleep(300);
+}
+
+export async function evaluate(page, expression) {
+  const { result, exceptionDetails } = await page.send("Runtime.evaluate", {
+    expression,
+    returnByValue: true,
+    awaitPromise: true,
+  });
+  if (exceptionDetails) throw new Error(`page evaluation failed: ${exceptionDetails.text} ${JSON.stringify(exceptionDetails.exception?.description ?? "")}`);
+  return result.value;
+}
+
+export async function waitFor(page, expression, description, timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await evaluate(page, expression)) return;
+    await sleep(100);
+  }
+  throw new Error(`timed out waiting for ${description}`);
+}
+
+export async function withChrome({ chromePath = defaultChromePath, debugPort = 9333, sessionCookie, baseUrl }, run) {
+  const profileDir = mkdtempSync(join(tmpdir(), "calibre-chrome-"));
+  const chrome = spawn(
+    chromePath,
+    [
+      "--headless=new",
+      `--remote-debugging-port=${debugPort}`,
+      `--user-data-dir=${profileDir}`,
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-gpu",
+    ],
+    { stdio: "ignore" },
+  );
+  try {
+    await waitForDebugger(debugPort);
+    const page = await openTarget(debugPort);
+    await page.send("Page.enable");
+    await page.send("Network.enable");
+    await page.send("Runtime.enable");
+    if (sessionCookie) {
+      const origin = new URL(baseUrl);
+      await page.send("Network.setCookie", { name: "calibre_session", value: sessionCookie, domain: origin.hostname, path: "/" });
+    }
+    try {
+      return await run(page);
+    } finally {
+      page.close();
+    }
+  } finally {
+    chrome.kill("SIGTERM");
+    await sleep(300);
+    rmSync(profileDir, { recursive: true, force: true });
+  }
+}

@@ -10,3 +10,4 @@ tmp/
 *.log
 .env
 calibre-import/
+islands-pkg/
