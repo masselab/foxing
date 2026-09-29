@@ -23,6 +23,7 @@ base64 = "0.22"
 sqlx = { workspace = true }
 regex = "1"
 
+islands = { path = "../islands", features = ["ssr"] }
 leptos = { version = "0.8", features = ["islands", "ssr"] }
 
 [dev-dependencies]

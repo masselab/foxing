@@ -1,12 +1,9 @@
-import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { defaultChromePath, navigate, sleep, withChrome } from "./lib/chrome.mjs";
 
 const baseUrl = process.env.UI_CHECK_BASE_URL;
 const sessionCookie = process.env.UI_CHECK_SESSION;
 const readerFileId = process.env.UI_CHECK_READER_FILE_ID;
-const chromePath = process.env.UI_CHECK_CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const chromePath = process.env.UI_CHECK_CHROME ?? defaultChromePath;
 const debugPort = Number(process.env.UI_CHECK_DEBUG_PORT ?? 9333);
 
 if (!baseUrl || !sessionCookie) {
@@ -86,87 +83,10 @@ const auditInPage = `(() => {
   return report;
 })()`;
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function waitForDebugger() {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    try {
-      const response = await fetch(`http://127.0.0.1:${debugPort}/json/version`);
-      if (response.ok) return;
-    } catch {
-      await sleep(100);
-    }
-  }
-  throw new Error("Chrome remote debugging endpoint did not come up");
-}
-
-async function openTarget() {
-  const response = await fetch(`http://127.0.0.1:${debugPort}/json/new?about:blank`, { method: "PUT" });
-  const target = await response.json();
-  return new Promise((resolve, reject) => {
-    const socket = new WebSocket(target.webSocketDebuggerUrl);
-    let nextId = 1;
-    const pending = new Map();
-    const listeners = [];
-    socket.addEventListener("message", (event) => {
-      const message = JSON.parse(event.data);
-      if (message.id && pending.has(message.id)) {
-        const { resolve: done, reject: fail } = pending.get(message.id);
-        pending.delete(message.id);
-        if (message.error) fail(new Error(message.error.message));
-        else done(message.result);
-      } else if (message.method) {
-        listeners.forEach((listener) => listener(message));
-      }
-    });
-    socket.addEventListener("open", () =>
-      resolve({
-        send(method, params = {}) {
-          const id = nextId++;
-          socket.send(JSON.stringify({ id, method, params }));
-          return new Promise((done, fail) => pending.set(id, { resolve: done, reject: fail }));
-        },
-        on(listener) {
-          listeners.push(listener);
-        },
-        close() {
-          socket.close();
-        },
-      }),
-    );
-    socket.addEventListener("error", reject);
-  });
-}
-
-async function navigate(page, url) {
-  const loaded = new Promise((resolve) => page.on((m) => m.method === "Page.loadEventFired" && resolve()));
-  await page.send("Page.navigate", { url });
-  await Promise.race([loaded, sleep(10000)]);
-  await sleep(300);
-}
-
 async function main() {
-  const profileDir = mkdtempSync(join(tmpdir(), "calibre-ui-check-"));
-  const chrome = spawn(chromePath, [
-    "--headless=new",
-    `--remote-debugging-port=${debugPort}`,
-    `--user-data-dir=${profileDir}`,
-    "--no-first-run",
-    "--no-default-browser-check",
-    "--disable-gpu",
-  ], { stdio: "ignore" });
-
   const failures = [];
   const results = [];
-  try {
-    await waitForDebugger();
-    const page = await openTarget();
-    await page.send("Page.enable");
-    await page.send("Network.enable");
-    const origin = new URL(baseUrl);
-    await page.send("Network.setCookie", { name: "calibre_session", value: sessionCookie, domain: origin.hostname, path: "/" });
+  await withChrome({ chromePath, debugPort, sessionCookie, baseUrl }, async (page) => {
 
     for (const viewport of viewports) {
       await page.send("Emulation.setDeviceMetricsOverride", {
@@ -202,12 +122,7 @@ async function main() {
       if (ok.length === 0) failures.push("reader: sandboxed chapter never loaded (no 200 from /reader-content/)");
       denied.forEach((r) => failures.push(`reader: ${r.status} for ${r.url}`));
     }
-    page.close();
-  } finally {
-    chrome.kill("SIGTERM");
-    await sleep(300);
-    rmSync(profileDir, { recursive: true, force: true });
-  }
+  });
 
   console.log(JSON.stringify({ checked: results.length, failures }, null, 2));
   process.exit(failures.length === 0 ? 0 : 1);

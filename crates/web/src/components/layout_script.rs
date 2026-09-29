@@ -464,38 +464,6 @@ pub const CATALOG_PAGE_SCRIPT: &str = r#"
                     };
 
                     (function() {
-                        var isEn = window.__CALIBRE_LANG__ === 'en';
-                        var themeBtn = document.getElementById('global-theme-toggle');
-                        if (!themeBtn) return;
-                        var themes = ['dark', 'light', 'black'];
-                        var themeLabels = isEn
-                            ? { dark: 'Dark', light: 'Light', black: 'OLED' }
-                            : { dark: 'Sombre', light: 'Clair', black: 'OLED' };
-                        var themeIcons = { dark: '🌙', light: '☀️', black: '🌑' };
-                        function updateBtn(t) {
-                            var icon = document.getElementById('theme-toggle-icon');
-                            var label = document.getElementById('theme-toggle-label');
-                            if (icon) icon.textContent = themeIcons[t] || '🎨';
-                            if (label) label.textContent = themeLabels[t] || (isEn ? 'Theme' : 'Thème');
-                        }
-                        var initial = localStorage.getItem('calibre-theme') || 'dark';
-                        updateBtn(initial);
-
-                        themeBtn.addEventListener('click', function() {
-                            var cur = document.documentElement.getAttribute('data-theme') || 'dark';
-                            var nextIdx = (themes.indexOf(cur) + 1) % themes.length;
-                            var next = themes[nextIdx];
-                            if (next === 'dark') {
-                                document.documentElement.removeAttribute('data-theme');
-                            } else {
-                                document.documentElement.setAttribute('data-theme', next);
-                            }
-                            localStorage.setItem('calibre-theme', next);
-                            updateBtn(next);
-                        });
-                    })();
-
-                    (function() {
                         var isRegisterMode = false;
                         var usersExist = false;
 
