@@ -244,3 +244,25 @@ async fn test_successful_login_resets_the_failure_count() {
     assert!(auth.execute("alice", "wrong").await.is_err());
     auth.execute("alice", "mypassword1").await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn test_a_burst_of_parallel_guesses_gets_no_more_than_the_allowed_attempts() {
+    let repo = Arc::new(MockUserRepo::default());
+    let hasher = Arc::new(SimpleTestHasher);
+    CreateUserUseCase::new(repo.clone(), hasher.clone())
+        .execute("alice", "mypassword1", UserRole::Member)
+        .await
+        .unwrap();
+    let auth = Arc::new(AuthenticateUserUseCase::new(repo, hasher));
+
+    let guesses = (0..50).map(|guess| {
+        let auth = auth.clone();
+        tokio::spawn(async move { auth.execute("alice", &format!("guess-{guess}")).await })
+    });
+    let outcomes = futures_util::future::join_all(guesses).await;
+    let verified = outcomes
+        .into_iter()
+        .filter(|outcome| matches!(outcome, Ok(Err(DomainError::AuthenticationError(_)))))
+        .count();
+    assert_eq!(verified, LoginAttemptPolicy::STANDARD.max_failures as usize);
+}

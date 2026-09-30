@@ -36,18 +36,10 @@ impl AuthenticateUserUseCase {
                 "Username and password are required".to_string(),
             ));
         }
-        self.attempts.ensure_allowed(trimmed_username, Utc::now())?;
-        match self.verify(trimmed_username, password).await {
-            Ok(user) => {
-                self.attempts.record_success(trimmed_username)?;
-                Ok(user)
-            }
-            Err(DomainError::AuthenticationError(reason)) => {
-                self.attempts.record_failure(trimmed_username, Utc::now())?;
-                Err(DomainError::AuthenticationError(reason))
-            }
-            Err(other) => Err(other),
-        }
+        self.attempts.begin_attempt(trimmed_username, Utc::now())?;
+        let user = self.verify(trimmed_username, password).await?;
+        self.attempts.record_success(trimmed_username)?;
+        Ok(user)
     }
 
     async fn verify(&self, trimmed_username: &str, password: &str) -> Result<User, DomainError> {

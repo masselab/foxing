@@ -15,7 +15,7 @@ fn start() -> DateTime<Utc> {
 
 fn fail_times(limiter: &LoginAttemptLimiter, username: &str, at: DateTime<Utc>, times: u32) {
     for _ in 0..times {
-        limiter.record_failure(username, at).unwrap();
+        limiter.begin_attempt(username, at).unwrap();
     }
 }
 
@@ -32,11 +32,10 @@ fn retry_after(outcome: Result<(), DomainError>) -> Option<u64> {
 fn locks_after_the_maximum_number_of_failures_and_reports_the_remaining_wait() {
     let limiter = LoginAttemptLimiter::new(POLICY);
     fail_times(&limiter, "alice", start(), 2);
-    assert!(limiter.ensure_allowed("alice", start()).is_ok());
-    limiter.record_failure("alice", start()).unwrap();
-    assert_eq!(retry_after(limiter.ensure_allowed("alice", start())), Some(300));
+    assert!(limiter.begin_attempt("alice", start()).is_ok());
+    assert_eq!(retry_after(limiter.begin_attempt("alice", start())), Some(300));
     assert_eq!(
-        retry_after(limiter.ensure_allowed("alice", start() + Duration::seconds(299) + Duration::milliseconds(500))),
+        retry_after(limiter.begin_attempt("alice", start() + Duration::seconds(299) + Duration::milliseconds(500))),
         Some(1)
     );
 }
@@ -45,9 +44,8 @@ fn locks_after_the_maximum_number_of_failures_and_reports_the_remaining_wait() {
 fn lockout_expires_after_the_lockout_duration() {
     let limiter = LoginAttemptLimiter::new(POLICY);
     fail_times(&limiter, "alice", start(), 3);
-    assert!(limiter.ensure_allowed("alice", start() + POLICY.lockout).is_ok());
-    limiter.record_failure("alice", start() + POLICY.lockout).unwrap();
-    assert!(limiter.ensure_allowed("alice", start() + POLICY.lockout).is_ok());
+    assert!(limiter.begin_attempt("alice", start() + POLICY.lockout).is_ok());
+    assert!(limiter.begin_attempt("alice", start() + POLICY.lockout).is_ok());
 }
 
 #[test]
@@ -55,15 +53,16 @@ fn failures_older_than_the_window_are_forgotten() {
     let limiter = LoginAttemptLimiter::new(POLICY);
     fail_times(&limiter, "alice", start(), 2);
     fail_times(&limiter, "alice", start() + POLICY.window, 2);
-    assert!(limiter.ensure_allowed("alice", start() + POLICY.window).is_ok());
+    assert!(limiter.begin_attempt("alice", start() + POLICY.window).is_ok());
+    assert!(retry_after(limiter.begin_attempt("alice", start() + POLICY.window)).is_some());
 }
 
 #[test]
 fn usernames_are_throttled_case_insensitively_and_independently() {
     let limiter = LoginAttemptLimiter::new(POLICY);
     fail_times(&limiter, " Alice ", start(), 3);
-    assert!(retry_after(limiter.ensure_allowed("alice", start())).is_some());
-    assert!(limiter.ensure_allowed("bob", start()).is_ok());
+    assert!(retry_after(limiter.begin_attempt("alice", start())).is_some());
+    assert!(limiter.begin_attempt("bob", start()).is_ok());
 }
 
 #[test]
@@ -72,17 +71,28 @@ fn success_clears_the_failure_count() {
     fail_times(&limiter, "alice", start(), 2);
     limiter.record_success("alice").unwrap();
     fail_times(&limiter, "alice", start(), 2);
-    assert!(limiter.ensure_allowed("alice", start()).is_ok());
+    assert!(limiter.begin_attempt("alice", start()).is_ok());
+    assert!(retry_after(limiter.begin_attempt("alice", start())).is_some());
 }
 
 #[test]
-fn tracking_is_bounded_and_evicts_the_oldest_window_first() {
+fn flooding_unlocked_usernames_never_lifts_an_existing_lock() {
     let limiter = LoginAttemptLimiter::new(POLICY);
-    fail_times(&limiter, "first", start(), 3);
-    fail_times(&limiter, "second", start() + Duration::seconds(1), 3);
-    fail_times(&limiter, "third", start() + Duration::seconds(2), 3);
-    let now = start() + Duration::seconds(2);
-    assert!(limiter.ensure_allowed("first", now).is_ok());
-    assert!(retry_after(limiter.ensure_allowed("second", now)).is_some());
-    assert!(retry_after(limiter.ensure_allowed("third", now)).is_some());
+    fail_times(&limiter, "victim", start(), 3);
+    for junk in 0..50 {
+        fail_times(&limiter, &format!("junk-{junk}"), start() + Duration::seconds(1), 1);
+    }
+    assert!(retry_after(limiter.begin_attempt("victim", start() + Duration::seconds(2))).is_some());
+}
+
+#[test]
+fn when_every_tracked_username_is_locked_the_newest_lock_is_evicted_first() {
+    let limiter = LoginAttemptLimiter::new(POLICY);
+    fail_times(&limiter, "victim", start(), 3);
+    fail_times(&limiter, "attacker-1", start() + Duration::seconds(1), 3);
+    fail_times(&limiter, "attacker-2", start() + Duration::seconds(2), 3);
+    let now = start() + Duration::seconds(3);
+    assert!(retry_after(limiter.begin_attempt("victim", now)).is_some());
+    assert!(retry_after(limiter.begin_attempt("attacker-2", now)).is_some());
+    assert!(limiter.begin_attempt("attacker-1", now).is_ok());
 }

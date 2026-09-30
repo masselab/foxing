@@ -1,4 +1,4 @@
-use crate::archive::{open_bounded_file, ArchiveLimits};
+use crate::archive::{open_verified_file, ArchiveLimits};
 use crate::text::html_to_plain_text;
 use async_trait::async_trait;
 use domain::{
@@ -38,7 +38,7 @@ impl FormatExtractor for EpubExtractor {
 }
 
 fn extract_epub_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainError> {
-    open_bounded_file(file_path, ArchiveLimits::EPUB)?;
+    open_verified_file(file_path, ArchiveLimits::EPUB)?;
     let mut doc = EpubDoc::new(file_path).map_err(|e| {
         DomainError::ExtractionError(format!("Failed to open EPUB archive: {e}"))
     })?;

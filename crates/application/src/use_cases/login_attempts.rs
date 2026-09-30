@@ -49,35 +49,22 @@ impl LoginAttemptLimiter {
         }
     }
 
-    pub fn ensure_allowed(&self, username: &str, now: DateTime<Utc>) -> Result<(), DomainError> {
-        let windows = self.lock_windows()?;
-        let locked_until = windows
-            .get(&throttle_key(username))
-            .and_then(|window| window.locked_until)
-            .filter(|until| *until > now);
-        match locked_until {
-            Some(until) => Err(DomainError::TooManyAttempts {
-                retry_after_seconds: seconds_until(now, until),
-            }),
-            None => Ok(()),
-        }
-    }
-
-    pub fn record_failure(&self, username: &str, now: DateTime<Utc>) -> Result<(), DomainError> {
+    pub fn begin_attempt(&self, username: &str, now: DateTime<Utc>) -> Result<(), DomainError> {
         let mut windows = self.lock_windows()?;
         let key = throttle_key(username);
         if !windows.contains_key(&key) && windows.len() >= self.policy.max_tracked_usernames {
             self.make_room(&mut windows, now);
         }
         let policy = self.policy;
-        let window = windows
-            .entry(key)
-            .and_modify(|window| {
-                if window.is_stale(&policy, now) {
-                    *window = fresh_window(now);
-                }
-            })
-            .or_insert_with(|| fresh_window(now));
+        let window = windows.entry(key).or_insert_with(|| fresh_window(now));
+        if window.is_stale(&policy, now) {
+            *window = fresh_window(now);
+        }
+        if let Some(until) = window.locked_until {
+            return Err(DomainError::TooManyAttempts {
+                retry_after_seconds: seconds_until(now, until),
+            });
+        }
         window.failures += 1;
         if window.failures >= policy.max_failures {
             window.locked_until = Some(now + policy.lockout);
@@ -95,12 +82,19 @@ impl LoginAttemptLimiter {
         if windows.len() < self.policy.max_tracked_usernames {
             return;
         }
-        let oldest = windows
+        let oldest_unlocked = windows
             .iter()
+            .filter(|(_, window)| window.locked_until.is_none())
             .min_by_key(|(_, window)| window.first_failure)
             .map(|(key, _)| key.clone());
-        if let Some(oldest) = oldest {
-            windows.remove(&oldest);
+        let newest_lock = || {
+            windows
+                .iter()
+                .max_by_key(|(_, window)| window.locked_until)
+                .map(|(key, _)| key.clone())
+        };
+        if let Some(evicted) = oldest_unlocked.or_else(newest_lock) {
+            windows.remove(&evicted);
         }
     }
 
