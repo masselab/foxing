@@ -5,7 +5,7 @@ use crate::security::{is_safe_redirect_target, session_token_from, CurrentUser};
 use crate::state::AppState;
 use application::AdminBootstrapOutcome;
 use axum::extract::{Form, Query, State};
-use axum::http::header::SET_COOKIE;
+use axum::http::header::{RETRY_AFTER, SET_COOKIE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::{Extension, Json};
@@ -106,6 +106,20 @@ pub async fn login_form(
                 render_login(lang, &next, Some(message)),
             )
                 .into_response())
+        }
+        Err(DomainError::TooManyAttempts {
+            retry_after_seconds,
+        }) => {
+            let message = lang.login_too_many_attempts(retry_after_seconds.div_ceil(60));
+            let mut response = (
+                StatusCode::TOO_MANY_REQUESTS,
+                render_login(lang, &next, Some(message)),
+            )
+                .into_response();
+            response
+                .headers_mut()
+                .insert(RETRY_AFTER, HeaderValue::from(retry_after_seconds));
+            Ok(response)
         }
         Err(other) => Err(other.into()),
     }

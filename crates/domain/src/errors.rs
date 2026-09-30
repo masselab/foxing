@@ -38,6 +38,9 @@ pub enum DomainError {
     #[error("Conflict: {0}")]
     Conflict(String),
 
+    #[error("Too many failed attempts, retry in {retry_after_seconds} seconds")]
+    TooManyAttempts { retry_after_seconds: u64 },
+
     #[error("Internal error: {0}")]
     Internal(String),
 }

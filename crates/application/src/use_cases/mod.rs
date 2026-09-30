@@ -10,6 +10,7 @@ pub mod compress_book;
 pub mod update_book_metadata;
 pub mod generate_opds_feed;
 pub mod authenticate_user;
+pub mod login_attempts;
 pub mod create_user;
 pub mod manage_sessions;
 pub mod send_book_to_device;
@@ -32,6 +33,7 @@ pub use compress_book::CompressBookUseCase;
 pub use update_book_metadata::UpdateBookMetadataUseCase;
 pub use generate_opds_feed::{GenerateOpdsFeedUseCase, OpdsFeedType};
 pub use authenticate_user::AuthenticateUserUseCase;
+pub use login_attempts::{LoginAttemptLimiter, LoginAttemptPolicy};
 pub use create_user::CreateUserUseCase;
 pub use manage_sessions::{
     AccountDirectoryUseCase, AdminBootstrapOutcome, BootstrapAdminUseCase, IssuedSession, LoginUseCase, LogoutUseCase,
