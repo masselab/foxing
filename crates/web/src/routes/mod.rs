@@ -20,6 +20,9 @@ use axum::middleware::from_fn_with_state;
 use axum::routing::{delete, get, patch, post};
 use axum::Router;
 
+const DEFAULT_BODY_LIMIT_BYTES: usize = 64 * 1024;
+const UPLOAD_BODY_LIMIT_BYTES: usize = 1024 * 1024 * 1024;
+
 pub fn app_router(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(health::healthz))
@@ -37,7 +40,10 @@ pub fn app_router(state: AppState) -> Router {
         .route("/settings/plugins", get(page::render_settings_page))
         .route("/settings/import", get(import::render_import_page))
         .route("/api/import/calibre/path", post(import::import_from_path))
-        .route("/api/import/calibre/upload", post(import::import_from_upload))
+        .route(
+            "/api/import/calibre/upload",
+            post(import::import_from_upload).layer(DefaultBodyLimit::max(UPLOAD_BODY_LIMIT_BYTES)),
+        )
         .route("/api/settings/smtp", get(smtp::get_smtp_config_api))
         .route("/api/settings/smtp/test", post(smtp::test_smtp_api))
         .route("/api/devices", get(devices::list_devices).post(devices::create_device_json))
@@ -56,7 +62,10 @@ pub fn app_router(state: AppState) -> Router {
         .route("/api/auth/register", post(auth::register))
         .route("/api/books", get(books::list_or_search_books))
         .route("/api/books/:id", patch(books::update_book_metadata))
-        .route("/api/books/upload", post(books::upload_book))
+        .route(
+            "/api/books/upload",
+            post(books::upload_book).layer(DefaultBodyLimit::max(UPLOAD_BODY_LIMIT_BYTES)),
+        )
         .route("/api/books/:file_id/download", get(books::download_book_file))
         .route("/api/books/:file_id/stream", get(books::stream_book_file))
         .route("/api/books/:file_id/chapter/:page", get(books::read_book_chapter))
@@ -67,7 +76,10 @@ pub fn app_router(state: AppState) -> Router {
         .route("/api/books/:file_id/send-to-device", post(books::send_book_to_device))
         .route("/api/covers/:book_id", get(books::get_book_cover))
         .route("/api/plugins", get(plugins::list_plugins))
-        .route("/api/plugins/upload", post(plugins::upload_plugin))
+        .route(
+            "/api/plugins/upload",
+            post(plugins::upload_plugin).layer(DefaultBodyLimit::max(UPLOAD_BODY_LIMIT_BYTES)),
+        )
         .route("/api/plugins/:id/delete", post(plugins::delete_plugin_form))
         .route("/api/plugins/:id", delete(plugins::delete_plugin_api))
         .route(
@@ -77,6 +89,6 @@ pub fn app_router(state: AppState) -> Router {
                 .post(plugins::save_plugin_config_form),
         )
         .route_layer(from_fn_with_state(state.clone(), access::access_guard))
-        .layer(DefaultBodyLimit::max(1024 * 1024 * 1024))
+        .layer(DefaultBodyLimit::max(DEFAULT_BODY_LIMIT_BYTES))
         .with_state(state)
 }

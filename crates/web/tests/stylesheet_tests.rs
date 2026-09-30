@@ -106,3 +106,10 @@ async fn theme_init_script_is_public_and_restores_the_saved_theme() {
     assert!(body.contains("calibre-theme"));
     assert!(body.contains("data-theme"));
 }
+
+#[test]
+fn sort_select_stays_at_sixteen_pixels_to_avoid_ios_focus_zoom() {
+    let block_start = APP_CSS.find("\n.sort-select {").expect("sort-select rule");
+    let block = &APP_CSS[block_start..block_start + APP_CSS[block_start..].find('}').unwrap()];
+    assert!(block.contains("font-size: 1rem;"), "{block}");
+}
