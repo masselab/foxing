@@ -59,6 +59,7 @@ fn safe_next(next: Option<String>) -> String {
 
 pub async fn login(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Json(payload): Json<LoginPayload>,
 ) -> Result<Response, AppError> {
     let issued = state
@@ -66,7 +67,7 @@ pub async fn login(
         .execute(&payload.username, &payload.password)
         .await?;
     let response = Json(UserPublicProfile::from(&issued.user)).into_response();
-    with_cookie(response, &state.security.session_cookie(issued.token.as_str()))
+    with_cookie(response, &state.security.session_cookie(issued.token.as_str(), &headers))
 }
 
 fn render_login(lang: Language, next: &str, error: Option<String>) -> Html<String> {
@@ -84,6 +85,7 @@ pub async fn render_login_page(
 
 pub async fn login_form(
     State(state): State<AppState>,
+    headers: HeaderMap,
     lang: Language,
     Form(payload): Form<LoginFormPayload>,
 ) -> Result<Response, AppError> {
@@ -95,7 +97,7 @@ pub async fn login_form(
     {
         Ok(issued) => with_cookie(
             Redirect::to(&next).into_response(),
-            &state.security.session_cookie(issued.token.as_str()),
+            &state.security.session_cookie(issued.token.as_str(), &headers),
         ),
         Err(DomainError::AuthenticationError(_)) => {
             let message = lang.login_invalid_credentials().to_string();
@@ -114,7 +116,7 @@ pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result
         state.logout_use_case.execute(&token).await?;
     }
     let response = Json(serde_json::json!({ "status": "logged_out" })).into_response();
-    with_cookie(response, &state.security.expired_session_cookie())
+    with_cookie(response, &state.security.expired_session_cookie(&headers))
 }
 
 pub async fn current_user(

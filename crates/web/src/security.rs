@@ -27,28 +27,36 @@ impl Default for SecurityConfig {
 }
 
 impl SecurityConfig {
-    pub fn session_cookie(&self, token: &str) -> String {
+    pub fn session_cookie(&self, token: &str, request_headers: &HeaderMap) -> String {
         format!(
             "{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={}{}",
             self.session_ttl.num_seconds(),
-            self.secure_attribute()
+            self.secure_attribute(request_headers)
         )
     }
 
-    pub fn expired_session_cookie(&self) -> String {
+    pub fn expired_session_cookie(&self, request_headers: &HeaderMap) -> String {
         format!(
             "{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{}",
-            self.secure_attribute()
+            self.secure_attribute(request_headers)
         )
     }
 
-    fn secure_attribute(&self) -> &'static str {
-        if self.secure_cookies {
+    fn secure_attribute(&self, request_headers: &HeaderMap) -> &'static str {
+        if self.secure_cookies || forwarded_as_https(request_headers) {
             "; Secure"
         } else {
             ""
         }
     }
+}
+
+pub fn forwarded_as_https(headers: &HeaderMap) -> bool {
+    headers
+        .get("x-forwarded-proto")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(',').next())
+        .is_some_and(|proto| proto.trim().eq_ignore_ascii_case("https"))
 }
 
 #[derive(Clone, Debug)]
