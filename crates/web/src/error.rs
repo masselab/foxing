@@ -1,4 +1,5 @@
-use axum::http::StatusCode;
+use axum::http::header::RETRY_AFTER;
+use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use domain::DomainError;
@@ -33,6 +34,17 @@ impl IntoResponse for AppError {
             DomainError::DrmError(msg) => (StatusCode::UNPROCESSABLE_ENTITY, msg),
             DomainError::DeliveryError(msg) => (StatusCode::BAD_GATEWAY, msg),
             DomainError::Conflict(msg) => (StatusCode::CONFLICT, msg),
+            throttled @ DomainError::TooManyAttempts {
+                retry_after_seconds,
+            } => {
+                let error = throttled.to_string();
+                let mut response =
+                    (StatusCode::TOO_MANY_REQUESTS, Json(ErrorResponse { error })).into_response();
+                response
+                    .headers_mut()
+                    .insert(RETRY_AFTER, HeaderValue::from(retry_after_seconds));
+                return response;
+            }
             server_fault @ (DomainError::RepositoryError(_)
             | DomainError::StorageError(_)
             | DomainError::Internal(_)) => {

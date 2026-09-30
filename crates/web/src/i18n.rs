@@ -141,6 +141,17 @@ impl Language {
         }
     }
 
+    pub fn login_too_many_attempts(&self, retry_after_minutes: u64) -> String {
+        match self {
+            Self::Fr => format!(
+                "Trop de tentatives échouées. Réessayez dans {retry_after_minutes} min."
+            ),
+            Self::En => format!(
+                "Too many failed attempts. Try again in {retry_after_minutes} min."
+            ),
+        }
+    }
+
     pub fn download(&self) -> &'static str {
         match self {
             Self::Fr => "Télécharger",

@@ -81,6 +81,7 @@ Compose prefixes volume names with the project name (`calibre`, set in `compose.
 - The container runs as the non-root user `calibre` (uid 10001).
 - Plugin upload is disabled by default (`ALLOW_PLUGIN_UPLOAD=false`). Plugins run as local processes: enable uploads only if you trust every admin. The bundled plugins in `./plugins` are mounted read-only; the image also ships a copy in `/opt/calibre/plugins-default` (set `PLUGINS_PATH=/opt/calibre/plugins-default` when running the image without a repository checkout).
 - Settings (SMTP, plugins, Calibre import, devices, users) are admin-only.
+- After 5 failed sign-ins within 15 minutes, a username is locked for 15 minutes (web form, JSON API and OPDS Basic auth alike; the server answers `429` with `Retry-After`). Sessions that are already open keep working. The counter lives in memory and is cleared by a restart, which is also how an admin who locked themselves out gets back in.
 - Never commit `.env`. Use a long random `APP_SECRET`.
 - Behind HTTPS always set `COOKIE_SECURE=true` (the `compose.public.yaml` override does it).
 

@@ -1,4 +1,4 @@
-use application::{AuthenticateUserUseCase, CreateUserUseCase};
+use application::{AuthenticateUserUseCase, CreateUserUseCase, LoginAttemptPolicy};
 use async_trait::async_trait;
 use domain::{DomainError, PasswordHasher, PasswordVerification, User, UserRepository, UserRole};
 use std::collections::HashMap;
@@ -177,4 +177,70 @@ async fn test_first_admin_is_created_only_while_no_account_exists() {
     let second = create.execute_first_admin("intruder", "intruder-pass").await.unwrap();
     assert!(second.is_none());
     assert_eq!(repo.count().await.unwrap(), 1);
+}
+
+#[tokio::test]
+async fn test_locked_account_rejects_even_the_correct_password_until_lockout_ends() {
+    let repo = Arc::new(MockUserRepo::default());
+    let hasher = Arc::new(SimpleTestHasher);
+    CreateUserUseCase::new(repo.clone(), hasher.clone())
+        .execute("alice", "mypassword1", UserRole::Member)
+        .await
+        .unwrap();
+    let policy = LoginAttemptPolicy {
+        max_failures: 2,
+        ..LoginAttemptPolicy::STANDARD
+    };
+    let auth = AuthenticateUserUseCase::with_attempt_policy(repo, hasher, policy);
+
+    for _ in 0..2 {
+        assert!(matches!(
+            auth.execute("alice", "wrong").await,
+            Err(DomainError::AuthenticationError(_))
+        ));
+    }
+    assert!(matches!(
+        auth.execute("alice", "mypassword1").await,
+        Err(DomainError::TooManyAttempts { .. })
+    ));
+}
+
+#[tokio::test]
+async fn test_unknown_usernames_are_throttled_like_real_ones() {
+    let repo = Arc::new(MockUserRepo::default());
+    let hasher = Arc::new(SimpleTestHasher);
+    let policy = LoginAttemptPolicy {
+        max_failures: 1,
+        ..LoginAttemptPolicy::STANDARD
+    };
+    let auth = AuthenticateUserUseCase::with_attempt_policy(repo, hasher, policy);
+
+    assert!(matches!(
+        auth.execute("ghost", "whatever").await,
+        Err(DomainError::AuthenticationError(_))
+    ));
+    assert!(matches!(
+        auth.execute("ghost", "whatever").await,
+        Err(DomainError::TooManyAttempts { .. })
+    ));
+}
+
+#[tokio::test]
+async fn test_successful_login_resets_the_failure_count() {
+    let repo = Arc::new(MockUserRepo::default());
+    let hasher = Arc::new(SimpleTestHasher);
+    CreateUserUseCase::new(repo.clone(), hasher.clone())
+        .execute("alice", "mypassword1", UserRole::Member)
+        .await
+        .unwrap();
+    let policy = LoginAttemptPolicy {
+        max_failures: 2,
+        ..LoginAttemptPolicy::STANDARD
+    };
+    let auth = AuthenticateUserUseCase::with_attempt_policy(repo, hasher, policy);
+
+    assert!(auth.execute("alice", "wrong").await.is_err());
+    auth.execute("alice", "mypassword1").await.unwrap();
+    assert!(auth.execute("alice", "wrong").await.is_err());
+    auth.execute("alice", "mypassword1").await.unwrap();
 }
