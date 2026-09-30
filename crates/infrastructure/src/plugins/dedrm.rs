@@ -1,13 +1,14 @@
+use crate::archive::{open_bounded_file, ArchiveLimits, DecompressionBudget};
 use async_trait::async_trait;
 use domain::{
     BookFormat, BookPreprocessorPlugin, BookPreprocessorResult, DomainError, Plugin, PluginConfig,
     PluginConfigField, PluginConfigSchema, PluginMetadata,
 };
 use std::fs::File;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipArchive, ZipWriter};
+use zip::{CompressionMethod, ZipWriter};
 
 #[derive(Default, Clone)]
 pub struct DeDrmPlugin;
@@ -18,10 +19,7 @@ impl DeDrmPlugin {
     }
 
     fn check_epub_drm(path: &Path) -> Result<bool, DomainError> {
-        let file = File::open(path)
-            .map_err(|e| DomainError::StorageError(format!("Failed to open EPUB for DRM check: {e}")))?;
-        let mut archive = ZipArchive::new(file)
-            .map_err(|e| DomainError::ExtractionError(format!("Invalid EPUB ZIP archive: {e}")))?;
+        let mut archive = open_bounded_file(path, ArchiveLimits::EPUB)?;
 
         for i in 0..archive.len() {
             if let Ok(entry) = archive.by_index(i) {
@@ -35,10 +33,8 @@ impl DeDrmPlugin {
     }
 
     fn remove_epub_drm(input_path: &Path, output_path: &Path) -> Result<PathBuf, DomainError> {
-        let input_file = File::open(input_path)
-            .map_err(|e| DomainError::StorageError(format!("Failed to open input EPUB: {e}")))?;
-        let mut archive = ZipArchive::new(input_file)
-            .map_err(|e| DomainError::ExtractionError(format!("Invalid input EPUB archive: {e}")))?;
+        let mut archive = open_bounded_file(input_path, ArchiveLimits::EPUB)?;
+        let mut budget = DecompressionBudget::new(ArchiveLimits::EPUB);
 
         let output_file = File::create(output_path)
             .map_err(|e| DomainError::StorageError(format!("Failed to create output EPUB: {e}")))?;
@@ -69,13 +65,7 @@ impl DeDrmPlugin {
                 .start_file(name, options)
                 .map_err(|e| DomainError::StorageError(format!("Failed to write ZIP entry: {e}")))?;
 
-            let mut buffer = Vec::new();
-            file.read_to_end(&mut buffer)
-                .map_err(|e| DomainError::StorageError(format!("Failed to copy ZIP content: {e}")))?;
-
-            writer
-                .write_all(&buffer)
-                .map_err(|e| DomainError::StorageError(format!("Failed to flush ZIP content: {e}")))?;
+            budget.copy_entry(&mut file, &mut writer)?;
         }
 
         writer

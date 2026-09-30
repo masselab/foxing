@@ -1,5 +1,9 @@
 use domain::DomainError;
-use infrastructure::archive::{extract_bounded, open_bounded, ArchiveLimits, DecompressionBudget};
+use domain::{BookContentReader, FormatExtractor};
+use infrastructure::archive::{
+    extract_bounded, open_bounded, open_verified_file, ArchiveLimits, DecompressionBudget,
+};
+use infrastructure::{EpubContentReader, EpubExtractor};
 use std::io::{Cursor, Write};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
@@ -135,4 +139,41 @@ fn lying_size_header_is_caught_by_the_budget_on_direct_reads() {
     let mut entry = archive.by_index(0).unwrap();
     let mut budget = DecompressionBudget::new(TIGHT);
     assert!(security_error(budget.read_entry(&mut entry)));
+}
+
+fn lying_epub(bomb_entry: &str) -> tempfile::NamedTempFile {
+    let container = br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#.to_vec();
+    let opf = br#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Bomb</dc:title><dc:creator>Liar</dc:creator></metadata><manifest><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#.to_vec();
+    let chapter = b"<html><body><p>hi</p></body></html>".to_vec();
+    let mut entries = vec![
+        ("mimetype", b"application/epub+zip".to_vec()),
+        ("META-INF/container.xml", container),
+        ("content.opf", opf),
+        ("c1.xhtml", chapter),
+    ];
+    let honest_bomb = vec![b' '; 2 * 1024 * 1024];
+    entries.push((bomb_entry, honest_bomb));
+    let honest = zip_with(&entries);
+    let lying = understate_uncompressed_sizes(honest, 10);
+    let mut file = tempfile::NamedTempFile::new().unwrap();
+    file.write_all(&lying).unwrap();
+    file
+}
+
+#[test]
+fn verified_open_rejects_entries_whose_real_size_differs_from_the_declared_one() {
+    let epub = lying_epub("filler.bin");
+    assert!(security_error(open_verified_file(epub.path(), ArchiveLimits::EPUB)));
+}
+
+#[tokio::test]
+async fn epub_metadata_extraction_refuses_a_lying_size_header() {
+    let epub = lying_epub("META-INF/container.xml.bak");
+    assert!(security_error(EpubExtractor::new().extract_from_path(epub.path()).await));
+}
+
+#[tokio::test]
+async fn epub_reader_refuses_a_lying_size_header() {
+    let epub = lying_epub("cover.jpg");
+    assert!(security_error(EpubContentReader::new().read_chapter(epub.path(), 0).await));
 }

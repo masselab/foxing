@@ -1,4 +1,4 @@
-use crate::archive::{open_bounded_file, ArchiveLimits, DecompressionBudget};
+use crate::archive::{open_bounded_file, open_verified_file, ArchiveLimits, DecompressionBudget};
 use async_trait::async_trait;
 use domain::{BookContentReader, DomainError, EpubChapter};
 use epub::doc::EpubDoc;
@@ -83,7 +83,7 @@ impl BookContentReader for EpubContentReader {
 }
 
 fn read_chapter_blocking(local_path: &Path, page_index: usize) -> Result<EpubChapter, DomainError> {
-    open_bounded_file(local_path, ArchiveLimits::EPUB)?;
+    open_verified_file(local_path, ArchiveLimits::EPUB)?;
     let mut doc = EpubDoc::new(local_path)
         .map_err(|e| DomainError::ExtractionError(format!("Failed to open EPUB: {e}")))?;
 

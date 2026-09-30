@@ -147,6 +147,36 @@ pub fn open_bounded_file(
     open_bounded(file, limits)
 }
 
+pub fn open_verified_file(
+    path: &Path,
+    limits: ArchiveLimits,
+) -> Result<ZipArchive<File>, DomainError> {
+    let mut archive = open_bounded_file(path, limits)?;
+    verify_inflated_sizes(&mut archive, limits)?;
+    Ok(archive)
+}
+
+pub fn verify_inflated_sizes<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
+    limits: ArchiveLimits,
+) -> Result<(), DomainError> {
+    let mut budget = DecompressionBudget::new(limits);
+    for index in 0..archive.len() {
+        let mut entry = archive
+            .by_index(index)
+            .map_err(|e| DomainError::ExtractionError(format!("Cannot read archive entry: {e}")))?;
+        let declared = entry.size();
+        let inflated = budget.copy_entry(&mut entry, &mut std::io::sink())?;
+        if inflated != declared {
+            return Err(DomainError::SecurityError(format!(
+                "Archive entry '{}' declares {declared} bytes but inflates to {inflated}",
+                entry.name()
+            )));
+        }
+    }
+    Ok(())
+}
+
 pub fn extract_bounded<R: Read + Seek>(
     archive: &mut ZipArchive<R>,
     target_dir: &Path,
