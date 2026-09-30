@@ -148,12 +148,12 @@ async fn test_set_language_endpoint_and_cookie_negotiation() {
     assert_eq!(location, "/settings/devices");
 
     let set_cookie = res.headers().get(header::SET_COOKIE).unwrap().to_str().unwrap();
-    assert!(set_cookie.contains("calibre_lang=en"));
+    assert!(set_cookie.contains("foxing_lang=en"));
     assert!(set_cookie.contains("Max-Age=31536000"));
 
     let req_en = Request::builder()
         .uri("/")
-        .header(header::COOKIE, "calibre_lang=en")
+        .header(header::COOKIE, "foxing_lang=en")
         .body(Body::empty())
         .unwrap();
     let res_en = app.router.clone().oneshot(req_en).await.unwrap();
@@ -166,7 +166,7 @@ async fn test_set_language_endpoint_and_cookie_negotiation() {
 
     let req_fr = Request::builder()
         .uri("/")
-        .header(header::COOKIE, "calibre_lang=fr")
+        .header(header::COOKIE, "foxing_lang=fr")
         .body(Body::empty())
         .unwrap();
     let res_fr = app.router.clone().oneshot(req_fr).await.unwrap();
@@ -198,7 +198,7 @@ fn test_opds_portal_renders_fully_in_english() {
 
     assert!(html.contains("lang=\"en\""));
     for english in [
-        "E-Reader &amp; OPDS Sync — Ebook Server",
+        "E-Reader &amp; OPDS Sync — Foxing",
         "Back to the full catalog",
         "Library",
         "Amazon Kindle Guide",

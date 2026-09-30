@@ -132,8 +132,8 @@ async fn external_plugin_runs_with_cleared_environment_outside_its_directory() {
     let canonical_plugin_dir = fs::canonicalize(&plugin_dir).unwrap();
     assert_ne!(std::path::Path::new(working_dir), canonical_plugin_dir.as_path());
     assert!(!report.contains("CARGO_PKG_NAME"), "server environment leaked:\n{report}");
-    assert!(report.contains("CALIBRE_PLUGIN_FORMAT=epub"));
-    assert!(report.contains(&format!("CALIBRE_PLUGIN_DIR={}", canonical_plugin_dir.display())));
+    assert!(report.contains("FOXING_PLUGIN_FORMAT=epub"));
+    assert!(report.contains(&format!("FOXING_PLUGIN_DIR={}", canonical_plugin_dir.display())));
 }
 
 #[tokio::test]

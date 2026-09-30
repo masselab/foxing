@@ -28,7 +28,7 @@ impl GenerateOpdsFeedUseCase {
                     .search_with_filter(None, None, BookSortOrder::TitleAsc)
                     .await?;
                 self.build_acquisition_feed(
-                    "urn:calibre:catalog:all",
+                    "urn:foxing:catalog:all",
                     "Tous les livres",
                     "/opds/books",
                     books,
@@ -40,7 +40,7 @@ impl GenerateOpdsFeedUseCase {
                     .search_with_filter(None, None, BookSortOrder::Recent)
                     .await?;
                 self.build_acquisition_feed(
-                    "urn:calibre:catalog:recent",
+                    "urn:foxing:catalog:recent",
                     "Récemment ajoutés",
                     "/opds/recent",
                     books,
@@ -52,7 +52,7 @@ impl GenerateOpdsFeedUseCase {
                     .search_with_filter(Some(&query), None, BookSortOrder::TitleAsc)
                     .await?;
                 self.build_acquisition_feed(
-                    &format!("urn:calibre:catalog:search:{query}"),
+                    &format!("urn:foxing:catalog:search:{query}"),
                     &format!("Recherche : {query}"),
                     &format!("/opds/search?q={query}"),
                     books,
@@ -64,7 +64,7 @@ impl GenerateOpdsFeedUseCase {
     }
 
     fn build_root_feed(&self) -> OpdsFeed {
-        let mut feed = OpdsFeed::new("urn:calibre:root", "Bibliothèque Calibre");
+        let mut feed = OpdsFeed::new("urn:foxing:root", "Bibliothèque Foxing");
 
         feed.links.push(OpdsLink {
             href: "/opds".to_string(),
@@ -86,7 +86,7 @@ impl GenerateOpdsFeedUseCase {
         });
 
         feed.entries.push(OpdsEntry {
-            id: "urn:calibre:nav:all".to_string(),
+            id: "urn:foxing:nav:all".to_string(),
             title: "Tous les livres".to_string(),
             updated: feed.updated,
             author_name: None,
@@ -100,7 +100,7 @@ impl GenerateOpdsFeedUseCase {
         });
 
         feed.entries.push(OpdsEntry {
-            id: "urn:calibre:nav:recent".to_string(),
+            id: "urn:foxing:nav:recent".to_string(),
             title: "Récemment ajoutés".to_string(),
             updated: feed.updated,
             author_name: None,

@@ -46,7 +46,7 @@ curl -fsS "${BASE_URL}/healthz" > /dev/null
 curl -fsS -c "${WORK_DIR}/jar" -H "Content-Type: application/json" \
   -d "{\"username\":\"ui_auditor\",\"password\":\"${ADMIN_PASSWORD}\"}" \
   "${BASE_URL}/api/auth/login" > /dev/null
-SESSION="$(awk '$6 == "calibre_session" { print $7 }' "${WORK_DIR}/jar")"
+SESSION="$(awk '$6 == "foxing_session" { print $7 }' "${WORK_DIR}/jar")"
 
 python3 - "${WORK_DIR}/fixture.epub" <<'PY'
 import sys, zipfile, base64

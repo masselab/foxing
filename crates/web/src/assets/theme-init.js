@@ -1,6 +1,6 @@
 (function () {
   try {
-    var theme = localStorage.getItem("calibre-theme") || "dark";
+    var theme = localStorage.getItem("foxing-theme") || "dark";
     if (theme !== "dark") {
       document.documentElement.setAttribute("data-theme", theme);
     }

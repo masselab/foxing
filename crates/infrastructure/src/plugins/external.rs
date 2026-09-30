@@ -146,11 +146,11 @@ impl BookPreprocessorPlugin for ExternalPreprocessorPlugin {
             .env("HOME", sandbox_dir.path())
             .env("TMPDIR", sandbox_dir.path())
             .env("LANG", "C.UTF-8")
-            .env("CALIBRE_PLUGIN_DIR", &canonical_plugin_dir)
-            .env("CALIBRE_PLUGIN_FORMAT", fmt_str)
-            .env("CALIBRE_PLUGIN_INPUT", &canonical_input)
-            .env("CALIBRE_PLUGIN_OUTPUT", &canonical_output)
-            .env("CALIBRE_PLUGIN_CONFIG", config_json)
+            .env("FOXING_PLUGIN_DIR", &canonical_plugin_dir)
+            .env("FOXING_PLUGIN_FORMAT", fmt_str)
+            .env("FOXING_PLUGIN_INPUT", &canonical_input)
+            .env("FOXING_PLUGIN_OUTPUT", &canonical_output)
+            .env("FOXING_PLUGIN_CONFIG", config_json)
             .stdin(std::process::Stdio::null())
             .kill_on_drop(true);
 

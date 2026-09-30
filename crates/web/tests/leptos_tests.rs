@@ -31,7 +31,7 @@ fn test_leptos_app_layout_ssr_rendering() {
     assert!(html.contains(&format!("/api/covers/{book_id}")));
     assert!(html.contains(&format!("/api/books/{file_id}/download")));
     assert!(html.contains("search-island"));
-    assert!(html.contains("<h1 class=\"brand\">📚 Ebook Server</h1>"));
+    assert!(html.contains("<h1 class=\"brand\">📚 Foxing</h1>"));
     assert!(html.contains("class=\"book-card\""));
     assert!(html.contains(&format!("data-book-id=\"{book_id}\"")));
     assert!(html.contains("aria-label=\"Sélectionner un fichier ebook (EPUB ou PDF)\""));

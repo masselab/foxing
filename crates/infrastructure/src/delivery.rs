@@ -182,7 +182,7 @@ pub fn build_email_message(
         .multipart(
             MultiPart::mixed()
                 .singlepart(SinglePart::plain(format!(
-                    "Veuillez trouver ci-joint l'ebook '{book_title}' envoyé depuis Calibre Rust."
+                    "Veuillez trouver ci-joint l'ebook '{book_title}' envoyé depuis Foxing."
                 )))
                 .singlepart(attachment),
         )
@@ -214,9 +214,9 @@ pub async fn test_smtp_connection(
     let message = Message::builder()
         .from(from_mailbox)
         .to(to_mailbox)
-        .subject("Test de configuration SMTP - Calibre Rust")
+        .subject("Test de configuration SMTP - Foxing")
         .singlepart(SinglePart::plain(
-            "Félicitations ! La connexion SMTP et l'envoi d'e-mails depuis votre serveur Calibre Rust fonctionnent avec succès.".to_string(),
+            "Félicitations ! La connexion SMTP et l'envoi d'e-mails depuis votre serveur Foxing fonctionnent avec succès.".to_string(),
         ))
         .map_err(|e| DomainError::DeliveryError(format!("Failed to build test email message: {e}")))?;
 

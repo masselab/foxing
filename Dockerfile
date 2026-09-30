@@ -76,28 +76,28 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl zip unzip bash \
     && rm -rf /var/lib/apt/lists/*
 
-RUN groupadd --system --gid 10001 calibre \
-    && useradd --system --uid 10001 --gid calibre --home-dir /data --shell /usr/sbin/nologin calibre \
-    && mkdir -p /data/library /data/plugins /import /opt/calibre \
-    && chown -R calibre:calibre /data
+RUN groupadd --system --gid 10001 foxing \
+    && useradd --system --uid 10001 --gid foxing --home-dir /data --shell /usr/sbin/nologin foxing \
+    && mkdir -p /data/library /data/plugins /import /opt/foxing \
+    && chown -R foxing:foxing /data
 
-COPY --from=builder /app/target/release/web /usr/local/bin/calibre-web
-COPY --from=islands /islands-out /opt/calibre/islands
-COPY --chown=root:root plugins /opt/calibre/plugins-default
-RUN chmod -R a+rX /opt/calibre/plugins-default \
-    && find /opt/calibre/plugins-default -name '*.sh' -exec chmod a+x {} +
+COPY --from=builder /app/target/release/web /usr/local/bin/foxing
+COPY --from=islands /islands-out /opt/foxing/islands
+COPY --chown=root:root plugins /opt/foxing/plugins-default
+RUN chmod -R a+rX /opt/foxing/plugins-default \
+    && find /opt/foxing/plugins-default -name '*.sh' -exec chmod a+x {} +
 
 ENV DATABASE_URL="sqlite:///data/library.db?mode=rwc" \
     LIBRARY_PATH="/data/library" \
     PLUGINS_PATH="/data/plugins" \
-    ISLANDS_PATH="/opt/calibre/islands" \
+    ISLANDS_PATH="/opt/foxing/islands" \
     PORT="3000" \
     ALLOW_PLUGIN_UPLOAD="false" \
     IMPORT_ROOT="/import" \
     COOKIE_SECURE="false" \
     RUST_LOG="info"
 
-USER calibre:calibre
+USER foxing:foxing
 WORKDIR /data
 VOLUME ["/data"]
 EXPOSE 3000
@@ -106,4 +106,4 @@ STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD curl -fsS "http://127.0.0.1:${PORT}/healthz" > /dev/null || exit 1
 
-ENTRYPOINT ["/usr/local/bin/calibre-web"]
+ENTRYPOINT ["/usr/local/bin/foxing"]

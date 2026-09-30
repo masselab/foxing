@@ -97,7 +97,7 @@ async fn test_reader_page_and_stream_and_chapter() {
     assert_eq!(res.status(), StatusCode::OK);
     let body_bytes = res.into_body().collect().await.unwrap().to_bytes();
     let html = String::from_utf8(body_bytes.to_vec()).unwrap();
-    assert!(html.contains("Calibre Reader"));
+    assert!(html.contains("Foxing Reader"));
     assert!(html.contains("reader-header"));
     assert!(html.contains("Aventure"));
     assert!(html.contains("Jules Verne"));

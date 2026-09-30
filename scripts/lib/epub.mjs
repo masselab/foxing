@@ -13,7 +13,7 @@ function packageXml(title, author, chapterCount) {
 }
 
 export function buildEpub(title, author, chapterCount = 1) {
-  const dir = mkdtempSync(join(tmpdir(), "calibre-epub-"));
+  const dir = mkdtempSync(join(tmpdir(), "foxing-epub-"));
   try {
     const files = {
       "mimetype": "application/epub+zip",
@@ -41,7 +41,7 @@ export async function uploadEpub(baseUrl, sessionCookie, title, author, chapterC
   form.append("file", new Blob([buildEpub(title, author, chapterCount)], { type: "application/epub+zip" }), `${title}.epub`);
   const response = await fetch(`${baseUrl}/api/books/upload`, {
     method: "POST",
-    headers: { Cookie: `calibre_session=${sessionCookie}`, Accept: "application/json" },
+    headers: { Cookie: `foxing_session=${sessionCookie}`, Accept: "application/json" },
     body: form,
   });
   if (response.status !== 201) throw new Error(`upload of ${title} failed with ${response.status}: ${await response.text()}`);

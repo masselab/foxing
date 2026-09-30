@@ -28,7 +28,7 @@ pub async fn handle_set_language(
     })?;
 
     let cookie = format!(
-        "calibre_lang={}; Path=/; Max-Age=31536000; SameSite=Lax",
+        "foxing_lang={}; Path=/; Max-Age=31536000; SameSite=Lax",
         language.as_str()
     );
     let cookie = HeaderValue::from_str(&cookie)

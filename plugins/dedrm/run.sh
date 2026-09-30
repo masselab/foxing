@@ -12,7 +12,7 @@ fi
 
 if [ "$FORMAT" = "epub" ]; then
     if unzip -l "$INPUT" 2>/dev/null | grep -qE "META-INF/(encryption|rights)\.xml"; then
-        CONFIG="${CALIBRE_PLUGIN_CONFIG:-{}}"
+        CONFIG="${FOXING_PLUGIN_CONFIG:-{}}"
         if echo "$CONFIG" | grep -qE '"(adobe_keyfile|kindle_serials)"'; then
             cp "$INPUT" "$OUTPUT"
             zip -d "$OUTPUT" "META-INF/encryption.xml" "META-INF/rights.xml" 2>/dev/null || true
@@ -27,7 +27,7 @@ if [ "$FORMAT" = "epub" ]; then
     fi
 elif [ "$FORMAT" = "pdf" ]; then
     if grep -aq "/Encrypt" "$INPUT"; then
-        CONFIG="${CALIBRE_PLUGIN_CONFIG:-{}}"
+        CONFIG="${FOXING_PLUGIN_CONFIG:-{}}"
         if echo "$CONFIG" | grep -q '"adobe_keyfile"'; then
             cp "$INPUT" "$OUTPUT"
             exit 0

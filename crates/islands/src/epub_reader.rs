@@ -4,7 +4,7 @@ use leptos::ev;
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 
-const STORAGE_KEY: &str = "calibre-reader-prefs";
+const STORAGE_KEY: &str = "foxing-reader-prefs";
 const MIN_FONT: u32 = 12;
 const MAX_FONT: u32 = 32;
 const FONT_STEP: u32 = 2;

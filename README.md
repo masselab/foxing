@@ -1,4 +1,4 @@
-# calibre-rs
+# Foxing
 
 A self-hosted ebook server written in Rust (Axum + Leptos islands + SQLite). Upload EPUB and PDF files, browse and read your library in the browser, send books to e-readers, import an existing Calibre library, and serve an OPDS catalog to reading apps.
 
@@ -12,7 +12,7 @@ docker compose up -d
 
 Open <http://localhost:3000> and sign in with `ADMIN_USERNAME` / `ADMIN_PASSWORD`. The admin account is created on first start, only when no user exists yet; change or remove `ADMIN_PASSWORD` from `.env` afterwards.
 
-All state (SQLite database and book files) lives in the `calibre-data` named volume, mounted at `/data`.
+All state (SQLite database and book files) lives in the `foxing-data` named volume, mounted at `/data`.
 
 ### Configuration
 
@@ -24,11 +24,11 @@ All state (SQLite database and book files) lives in the `calibre-data` named vol
 | `ALLOW_PLUGIN_UPLOAD` | `false` | Allow admins to upload plugin archives |
 | `COOKIE_SECURE` | `false` | Mark session cookies `Secure`; must be `true` behind HTTPS |
 | `DOMAIN` | empty | Public hostname for the `public` profile |
-| `CALIBRE_IMAGE` | `calibre-rs:latest` | Image name, see [Publishing the image](#publishing-the-image) |
+| `FOXING_IMAGE` | `foxing:latest` | Image name, see [Publishing the image](#publishing-the-image) |
 
 ### Importing a Calibre library
 
-Put (or symlink) your Calibre library under `./calibre-import/` next to `compose.yaml`. It is mounted read-only at `/import` and server-side import paths must stay inside that directory (for example `/import/Calibre Library`).
+Put (or symlink) your Calibre library under `./calibre-import/` next to `compose.yaml`. It is mounted read-only at `/import` and server-side import paths must stay inside that directory (for example `/import/Foxing Library`).
 
 ## Sharing
 
@@ -44,7 +44,7 @@ Point a DNS record for your domain to the machine, open ports 80 and 443, set `D
 docker compose -f compose.yaml -f compose.public.yaml --profile public up -d
 ```
 
-Caddy obtains and renews certificates automatically (state kept in the `caddy-data` and `caddy-config` volumes) and proxies to `calibre:3000`. Port 3000 is still published for LAN use; set `PORT=127.0.0.1:3000` in `.env` to keep it local to the host only.
+Caddy obtains and renews certificates automatically (state kept in the `caddy-data` and `caddy-config` volumes) and proxies to `foxing:3000`. Port 3000 is still published for LAN use; set `PORT=127.0.0.1:3000` in `.env` to keep it local to the host only.
 
 ### Without opening ports
 
@@ -59,27 +59,41 @@ Add the catalog `http(s)://<host>:<port>/opds` in your reading app (KOReader, Mo
 Stop the app so SQLite is quiescent, then archive the volume:
 
 ```sh
-docker compose stop calibre
-docker run --rm -v calibre_calibre-data:/data -v "$PWD":/backup debian:bookworm-slim \
-  tar czf /backup/calibre-data-$(date +%F).tar.gz -C /data .
-docker compose start calibre
+docker compose stop foxing
+docker run --rm -v foxing_foxing-data:/data -v "$PWD":/backup debian:bookworm-slim \
+  tar czf /backup/foxing-data-$(date +%F).tar.gz -C /data .
+docker compose start foxing
 ```
 
 Restore into an empty volume:
 
 ```sh
 docker compose down
-docker run --rm -v calibre_calibre-data:/data -v "$PWD":/backup debian:bookworm-slim \
-  sh -c 'rm -rf /data/* && tar xzf /backup/calibre-data-YYYY-MM-DD.tar.gz -C /data && chown -R 10001:10001 /data'
+docker run --rm -v foxing_foxing-data:/data -v "$PWD":/backup debian:bookworm-slim \
+  sh -c 'rm -rf /data/* && tar xzf /backup/foxing-data-YYYY-MM-DD.tar.gz -C /data && chown -R 10001:10001 /data'
 docker compose up -d
 ```
 
-Compose prefixes volume names with the project name (`calibre`, set in `compose.yaml`), so the volume is `calibre_calibre-data`; check with `docker volume ls`. Keep your `.env` (especially `APP_SECRET`) with the backup.
+Compose prefixes volume names with the project name (`foxing`, set in `compose.yaml`), so the volume is `foxing_foxing-data`; check with `docker volume ls`. Keep your `.env` (especially `APP_SECRET`) with the backup.
+
+### Upgrading from the `calibre-rs` name
+
+The app was called `calibre-rs` before it became Foxing. The Compose project, service and volume were renamed too, so an existing install starts on an empty `foxing_foxing-data` volume until you copy the old one over (the old volume is left untouched):
+
+```sh
+docker compose -p calibre down
+docker volume create foxing_foxing-data
+docker run --rm -v calibre_calibre-data:/from:ro -v foxing_foxing-data:/to debian:bookworm-slim \
+  sh -c 'cp -a /from/. /to/ && chown -R 10001:10001 /to'
+docker compose up -d
+```
+
+Keep the same `APP_SECRET`: it still decrypts the stored SMTP password. Everyone signs in again once (the session cookie is now `foxing_session`), and the theme and reader preferences saved in the browser reset once. Plugins now receive `FOXING_PLUGIN_*` environment variables instead of `CALIBRE_PLUGIN_*`, and `CALIBRE_IMAGE` in `.env` becomes `FOXING_IMAGE`.
 
 ## Security notes
 
-- The container runs as the non-root user `calibre` (uid 10001).
-- Plugin upload is disabled by default (`ALLOW_PLUGIN_UPLOAD=false`). Plugins run as local processes: enable uploads only if you trust every admin. The bundled plugins in `./plugins` are mounted read-only; the image also ships a copy in `/opt/calibre/plugins-default` (set `PLUGINS_PATH=/opt/calibre/plugins-default` when running the image without a repository checkout).
+- The container runs as the non-root user `foxing` (uid 10001).
+- Plugin upload is disabled by default (`ALLOW_PLUGIN_UPLOAD=false`). Plugins run as local processes: enable uploads only if you trust every admin. The bundled plugins in `./plugins` are mounted read-only; the image also ships a copy in `/opt/foxing/plugins-default` (set `PLUGINS_PATH=/opt/foxing/plugins-default` when running the image without a repository checkout).
 - Settings (SMTP, plugins, Calibre import, devices, users) are admin-only.
 - After 5 failed sign-ins within 15 minutes, a username is locked for 15 minutes (web form, JSON API and OPDS Basic auth alike; the server answers `429` with `Retry-After`). Sessions that are already open keep working. The counter lives in memory and is cleared by a restart, which is also how an admin who locked themselves out gets back in.
 - Never commit `.env`. Use a long random `APP_SECRET`.
@@ -97,7 +111,7 @@ Defaults: database `library.db` and library `./library` in the current directory
 
 ### Interactive islands (WebAssembly)
 
-Pages are rendered on the server; the interactive parts (live search, book modals, device picker, uploads, reader controls, theme and account menus) are Leptos islands in `crates/islands`, compiled to WebAssembly and served from `/islands/`. The server reads the bundle from `ISLANDS_PATH` (default `./islands-pkg`; `/opt/calibre/islands` in the Docker image, which builds it in its own stage). Without a bundle the pages still render and every link and form keeps working, but the interactive parts stay static.
+Pages are rendered on the server; the interactive parts (live search, book modals, device picker, uploads, reader controls, theme and account menus) are Leptos islands in `crates/islands`, compiled to WebAssembly and served from `/islands/`. The server reads the bundle from `ISLANDS_PATH` (default `./islands-pkg`; `/opt/foxing/islands` in the Docker image, which builds it in its own stage). Without a bundle the pages still render and every link and form keeps working, but the interactive parts stay static.
 
 One-time setup, with a `rustup`-managed toolchain (the WASM target is declared in `rust-toolchain.toml`):
 
@@ -130,17 +144,17 @@ cargo test --workspace
 ./scripts/smoke_compose.sh   # builds the image, uploads and downloads an EPUB, compares SHA-256
 ```
 
-The smoke test uses its own Compose project (`calibre-smoke`), a temporary env file and port `SMOKE_PORT` (default 3900), and removes its volumes when done; it never touches your `.env` or `calibre-data`.
+The smoke test uses its own Compose project (`foxing-smoke`), a temporary env file and port `SMOKE_PORT` (default 3900), and removes its volumes when done; it never touches your `.env` or `foxing-data`.
 
 ## Publishing the image
 
 ```sh
 echo "$GITHUB_TOKEN" | docker login ghcr.io -u <owner> --password-stdin
-docker build -t ghcr.io/<owner>/calibre-rs:latest .
-docker push ghcr.io/<owner>/calibre-rs:latest
+docker build -t ghcr.io/<owner>/foxing:latest .
+docker push ghcr.io/<owner>/foxing:latest
 ```
 
-On another machine, copy `compose.yaml`, `Caddyfile` and `.env`, set `CALIBRE_IMAGE=ghcr.io/<owner>/calibre-rs:latest` in `.env`, create empty `plugins/` and `calibre-import/` directories (or copy the repository's `plugins/`), then:
+On another machine, copy `compose.yaml`, `Caddyfile` and `.env`, set `FOXING_IMAGE=ghcr.io/<owner>/foxing:latest` in `.env`, create empty `plugins/` and `calibre-import/` directories (or copy the repository's `plugins/`), then:
 
 ```sh
 docker compose pull

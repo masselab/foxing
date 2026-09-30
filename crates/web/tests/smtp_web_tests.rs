@@ -45,7 +45,7 @@ async fn test_smtp_settings_page_and_api_lifecycle() {
     let json: Value = serde_json::from_slice(&api_res.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(json["is_configured"], false);
 
-    let form_body = "host=smtp.gmail.com&port=587&username=testuser%40gmail.com&password=secretpassword16&encryption=StartTls&sender_email=testuser%40gmail.com&sender_name=Calibre+Serveur";
+    let form_body = "host=smtp.gmail.com&port=587&username=testuser%40gmail.com&password=secretpassword16&encryption=StartTls&sender_email=testuser%40gmail.com&sender_name=Foxing";
     let save_res = app
         .clone()
         .oneshot(

@@ -1,9 +1,9 @@
-name: calibre
+name: foxing
 
 services:
-  calibre:
+  foxing:
     build: .
-    image: ${CALIBRE_IMAGE:-calibre-rs:latest}
+    image: ${FOXING_IMAGE:-foxing:latest}
     ports:
       - "${PORT:-3000}:3000"
     environment:
@@ -18,7 +18,7 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       IMPORT_ROOT: /import
     volumes:
-      - calibre-data:/data
+      - foxing-data:/data
       - ./plugins:/data/plugins:ro
       - ./calibre-import:/import:ro
     restart: unless-stopped
@@ -34,7 +34,7 @@ services:
     image: caddy:2
     profiles: ["public"]
     depends_on:
-      calibre:
+      foxing:
         condition: service_healthy
     ports:
       - "80:80"
@@ -49,6 +49,6 @@ services:
     restart: unless-stopped
 
 volumes:
-  calibre-data:
+  foxing-data:
   caddy-data:
   caddy-config:

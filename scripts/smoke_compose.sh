@@ -15,7 +15,7 @@ DOWNLOAD_PATH="${WORK_DIR}/downloaded.epub"
 SMOKE_USERNAME="smokeadmin"
 SMOKE_PASSWORD="$(openssl rand -hex 12)"
 
-export COMPOSE_PROJECT_NAME="calibre-smoke"
+export COMPOSE_PROJECT_NAME="foxing-smoke"
 export PORT="${SMOKE_PORT}"
 
 compose() {
@@ -26,7 +26,7 @@ cleanup() {
     local exit_code=$?
     if [ "$exit_code" -ne 0 ]; then
         echo "Smoke test FAILED (exit ${exit_code}). Last container logs:" >&2
-        compose logs --tail=50 calibre >&2 || true
+        compose logs --tail=50 foxing >&2 || true
     fi
     echo "Stopping the smoke stack and removing its volumes..."
     compose down -v --remove-orphans > /dev/null 2>&1 || true
@@ -129,7 +129,7 @@ XMLEOF
 )
 
 echo "Building and starting the stack (project ${COMPOSE_PROJECT_NAME}, port ${SMOKE_PORT})..."
-compose up -d --build calibre
+compose up -d --build foxing
 
 echo "Waiting up to ${HEALTH_TIMEOUT_SECONDS}s for ${BASE_URL}/healthz..."
 deadline=$((SECONDS + HEALTH_TIMEOUT_SECONDS))

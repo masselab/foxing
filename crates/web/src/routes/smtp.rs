@@ -95,7 +95,7 @@ pub async fn get_smtp_config_api(
             username: "".to_string(),
             encryption: "STARTTLS".to_string(),
             sender_email: "".to_string(),
-            sender_name: Some("Calibre Rust".to_string()),
+            sender_name: Some("Foxing".to_string()),
             is_configured: false,
         })),
     }

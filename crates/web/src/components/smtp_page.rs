@@ -16,7 +16,7 @@ pub fn SmtpPage(
     let has_stored_password = config.is_some();
     let encryption_val = config.as_ref().map(|c| c.encryption).unwrap_or(SmtpEncryption::StartTls);
     let sender_email_val = config.as_ref().map(|c| c.sender_email.to_string()).unwrap_or_default();
-    let sender_name_val = config.as_ref().and_then(|c| c.sender_name.clone()).unwrap_or_else(|| "Calibre Rust".to_string());
+    let sender_name_val = config.as_ref().and_then(|c| c.sender_name.clone()).unwrap_or_else(|| "Foxing".to_string());
 
     let saved_banner = if saved {
         view! {
@@ -304,7 +304,7 @@ pub fn SmtpPage(
                                             name="sender_name"
                                             value={sender_name_val}
                                             class="form-control"
-                                            placeholder="Calibre Rust"
+                                            placeholder="Foxing"
                                         />
                                     </div>
                                 </div>

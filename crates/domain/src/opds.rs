@@ -53,7 +53,7 @@ impl OpdsFeed {
         xml.push_str(&format!("  <id>{}</id>\n", escape_xml(&self.id)));
         xml.push_str(&format!("  <title>{}</title>\n", escape_xml(&self.title)));
         xml.push_str(&format!("  <updated>{}</updated>\n", self.updated.to_rfc3339()));
-        xml.push_str("  <author><name>Calibre Server</name></author>\n");
+        xml.push_str("  <author><name>Foxing</name></author>\n");
 
         for link in &self.links {
             let title_attr = match &link.title {

@@ -504,8 +504,8 @@ impl Language {
 
     pub fn footer_text(&self) -> &'static str {
         match self {
-            Self::Fr => "Serveur d'Ebooks léger & réactif • Axum + Leptos",
-            Self::En => "Lightweight & responsive Ebook Server • Axum + Leptos",
+            Self::Fr => "Foxing • serveur d'ebooks auto-hébergé • Axum + Leptos",
+            Self::En => "Foxing • self-hosted ebook server • Axum + Leptos",
         }
     }
 
@@ -581,8 +581,8 @@ impl Language {
 
     pub fn import_title(&self) -> &'static str {
         match self {
-            Self::Fr => "Importer une Bibliothèque Calibre",
-            Self::En => "Import a Calibre Library",
+            Self::Fr => "Importer une Bibliothèque Foxing",
+            Self::En => "Import a Foxing Library",
         }
     }
 
@@ -720,8 +720,8 @@ impl Language {
     }
     pub fn opds_portal_page_title(&self) -> &'static str {
         match self {
-            Self::Fr => "Synchronisation Liseuse & OPDS — Ebook Server",
-            Self::En => "E-Reader & OPDS Sync — Ebook Server",
+            Self::Fr => "Synchronisation Liseuse & OPDS — Foxing",
+            Self::En => "E-Reader & OPDS Sync — Foxing",
         }
     }
 
@@ -929,7 +929,7 @@ where
         if let Some(cookie_header) = parts.headers.get(COOKIE).and_then(|h| h.to_str().ok()) {
             for cookie in cookie_header.split(';') {
                 let cookie = cookie.trim();
-                if let Some(val) = cookie.strip_prefix("calibre_lang=") {
+                if let Some(val) = cookie.strip_prefix("foxing_lang=") {
                     if let Some(lang) = Language::from_code(val) {
                         return Ok(lang);
                     }

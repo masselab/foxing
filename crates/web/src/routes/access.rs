@@ -250,7 +250,7 @@ fn deny(request: &Request, denial: Denial) -> Response {
             if !headers.contains_key("sec-fetch-mode") {
                 response.headers_mut().insert(
                     WWW_AUTHENTICATE,
-                    HeaderValue::from_static("Basic realm=\"Calibre Library\", charset=\"UTF-8\""),
+                    HeaderValue::from_static("Basic realm=\"Foxing Library\", charset=\"UTF-8\""),
                 );
             }
             response
