@@ -85,3 +85,54 @@ fn extracts_valid_archives_inside_the_target_directory() {
     assert_eq!(written, vec![target.path().join("nested/chapter.xhtml")]);
     assert_eq!(std::fs::read(&written[0]).unwrap(), b"<p>hi</p>");
 }
+
+fn understate_uncompressed_sizes(mut bytes: Vec<u8>, declared: u32) -> Vec<u8> {
+    const LOCAL_HEADER: [u8; 4] = [b'P', b'K', 3, 4];
+    const CENTRAL_HEADER: [u8; 4] = [b'P', b'K', 1, 2];
+    const LOCAL_UNCOMPRESSED_SIZE_OFFSET: usize = 22;
+    const CENTRAL_UNCOMPRESSED_SIZE_OFFSET: usize = 24;
+    let signature_offsets: Vec<(usize, [u8; 4])> = bytes
+        .windows(4)
+        .enumerate()
+        .filter_map(|(offset, window)| {
+            [LOCAL_HEADER, CENTRAL_HEADER]
+                .into_iter()
+                .find(|signature| window == signature)
+                .map(|signature| (offset, signature))
+        })
+        .collect();
+    for (offset, signature) in signature_offsets {
+        let field = offset
+            + if signature == LOCAL_HEADER {
+                LOCAL_UNCOMPRESSED_SIZE_OFFSET
+            } else {
+                CENTRAL_UNCOMPRESSED_SIZE_OFFSET
+            };
+        bytes[field..field + 4].copy_from_slice(&declared.to_le_bytes());
+    }
+    bytes
+}
+
+#[test]
+fn lying_size_header_passes_inspection_but_cannot_inflate_past_the_entry_limit() {
+    let honest = zip_with(&[("liar.txt", vec![b'A'; 64 * 1024])]);
+    let lying = understate_uncompressed_sizes(honest, 10);
+    let mut archive = open_bounded(Cursor::new(lying), TIGHT).unwrap();
+    assert_eq!(archive.by_index_raw(0).unwrap().size(), 10);
+    let target = tempfile::tempdir().unwrap();
+    assert!(security_error(extract_bounded(&mut archive, target.path(), TIGHT)));
+    let inflated = std::fs::metadata(target.path().join("liar.txt"))
+        .map(|metadata| metadata.len())
+        .unwrap_or(0);
+    assert!(inflated <= TIGHT.max_entry_bytes);
+}
+
+#[test]
+fn lying_size_header_is_caught_by_the_budget_on_direct_reads() {
+    let honest = zip_with(&[("liar.txt", vec![b'A'; 64 * 1024])]);
+    let lying = understate_uncompressed_sizes(honest, 10);
+    let mut archive = ZipArchive::new(Cursor::new(lying)).unwrap();
+    let mut entry = archive.by_index(0).unwrap();
+    let mut budget = DecompressionBudget::new(TIGHT);
+    assert!(security_error(budget.read_entry(&mut entry)));
+}
