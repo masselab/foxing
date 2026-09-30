@@ -1,4 +1,4 @@
 {$DOMAIN} {
 	encode zstd gzip
-	reverse_proxy calibre:3000
+	reverse_proxy foxing:3000
 }

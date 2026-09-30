@@ -956,7 +956,7 @@ async fn test_smtp_management_and_testing_lifecycle() {
             password: SmtpPasswordInput::Replace("apppassword1234".to_string()),
             encryption: SmtpEncryption::StartTls,
             sender_email: "moncompte@gmail.com".to_string(),
-            sender_name: Some("Calibre Server".to_string()),
+            sender_name: Some("Foxing".to_string()),
         })
         .await
         .unwrap();
@@ -965,7 +965,7 @@ async fn test_smtp_management_and_testing_lifecycle() {
     assert_eq!(saved.port, 587);
     assert_eq!(saved.username, "moncompte@gmail.com");
     assert_eq!(saved.encryption, SmtpEncryption::StartTls);
-    assert_eq!(saved.sender_name, Some("Calibre Server".to_string()));
+    assert_eq!(saved.sender_name, Some("Foxing".to_string()));
 
     let fetched = get_uc.execute().await.unwrap();
     assert!(fetched.is_some());

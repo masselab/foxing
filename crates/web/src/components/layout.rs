@@ -75,9 +75,9 @@ pub fn AppLayout(
         .collect::<Vec<_>>();
 
     let page_title = if lang == Language::Fr {
-        "Bibliothèque d'Ebooks • Material Design 3"
+        "Foxing • Bibliothèque"
     } else {
-        "Ebook Library • Material Design 3"
+        "Foxing • Library"
     };
 
     view! {
@@ -96,8 +96,8 @@ pub fn AppLayout(
                 <div class="container container-catalog">
                     <header class="app-header">
                         <div class="brand-row">
-                            <a href="/" class="brand-link" aria-label={if lang == Language::Fr { "Accueil Ebook Server" } else { "Ebook Server Home" }}>
-                                <h1 class="brand">"📚 Ebook Server"</h1>
+                            <a href="/" class="brand-link" aria-label={if lang == Language::Fr { "Accueil Foxing" } else { "Foxing Home" }}>
+                                <h1 class="brand">"📚 Foxing"</h1>
                             </a>
                         </div>
                         <div class="header-center">

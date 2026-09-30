@@ -5,7 +5,7 @@ use chrono::Duration;
 use domain::User;
 use std::path::PathBuf;
 
-pub const SESSION_COOKIE: &str = "calibre_session";
+pub const SESSION_COOKIE: &str = "foxing_session";
 
 #[derive(Clone, Debug)]
 pub struct SecurityConfig {

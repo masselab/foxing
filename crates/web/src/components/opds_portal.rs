@@ -197,7 +197,7 @@ pub fn OpdsPortalPage(
                     <header>
                         <a href="/" class="brand">
                             <span aria-hidden="true">"📚"</span>
-                            <span>"Ebook Server"</span>
+                            <span>"Foxing"</span>
                         </a>
                         <a href="/" class="btn btn-ghost" aria-label={lang.opds_back_to_catalog_aria()}>
                             <span aria-hidden="true">"← "</span>

@@ -18,8 +18,8 @@ async function sessionCookieFor(user, pass) {
     body: JSON.stringify({ username: user, password: pass }),
   });
   if (!response.ok) throw new Error(`login failed with ${response.status}`);
-  const cookie = response.headers.getSetCookie().find((c) => c.startsWith("calibre_session="));
-  if (!cookie) throw new Error("login did not set calibre_session");
+  const cookie = response.headers.getSetCookie().find((c) => c.startsWith("foxing_session="));
+  if (!cookie) throw new Error("login did not set foxing_session");
   return cookie.split(";")[0].split("=")[1];
 }
 
@@ -169,7 +169,7 @@ const scenarios = [
     async run(page) {
       const create = await fetch(`${baseUrl}/api/devices`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Cookie: `calibre_session=${await sessionCookieFor(username, password)}` },
+        headers: { "Content-Type": "application/json", Cookie: `foxing_session=${await sessionCookieFor(username, password)}` },
         body: JSON.stringify({ name: "Test Kindle", email: "reader@kindle.com", kind: "kindle" }),
       });
       if (!create.ok) throw new Error(`device creation failed: ${create.status} ${await create.text()}`);
@@ -239,7 +239,7 @@ const scenarios = [
       const cookie = await sessionCookieFor(username, password);
       const create = await fetch(`${baseUrl}/api/devices`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Cookie: `calibre_session=${cookie}` },
+        headers: { "Content-Type": "application/json", Cookie: `foxing_session=${cookie}` },
         body: JSON.stringify({ name: "Doomed Kobo", email: "doomed@kobo.com", kind: "kobo" }),
       });
       if (!create.ok) throw new Error(`device creation failed: ${create.status}`);
@@ -300,7 +300,7 @@ const scenarios = [
       await waitFor(page, `${frameSrc}.includes('font=20')`, "font size 20");
       await evaluate(page, "document.getElementById('zoom-out-btn').click(); document.getElementById('zoom-out-btn').click();");
       await waitFor(page, `${frameSrc}.includes('font=16')`, "font size 16");
-      const stored = await evaluate(page, "localStorage.getItem('calibre-reader-prefs')");
+      const stored = await evaluate(page, "localStorage.getItem('foxing-reader-prefs')");
       if (!stored || !stored.includes('"sepia"') || !stored.includes('16')) throw new Error(`preferences not persisted: ${stored}`);
 
       await openHydrated(page, `${baseUrl}/reader/${fileId}`);
@@ -410,7 +410,7 @@ const scenarios = [
       await openHydrated(page, `${baseUrl}/`);
       const readState = `({
         attr: document.documentElement.getAttribute('data-theme'),
-        stored: localStorage.getItem('calibre-theme'),
+        stored: localStorage.getItem('foxing-theme'),
         label: document.getElementById('theme-toggle-label').textContent.trim(),
       })`;
       const click = `document.getElementById('global-theme-toggle').click()`;

@@ -255,7 +255,7 @@ async fn test_sqlite_smtp_config_repository() {
         "secretpassword16",
         SmtpEncryption::StartTls,
         "user@gmail.com",
-        Some("Calibre Rust".to_string()),
+        Some("Foxing".to_string()),
     )
     .unwrap();
 
@@ -276,7 +276,7 @@ async fn test_sqlite_smtp_config_repository() {
     assert!(!stored_password.contains("secretpassword16"));
     assert_eq!(fetched.encryption, SmtpEncryption::StartTls);
     assert_eq!(fetched.sender_email.as_str(), "user@gmail.com");
-    assert_eq!(fetched.sender_name, Some("Calibre Rust".to_string()));
+    assert_eq!(fetched.sender_name, Some("Foxing".to_string()));
 
     let updated = SmtpConfig::new(
         "smtp.mail.com",

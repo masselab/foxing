@@ -1,4 +1,4 @@
 services:
-  calibre:
+  foxing:
     environment:
       COOKIE_SECURE: "true"

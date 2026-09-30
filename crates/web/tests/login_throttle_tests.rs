@@ -73,7 +73,7 @@ async fn login_form_renders_a_translated_lockout_message() {
                 .method("POST")
                 .uri("/login")
                 .header("Content-Type", "application/x-www-form-urlencoded")
-                .header("Cookie", "calibre_lang=en")
+                .header("Cookie", "foxing_lang=en")
                 .body(Body::from(body))
                 .unwrap(),
         )

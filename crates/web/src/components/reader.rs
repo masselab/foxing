@@ -26,7 +26,7 @@ pub fn ReaderPage(
             <head>
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-                <title>{format!("{} • Calibre Reader", title)}</title>
+                <title>{format!("{} • Foxing Reader", title)}</title>
                 <link rel="stylesheet" href=APP_CSS_PATH />
                 <script type="module" src=ISLANDS_BOOT_PATH></script>
                 <style>

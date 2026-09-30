@@ -60,7 +60,7 @@ async fn test_render_import_page_ssr() {
     let res_fr = app.router.clone().oneshot(req_fr).await.unwrap();
     assert_eq!(res_fr.status(), StatusCode::OK);
     let html_fr = String::from_utf8(res_fr.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
-    assert!(html_fr.contains("Importer une Bibliothèque Calibre"));
+    assert!(html_fr.contains("Importer une Bibliothèque Foxing"));
     assert!(html_fr.contains("/api/import/calibre/path"));
     assert!(html_fr.contains("/api/import/calibre/upload"));
 
@@ -72,7 +72,7 @@ async fn test_render_import_page_ssr() {
     let res_en = app.router.clone().oneshot(req_en).await.unwrap();
     assert_eq!(res_en.status(), StatusCode::OK);
     let html_en = String::from_utf8(res_en.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
-    assert!(html_en.contains("Import a Calibre Library"));
+    assert!(html_en.contains("Import a Foxing Library"));
     assert!(html_en.contains("Server Directory"));
 }
 

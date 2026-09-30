@@ -2,7 +2,7 @@ use crate::browser::{document_element, store_value, stored_value};
 use crate::lang::Lang;
 use leptos::prelude::*;
 
-const STORAGE_KEY: &str = "calibre-theme";
+const STORAGE_KEY: &str = "foxing-theme";
 const THEME_ATTRIBUTE: &str = "data-theme";
 
 #[derive(Clone, Copy, PartialEq)]

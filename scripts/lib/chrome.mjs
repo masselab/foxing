@@ -87,7 +87,7 @@ export async function waitFor(page, expression, description, timeoutMs = 8000) {
 }
 
 export async function withChrome({ chromePath = defaultChromePath, sessionCookie, baseUrl }, run) {
-  const profileDir = mkdtempSync(join(tmpdir(), "calibre-chrome-"));
+  const profileDir = mkdtempSync(join(tmpdir(), "foxing-chrome-"));
   const chrome = spawn(
     chromePath,
     [
@@ -110,7 +110,7 @@ export async function withChrome({ chromePath = defaultChromePath, sessionCookie
     await page.send("Runtime.enable");
     if (sessionCookie) {
       const origin = new URL(baseUrl);
-      await page.send("Network.setCookie", { name: "calibre_session", value: sessionCookie, domain: origin.hostname, path: "/" });
+      await page.send("Network.setCookie", { name: "foxing_session", value: sessionCookie, domain: origin.hostname, path: "/" });
     }
     try {
       return await run(page);

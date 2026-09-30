@@ -38,7 +38,7 @@ async fn test_opds_root_feed() {
     let body_str = String::from_utf8(body_bytes.to_vec()).unwrap();
 
     assert!(body_str.contains("<feed xmlns=\"http://www.w3.org/2005/Atom\""));
-    assert!(body_str.contains("<title>Bibliothèque Calibre</title>"));
+    assert!(body_str.contains("<title>Bibliothèque Foxing</title>"));
     assert!(body_str.contains("/opds/books"));
     assert!(body_str.contains("/opds/recent"));
     assert!(body_str.contains("/opds/search"));
@@ -155,7 +155,7 @@ async fn test_opds_basic_auth_protection() {
         .unwrap();
     assert_eq!(unauth_resp.status(), StatusCode::UNAUTHORIZED);
     let auth_header = unauth_resp.headers().get("www-authenticate").unwrap().to_str().unwrap();
-    assert!(auth_header.contains("Basic realm=\"Calibre Library\""));
+    assert!(auth_header.contains("Basic realm=\"Foxing Library\""));
 
     let wrong_auth = BASE64_STANDARD.encode("ereader_user:wrongpassword");
     let wrong_resp = app

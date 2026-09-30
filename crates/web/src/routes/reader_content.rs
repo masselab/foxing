@@ -151,7 +151,7 @@ pub fn sanitize_chapter_html(html: &str) -> String {
 fn reader_stylesheet(prefs: ReaderPrefs) -> String {
     let (background, foreground, link) = prefs.theme.palette();
     format!(
-        r#"<style id="calibre-reader-injected-style">
+        r#"<style id="foxing-reader-injected-style">
 html, body {{ background: {background} !important; color: {foreground} !important; margin: 0 !important; padding: 0 !important; }}
 body {{ font-size: {font}px !important; line-height: 1.75 !important; margin: 0 auto !important; padding: 2rem 1.25rem 5rem !important; max-width: 50rem !important; box-sizing: border-box !important; overflow-x: hidden !important; overflow-wrap: anywhere !important; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important; }}
 img, svg {{ display: block !important; margin: 0 auto !important; max-width: 100% !important; max-height: calc(100vh - 4rem) !important; height: auto !important; object-fit: contain !important; }}

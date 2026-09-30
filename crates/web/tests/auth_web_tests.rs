@@ -94,7 +94,7 @@ async fn test_auth_full_lifecycle() {
         .expect("set-cookie header")
         .to_str()
         .unwrap();
-    assert!(set_cookie.starts_with("calibre_session="));
+    assert!(set_cookie.starts_with("foxing_session="));
     assert!(set_cookie.contains("HttpOnly"));
     assert!(set_cookie.contains("SameSite=Lax"));
     assert!(!set_cookie.contains("admin_boss"));
@@ -160,9 +160,9 @@ async fn forged_username_cookie_is_rejected() {
     let test_app = TestApp::new().await;
 
     for forged_cookie in [
-        "calibre_user=test_admin".to_string(),
-        "calibre_session=test_admin".to_string(),
-        format!("calibre_session={}", "a".repeat(64)),
+        "foxing_user=test_admin".to_string(),
+        "foxing_session=test_admin".to_string(),
+        format!("foxing_session={}", "a".repeat(64)),
     ] {
         let response = test_app
             .anonymous_router
@@ -233,7 +233,7 @@ async fn login_form_sets_session_and_redirects_to_safe_target_only() {
             .unwrap()
             .to_str()
             .unwrap()
-            .starts_with("calibre_session="));
+            .starts_with("foxing_session="));
     }
 }
 

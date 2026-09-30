@@ -7,7 +7,7 @@ use leptos::task::spawn_local;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-const STORAGE_KEY: &str = "calibre-device-email";
+const STORAGE_KEY: &str = "foxing-device-email";
 const CUSTOM_CHOICE: &str = "__custom__";
 const CLOSE_DELAY: Duration = Duration::from_millis(1400);
 const DIALOG_STYLE: &str = "max-width: 480px; margin: auto; border-radius: var(--md-sys-shape-corner-extra-large);";
