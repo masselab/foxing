@@ -134,25 +134,39 @@ Real-browser check of every island (needs Chrome, Node 22 and `zip`; builds ever
 ISLANDS_E2E_ONLY="live search" ./scripts/islands_e2e.sh
 ```
 
-Quality gates:
+Quality gates (the CI workflow runs all of them on every push and pull request):
 
 ```sh
 ./scripts/lint_no_comments.sh
+cargo check --workspace --all-targets
 cargo clippy --workspace --all-targets -- -D warnings
-./scripts/build_islands.sh --clippy
 cargo test --workspace
+rust-analyzer diagnostics .
+./scripts/build_islands.sh --clippy
 ./scripts/islands_e2e.sh
+./scripts/eval_ui_harmony.sh # 375 px and 1280 px: overflow, 44 px targets, WCAG AA contrast, reader iframe
 ./scripts/smoke_compose.sh   # builds the image, uploads and downloads an EPUB, compares SHA-256
 ```
+
+The scripts need `python3.13`, `openssl`, `curl`, Node 22 and Chrome or Chromium. `UI_CHECK_CHROME` and `ISLANDS_E2E_CHROME` point to the browser binary, `CHROME_EXTRA_ARGS` adds flags (for example `--no-sandbox` inside a container), and `CARGO_TARGET_DIR` is honoured.
 
 The smoke test uses its own Compose project (`foxing-smoke`), a temporary env file and port `SMOKE_PORT` (default 3900), and removes its volumes when done; it never touches your `.env` or `foxing-data`.
 
 ## Publishing the image
 
+Pushing a `v*` tag runs the **Release image** workflow. It builds `linux/amd64` and `linux/arm64` natively and publishes `ghcr.io/<owner>/foxing` with the tags `X.Y.Z`, `X.Y` and `latest`:
+
 ```sh
-echo "$GITHUB_TOKEN" | docker login ghcr.io -u <owner> --password-stdin
-docker build -t ghcr.io/<owner>/foxing:latest .
-docker push ghcr.io/<owner>/foxing:latest
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Running the workflow by hand (Actions → Release image → Run workflow) publishes a `sha-<commit>` tag only.
+
+To pull a private image, sign in first with a token that has `read:packages`:
+
+```sh
+echo "$TOKEN" | docker login ghcr.io -u <owner> --password-stdin
 ```
 
 On another machine, copy `compose.yaml`, `Caddyfile` and `.env`, set `FOXING_IMAGE=ghcr.io/<owner>/foxing:latest` in `.env`, create empty `plugins/` and `calibre-import/` directories (or copy the repository's `plugins/`), then:
