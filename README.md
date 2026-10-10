@@ -93,11 +93,12 @@ Keep the same `APP_SECRET`: it still decrypts the stored SMTP password. Everyone
 ## Security notes
 
 - The container runs as the non-root user `foxing` (uid 10001).
-- Plugin upload is disabled by default (`ALLOW_PLUGIN_UPLOAD=false`). Plugins run as local processes: enable uploads only if you trust every admin. The bundled plugins in `./plugins` are mounted read-only; the image also ships a copy in `/opt/foxing/plugins-default` (set `PLUGINS_PATH=/opt/foxing/plugins-default` when running the image without a repository checkout).
+- Plugin upload is disabled by default (`ALLOW_PLUGIN_UPLOAD=false`). Plugins are trusted code: each one runs as a normal process with the server's user and file access, with an empty environment, a throwaway working directory and a 30-second timeout. This limits accidents, it is not a sandbox. Install only plugins you have read, and enable uploads only if you trust every admin. The bundled plugins in `./plugins` are mounted read-only; the image also ships a copy in `/opt/foxing/plugins-default` (set `PLUGINS_PATH=/opt/foxing/plugins-default` when running the image without a repository checkout).
 - Settings (SMTP, plugins, Calibre import, devices, users) are admin-only.
 - After 5 failed sign-ins within 15 minutes, a username is locked for 15 minutes (web form, JSON API and OPDS Basic auth alike; the server answers `429` with `Retry-After`). Sessions that are already open keep working. The counter lives in memory and is cleared by a restart, which is also how an admin who locked themselves out gets back in. The lock is keyed on the username only (behind a proxy every client shares one IP), so anyone who knows a username can keep it locked; keep an existing session open or restart the server if that happens.
 - Never commit `.env`. Use a long random `APP_SECRET`.
-- Behind HTTPS always set `COOKIE_SECURE=true` (the `compose.public.yaml` override does it).
+- Behind HTTPS always set `COOKIE_SECURE=true` (the `compose.public.yaml` override does it). Without it, the `Secure` flag follows the first value of `X-Forwarded-Proto`, so the proxy must overwrite that header, not append to it (Caddy, nginx and Traefik overwrite it by default).
+- The SMTP **Test** button (admin only) opens a connection to whatever host and port the admin enters. Admins can use it to probe hosts reachable from the server.
 
 ## Local development without Docker
 
