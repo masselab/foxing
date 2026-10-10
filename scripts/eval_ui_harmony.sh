@@ -20,18 +20,18 @@ echo "=== UI audit (headless Chrome, 375px and 1280px) ==="
 cargo build --quiet -p web --manifest-path "${REPO_ROOT}/Cargo.toml"
 
 mkdir -p "${WORK_DIR}/library" "${WORK_DIR}/plugins"
-ADMIN_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_hex(12))')"
+ADMIN_PASSWORD="$(openssl rand -hex 12)"
 (
   cd "${WORK_DIR}"
   DATABASE_URL="sqlite://${WORK_DIR}/ui.db?mode=rwc" \
   LIBRARY_PATH="${WORK_DIR}/library" \
   PLUGINS_PATH="${WORK_DIR}/plugins" \
   PORT="${PORT}" \
-  APP_SECRET="$(python3 -c 'import secrets; print(secrets.token_hex(32))')" \
+  APP_SECRET="$(openssl rand -hex 32)" \
   ADMIN_USERNAME="ui_check" \
   ADMIN_PASSWORD="${ADMIN_PASSWORD}" \
   RUST_LOG=warn \
-  exec "${REPO_ROOT}/target/debug/web"
+  exec "${CARGO_TARGET_DIR:-${REPO_ROOT}/target}/debug/web"
 ) > "${WORK_DIR}/server.log" 2>&1 &
 SERVER_PID=$!
 
@@ -48,7 +48,7 @@ curl -fsS -c "${WORK_DIR}/jar" -H "Content-Type: application/json" \
   "${BASE_URL}/api/auth/login" > /dev/null
 SESSION="$(awk '$6 == "foxing_session" { print $7 }' "${WORK_DIR}/jar")"
 
-python3 - "${WORK_DIR}/fixture.epub" <<'PY'
+python3.13 - "${WORK_DIR}/fixture.epub" <<'PY'
 import sys, zipfile, base64
 png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
 with zipfile.ZipFile(sys.argv[1], "w") as book:
@@ -61,7 +61,7 @@ PY
 
 FILE_ID="$(curl -fsS -b "${WORK_DIR}/jar" -H "Accept: application/json" -H "Origin: ${BASE_URL}" \
   -F "file=@${WORK_DIR}/fixture.epub;type=application/epub+zip" \
-  "${BASE_URL}/api/books/upload" | python3 -c 'import json,sys; print(json.load(sys.stdin)["file_ids"][0])')"
+  "${BASE_URL}/api/books/upload" | python3.13 -c 'import json,sys; print(json.load(sys.stdin)["file_ids"][0])')"
 
 UI_CHECK_BASE_URL="${BASE_URL}" \
 UI_CHECK_SESSION="${SESSION}" \

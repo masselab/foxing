@@ -97,6 +97,7 @@ export async function withChrome({ chromePath = defaultChromePath, sessionCookie
       "--no-first-run",
       "--no-default-browser-check",
       "--disable-gpu",
+      ...(process.env.CHROME_EXTRA_ARGS ?? "").split(" ").filter(Boolean),
     ],
     { stdio: "ignore" },
   );
