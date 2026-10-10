@@ -28,7 +28,7 @@ ADMIN_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_hex(12))')"
   PLUGINS_PATH="${WORK_DIR}/plugins" \
   PORT="${PORT}" \
   APP_SECRET="$(python3 -c 'import secrets; print(secrets.token_hex(32))')" \
-  ADMIN_USERNAME="ui_auditor" \
+  ADMIN_USERNAME="ui_check" \
   ADMIN_PASSWORD="${ADMIN_PASSWORD}" \
   RUST_LOG=warn \
   exec "${REPO_ROOT}/target/debug/web"
@@ -44,7 +44,7 @@ done
 curl -fsS "${BASE_URL}/healthz" > /dev/null
 
 curl -fsS -c "${WORK_DIR}/jar" -H "Content-Type: application/json" \
-  -d "{\"username\":\"ui_auditor\",\"password\":\"${ADMIN_PASSWORD}\"}" \
+  -d "{\"username\":\"ui_check\",\"password\":\"${ADMIN_PASSWORD}\"}" \
   "${BASE_URL}/api/auth/login" > /dev/null
 SESSION="$(awk '$6 == "foxing_session" { print $7 }' "${WORK_DIR}/jar")"
 
@@ -54,7 +54,7 @@ png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4
 with zipfile.ZipFile(sys.argv[1], "w") as book:
     book.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip", compress_type=zipfile.ZIP_STORED)
     book.writestr("META-INF/container.xml", '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
-    book.writestr("OEBPS/content.opf", '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Audit Fixture</dc:title><dc:creator>UI Auditor</dc:creator><dc:identifier id="id">ui-audit</dc:identifier><dc:language>fr</dc:language><dc:description>Livre de contrôle visuel.</dc:description></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="img" href="pixel.png" media-type="image/png"/></manifest><spine><itemref idref="ch1"/></spine></package>')
+    book.writestr("OEBPS/content.opf", '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>UI Fixture</dc:title><dc:creator>UI Check</dc:creator><dc:identifier id="id">ui-check</dc:identifier><dc:language>fr</dc:language><dc:description>Livre de contrôle visuel.</dc:description></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="img" href="pixel.png" media-type="image/png"/></manifest><spine><itemref idref="ch1"/></spine></package>')
     book.writestr("OEBPS/ch1.xhtml", '<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>Ch</title></head><body><p>Chapitre de contrôle.</p><img src="pixel.png" alt="pixel"/></body></html>')
     book.writestr("OEBPS/pixel.png", png)
 PY
