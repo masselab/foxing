@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-python3 - << 'PYEOF'
+python3.13 - << 'PYEOF'
 import os
 import re
 import sys

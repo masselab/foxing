@@ -26,7 +26,7 @@ DATABASE_URL="sqlite://$work/library.db?mode=rwc" \
 LIBRARY_PATH="$work/library" \
 PLUGINS_PATH="$work/plugins" \
 ISLANDS_PATH="$work/islands-pkg" \
-    target/debug/web >"$work/server.log" 2>&1 &
+    "${CARGO_TARGET_DIR:-$root/target}/debug/web" >"$work/server.log" 2>&1 &
 server_pid=$!
 
 for _ in $(seq 1 100); do

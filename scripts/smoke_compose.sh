@@ -44,8 +44,8 @@ sha256_of() {
 }
 
 first_file_id() {
-    if command -v python3 > /dev/null 2>&1; then
-        python3 -c 'import json, sys; print(json.load(sys.stdin)["file_ids"][0])'
+    if command -v python3.13 > /dev/null 2>&1; then
+        python3.13 -c 'import json, sys; print(json.load(sys.stdin)["file_ids"][0])'
     else
         jq -er '.file_ids[0]'
     fi
@@ -69,7 +69,7 @@ COOKIE_SECURE=false
 ENVEOF
 
 echo "Generating a minimal EPUB at ${EPUB_PATH}"
-BOOK_ID="urn:uuid:$(python3 -c 'import uuid; print(uuid.uuid4())' 2>/dev/null || openssl rand -hex 16)"
+BOOK_ID="urn:uuid:$(openssl rand -hex 16)"
 EPUB_SRC="${WORK_DIR}/epub"
 mkdir -p "${EPUB_SRC}/META-INF" "${EPUB_SRC}/OEBPS"
 printf '%s' 'application/epub+zip' > "${EPUB_SRC}/mimetype"
