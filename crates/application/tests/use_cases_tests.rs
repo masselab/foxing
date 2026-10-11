@@ -417,6 +417,15 @@ impl LibraryUnitOfWork for MockCatalog {
         }
         Ok(RegisteredBook { author, book, files })
     }
+
+    async fn revise_book(&self, mut book: Book, author_name: &str) -> Result<Book, DomainError> {
+        let author = self.authors.get_or_create(author_name).await?;
+        let title = book.title.clone();
+        let description = book.description.clone();
+        book.update_metadata(title, author.id, description)?;
+        self.books.update(&book).await?;
+        Ok(book)
+    }
 }
 
 struct UploadFixture {
@@ -742,10 +751,12 @@ async fn test_update_book_metadata_use_case() {
     let book = Book::new("Initial Title", author.id, Some("Initial Desc".to_string()), None).unwrap();
     book_repo.insert(&book).await.unwrap();
 
-    let uc = application::use_cases::UpdateBookMetadataUseCase::new(
+    let catalog = Arc::new(MockCatalog::new(
         author_repo.clone(),
         book_repo.clone(),
-    );
+        Arc::new(MockBookFileRepo::default()),
+    ));
+    let uc = application::use_cases::UpdateBookMetadataUseCase::new(catalog, book_repo.clone());
 
     let updated = uc
         .execute(
@@ -767,9 +778,16 @@ async fn test_update_book_metadata_use_case() {
     assert_eq!(persisted.title, "Updated Title");
 
     let empty_title_res = uc
-        .execute(book.id, "   ".to_string(), "New Author".to_string(), None)
+        .execute(book.id, "   ".to_string(), "Never Created Author".to_string(), None)
         .await;
     assert!(matches!(empty_title_res, Err(DomainError::ValidationError(_))));
+    assert!(author_repo.find_by_name("Never Created Author").await.unwrap().is_none());
+
+    let empty_author_res = uc
+        .execute(book.id, "Valid Title".to_string(), "  ".to_string(), None)
+        .await;
+    assert!(matches!(empty_author_res, Err(DomainError::ValidationError(_))));
+    assert_eq!(book_repo.get_by_id(book.id).await.unwrap().unwrap().title, "Updated Title");
 
     let not_found_res = uc
         .execute(
