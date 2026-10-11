@@ -129,8 +129,9 @@ pub async fn book_file_response(
     disposition: Disposition,
     request_headers: &HeaderMap,
 ) -> Result<Response, AppError> {
-    let book_file = state.download_use_case.describe(file_id).await?;
-    let total = book_file.size_bytes;
+    let opened = state.download_use_case.open(file_id).await?;
+    let book_file = &opened.book_file;
+    let total = opened.size_bytes();
 
     let mut headers = HeaderMap::new();
     headers.insert(
@@ -139,7 +140,7 @@ pub async fn book_file_response(
     );
     headers.insert(
         CONTENT_DISPOSITION,
-        content_disposition(disposition, file_name(&book_file)?)?,
+        content_disposition(disposition, file_name(book_file)?)?,
     );
     headers.insert(ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
@@ -149,7 +150,7 @@ pub async fn book_file_response(
         .and_then(|value| value.to_str().ok());
     match parse_range(range_header, total) {
         RangeRequest::Full => {
-            let (_, stream) = state.download_use_case.execute(file_id).await?;
+            let stream = opened.stream_all().await?;
             headers.insert(CONTENT_LENGTH, HeaderValue::from(total));
             Ok((StatusCode::OK, headers, Body::from_stream(stream)).into_response())
         }
@@ -158,10 +159,7 @@ pub async fn book_file_response(
             end_inclusive,
         } => {
             let length = end_inclusive - start + 1;
-            let stream = state
-                .download_use_case
-                .execute_range(&book_file, start, length)
-                .await?;
+            let stream = opened.stream_range(start, length).await?;
             headers.insert(CONTENT_LENGTH, HeaderValue::from(length));
             headers.insert(CONTENT_RANGE, content_range(start, end_inclusive, total)?);
             Ok((

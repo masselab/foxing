@@ -181,3 +181,60 @@ fn content_disposition_neutralises_header_injection_and_keeps_unicode() {
         "{text}"
     );
 }
+
+async fn body_of(response: axum::response::Response) -> Vec<u8> {
+    response.into_body().collect().await.unwrap().to_bytes().to_vec()
+}
+
+#[tokio::test]
+async fn download_length_comes_from_the_stored_file_not_the_recorded_size() {
+    let app = TestApp::new().await;
+    let epub = minimal_epub("Length Book", "Length Author", "<html><body><p>len</p></body></html>");
+    let file_id = upload_epub(&app, epub.clone()).await;
+    let uri = format!("/api/books/{file_id}/download");
+    let on_disk = epub.len();
+
+    for recorded_size in [7_i64, (on_disk * 3) as i64] {
+        let updated = sqlx::query("UPDATE book_files SET size_bytes = ? WHERE id = ?")
+            .bind(recorded_size)
+            .bind(file_id.to_string())
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        assert_eq!(updated.rows_affected(), 1);
+
+        let full = app.router.clone().oneshot(request(&uri, None)).await.unwrap();
+        assert_eq!(full.status(), StatusCode::OK);
+        assert_eq!(
+            full.headers().get("content-length").unwrap(),
+            on_disk.to_string().as_str(),
+            "recorded size {recorded_size}"
+        );
+        assert_eq!(body_of(full).await, epub);
+
+        let suffix = app
+            .router
+            .clone()
+            .oneshot(request(&uri, Some("bytes=-10")))
+            .await
+            .unwrap();
+        assert_eq!(suffix.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(
+            suffix.headers().get("content-range").unwrap(),
+            format!("bytes {}-{}/{on_disk}", on_disk - 10, on_disk - 1).as_str()
+        );
+        assert_eq!(body_of(suffix).await, epub[on_disk - 10..]);
+
+        let beyond_file = app
+            .router
+            .clone()
+            .oneshot(request(&uri, Some(&format!("bytes={on_disk}-"))))
+            .await
+            .unwrap();
+        assert_eq!(beyond_file.status(), StatusCode::RANGE_NOT_SATISFIABLE);
+        assert_eq!(
+            beyond_file.headers().get("content-range").unwrap(),
+            format!("bytes */{on_disk}").as_str()
+        );
+    }
+}

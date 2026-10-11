@@ -3,6 +3,7 @@ use async_trait::async_trait;
 use domain::{
     BookCompressor, BookContentReader, BookFile, BookFileRepository, BookFormat, ByteStream,
     ContentDigest, DomainError, EpubChapter, FileFingerprint, FileStorage, StaticByteStream,
+    StoredFile,
 };
 use futures_util::StreamExt;
 use std::collections::HashMap;
@@ -87,27 +88,8 @@ impl FileStorage for MockFileStorage {
         Ok(())
     }
 
-    async fn get_file_range_stream(
-        &self,
-        relative_path: &str,
-        start: u64,
-        length: u64,
-    ) -> Result<StaticByteStream, DomainError> {
-        let full = self.get_file_stream(relative_path).await?;
-        let collected: Vec<u8> = full
-            .map(|chunk| chunk.map(|bytes| bytes.to_vec()))
-            .collect::<Vec<_>>()
-            .await
-            .into_iter()
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| DomainError::StorageError(e.to_string()))?
-            .concat();
-        let slice = collected
-            .into_iter()
-            .skip(start as usize)
-            .take(length as usize)
-            .collect::<Vec<u8>>();
-        Ok(futures_util::stream::iter(vec![Ok::<bytes::Bytes, std::io::Error>(bytes::Bytes::from(slice))]).boxed())
+    async fn open_file(&self, relative_path: &str) -> Result<Box<dyn StoredFile>, DomainError> {
+        Err(DomainError::NotFound(format!("File not found: {relative_path}")))
     }
 
     async fn fingerprint(&self, relative_path: &str) -> Result<domain::FileFingerprint, DomainError> {
@@ -212,8 +194,8 @@ impl FileStorage for CompressionStorage {
         Ok(futures_util::stream::empty().boxed())
     }
 
-    async fn get_file_range_stream(&self, _path: &str, _start: u64, _length: u64) -> Result<StaticByteStream, DomainError> {
-        Ok(futures_util::stream::empty().boxed())
+    async fn open_file(&self, relative_path: &str) -> Result<Box<dyn StoredFile>, DomainError> {
+        Err(DomainError::NotFound(format!("File not found: {relative_path}")))
     }
 
     async fn move_file(&self, _from: &str, _to: &str) -> Result<(), DomainError> {

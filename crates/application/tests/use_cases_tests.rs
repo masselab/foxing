@@ -10,7 +10,7 @@ use domain::{
     Author, AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository,
     BookSortOrder, BookSummary, ByteStream, Device, DeviceKind, DeviceRepository, DomainError,
     ExtractedCover, ExtractedMetadata, FileStorage, MetadataExtractorService, SmtpConfig,
-    SmtpConfigRepository, SmtpEncryption, SmtpTester, StaticByteStream, BookRegistration,
+    SmtpConfigRepository, SmtpEncryption, SmtpTester, StaticByteStream, StoredFile, BookRegistration,
     BookPage, ContentDigest, FileFingerprint, LibraryUnitOfWork, PageRequest, RegisteredBook,
 };
 use futures_util::stream;
@@ -222,6 +222,20 @@ impl BookFileRepository for MockBookFileRepo {
     }
 }
 
+struct MemoryFile(Vec<u8>);
+
+#[async_trait]
+impl StoredFile for MemoryFile {
+    fn size_bytes(&self) -> u64 {
+        self.0.len() as u64
+    }
+
+    async fn into_stream(self: Box<Self>, start: u64, length: u64) -> Result<StaticByteStream, DomainError> {
+        let slice = self.0[start as usize..(start + length) as usize].to_vec();
+        Ok(stream::iter(vec![Ok::<Bytes, std::io::Error>(Bytes::from(slice))]).boxed())
+    }
+}
+
 #[derive(Default)]
 struct MockStorage {
     files: Mutex<HashMap<String, Vec<u8>>>,
@@ -259,27 +273,15 @@ impl FileStorage for MockStorage {
         Ok(stream)
     }
 
-    async fn get_file_range_stream(
-        &self,
-        relative_path: &str,
-        start: u64,
-        length: u64,
-    ) -> Result<StaticByteStream, DomainError> {
-        let full = self.get_file_stream(relative_path).await?;
-        let collected: Vec<u8> = full
-            .map(|chunk| chunk.map(|bytes| bytes.to_vec()))
-            .collect::<Vec<_>>()
-            .await
-            .into_iter()
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| DomainError::StorageError(e.to_string()))?
-            .concat();
-        let slice = collected
-            .into_iter()
-            .skip(start as usize)
-            .take(length as usize)
-            .collect::<Vec<u8>>();
-        Ok(futures_util::stream::iter(vec![Ok::<bytes::Bytes, std::io::Error>(bytes::Bytes::from(slice))]).boxed())
+    async fn open_file(&self, relative_path: &str) -> Result<Box<dyn StoredFile>, DomainError> {
+        let data = self
+            .files
+            .lock()
+            .unwrap()
+            .get(relative_path)
+            .cloned()
+            .ok_or_else(|| DomainError::NotFound(format!("File not found: {relative_path}")))?;
+        Ok(Box::new(MemoryFile(data)))
     }
 
     async fn move_file(&self, from: &str, to: &str) -> Result<(), DomainError> {
@@ -489,7 +491,10 @@ async fn test_upload_and_download_flow() {
     assert_eq!(summary.file_ids.len(), 1);
 
     let download_uc = DownloadBookUseCase::new(fixture.files.clone(), fixture.storage.clone());
-    let (file, mut stream) = download_uc.execute(summary.file_ids[0]).await.expect("Download success");
+    let opened = download_uc.open(summary.file_ids[0]).await.expect("Download success");
+    assert_eq!(opened.size_bytes(), content.len() as u64);
+    let file = opened.book_file.clone();
+    let mut stream = opened.stream_all().await.expect("Open download stream");
     assert_eq!(file.format, BookFormat::Epub);
     assert_eq!(file.file_path, "library/Frank Herbert/Dune/Dune.epub");
     assert_eq!(file.size_bytes, content.len() as u64);
@@ -597,7 +602,7 @@ async fn test_download_nonexistent_file_returns_not_found() {
     let download_uc = DownloadBookUseCase::new(book_file_repo, file_storage);
 
     let random_id = Uuid::new_v4();
-    let result = download_uc.execute(random_id).await;
+    let result = download_uc.open(random_id).await;
 
     match result {
         Err(DomainError::NotFound(msg)) => {
@@ -623,7 +628,7 @@ async fn test_download_file_missing_from_storage_returns_not_found() {
     .unwrap();
     book_file_repo.insert(&book_file).await.unwrap();
 
-    let result = download_uc.execute(book_file.id).await;
+    let result = download_uc.open(book_file.id).await;
 
     match result {
         Err(DomainError::NotFound(msg)) => {

@@ -23,7 +23,7 @@ pub mod get_book_resource;
 pub mod backfill_content_digests;
 
 pub use backfill_content_digests::{BackfillContentDigestsUseCase, DigestBackfillReport};
-pub use download_book::DownloadBookUseCase;
+pub use download_book::{DownloadBookUseCase, OpenedBookFile};
 pub use get_book_cover::GetBookCoverUseCase;
 pub use get_plugin_config::{GetPluginConfigUseCase, PluginConfigDetail};
 pub use list_plugins::{ListPluginsUseCase, PluginSummary};
