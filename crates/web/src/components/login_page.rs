@@ -2,48 +2,6 @@ use crate::assets::{APP_CSS_PATH, THEME_INIT_PATH};
 use crate::i18n::Language;
 use leptos::prelude::*;
 
-const LOGIN_CSS: &str = r#"
-body {
-    display: grid;
-    place-items: center;
-    padding: 16px;
-}
-.login-card {
-    width: 100%;
-    max-width: 400px;
-    background: var(--md-sys-color-surface-container);
-    border: 1px solid var(--md-sys-color-outline-variant);
-    border-radius: var(--radius-xl);
-    padding: 32px 24px;
-}
-h1 { font-size: 24px; line-height: 1.2; margin: 0 0 8px; }
-p.login-hint { color: var(--md-sys-color-on-surface-variant); font-size: 15px; margin: 0 0 24px; }
-label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; color: var(--md-sys-color-on-surface-variant); }
-input {
-    width: 100%;
-    min-height: 44px;
-    font-size: 16px;
-    padding: 10px 14px;
-    margin-bottom: 16px;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--md-sys-color-outline-variant);
-    background: var(--md-sys-color-surface);
-    color: var(--md-sys-color-on-surface);
-}
-button {
-    width: 100%;
-    min-height: 44px;
-    font-size: 15px;
-    font-weight: 700;
-    border: none;
-    border-radius: var(--radius-full);
-    background: var(--md-sys-color-primary);
-    color: var(--md-sys-color-on-primary);
-    cursor: pointer;
-}
-.login-error { color: var(--md-sys-color-error); font-size: 15px; margin: 0 0 16px; }
-"#;
-
 #[component]
 pub fn LoginPage(
     #[prop(default = Language::Fr)] lang: Language,
@@ -75,9 +33,8 @@ pub fn LoginPage(
                 <title>{title}</title>
                 <script src=THEME_INIT_PATH></script>
                 <link rel="stylesheet" href=APP_CSS_PATH />
-                <style>{LOGIN_CSS}</style>
             </head>
-            <body>
+            <body class="login-page">
                 <main class="login-card">
                     <h1>{title}</h1>
                     <p class="login-hint">{hint}</p>

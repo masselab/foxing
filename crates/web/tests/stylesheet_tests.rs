@@ -83,12 +83,20 @@ async fn every_page_links_the_shared_stylesheet_without_duplicating_tokens() {
         assert!(!html.contains(TOKEN_DECLARATION), "{uri} still inlines the token block");
         assert!(!html.contains("#38bdf8"), "{uri} keeps the drifted accent");
         assert!(!html.contains("#0284c7"), "{uri} keeps the drifted accent");
+        assert!(!html.contains("<style"), "{uri} still embeds a page stylesheet");
     }
 
     let (status, _, login_html) = fetch(&app.anonymous_router, "/login").await;
     assert_eq!(status, StatusCode::OK);
     assert!(login_html.contains(STYLESHEET_LINK));
     assert!(!login_html.contains(TOKEN_DECLARATION));
+    assert!(!login_html.contains("<style"));
+}
+
+#[test]
+fn danger_button_is_declared_once() {
+    assert_eq!(APP_CSS.matches("\n.btn-danger {").count(), 1);
+    assert_eq!(APP_CSS.matches("\n.btn-danger:hover {").count(), 1);
 }
 
 #[test]
