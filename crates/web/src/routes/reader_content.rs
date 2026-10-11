@@ -11,16 +11,48 @@ use axum::http::header::{
 };
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
-use bytes::Bytes;
 use chrono::Utc;
-use domain::{DomainError, MessageSigner, StaticByteStream};
+use domain::{ensure_reader_document_fits, DomainError, MessageSigner, StaticByteStream};
 use futures_util::TryStreamExt;
 use regex::Regex;
 use serde::Deserialize;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
+use std::time::Duration;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use uuid::Uuid;
 
 pub const READER_GRANT_TTL_SECONDS: i64 = 12 * 60 * 60;
+const CONCURRENT_DOCUMENT_RENDERS: usize = 4;
+const DOCUMENT_RENDER_QUEUE_TIMEOUT: Duration = Duration::from_secs(5);
+
+#[derive(Clone)]
+pub struct DocumentRenderGate {
+    permits: Arc<Semaphore>,
+}
+
+impl DocumentRenderGate {
+    pub fn new() -> Self {
+        Self {
+            permits: Arc::new(Semaphore::new(CONCURRENT_DOCUMENT_RENDERS)),
+        }
+    }
+
+    async fn enter(&self) -> Result<OwnedSemaphorePermit, DomainError> {
+        let busy = DomainError::ServiceBusy {
+            retry_after_seconds: DOCUMENT_RENDER_QUEUE_TIMEOUT.as_secs(),
+        };
+        tokio::time::timeout(DOCUMENT_RENDER_QUEUE_TIMEOUT, self.permits.clone().acquire_owned())
+            .await
+            .map_err(|_| busy)?
+            .map_err(|e| DomainError::Internal(format!("Document render permits are closed: {e}")))
+    }
+}
+
+impl Default for DocumentRenderGate {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 const CONTENT_POLICY: &str = "sandbox; default-src 'none'; img-src 'self' data:; \
 style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self'; \
@@ -218,12 +250,21 @@ struct ResourceRequest<'a> {
     request_headers: &'a HeaderMap,
 }
 
-async fn collect_document(stream: StaticByteStream, resource_path: &str) -> Result<String, DomainError> {
-    let chunks: Vec<Bytes> = stream
-        .try_collect()
+async fn collect_document(
+    mut stream: StaticByteStream,
+    declared_bytes: u64,
+    resource_path: &str,
+) -> Result<String, DomainError> {
+    let mut document = Vec::with_capacity(declared_bytes as usize);
+    while let Some(chunk) = stream
+        .try_next()
         .await
-        .map_err(|e| DomainError::ExtractionError(format!("Cannot read resource '{resource_path}': {e}")))?;
-    String::from_utf8(chunks.concat()).map_err(|_| {
+        .map_err(|e| DomainError::ExtractionError(format!("Cannot read resource '{resource_path}': {e}")))?
+    {
+        ensure_reader_document_fits(resource_path, (document.len() + chunk.len()) as u64)?;
+        document.extend_from_slice(&chunk);
+    }
+    String::from_utf8(document).map_err(|_| {
         DomainError::ExtractionError(format!("Resource '{resource_path}' is not valid UTF-8"))
     })
 }
@@ -236,8 +277,10 @@ async fn isolated_resource(state: &AppState, request: ResourceRequest<'_>) -> Re
     let mut headers = isolation_headers(&resource.mime, request.allow_anonymous_fetch)?;
     let total = resource.content.size_bytes();
     if is_html_mime(&resource.mime) {
+        ensure_reader_document_fits(request.resource_path, total)?;
+        let _render_permit = state.document_render_gate.enter().await?;
         let stream = resource.content.into_stream(0, total).await?;
-        let text = collect_document(stream, request.resource_path).await?;
+        let text = collect_document(stream, total, request.resource_path).await?;
         let body = render_isolated_chapter(&text, request.prefs).into_bytes();
         return Ok((headers, body).into_response());
     }

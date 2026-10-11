@@ -1,22 +1,82 @@
 use crate::archive::{open_bounded_file, open_verified_file, ArchiveLimits, DecompressionBudget};
 use async_trait::async_trait;
 use bytes::Bytes;
-use domain::{BookContentReader, BookResource, DomainError, EpubChapter, StaticByteStream, StoredFile};
+use domain::{
+    ensure_reader_document_fits, BookContentReader, BookResource, DomainError, EpubChapter, StaticByteStream,
+    StoredFile, MAX_READER_DOCUMENT_BYTES,
+};
 use epub::doc::EpubDoc;
+use flate2::read::DeflateDecoder;
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
-use tokio::sync::mpsc;
-use zip::{CompressionMethod, ZipArchive};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use zip::CompressionMethod;
 
 const STREAM_CHUNK_BYTES: usize = 64 * 1024;
-const STREAM_QUEUE_CHUNKS: usize = 4;
 
-pub struct EpubContentReader;
+const DOCUMENT_LIMITS: ArchiveLimits = ArchiveLimits {
+    max_entry_bytes: MAX_READER_DOCUMENT_BYTES,
+    ..ArchiveLimits::EPUB
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReaderLimits {
+    pub concurrent_documents: usize,
+    pub concurrent_streams: usize,
+    pub queue_timeout: Duration,
+}
+
+impl ReaderLimits {
+    pub const DEFAULT: Self = Self {
+        concurrent_documents: 4,
+        concurrent_streams: 256,
+        queue_timeout: Duration::from_secs(5),
+    };
+}
+
+#[derive(Clone)]
+struct PermitPool {
+    permits: Arc<Semaphore>,
+    queue_timeout: Duration,
+}
+
+impl PermitPool {
+    fn new(size: usize, queue_timeout: Duration) -> Self {
+        Self {
+            permits: Arc::new(Semaphore::new(size)),
+            queue_timeout,
+        }
+    }
+
+    async fn acquire(&self) -> Result<OwnedSemaphorePermit, DomainError> {
+        let busy = DomainError::ServiceBusy {
+            retry_after_seconds: self.queue_timeout.as_secs().max(1),
+        };
+        tokio::time::timeout(self.queue_timeout, self.permits.clone().acquire_owned())
+            .await
+            .map_err(|_| busy)?
+            .map_err(|e| DomainError::Internal(format!("Reader permits are closed: {e}")))
+    }
+}
+
+pub struct EpubContentReader {
+    documents: PermitPool,
+    streams: PermitPool,
+}
 
 impl EpubContentReader {
     pub fn new() -> Self {
-        Self
+        Self::with_limits(ReaderLimits::DEFAULT)
+    }
+
+    pub fn with_limits(limits: ReaderLimits) -> Self {
+        Self {
+            documents: PermitPool::new(limits.concurrent_documents, limits.queue_timeout),
+            streams: PermitPool::new(limits.concurrent_streams, limits.queue_timeout),
+        }
     }
 }
 
@@ -50,12 +110,13 @@ fn entry_matches(entry_name: &str, requested: &str) -> bool {
     entry_name == requested || entry_name.ends_with(&format!("/{requested}"))
 }
 
-fn read_bounded_text(local_path: &Path, entry_name: &str) -> Result<String, DomainError> {
+fn read_bounded_document(local_path: &Path, entry_name: &str) -> Result<String, DomainError> {
     let mut archive = open_bounded_file(local_path, ArchiveLimits::EPUB)?;
     let mut entry = archive
         .by_name(entry_name)
         .map_err(|e| DomainError::NotFound(format!("Chapter '{entry_name}' not found: {e}")))?;
-    let bytes = DecompressionBudget::new(ArchiveLimits::EPUB).read_entry(&mut entry)?;
+    ensure_reader_document_fits(entry_name, entry.size())?;
+    let bytes = DecompressionBudget::new(DOCUMENT_LIMITS).read_entry(&mut entry)?;
     String::from_utf8(bytes)
         .map_err(|_| DomainError::ExtractionError(format!("Chapter '{entry_name}' is not valid UTF-8")))
 }
@@ -75,6 +136,7 @@ impl BookContentReader for EpubContentReader {
         local_path: &Path,
         page_index: usize,
     ) -> Result<EpubChapter, DomainError> {
+        let _document_permit = self.documents.acquire().await?;
         let path = local_path.to_path_buf();
         run_blocking(move || read_chapter_blocking(&path, page_index)).await
     }
@@ -86,7 +148,8 @@ impl BookContentReader for EpubContentReader {
     ) -> Result<BookResource, DomainError> {
         let path = local_path.to_path_buf();
         let resource = resource_path.to_string();
-        run_blocking(move || open_resource_blocking(&path, &resource)).await
+        let streams = self.streams.clone();
+        run_blocking(move || open_resource_blocking(&path, &resource, streams)).await
     }
 }
 
@@ -112,7 +175,7 @@ fn read_chapter_blocking(local_path: &Path, page_index: usize) -> Result<EpubCha
         .get_current_path()
         .map(|p| p.to_string_lossy().replace('\\', "/"))
         .ok_or_else(|| DomainError::ExtractionError(format!("Chapter {page_index} has no archive path")))?;
-    let html_content = read_bounded_text(local_path, &chapter_path)?;
+    let html_content = read_bounded_document(local_path, &chapter_path)?;
 
     Ok(EpubChapter {
         page_index,
@@ -125,71 +188,90 @@ fn read_chapter_blocking(local_path: &Path, page_index: usize) -> Result<EpubCha
 
 enum EntryLayout {
     Stored { data_start: u64 },
-    Deflated,
+    Deflated { data_start: u64, compressed_size: u64 },
 }
 
 struct ArchivedResource {
-    archive: ZipArchive<File>,
+    file: File,
     entry_name: String,
     size_bytes: u64,
     layout: EntryLayout,
+    streams: PermitPool,
 }
 
-struct ChannelSink {
-    sender: mpsc::Sender<std::io::Result<Bytes>>,
+struct ResourceCursor {
+    source: Box<dyn Read + Send>,
+    entry_name: String,
+    bytes_to_skip: u64,
+    bytes_remaining: u64,
+    window_length: u64,
+    _stream_permit: OwnedSemaphorePermit,
 }
 
-impl Write for ChannelSink {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.sender
-            .blocking_send(Ok(Bytes::copy_from_slice(buf)))
-            .map_err(|_| std::io::Error::new(std::io::ErrorKind::BrokenPipe, "resource reader went away"))?;
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
+impl ResourceCursor {
+    fn next_chunk(&mut self) -> Result<Option<Bytes>, DomainError> {
+        let mut chunk = vec![0u8; STREAM_CHUNK_BYTES];
+        while self.bytes_remaining > 0 {
+            let wanted = (self.bytes_to_skip + self.bytes_remaining).min(STREAM_CHUNK_BYTES as u64) as usize;
+            let read = self
+                .source
+                .read(&mut chunk[..wanted])
+                .map_err(|e| DomainError::ExtractionError(format!("Cannot read '{}': {e}", self.entry_name)))?;
+            if read == 0 {
+                return Err(DomainError::ExtractionError(format!(
+                    "Resource '{}' ended after {} of {} bytes",
+                    self.entry_name,
+                    self.window_length - self.bytes_remaining,
+                    self.window_length
+                )));
+            }
+            let skipped = self.bytes_to_skip.min(read as u64) as usize;
+            self.bytes_to_skip -= skipped as u64;
+            if skipped < read {
+                self.bytes_remaining -= (read - skipped) as u64;
+                chunk.truncate(read);
+                return Ok(Some(Bytes::from(chunk).slice(skipped..)));
+            }
+        }
+        Ok(None)
     }
 }
 
 impl ArchivedResource {
-    fn copy_window(self, start: u64, length: u64, sink: &mut ChannelSink) -> Result<u64, DomainError> {
+    fn open_window(
+        self,
+        start: u64,
+        length: u64,
+        stream_permit: OwnedSemaphorePermit,
+    ) -> Result<ResourceCursor, DomainError> {
         let Self {
-            mut archive,
+            mut file,
             entry_name,
             layout,
             ..
         } = self;
-        match layout {
+        let seek_failed = |e: std::io::Error| DomainError::StorageError(format!("Cannot seek to '{entry_name}': {e}"));
+        let (source, bytes_to_skip): (Box<dyn Read + Send>, u64) = match layout {
             EntryLayout::Stored { data_start } => {
-                let mut file = archive.into_inner();
-                file.seek(SeekFrom::Start(data_start + start))
-                    .map_err(|e| DomainError::StorageError(format!("Cannot seek to '{entry_name}': {e}")))?;
-                copy_stored_window(&mut file.take(length), &entry_name, sink)
+                file.seek(SeekFrom::Start(data_start + start)).map_err(seek_failed)?;
+                (Box::new(file.take(length)), 0)
             }
-            EntryLayout::Deflated => {
-                let mut entry = archive
-                    .by_name(&entry_name)
-                    .map_err(|e| DomainError::NotFound(format!("Resource '{entry_name}' not found: {e}")))?;
-                DecompressionBudget::new(ArchiveLimits::EPUB).copy_entry_window(&mut entry, start, length, sink)
+            EntryLayout::Deflated {
+                data_start,
+                compressed_size,
+            } => {
+                file.seek(SeekFrom::Start(data_start)).map_err(seek_failed)?;
+                (Box::new(DeflateDecoder::new(file.take(compressed_size))), start)
             }
-        }
-    }
-}
-
-fn copy_stored_window(source: &mut impl Read, entry_name: &str, sink: &mut ChannelSink) -> Result<u64, DomainError> {
-    let mut chunk = vec![0u8; STREAM_CHUNK_BYTES];
-    let mut written = 0u64;
-    loop {
-        let read = source
-            .read(&mut chunk)
-            .map_err(|e| DomainError::StorageError(format!("Cannot read '{entry_name}': {e}")))?;
-        if read == 0 {
-            return Ok(written);
-        }
-        sink.write_all(&chunk[..read])
-            .map_err(|e| DomainError::StorageError(format!("Cannot write '{entry_name}': {e}")))?;
-        written += read as u64;
+        };
+        Ok(ResourceCursor {
+            source,
+            entry_name,
+            bytes_to_skip,
+            bytes_remaining: length,
+            window_length: length,
+            _stream_permit: stream_permit,
+        })
     }
 }
 
@@ -209,26 +291,27 @@ impl StoredFile for ArchivedResource {
                 self.size_bytes
             )));
         }
-        let (sender, receiver) = mpsc::channel(STREAM_QUEUE_CHUNKS);
-        tokio::task::spawn_blocking(move || {
-            let mut sink = ChannelSink { sender };
-            let entry_name = self.entry_name.clone();
-            let outcome = self.copy_window(start, length, &mut sink);
-            let failure = match outcome {
-                Ok(written) if written == length => return,
-                Ok(written) => format!("Resource '{entry_name}' ended after {written} of {length} bytes"),
-                Err(error) => error.to_string(),
-            };
-            let _ = sink.sender.blocking_send(Err(std::io::Error::other(failure)));
-        });
-        let stream = futures_util::stream::unfold(receiver, |mut receiver| async move {
-            receiver.recv().await.map(|item| (item, receiver))
+        let stream_permit = self.streams.acquire().await?;
+        let cursor = run_blocking(move || self.open_window(start, length, stream_permit)).await?;
+        let stream = futures_util::stream::try_unfold(cursor, |mut cursor| async move {
+            let (cursor, chunk) = tokio::task::spawn_blocking(move || {
+                let chunk = cursor.next_chunk();
+                (cursor, chunk)
+            })
+            .await
+            .map_err(std::io::Error::other)?;
+            let chunk = chunk.map_err(|e| std::io::Error::other(e.to_string()))?;
+            Ok(chunk.map(|bytes| (bytes, cursor)))
         });
         Ok(Box::pin(stream))
     }
 }
 
-fn open_resource_blocking(local_path: &Path, resource_path: &str) -> Result<BookResource, DomainError> {
+fn open_resource_blocking(
+    local_path: &Path,
+    resource_path: &str,
+    streams: PermitPool,
+) -> Result<BookResource, DomainError> {
     let decoded_path = percent_decode(resource_path.trim_start_matches('/'))?;
     if decoded_path.is_empty() {
         return Err(DomainError::ValidationError("Resource path cannot be empty".to_string()));
@@ -264,7 +347,15 @@ fn open_resource_blocking(local_path: &Path, resource_path: &str) -> Result<Book
                     zip_entry.compressed_size()
                 )));
             }
-            _ => EntryLayout::Deflated,
+            CompressionMethod::Deflated => EntryLayout::Deflated {
+                data_start: zip_entry.data_start(),
+                compressed_size: zip_entry.compressed_size(),
+            },
+            other => {
+                return Err(DomainError::UnsupportedFormat(format!(
+                    "EPUB entry '{target_name}' uses compression method {other}, only stored and deflated are allowed"
+                )));
+            }
         };
         (zip_entry.size(), layout)
     };
@@ -290,13 +381,22 @@ fn open_resource_blocking(local_path: &Path, resource_path: &str) -> Result<Book
         _ => "application/octet-stream",
     };
 
+    if is_document_mime(mime) {
+        ensure_reader_document_fits(&target_name, size_bytes)?;
+    }
+
     Ok(BookResource {
         mime: mime.to_string(),
         content: Box::new(ArchivedResource {
-            archive,
+            file: archive.into_inner(),
             entry_name: target_name,
             size_bytes,
             layout,
+            streams,
         }),
     })
+}
+
+fn is_document_mime(mime: &str) -> bool {
+    mime.starts_with("application/xhtml+xml") || mime.starts_with("text/html")
 }

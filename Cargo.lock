@@ -1269,6 +1269,7 @@ dependencies = [
  "chrono",
  "domain",
  "epub",
+ "flate2",
  "futures-util",
  "hmac",
  "html-escape",

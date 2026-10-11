@@ -31,6 +31,18 @@ pub trait FileStorage: Send + Sync {
     fn get_local_path(&self, relative_path: &str) -> Result<PathBuf, DomainError>;
 }
 
+pub const MAX_READER_DOCUMENT_BYTES: u64 = 16 * 1024 * 1024;
+
+pub fn ensure_reader_document_fits(document_name: &str, size_bytes: u64) -> Result<(), DomainError> {
+    if size_bytes > MAX_READER_DOCUMENT_BYTES {
+        return Err(DomainError::TooLarge(format!(
+            "'{document_name}' holds more than {} MiB of text, which is above what the reader opens",
+            MAX_READER_DOCUMENT_BYTES / (1024 * 1024)
+        )));
+    }
+    Ok(())
+}
+
 pub struct BookResource {
     pub mime: String,
     pub content: Box<dyn StoredFile>,

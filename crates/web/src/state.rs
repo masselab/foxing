@@ -11,6 +11,7 @@ use domain::{
     BookFileRepository, BookRepository, DeviceRepository, FileStorage, SmtpConfigRepository,
     UserRepository,
 };
+use crate::routes::reader_content::DocumentRenderGate;
 use crate::security::SecurityConfig;
 use application::{AccountDirectoryUseCase, BootstrapAdminUseCase, LoginUseCase, LogoutUseCase, ResolveSessionUseCase};
 use std::path::PathBuf;
@@ -56,5 +57,6 @@ pub struct AppState {
     pub security: Arc<SecurityConfig>,
     pub islands_dir: Arc<PathBuf>,
     pub reader_grant_signer: Arc<dyn MessageSigner>,
+    pub document_render_gate: DocumentRenderGate,
 }
 

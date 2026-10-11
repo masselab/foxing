@@ -200,6 +200,7 @@ pub fn build_app_state(
         security: Arc::new(config.security.clone()),
         islands_dir: Arc::new(config.islands_dir.clone()),
         reader_grant_signer: Arc::new(HmacSigner::new(&config.app_secret, "reader-grant")),
+        document_render_gate: crate::routes::reader_content::DocumentRenderGate::new(),
         send_book_to_device_use_case: Arc::new(SendBookToDeviceUseCase::new(
             book_repo.clone(),
             file_repo.clone(),
