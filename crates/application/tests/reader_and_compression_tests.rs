@@ -33,6 +33,14 @@ impl BookFileRepository for MockBookFileRepo {
         Ok(())
     }
 
+    async fn list_without_digest(&self) -> Result<Vec<BookFile>, DomainError> {
+        Ok(Vec::new())
+    }
+
+    async fn record_missing_digest(&self, _id: Uuid, _digest: &ContentDigest) -> Result<(), DomainError> {
+        Ok(())
+    }
+
     async fn get_by_id(&self, id: Uuid) -> Result<Option<BookFile>, DomainError> {
         let files = self.files.lock().unwrap();
         Ok(files.get(&id).cloned())

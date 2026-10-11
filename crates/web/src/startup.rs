@@ -1,7 +1,7 @@
 use crate::bootstrap::{AppConfig, DeliveryBackend};
 use crate::security::SecurityConfig;
 use crate::state::AppState;
-use application::{AdminBootstrapOutcome, PluginRegistry};
+use application::{AdminBootstrapOutcome, BackfillContentDigestsUseCase, PluginRegistry};
 use domain::DomainError;
 use infrastructure::crypto::{AppSecret, SecretCipher};
 use infrastructure::plugins::discover_external_plugins;
@@ -119,6 +119,21 @@ pub async fn encrypt_legacy_secrets(
         tracing::info!("Encrypted {migrated} legacy plaintext SMTP password(s) at rest.");
     }
     Ok(())
+}
+
+pub async fn backfill_content_digests(state: &AppState) {
+    let use_case =
+        BackfillContentDigestsUseCase::new(state.file_repo.clone(), state.file_storage.clone());
+    match use_case.execute().await {
+        Ok(report) if report.recorded + report.duplicates + report.unreadable == 0 => {}
+        Ok(report) => tracing::info!(
+            "Recorded content digests for {} legacy book file(s); {} duplicate(s) and {} unreadable file(s) left without one.",
+            report.recorded,
+            report.duplicates,
+            report.unreadable
+        ),
+        Err(error) => tracing::error!("Content digest backfill stopped: {error}"),
+    }
 }
 
 pub async fn bootstrap_admin(

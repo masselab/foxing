@@ -146,6 +146,24 @@ impl BookFileRepository for SqliteBookFileRepository {
         Ok(())
     }
 
+    async fn list_without_digest(&self) -> Result<Vec<BookFile>, DomainError> {
+        let rows = sqlx::query("SELECT id, book_id, format, file_path, size_bytes FROM book_files WHERE content_sha256 IS NULL ORDER BY file_path ASC")
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        rows.iter().map(book_file_from_row).collect()
+    }
+
+    async fn record_missing_digest(&self, id: Uuid, digest: &ContentDigest) -> Result<(), DomainError> {
+        sqlx::query("UPDATE book_files SET content_sha256 = ? WHERE id = ? AND content_sha256 IS NULL")
+            .bind(digest.as_str())
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await
+            .map_err(repository_error)?;
+        Ok(())
+    }
+
     async fn delete(&self, id: Uuid) -> Result<(), DomainError> {
         sqlx::query("DELETE FROM book_files WHERE id = ?")
             .bind(id.to_string())
@@ -155,4 +173,27 @@ impl BookFileRepository for SqliteBookFileRepository {
 
         Ok(())
     }
+}
+
+fn book_file_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<BookFile, DomainError> {
+    let id_str: String = row.get("id");
+    let id = Uuid::parse_str(&id_str)
+        .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID: {e}")))?;
+    let book_id_str: String = row.get("book_id");
+    let book_id = Uuid::parse_str(&book_id_str)
+        .map_err(|e| DomainError::RepositoryError(format!("Invalid book UUID: {e}")))?;
+    let format_str: String = row.get("format");
+    let size_bytes: i64 = row.get("size_bytes");
+    if size_bytes <= 0 {
+        return Err(DomainError::ValidationError(format!(
+            "Invalid file size {size_bytes} stored for file {id}"
+        )));
+    }
+    Ok(BookFile {
+        id,
+        book_id,
+        format: BookFormat::from_extension(&format_str)?,
+        file_path: row.get("file_path"),
+        size_bytes: size_bytes as u64,
+    })
 }

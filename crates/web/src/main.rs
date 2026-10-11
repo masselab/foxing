@@ -5,7 +5,7 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 use web::bootstrap::build_app_state;
 use web::routes::app_router;
 use web::startup::{
-    bootstrap_admin, discover_plugins, encrypt_legacy_secrets, islands_bundle_present, settings_from_env,
+    backfill_content_digests, bootstrap_admin, discover_plugins, encrypt_legacy_secrets, islands_bundle_present, settings_from_env,
 };
 
 fn report_signal_listener_failure(signal_name: &str, error: &std::io::Error) {
@@ -74,6 +74,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let addr = SocketAddr::from(([0, 0, 0, 0], settings.port));
     tracing::info!("🚀 Ebook server listening on http://{addr} (all interfaces)");
     let listener = TcpListener::bind(addr).await?;
+    let backfill_state = state.clone();
+    tokio::spawn(async move { backfill_content_digests(&backfill_state).await });
     axum::serve(listener, app_router(state))
         .with_graceful_shutdown(shutdown_signal())
         .await?;
