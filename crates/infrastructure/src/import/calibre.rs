@@ -1,4 +1,4 @@
-use crate::archive::{extract_bounded, open_bounded, ArchiveLimits};
+use crate::archive::{extract_bounded, open_bounded_file, ArchiveLimits};
 use crate::storage::local_fs::fingerprint_local_file;
 use crate::text::html_to_plain_text;
 use async_trait::async_trait;
@@ -10,11 +10,13 @@ use domain::{
 use futures_util::{StreamExt, TryStreamExt};
 use sqlx::Row;
 use std::collections::HashSet;
-use std::io::Cursor;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tempfile::tempdir;
 use tokio_util::codec::{BytesCodec, FramedRead};
+
+const ZIP_LOCAL_HEADER_MAGIC: &[u8; 4] = b"PK\x03\x04";
 
 fn find_calibre_root(dir: &Path) -> Option<PathBuf> {
     if dir.join("metadata.db").exists() {
@@ -31,11 +33,35 @@ fn find_calibre_root(dir: &Path) -> Option<PathBuf> {
     None
 }
 
-fn extract_calibre_archive(archive_bytes: Vec<u8>, target_dir: &Path) -> Result<PathBuf, DomainError> {
-    let mut archive = open_bounded(Cursor::new(archive_bytes), ArchiveLimits::CALIBRE_LIBRARY)?;
+fn extract_calibre_archive(archive_path: &Path, target_dir: &Path) -> Result<PathBuf, DomainError> {
+    let mut archive = open_bounded_file(archive_path, ArchiveLimits::CALIBRE_LIBRARY)?;
     extract_bounded(&mut archive, target_dir, ArchiveLimits::CALIBRE_LIBRARY)?;
     find_calibre_root(target_dir)
-        .ok_or_else(|| DomainError::NotFound("Archive does not contain metadata.db".into()))
+        .ok_or_else(|| DomainError::ValidationError("Archive does not contain metadata.db".into()))
+}
+
+fn starts_with_zip_header(path: &Path) -> Result<bool, DomainError> {
+    let mut header = [0u8; 4];
+    let file = std::fs::File::open(path).map_err(|e| {
+        DomainError::StorageError(format!("Cannot open uploaded file '{}': {e}", path.display()))
+    })?;
+    let read = file
+        .take(header.len() as u64)
+        .read(&mut header)
+        .map_err(|e| DomainError::StorageError(format!("Cannot read uploaded file header: {e}")))?;
+    Ok(read == header.len() && &header == ZIP_LOCAL_HEADER_MAGIC)
+}
+
+fn extract_if_archive(
+    uploaded_file: &Path,
+    declared_archive: bool,
+    extraction_dir: &Path,
+) -> Result<Option<PathBuf>, DomainError> {
+    if declared_archive || starts_with_zip_header(uploaded_file)? {
+        extract_calibre_archive(uploaded_file, extraction_dir).map(Some)
+    } else {
+        Ok(None)
+    }
 }
 
 async fn fingerprint_source(source: &Path) -> Result<FileFingerprint, DomainError> {
@@ -304,11 +330,41 @@ impl CalibreLibraryImporter for SqliteCalibreImporter {
             (candidate_db, library_path.to_path_buf())
         };
 
+        self.import_database(&db_path, &library_dir).await
+    }
+
+    async fn import_from_upload(
+        &self,
+        uploaded_file: &Path,
+        declared_archive: bool,
+    ) -> Result<CalibreImportReport, DomainError> {
+        let workspace = tempdir().map_err(|e| DomainError::StorageError(e.to_string()))?;
+        let extraction_dir = workspace.path().to_path_buf();
+        let uploaded = uploaded_file.to_path_buf();
+        let calibre_root = tokio::task::spawn_blocking(move || {
+            extract_if_archive(&uploaded, declared_archive, &extraction_dir)
+        })
+        .await
+        .map_err(|e| DomainError::StorageError(format!("Archive extraction task failed: {e}")))??;
+
+        match calibre_root {
+            Some(root) => self.import_from_path(&root).await,
+            None => self.import_database(uploaded_file, workspace.path()).await,
+        }
+    }
+}
+
+impl SqliteCalibreImporter {
+    async fn import_database(
+        &self,
+        db_path: &Path,
+        library_dir: &Path,
+    ) -> Result<CalibreImportReport, DomainError> {
         let pool = sqlx::sqlite::SqlitePoolOptions::new()
             .max_connections(1)
             .connect_with(
                 sqlx::sqlite::SqliteConnectOptions::new()
-                    .filename(&db_path)
+                    .filename(db_path)
                     .read_only(true),
             )
             .await
@@ -376,7 +432,7 @@ impl CalibreLibraryImporter for SqliteCalibreImporter {
                 description: comment_text.map(|c| html_to_plain_text(&c)).filter(|c| !c.is_empty()),
             };
 
-            match self.import_book(&pool, &library_dir, row).await {
+            match self.import_book(&pool, library_dir, row).await {
                 Ok(BookOutcome::Imported { author_name, files }) => {
                     report.books_imported += 1;
                     report.files_imported += files;
@@ -397,28 +453,5 @@ impl CalibreLibraryImporter for SqliteCalibreImporter {
 
         report.authors_imported = imported_authors.len();
         Ok(report)
-    }
-
-    async fn import_from_archive(&self, archive_bytes: &[u8]) -> Result<CalibreImportReport, DomainError> {
-        let temp = tempdir().map_err(|e| DomainError::StorageError(e.to_string()))?;
-        let extraction_dir = temp.path().to_path_buf();
-        let owned_bytes = archive_bytes.to_vec();
-        let calibre_root = tokio::task::spawn_blocking(move || {
-            extract_calibre_archive(owned_bytes, &extraction_dir)
-        })
-        .await
-        .map_err(|e| DomainError::StorageError(format!("Archive extraction task failed: {e}")))??;
-
-        self.import_from_path(&calibre_root).await
-    }
-
-    async fn import_from_db_file(&self, db_bytes: &[u8]) -> Result<CalibreImportReport, DomainError> {
-        let temp = tempdir().map_err(|e| DomainError::StorageError(e.to_string()))?;
-        let db_path = temp.path().join("metadata.db");
-        tokio::fs::write(&db_path, db_bytes)
-            .await
-            .map_err(|e| DomainError::StorageError(e.to_string()))?;
-
-        self.import_from_path(&db_path).await
     }
 }

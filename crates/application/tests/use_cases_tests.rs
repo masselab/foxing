@@ -1035,6 +1035,16 @@ async fn test_smtp_management_and_testing_lifecycle() {
 
 struct MockCalibreImporter {
     report_to_return: domain::CalibreImportReport,
+    uploads: Mutex<Vec<(std::path::PathBuf, bool)>>,
+}
+
+impl MockCalibreImporter {
+    fn returning(report_to_return: domain::CalibreImportReport) -> Self {
+        Self {
+            report_to_return,
+            uploads: Mutex::new(Vec::new()),
+        }
+    }
 }
 
 #[async_trait::async_trait]
@@ -1043,11 +1053,15 @@ impl domain::CalibreLibraryImporter for MockCalibreImporter {
         Ok(self.report_to_return.clone())
     }
 
-    async fn import_from_archive(&self, _archive_bytes: &[u8]) -> Result<domain::CalibreImportReport, DomainError> {
-        Ok(self.report_to_return.clone())
-    }
-
-    async fn import_from_db_file(&self, _db_bytes: &[u8]) -> Result<domain::CalibreImportReport, DomainError> {
+    async fn import_from_upload(
+        &self,
+        uploaded_file: &std::path::Path,
+        declared_archive: bool,
+    ) -> Result<domain::CalibreImportReport, DomainError> {
+        self.uploads
+            .lock()
+            .unwrap()
+            .push((uploaded_file.to_path_buf(), declared_archive));
         Ok(self.report_to_return.clone())
     }
 }
@@ -1070,10 +1084,8 @@ impl domain::ImportPathPolicy for DenyAllPaths {
 
 #[tokio::test]
 async fn test_import_from_path_is_refused_when_policy_rejects_the_path() {
-    let importer = Arc::new(MockCalibreImporter {
-        report_to_return: domain::CalibreImportReport::default(),
-    });
-    let use_case = ImportCalibreUseCase::new(importer, Arc::new(DenyAllPaths));
+    let importer = Arc::new(MockCalibreImporter::returning(domain::CalibreImportReport::default()));
+    let use_case = ImportCalibreUseCase::new(importer, Arc::new(DenyAllPaths), Arc::new(MockStorage::default()));
     let outcome = use_case.import_from_path(std::path::Path::new("/etc")).await;
     assert!(matches!(outcome, Err(DomainError::SecurityError(_))));
 }
@@ -1087,19 +1099,30 @@ async fn test_import_calibre_use_case() {
         books_skipped: 1,
         errors: vec!["Book skipped due to missing author".into()],
     };
-    let importer = Arc::new(MockCalibreImporter {
-        report_to_return: mock_report.clone(),
-    });
-    let use_case = ImportCalibreUseCase::new(importer, Arc::new(PassThroughPaths));
+    let importer = Arc::new(MockCalibreImporter::returning(mock_report.clone()));
+    let storage = Arc::new(MockStorage::default());
+    let use_case = ImportCalibreUseCase::new(importer.clone(), Arc::new(PassThroughPaths), storage.clone());
 
     let res_path = use_case.import_from_path(std::path::Path::new("/tmp/calibre")).await.unwrap();
     assert_eq!(res_path, mock_report);
 
-    let res_archive = use_case.import_from_archive(b"PK...").await.unwrap();
+    let archive_stream = stream::iter(vec![Ok::<Bytes, std::io::Error>(Bytes::from_static(b"PK..."))]).boxed();
+    let res_archive = use_case.import_from_upload("Library.ZIP", archive_stream).await.unwrap();
     assert_eq!(res_archive, mock_report);
 
-    let res_db = use_case.import_from_db_file(b"SQLite...").await.unwrap();
+    let db_stream = stream::iter(vec![Ok::<Bytes, std::io::Error>(Bytes::from_static(b"SQLite..."))]).boxed();
+    let res_db = use_case.import_from_upload("metadata.db", db_stream).await.unwrap();
     assert_eq!(res_db, mock_report);
+
+    let uploads = importer.uploads.lock().unwrap().clone();
+    assert_eq!(uploads.iter().map(|(_, archive)| *archive).collect::<Vec<_>>(), vec![true, false]);
+    assert!(uploads.iter().all(|(path, _)| path.starts_with("tmp")));
+    assert!(storage.files.lock().unwrap().is_empty(), "uploaded temp files must be removed");
+
+    let empty = use_case
+        .import_from_upload("metadata.db", stream::iter(Vec::<Result<Bytes, std::io::Error>>::new()).boxed())
+        .await;
+    assert!(matches!(empty, Err(DomainError::ValidationError(_))), "{empty:?}");
 }
 
 
