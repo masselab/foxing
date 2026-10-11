@@ -1,3 +1,4 @@
+use crate::extract::Checked;
 use crate::components::devices_page::DevicesPage;
 use crate::error::AppError;
 use crate::state::AppState;
@@ -26,7 +27,7 @@ pub async fn list_devices(
 
 pub async fn create_device_json(
     State(state): State<AppState>,
-    Json(payload): Json<CreateDeviceRequest>,
+    Checked(Json(payload)): Checked<Json<CreateDeviceRequest>>,
 ) -> Result<impl IntoResponse, AppError> {
     let kind = payload
         .kind
@@ -43,7 +44,7 @@ pub async fn create_device_json(
 
 pub async fn create_device_form(
     State(state): State<AppState>,
-    Form(payload): Form<CreateDeviceRequest>,
+    Checked(Form(payload)): Checked<Form<CreateDeviceRequest>>,
 ) -> Result<Redirect, AppError> {
     let kind = payload
         .kind
@@ -60,7 +61,7 @@ pub async fn create_device_form(
 
 pub async fn delete_device(
     State(state): State<AppState>,
-    Path(id): Path<Uuid>,
+    Checked(Path(id)): Checked<Path<Uuid>>,
 ) -> Result<impl IntoResponse, AppError> {
     let deleted = state.delete_device_use_case.execute(id).await?;
     if deleted {
@@ -72,7 +73,7 @@ pub async fn delete_device(
 
 pub async fn delete_device_form(
     State(state): State<AppState>,
-    Path(id): Path<Uuid>,
+    Checked(Path(id)): Checked<Path<Uuid>>,
 ) -> Result<Redirect, AppError> {
     state.delete_device_use_case.execute(id).await?;
     Ok(Redirect::to("/settings/devices"))

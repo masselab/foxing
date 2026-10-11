@@ -1,3 +1,4 @@
+use crate::extract::Checked;
 use crate::components::OpdsPortalPage;
 use crate::error::AppError;
 use crate::state::AppState;
@@ -66,7 +67,7 @@ pub struct OpdsRootQuery {
 pub async fn root_opds_catalog(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Query(query): Query<OpdsRootQuery>,
+    Checked(Query(query)): Checked<Query<OpdsRootQuery>>,
     lang: crate::i18n::Language,
 ) -> Result<Response, AppError> {
     let accept = headers
@@ -139,7 +140,7 @@ pub struct OpdsSearchQuery {
 
 pub async fn search_books_opds(
     State(state): State<AppState>,
-    Query(query): Query<OpdsSearchQuery>,
+    Checked(Query(query)): Checked<Query<OpdsSearchQuery>>,
 ) -> Result<Response, AppError> {
     let q = query.q.unwrap_or_default();
     let xml = state

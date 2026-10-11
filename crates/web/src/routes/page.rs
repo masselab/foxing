@@ -1,3 +1,4 @@
+use crate::extract::Checked;
 use crate::components::catalog_nav::{PagerState, CATALOG_PAGE_SIZE};
 use crate::components::{AppLayout, BookGrid, SettingsPage};
 use crate::error::AppError;
@@ -32,7 +33,7 @@ async fn catalog_page(state: &AppState, params: &SearchQuery) -> Result<(Vec<Boo
 
 pub async fn render_index_page(
     State(state): State<AppState>,
-    Query(params): Query<SearchQuery>,
+    Checked(Query(params)): Checked<Query<SearchQuery>>,
     lang: Language,
 ) -> Result<Html<String>, AppError> {
     let (books, pager) = catalog_page(&state, &params).await?;
@@ -52,7 +53,7 @@ pub async fn render_index_page(
 
 pub async fn render_catalog_fragment(
     State(state): State<AppState>,
-    Query(params): Query<SearchQuery>,
+    Checked(Query(params)): Checked<Query<SearchQuery>>,
     lang: Language,
 ) -> Result<Html<String>, AppError> {
     let (books, pager) = catalog_page(&state, &params).await?;
@@ -76,7 +77,7 @@ pub struct SettingsPageQuery {
 
 pub async fn render_settings_page(
     State(state): State<AppState>,
-    Query(query): Query<SettingsPageQuery>,
+    Checked(Query(query)): Checked<Query<SettingsPageQuery>>,
     lang: Language,
 ) -> Result<Html<String>, AppError> {
     let plugins = state.list_plugins_use_case.execute().await?;
@@ -91,7 +92,7 @@ pub async fn render_settings_page(
 
 pub async fn render_reader_page(
     State(state): State<AppState>,
-    axum::extract::Path(file_id): axum::extract::Path<uuid::Uuid>,
+    Checked(axum::extract::Path(file_id)): Checked<axum::extract::Path<uuid::Uuid>>,
     lang: Language,
 ) -> Result<Html<String>, AppError> {
     let book_file = state

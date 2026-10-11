@@ -62,3 +62,68 @@ async fn duplicate_username_is_a_conflict() {
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(error_of(&body), "Username already taken");
 }
+
+fn assert_json_error(status: StatusCode, content_type: &str, body: &str, expected: StatusCode) {
+    assert_eq!(status, expected, "{body}");
+    assert!(content_type.starts_with("application/json"), "{content_type}: {body}");
+    assert!(!error_of(body).is_empty());
+}
+
+#[tokio::test]
+async fn framework_rejections_use_the_json_error_shape_and_400() {
+    let app = TestApp::new().await;
+
+    let (status, content_type, body) = send(&app, json_post("/api/auth/login", "{bad")).await;
+    assert_json_error(status, &content_type, &body, StatusCode::BAD_REQUEST);
+
+    let (status, content_type, body) = send(&app, json_post("/api/auth/login", r#"{"username":"a"}"#)).await;
+    assert_json_error(status, &content_type, &body, StatusCode::BAD_REQUEST);
+
+    let (status, content_type, body) = send(
+        &app,
+        json_post("/api/auth/register", r#"{"username":"someone","password":"long-enough","role":"god"}"#),
+    )
+    .await;
+    assert_json_error(status, &content_type, &body, StatusCode::BAD_REQUEST);
+
+    let wrong_type = Request::builder()
+        .method("POST")
+        .uri("/api/auth/login")
+        .header(header::CONTENT_TYPE, "text/plain")
+        .body(Body::from("username=a"))
+        .unwrap();
+    let (status, content_type, body) = send(&app, wrong_type).await;
+    assert_json_error(status, &content_type, &body, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+
+    let bad_query = Request::builder().uri("/api/books?page=abc").body(Body::empty()).unwrap();
+    let (status, content_type, body) = send(&app, bad_query).await;
+    assert_json_error(status, &content_type, &body, StatusCode::BAD_REQUEST);
+
+    let bad_uuid = Request::builder()
+        .method("PATCH")
+        .uri("/api/books/zzz")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(r#"{"title":"t","author_name":"a"}"#))
+        .unwrap();
+    let (status, content_type, body) = send(&app, bad_uuid).await;
+    assert_json_error(status, &content_type, &body, StatusCode::BAD_REQUEST);
+
+    let no_boundary = Request::builder()
+        .method("POST")
+        .uri("/api/books/upload")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::ACCEPT, "application/json")
+        .body(Body::from("{}"))
+        .unwrap();
+    let (status, content_type, body) = send(&app, no_boundary).await;
+    assert_json_error(status, &content_type, &body, StatusCode::BAD_REQUEST);
+
+    let bad_form = Request::builder()
+        .method("POST")
+        .uri("/api/devices/form")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from("email=x%40y.co"))
+        .unwrap();
+    let (status, content_type, body) = send(&app, bad_form).await;
+    assert_json_error(status, &content_type, &body, StatusCode::BAD_REQUEST);
+}
