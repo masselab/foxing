@@ -154,3 +154,19 @@ async fn auth_menu_server_render_stays_signed_out_without_a_session() {
     let label_start = page.find("id=\"auth-btn-label\"").expect("auth label rendered");
     assert!(!page[label_start..label_start + 80].contains(TEST_ADMIN_USERNAME));
 }
+
+#[tokio::test]
+async fn device_without_a_kind_is_rejected_instead_of_saved_as_generic() {
+    let app = TestApp::new().await;
+    let (status, content_type, body) = send(
+        &app,
+        json_post("/api/devices", r#"{"name":"No Kind","email":"nokind@reader.com"}"#),
+    )
+    .await;
+    assert_json_error(status, &content_type, &body, StatusCode::BAD_REQUEST);
+    assert!(error_of(&body).contains("kind"), "{body}");
+    assert!(app.state.list_devices_use_case.execute().await.unwrap().is_empty());
+
+    let (_, _, page) = send(&app, Request::builder().uri("/settings/devices").body(Body::empty()).unwrap()).await;
+    assert!(page.contains("<select id=\"dev-kind\" name=\"kind\""), "the browser form must always send a kind");
+}

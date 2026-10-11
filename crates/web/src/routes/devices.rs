@@ -23,7 +23,7 @@ use uuid::Uuid;
 pub struct CreateDeviceRequest {
     pub name: String,
     pub email: String,
-    pub kind: Option<String>,
+    pub kind: String,
 }
 
 pub async fn list_devices(
@@ -59,7 +59,7 @@ pub async fn create_device_form(
     let draft = DeviceDraft {
         name: payload.name.clone(),
         email: payload.email.clone(),
-        kind: payload.kind.clone().unwrap_or_default(),
+        kind: payload.kind.clone(),
     };
     match create_device(&state, payload).await {
         Ok(_) => Ok(Redirect::to("/settings/devices").into_response()),
@@ -75,12 +75,7 @@ pub async fn create_device_form(
 }
 
 async fn create_device(state: &AppState, payload: CreateDeviceRequest) -> Result<Device, DomainError> {
-    let kind = payload
-        .kind
-        .as_deref()
-        .map(DeviceKind::parse)
-        .transpose()?
-        .unwrap_or(DeviceKind::Generic);
+    let kind = DeviceKind::parse(&payload.kind)?;
     state
         .create_device_use_case
         .execute(payload.name, payload.email, kind)
