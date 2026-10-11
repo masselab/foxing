@@ -197,6 +197,13 @@ impl Language {
         }
     }
 
+    pub fn login_busy(&self) -> &'static str {
+        match self {
+            Self::Fr => "Le serveur est très sollicité. Réessayez dans quelques secondes.",
+            Self::En => "The server is busy. Try again in a few seconds.",
+        }
+    }
+
     pub fn login_too_many_attempts(&self, retry_after_minutes: u64) -> String {
         match self {
             Self::Fr => format!(

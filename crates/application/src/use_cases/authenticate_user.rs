@@ -37,21 +37,32 @@ impl AuthenticateUserUseCase {
             ));
         }
         self.attempts.begin_attempt(trimmed_username, Utc::now())?;
-        let user = self.verify(trimmed_username, password).await?;
-        self.attempts.record_success(trimmed_username)?;
-        Ok(user)
+        match self.verify(trimmed_username, password).await {
+            Ok(user) => {
+                self.attempts.record_success(trimmed_username)?;
+                Ok(user)
+            }
+            Err(busy @ DomainError::ServiceBusy { .. }) => {
+                self.attempts.forgive_attempt(trimmed_username)?;
+                Err(busy)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     async fn verify(&self, trimmed_username: &str, password: &str) -> Result<User, DomainError> {
-
         let Some(mut user) = self.user_repo.get_by_username(trimmed_username).await? else {
-            self.password_hasher.verify_against_decoy(password).await;
+            self.password_hasher.verify_against_decoy(password).await?;
             return Err(DomainError::AuthenticationError(
                 "Invalid username or password".to_string(),
             ));
         };
 
-        match self.password_hasher.verify_password(password, &user.password_hash).await {
+        match self
+            .password_hasher
+            .verify_password(password, &user.password_hash)
+            .await?
+        {
             PasswordVerification::Invalid => Err(DomainError::AuthenticationError(
                 "Invalid username or password".to_string(),
             )),

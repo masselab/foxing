@@ -22,10 +22,10 @@ async fn test_argon2id_hash_is_phc_encoded_and_verifies() {
     let hashed = hasher.hash_password("MySecurePass#2026").await.unwrap();
 
     assert!(hashed.starts_with("$argon2id$"));
-    assert_eq!(hasher.verify_password("MySecurePass#2026", &hashed).await, PasswordVerification::Valid);
-    assert_eq!(hasher.verify_password("WrongPassword", &hashed).await, PasswordVerification::Invalid);
-    assert_eq!(hasher.verify_password("mysecurepass#2026", &hashed).await, PasswordVerification::Invalid);
-    assert_eq!(hasher.verify_password("DirectPass", "invalid_format").await, PasswordVerification::Invalid);
+    assert_eq!(hasher.verify_password("MySecurePass#2026", &hashed).await.unwrap(), PasswordVerification::Valid);
+    assert_eq!(hasher.verify_password("WrongPassword", &hashed).await.unwrap(), PasswordVerification::Invalid);
+    assert_eq!(hasher.verify_password("mysecurepass#2026", &hashed).await.unwrap(), PasswordVerification::Invalid);
+    assert_eq!(hasher.verify_password("DirectPass", "invalid_format").await.unwrap(), PasswordVerification::Invalid);
 }
 
 #[tokio::test]
@@ -33,8 +33,8 @@ async fn test_legacy_sha256_hash_verifies_and_requests_rehash() {
     let hasher = Argon2PasswordHasher::new();
     let legacy = legacy_sha256_hash("0123456789abcdef", "OldSecret#1");
 
-    assert_eq!(hasher.verify_password("OldSecret#1", &legacy).await, PasswordVerification::ValidNeedsRehash);
-    assert_eq!(hasher.verify_password("OldSecret#2", &legacy).await, PasswordVerification::Invalid);
+    assert_eq!(hasher.verify_password("OldSecret#1", &legacy).await.unwrap(), PasswordVerification::ValidNeedsRehash);
+    assert_eq!(hasher.verify_password("OldSecret#2", &legacy).await.unwrap(), PasswordVerification::Invalid);
 }
 
 #[test]
@@ -138,4 +138,35 @@ async fn argon2_work_is_handed_off_instead_of_running_on_the_async_worker() {
     assert!(hasher.hash_password("Offloaded#1").now_or_never().is_none());
     assert!(hasher.verify_password("Offloaded#1", &stored).now_or_never().is_none());
     assert!(hasher.verify_against_decoy("Offloaded#1").now_or_never().is_none());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn saturated_hashing_queue_answers_busy_within_its_timeout() {
+    let queue_timeout = std::time::Duration::from_millis(100);
+    let hasher = Argon2PasswordHasher::with_limits(1, queue_timeout);
+    let stored = Argon2PasswordHasher::new().hash_password("Queued#1").await.unwrap();
+    let flood: Vec<_> = (0..8)
+        .map(|_| {
+            let hasher = hasher.clone();
+            tokio::spawn(async move { hasher.verify_against_decoy("flooding").await })
+        })
+        .collect();
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+
+    let started = std::time::Instant::now();
+    let outcome = hasher.verify_password("Queued#1", &stored).await;
+    let waited = started.elapsed();
+
+    assert!(
+        matches!(outcome, Err(domain::DomainError::ServiceBusy { retry_after_seconds: 1 })),
+        "{outcome:?}"
+    );
+    assert!(waited < queue_timeout * 5, "{waited:?}");
+    let mut busy_flood = 0;
+    for task in flood {
+        if matches!(task.await.unwrap(), Err(domain::DomainError::ServiceBusy { .. })) {
+            busy_flood += 1;
+        }
+    }
+    assert!(busy_flood > 0);
 }
