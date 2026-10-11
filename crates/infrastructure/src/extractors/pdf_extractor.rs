@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use domain::{BookFormat, DomainError, ExtractedMetadata, FormatExtractor};
+use std::io::Read;
 use std::path::Path;
 use uuid::Uuid;
 
@@ -15,13 +16,6 @@ impl Default for PdfExtractor {
     fn default() -> Self {
         Self::new()
     }
-}
-
-fn find_subsequence(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    if needle.is_empty() || haystack.len() < needle.len() {
-        return None;
-    }
-    haystack.windows(needle.len()).position(|window| window == needle)
 }
 
 fn is_pdf_whitespace(b: u8) -> bool {
@@ -147,29 +141,6 @@ fn parse_pdf_string(slice: &[u8]) -> Option<(String, usize)> {
     }
 }
 
-fn extract_pdf_info_entry(bytes: &[u8], key: &[u8]) -> Option<String> {
-    let mut search_from = 0;
-    let mut last_found = None;
-    while let Some(pos) = find_subsequence(&bytes[search_from..], key) {
-        let actual_pos = search_from + pos;
-        let after_key_pos = actual_pos + key.len();
-        if after_key_pos < bytes.len() {
-            let next_byte = bytes[after_key_pos];
-            if is_pdf_delimiter_or_whitespace(next_byte) {
-                if let Some((val, advance)) = parse_pdf_string(&bytes[after_key_pos..]) {
-                    if !val.trim().is_empty() {
-                        last_found = Some(val);
-                    }
-                    search_from = after_key_pos + advance;
-                    continue;
-                }
-            }
-        }
-        search_from = actual_pos + 1;
-    }
-    last_found
-}
-
 fn decode_xml_entities(input: &str) -> String {
     input
         .replace("&amp;", "&")
@@ -179,13 +150,7 @@ fn decode_xml_entities(input: &str) -> String {
         .replace("&apos;", "'")
 }
 
-fn extract_xmp_field(xml: &str, field_name: &str) -> Option<String> {
-    let search_tag = format!("<dc:{field_name}");
-    let start_idx = xml.find(&search_tag)?;
-    let close_tag = format!("</dc:{field_name}>");
-    let end_idx = xml[start_idx..].find(&close_tag)?;
-    let block = &xml[start_idx..start_idx + end_idx + close_tag.len()];
-
+fn xmp_block_value(block: &str, close_tag_len: usize) -> Option<String> {
     if let Some(li_pos) = block.find("<rdf:li") {
         let after_li = &block[li_pos..];
         if let Some(gt_pos) = after_li.find('>') {
@@ -201,7 +166,7 @@ fn extract_xmp_field(xml: &str, field_name: &str) -> Option<String> {
     }
 
     if let Some(gt_pos) = block.find('>') {
-        let inner = &block[gt_pos + 1..block.len() - close_tag.len()];
+        let inner = &block[gt_pos + 1..block.len() - close_tag_len];
         let decoded = decode_xml_entities(inner.trim());
         if !decoded.is_empty() && !decoded.contains('<') {
             return Some(decoded);
@@ -211,12 +176,186 @@ fn extract_xmp_field(xml: &str, field_name: &str) -> Option<String> {
     None
 }
 
-fn extract_xmp_metadata(bytes: &[u8]) -> (Option<String>, Option<String>, Option<String>) {
-    let text = String::from_utf8_lossy(bytes);
-    let title = extract_xmp_field(&text, "title");
-    let author = extract_xmp_field(&text, "creator");
-    let description = extract_xmp_field(&text, "description");
-    (title, author, description)
+pub const PDF_SCAN_STRIDE_BYTES: usize = 4 * 1024 * 1024;
+pub const PDF_SCAN_LOOKAHEAD_BYTES: usize = 1024 * 1024;
+pub const PDF_SCAN_BUFFER_BYTES: usize = PDF_SCAN_STRIDE_BYTES + PDF_SCAN_LOOKAHEAD_BYTES;
+const PDF_HEADER_SEARCH_BYTES: usize = 1024;
+
+struct ScanWindow<'a> {
+    bytes: &'a [u8],
+    absolute_start: u64,
+    match_limit: usize,
+}
+
+impl ScanWindow<'_> {
+    fn local_offset(&self, absolute: u64) -> usize {
+        absolute.saturating_sub(self.absolute_start) as usize
+    }
+
+    fn absolute_offset(&self, local: usize) -> u64 {
+        self.absolute_start + local as u64
+    }
+
+    fn next_match(&self, needle: &[u8], from: usize) -> Option<usize> {
+        let found = from + memchr::memmem::find(self.bytes.get(from..)?, needle)?;
+        (found < self.match_limit).then_some(found)
+    }
+}
+
+struct InfoEntryScan {
+    key: &'static [u8],
+    resume_at: u64,
+    last_value: Option<String>,
+}
+
+impl InfoEntryScan {
+    fn new(key: &'static [u8]) -> Self {
+        Self {
+            key,
+            resume_at: 0,
+            last_value: None,
+        }
+    }
+
+    fn scan(&mut self, window: &ScanWindow<'_>) {
+        let mut from = window.local_offset(self.resume_at);
+        while let Some(found) = window.next_match(self.key, from) {
+            from = found + 1;
+            let after_key = found + self.key.len();
+            let Some(&next_byte) = window.bytes.get(after_key) else {
+                continue;
+            };
+            if !is_pdf_delimiter_or_whitespace(next_byte) {
+                continue;
+            }
+            if let Some((value, advance)) = parse_pdf_string(&window.bytes[after_key..]) {
+                if !value.trim().is_empty() {
+                    self.last_value = Some(value);
+                }
+                from = after_key + advance;
+            }
+        }
+        self.resume_at = window.absolute_offset(from.max(window.match_limit));
+    }
+}
+
+struct XmpFieldScan {
+    open_tag: Vec<u8>,
+    close_tag: Vec<u8>,
+    resume_at: u64,
+    outcome: Option<Option<String>>,
+}
+
+impl XmpFieldScan {
+    fn new(field_name: &str) -> Self {
+        Self {
+            open_tag: format!("<dc:{field_name}").into_bytes(),
+            close_tag: format!("</dc:{field_name}>").into_bytes(),
+            resume_at: 0,
+            outcome: None,
+        }
+    }
+
+    fn scan(&mut self, window: &ScanWindow<'_>) {
+        if self.outcome.is_some() {
+            return;
+        }
+        let from = window.local_offset(self.resume_at);
+        let Some(found) = window.next_match(&self.open_tag, from) else {
+            self.resume_at = window.absolute_offset(from.max(window.match_limit));
+            return;
+        };
+        let tail = &window.bytes[found..];
+        let value = memchr::memmem::find(tail, &self.close_tag).and_then(|close| {
+            let block = String::from_utf8_lossy(&tail[..close + self.close_tag.len()]);
+            xmp_block_value(&block, self.close_tag.len())
+        });
+        self.outcome = Some(value);
+    }
+
+    fn into_value(self) -> Option<String> {
+        self.outcome.flatten()
+    }
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct EmbeddedPdfMetadata {
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub description: Option<String>,
+}
+
+fn fill_window(reader: &mut impl Read, window: &mut Vec<u8>) -> std::io::Result<bool> {
+    let mut filled = window.len();
+    window.resize(PDF_SCAN_BUFFER_BYTES, 0);
+    while filled < PDF_SCAN_BUFFER_BYTES {
+        match reader.read(&mut window[filled..]) {
+            Ok(0) => {
+                window.truncate(filled);
+                return Ok(true);
+            }
+            Ok(read) => filled += read,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(error) => {
+                window.truncate(filled);
+                return Err(error);
+            }
+        }
+    }
+    Ok(false)
+}
+
+fn has_pdf_header(first_window: &[u8]) -> bool {
+    first_window[..PDF_HEADER_SEARCH_BYTES.min(first_window.len())]
+        .windows(5)
+        .any(|w| w == b"%PDF-")
+}
+
+#[derive(Debug)]
+pub enum PdfScanError {
+    MissingHeader,
+    Read(std::io::Error),
+}
+
+pub fn scan_pdf_metadata(mut reader: impl Read) -> Result<EmbeddedPdfMetadata, PdfScanError> {
+    let mut info_entries = [
+        InfoEntryScan::new(b"/Title"),
+        InfoEntryScan::new(b"/Author"),
+        InfoEntryScan::new(b"/Subject"),
+    ];
+    let mut xmp_fields = [
+        XmpFieldScan::new("title"),
+        XmpFieldScan::new("creator"),
+        XmpFieldScan::new("description"),
+    ];
+    let mut window = Vec::with_capacity(PDF_SCAN_BUFFER_BYTES);
+    let mut absolute_start = 0u64;
+    loop {
+        let reached_end = fill_window(&mut reader, &mut window).map_err(PdfScanError::Read)?;
+        if absolute_start == 0 && !has_pdf_header(&window) {
+            return Err(PdfScanError::MissingHeader);
+        }
+        let match_limit = if reached_end { window.len() } else { PDF_SCAN_STRIDE_BYTES };
+        let view = ScanWindow {
+            bytes: &window,
+            absolute_start,
+            match_limit,
+        };
+        info_entries.iter_mut().for_each(|entry| entry.scan(&view));
+        xmp_fields.iter_mut().for_each(|field| field.scan(&view));
+        if reached_end {
+            break;
+        }
+        window.drain(..PDF_SCAN_STRIDE_BYTES);
+        absolute_start += PDF_SCAN_STRIDE_BYTES as u64;
+    }
+    let [title, author, subject] = info_entries.map(|entry| entry.last_value);
+    let [xmp_title, xmp_creator, xmp_description] = xmp_fields.map(XmpFieldScan::into_value);
+    Ok(EmbeddedPdfMetadata {
+        title: title.or(xmp_title),
+        author: author.or(xmp_creator),
+        description: subject.or(xmp_description),
+    })
 }
 
 fn parse_filename_metadata(file_path: &Path) -> (Option<String>, Option<String>) {
@@ -261,37 +400,33 @@ impl FormatExtractor for PdfExtractor {
 }
 
 fn extract_pdf_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainError> {
-    let bytes = std::fs::read(file_path).map_err(|e| {
+    let read_failed = |e: std::io::Error| {
         DomainError::ExtractionError(format!(
             "Failed to read PDF file '{}': {e}",
             file_path.display()
         ))
-    })?;
-
-    if bytes.len() < 5 || !bytes[..1024.min(bytes.len())].windows(5).any(|w| w == b"%PDF-") {
-        return Err(DomainError::ExtractionError(format!(
+    };
+    let file = std::fs::File::open(file_path).map_err(read_failed)?;
+    let embedded = scan_pdf_metadata(file).map_err(|error| match error {
+        PdfScanError::Read(e) => read_failed(e),
+        PdfScanError::MissingHeader => DomainError::ExtractionError(format!(
             "File '{}' is not a valid PDF: missing '%PDF-' header",
             file_path.display()
-        )));
-    }
-
-    let (xmp_title, xmp_author, xmp_desc) = extract_xmp_metadata(&bytes);
-    let pdf_title = extract_pdf_info_entry(&bytes, b"/Title".as_slice());
-    let pdf_author = extract_pdf_info_entry(&bytes, b"/Author".as_slice());
-    let pdf_desc = extract_pdf_info_entry(&bytes, b"/Subject".as_slice());
+        )),
+    })?;
     let (fn_author, fn_title) = parse_filename_metadata(file_path);
 
-    let title = pdf_title
-        .or(xmp_title)
+    let title = embedded
+        .title
         .or(fn_title)
         .filter(|s| !s.trim().is_empty());
 
-    let author = pdf_author
-        .or(xmp_author)
+    let author = embedded
+        .author
         .or(fn_author)
         .filter(|s| !s.trim().is_empty());
 
-    let description = pdf_desc.or(xmp_desc).filter(|s| !s.trim().is_empty());
+    let description = embedded.description.filter(|s| !s.trim().is_empty());
 
     match (title, author) {
         (Some(title), Some(author)) => Ok(ExtractedMetadata {

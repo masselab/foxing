@@ -1273,6 +1273,7 @@ dependencies = [
  "hmac",
  "html-escape",
  "lettre",
+ "memchr",
  "rand",
  "serde",
  "serde_json",

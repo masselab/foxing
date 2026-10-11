@@ -1,5 +1,11 @@
+mod synthetic_pdf;
+
 use domain::{BookFormat, DomainError, FormatExtractor};
+use infrastructure::extractors::pdf_extractor::{
+    scan_pdf_metadata, EmbeddedPdfMetadata, PDF_SCAN_BUFFER_BYTES, PDF_SCAN_STRIDE_BYTES,
+};
 use infrastructure::extractors::PdfExtractor;
+use synthetic_pdf::{Part, SyntheticPdf};
 use tempfile::tempdir;
 use uuid::Uuid;
 
@@ -137,4 +143,71 @@ async fn test_pdf_extractor_missing_metadata_and_invalid_filename_fails() {
         }
         other => panic!("Expected ExtractionError, got {other:?}"),
     }
+}
+
+const HEADER: &[u8] = b"%PDF-1.6\n";
+
+fn scan_with_marker_at(offset: u64, marker: &[u8], trailing_filler: u64) -> (EmbeddedPdfMetadata, SyntheticPdf) {
+    let mut source = SyntheticPdf::new(vec![
+        Part::Bytes(HEADER.to_vec()),
+        Part::Filler(offset - HEADER.len() as u64),
+        Part::Bytes(marker.to_vec()),
+        Part::Filler(trailing_filler),
+    ]);
+    let metadata = scan_pdf_metadata(&mut source).expect("scan synthetic pdf");
+    (metadata, source)
+}
+
+#[test]
+fn info_key_split_across_scan_windows_is_found() {
+    let stride = PDF_SCAN_STRIDE_BYTES as u64;
+    for key_start in [stride - 4, stride - 1, stride, 2 * stride - 3] {
+        let (metadata, source) = scan_with_marker_at(
+            key_start,
+            b"/Title (Straddling Title) /Author (Straddling Author)",
+            stride,
+        );
+        assert_eq!(metadata.title.as_deref(), Some("Straddling Title"), "key at {key_start}");
+        assert_eq!(metadata.author.as_deref(), Some("Straddling Author"), "key at {key_start}");
+        assert!(source.largest_read_request <= PDF_SCAN_BUFFER_BYTES);
+        assert_eq!(source.bytes_served, source.total_len());
+    }
+}
+
+#[test]
+fn info_value_split_across_scan_windows_is_read_whole() {
+    let stride = PDF_SCAN_STRIDE_BYTES as u64;
+    let marker = b"/Subject <FEFF0053007000610063006500200053007500620074006900740075006C0065>";
+    let (metadata, _) = scan_with_marker_at(stride - 20, marker, 64);
+    assert_eq!(metadata.description.as_deref(), Some("Space Subtitule"));
+}
+
+#[test]
+fn xmp_open_tag_split_across_scan_windows_is_found() {
+    let stride = PDF_SCAN_STRIDE_BYTES as u64;
+    let marker = b"<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Packet Title</rdf:li></rdf:Alt></dc:title><dc:creator>Packet Creator</dc:creator>";
+    let (metadata, _) = scan_with_marker_at(stride - 5, marker, stride / 2);
+    assert_eq!(metadata.title.as_deref(), Some("Packet Title"));
+    assert_eq!(metadata.author.as_deref(), Some("Packet Creator"));
+}
+
+#[test]
+fn later_info_entries_win_and_a_key_inside_its_own_value_is_skipped() {
+    let stride = PDF_SCAN_STRIDE_BYTES as u64;
+    let mut source = SyntheticPdf::new(vec![
+        Part::Bytes(HEADER.to_vec()),
+        Part::Bytes(b"<< /Title (First Title) /Author (First Author) >>".to_vec()),
+        Part::Filler(2 * stride),
+        Part::Bytes(b"<< /Title (Revised /Title (Nested)) >>".to_vec()),
+        Part::Filler(stride / 3),
+    ]);
+    let metadata = scan_pdf_metadata(&mut source).expect("scan synthetic pdf");
+    assert_eq!(metadata.title.as_deref(), Some("Revised /Title (Nested)"));
+    assert_eq!(metadata.author.as_deref(), Some("First Author"));
+}
+
+#[test]
+fn pdf_header_after_the_first_kilobyte_is_rejected() {
+    let mut source = SyntheticPdf::new(vec![Part::Filler(2048), Part::Bytes(HEADER.to_vec())]);
+    assert!(scan_pdf_metadata(&mut source).is_err());
 }
