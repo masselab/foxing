@@ -49,7 +49,7 @@ fn test_leptos_app_layout_ssr_rendering() {
     assert!(APP_CSS.contains(":focus-visible"));
     assert!(APP_CSS.contains("@media (prefers-reduced-motion: reduce)"));
     assert!(APP_CSS.contains("@media (max-width: 640px)"));
-    assert!(APP_CSS.contains("grid-template-columns: repeat(5, 1fr)"));
+    assert!(APP_CSS.contains("min-width: 0;"));
     assert!(APP_CSS.contains("flex-wrap: wrap;"));
     assert!(!APP_CSS.contains("color: #000;"));
 }
