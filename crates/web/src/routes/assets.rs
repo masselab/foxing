@@ -1,4 +1,4 @@
-use crate::assets::{APP_CSS, THEME_INIT_JS};
+use crate::assets::{APP_CSS, FAVICON_SVG, THEME_INIT_JS};
 use crate::state::AppState;
 use axum::extract::{Path, State};
 use axum::http::header::{
@@ -26,6 +26,16 @@ pub async fn serve_theme_init() -> impl IntoResponse {
             (CACHE_CONTROL, "public, max-age=3600"),
         ],
         THEME_INIT_JS,
+    )
+}
+
+pub async fn serve_favicon() -> impl IntoResponse {
+    (
+        [
+            (CONTENT_TYPE, "image/svg+xml"),
+            (CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        FAVICON_SVG,
     )
 }
 

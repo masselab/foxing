@@ -9,6 +9,7 @@ use support::{minimal_epub, upload_epub, TestApp};
 use tower::ServiceExt;
 use web::assets::APP_CSS;
 
+const FAVICON_LINK: &str = "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.ico\"";
 const STYLESHEET_LINK: &str = "<link rel=\"stylesheet\" href=\"/assets/app.css\"";
 const TOKEN_DECLARATION: &str = "--md-sys-color-surface-container-highest:";
 const DESKTOP_GRID_COLUMNS: &str = "grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));";
@@ -84,6 +85,7 @@ async fn every_page_links_the_shared_stylesheet_without_duplicating_tokens() {
         assert!(!html.contains("#38bdf8"), "{uri} keeps the drifted accent");
         assert!(!html.contains("#0284c7"), "{uri} keeps the drifted accent");
         assert!(!html.contains("<style"), "{uri} still embeds a page stylesheet");
+        assert!(html.contains(FAVICON_LINK), "{uri} does not link the favicon");
     }
 
     let (status, _, login_html) = fetch(&app.anonymous_router, "/login").await;
@@ -91,6 +93,7 @@ async fn every_page_links_the_shared_stylesheet_without_duplicating_tokens() {
     assert!(login_html.contains(STYLESHEET_LINK));
     assert!(!login_html.contains(TOKEN_DECLARATION));
     assert!(!login_html.contains("<style"));
+    assert!(login_html.contains(FAVICON_LINK));
 }
 
 #[test]
@@ -292,4 +295,13 @@ fn markup_carries_no_inline_styles_or_colour_literals() {
         });
         assert!(!hex_literal, "{name} hard-codes a hex colour");
     }
+}
+
+#[tokio::test]
+async fn favicon_is_a_public_svg() {
+    let app = TestApp::new().await;
+    let (status, headers, body) = fetch(&app.anonymous_router, "/favicon.ico").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers.get(CONTENT_TYPE).unwrap(), "image/svg+xml");
+    assert!(body.starts_with("<svg"));
 }

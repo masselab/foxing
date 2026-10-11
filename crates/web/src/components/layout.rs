@@ -1,4 +1,4 @@
-use crate::assets::{APP_CSS_PATH, ISLANDS_BOOT_PATH, THEME_INIT_PATH};
+use crate::assets::{APP_CSS_PATH, FAVICON_PATH, ISLANDS_BOOT_PATH, THEME_INIT_PATH};
 use crate::components::book_grid::BookGrid;
 use crate::components::catalog_nav::{catalog_url, PagerState};
 use crate::i18n::Language;
@@ -88,6 +88,7 @@ pub fn AppLayout(
                 <title>{page_title}</title>
                 <script src=THEME_INIT_PATH></script>
                 <link rel="stylesheet" href=APP_CSS_PATH />
+                <link rel="icon" type="image/svg+xml" href=FAVICON_PATH />
                 <script type="module" src=ISLANDS_BOOT_PATH></script>
             </head>
             <body>

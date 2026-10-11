@@ -1,4 +1,4 @@
-use crate::assets::{APP_CSS_PATH, ISLANDS_BOOT_PATH, THEME_INIT_PATH};
+use crate::assets::{APP_CSS_PATH, FAVICON_PATH, ISLANDS_BOOT_PATH, THEME_INIT_PATH};
 use crate::i18n::Language;
 use islands::{KindleAddress, OpdsFeedUrl};
 use domain::BookSummary;
@@ -55,6 +55,7 @@ pub fn OpdsPortalPage(
                 <script src=THEME_INIT_PATH></script>
                 <script type="module" src=ISLANDS_BOOT_PATH></script>
                 <link rel="stylesheet" href=APP_CSS_PATH />
+                <link rel="icon" type="image/svg+xml" href=FAVICON_PATH />
             </head>
             <body class="portal-page">
                 <div class="container">
