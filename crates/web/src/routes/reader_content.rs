@@ -1,13 +1,14 @@
 use crate::extract::Checked;
 use crate::error::AppError;
+use crate::routes::file_response::{content_range, parse_range, unsatisfiable_range, RangeRequest};
 use crate::security::percent_encode_path;
 use crate::state::AppState;
 use axum::extract::{Path, Query, State};
 use axum::http::header::{
-    ACCESS_CONTROL_ALLOW_ORIGIN, CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE,
-    REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS,
+    ACCEPT_RANGES, ACCESS_CONTROL_ALLOW_ORIGIN, CACHE_CONTROL, CONTENT_RANGE,
+    CONTENT_SECURITY_POLICY, CONTENT_TYPE, RANGE, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS,
 };
-use axum::http::{HeaderMap, HeaderValue};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
 use chrono::Utc;
 use domain::{DomainError, MessageSigner};
@@ -206,26 +207,48 @@ pub fn isolation_headers(
     Ok(headers)
 }
 
-async fn isolated_resource(
-    state: &AppState,
+struct ResourceRequest<'a> {
     file_id: Uuid,
-    resource_path: &str,
+    resource_path: &'a str,
     prefs: ReaderPrefs,
     allow_anonymous_fetch: bool,
-) -> Result<Response, AppError> {
+    request_headers: &'a HeaderMap,
+}
+
+async fn isolated_resource(state: &AppState, request: ResourceRequest<'_>) -> Result<Response, AppError> {
     let (bytes, mime) = state
         .get_book_resource_use_case
-        .execute(file_id, resource_path)
+        .execute(request.file_id, request.resource_path)
         .await?;
-    let body = if is_html_mime(&mime) {
+    let mut headers = isolation_headers(&mime, request.allow_anonymous_fetch)?;
+    if is_html_mime(&mime) {
         let text = String::from_utf8(bytes).map_err(|_| {
-            DomainError::ExtractionError(format!("Resource '{resource_path}' is not valid UTF-8"))
+            DomainError::ExtractionError(format!(
+                "Resource '{}' is not valid UTF-8",
+                request.resource_path
+            ))
         })?;
-        render_isolated_chapter(&text, prefs).into_bytes()
-    } else {
-        bytes
-    };
-    Ok((isolation_headers(&mime, allow_anonymous_fetch)?, body).into_response())
+        let body = render_isolated_chapter(&text, request.prefs).into_bytes();
+        return Ok((headers, body).into_response());
+    }
+    headers.insert(ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    let range_header = request
+        .request_headers
+        .get(RANGE)
+        .and_then(|value| value.to_str().ok());
+    let total = bytes.len() as u64;
+    match parse_range(range_header, total) {
+        RangeRequest::Full => Ok((headers, bytes).into_response()),
+        RangeRequest::Partial {
+            start,
+            end_inclusive,
+        } => {
+            headers.insert(CONTENT_RANGE, content_range(start, end_inclusive, total)?);
+            let slice = bytes[start as usize..=end_inclusive as usize].to_vec();
+            Ok((StatusCode::PARTIAL_CONTENT, headers, slice).into_response())
+        }
+        RangeRequest::Unsatisfiable => unsatisfiable_range(total),
+    }
 }
 
 #[derive(Deserialize, Default)]
@@ -269,22 +292,37 @@ pub async fn redirect_to_chapter(
 pub async fn serve_granted_content(
     State(state): State<AppState>,
     Checked(Path((grant, prefs, resource_path))): Checked<Path<(String, String, String)>>,
+    request_headers: HeaderMap,
 ) -> Result<Response, AppError> {
     let file_id = verify_grant(state.reader_grant_signer.as_ref(), &grant, Utc::now().timestamp())?;
     let prefs = ReaderPrefs::parse_segment(&prefs)?;
-    isolated_resource(&state, file_id, &resource_path, prefs, true).await
+    isolated_resource(
+        &state,
+        ResourceRequest {
+            file_id,
+            resource_path: &resource_path,
+            prefs,
+            allow_anonymous_fetch: true,
+            request_headers: &request_headers,
+        },
+    )
+    .await
 }
 
 pub async fn serve_authenticated_content(
     State(state): State<AppState>,
     Checked(Path((file_id, resource_path))): Checked<Path<(Uuid, String)>>,
+    request_headers: HeaderMap,
 ) -> Result<Response, AppError> {
     isolated_resource(
         &state,
-        file_id,
-        &resource_path,
-        ReaderPrefs::default(),
-        false,
+        ResourceRequest {
+            file_id,
+            resource_path: &resource_path,
+            prefs: ReaderPrefs::default(),
+            allow_anonymous_fetch: false,
+            request_headers: &request_headers,
+        },
     )
     .await
 }

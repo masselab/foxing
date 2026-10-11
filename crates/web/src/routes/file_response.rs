@@ -56,6 +56,21 @@ pub fn parse_range(header: Option<&str>, total: u64) -> RangeRequest {
     }
 }
 
+pub fn content_range(start: u64, end_inclusive: u64, total: u64) -> Result<HeaderValue, DomainError> {
+    HeaderValue::from_str(&format!("bytes {start}-{end_inclusive}/{total}"))
+        .map_err(|e| DomainError::Internal(format!("Invalid Content-Range: {e}")))
+}
+
+pub fn unsatisfiable_range(total: u64) -> Result<Response, AppError> {
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        CONTENT_RANGE,
+        HeaderValue::from_str(&format!("bytes */{total}"))
+            .map_err(|e| DomainError::Internal(format!("Invalid Content-Range: {e}")))?,
+    );
+    Ok((StatusCode::RANGE_NOT_SATISFIABLE, headers).into_response())
+}
+
 pub fn content_disposition(
     disposition: Disposition,
     filename: &str,
@@ -148,11 +163,7 @@ pub async fn book_file_response(
                 .execute_range(&book_file, start, length)
                 .await?;
             headers.insert(CONTENT_LENGTH, HeaderValue::from(length));
-            headers.insert(
-                CONTENT_RANGE,
-                HeaderValue::from_str(&format!("bytes {start}-{end_inclusive}/{total}"))
-                    .map_err(|e| DomainError::Internal(format!("Invalid Content-Range: {e}")))?,
-            );
+            headers.insert(CONTENT_RANGE, content_range(start, end_inclusive, total)?);
             Ok((
                 StatusCode::PARTIAL_CONTENT,
                 headers,
@@ -160,14 +171,6 @@ pub async fn book_file_response(
             )
                 .into_response())
         }
-        RangeRequest::Unsatisfiable => {
-            let mut unsatisfiable = HeaderMap::new();
-            unsatisfiable.insert(
-                CONTENT_RANGE,
-                HeaderValue::from_str(&format!("bytes */{total}"))
-                    .map_err(|e| DomainError::Internal(format!("Invalid Content-Range: {e}")))?,
-            );
-            Ok((StatusCode::RANGE_NOT_SATISFIABLE, unsatisfiable).into_response())
-        }
+        RangeRequest::Unsatisfiable => unsatisfiable_range(total),
     }
 }
