@@ -535,3 +535,57 @@ async fn calibre_comment_with_a_control_character_imports_with_a_space() {
         .unwrap();
     assert_eq!(description, "Page Break Here");
 }
+
+#[tokio::test]
+async fn oversized_cover_skips_its_book_with_a_reason_and_leaves_nothing_behind() {
+    let app_pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+    let book_repo = Arc::new(SqliteBookRepository::new(app_pool.clone()));
+    let app_storage_dir = tempdir().unwrap();
+    let file_storage = Arc::new(LocalFileStorage::new(app_storage_dir.path()));
+
+    let calibre_dir = tempdir().unwrap();
+    let calibre_pool = setup_mock_calibre_db(&calibre_dir.path().join("metadata.db")).await;
+    for statement in [
+        "INSERT INTO authors (id, name) VALUES (1, 'Cover Author')",
+        "INSERT INTO books (id, title, path, has_cover) VALUES (1, 'Huge Cover', 'Cover Author/Huge Cover (1)', 1)",
+        "INSERT INTO books (id, title, path, has_cover) VALUES (2, 'Small Cover', 'Cover Author/Small Cover (2)', 1)",
+        "INSERT INTO books_authors_link (book, author) VALUES (1, 1)",
+        "INSERT INTO books_authors_link (book, author) VALUES (2, 1)",
+        "INSERT INTO data (book, format, uncompressed_size, name) VALUES (1, 'PDF', 10, 'Huge Cover')",
+        "INSERT INTO data (book, format, uncompressed_size, name) VALUES (2, 'PDF', 10, 'Small Cover')",
+    ] {
+        sqlx::query(statement).execute(&calibre_pool).await.unwrap();
+    }
+    let huge_dir = calibre_dir.path().join("Cover Author/Huge Cover (1)");
+    std::fs::create_dir_all(&huge_dir).unwrap();
+    std::fs::write(huge_dir.join("Huge Cover.pdf"), b"%PDF-1.4 huge cover book").unwrap();
+    std::fs::File::create(huge_dir.join("cover.jpg"))
+        .unwrap()
+        .set_len(20 * 1024 * 1024 + 1)
+        .unwrap();
+    let small_dir = calibre_dir.path().join("Cover Author/Small Cover (2)");
+    std::fs::create_dir_all(&small_dir).unwrap();
+    std::fs::write(small_dir.join("Small Cover.pdf"), b"%PDF-1.4 small cover book").unwrap();
+    let small_cover: Vec<u8> = (0..=255u8).cycle().take(300_000).collect();
+    std::fs::write(small_dir.join("cover.jpg"), &small_cover).unwrap();
+
+    let importer = SqliteCalibreImporter::new(
+        Arc::new(SqliteLibraryUnitOfWork::new(app_pool.clone())),
+        Arc::new(SqliteAuthorRepository::new(app_pool.clone())),
+        book_repo.clone(),
+        Arc::new(SqliteBookFileRepository::new(app_pool.clone())),
+        file_storage.clone(),
+    );
+
+    let report = importer.import_from_path(calibre_dir.path()).await.unwrap();
+
+    assert_eq!(report.books_imported, 1, "{:?}", report.errors);
+    assert_eq!(report.books_skipped, 1);
+    assert_eq!(report.errors.len(), 1);
+    assert!(report.errors[0].contains("Huge Cover") && report.errors[0].contains("limited to 20 MiB"), "{:?}", report.errors);
+    let summaries = book_repo.list_summaries().await.unwrap();
+    assert_eq!(summaries.len(), 1);
+    let cover_path = summaries[0].cover_path.clone().unwrap();
+    assert_eq!(std::fs::read(app_storage_dir.path().join(cover_path)).unwrap(), small_cover);
+    assert!(!app_storage_dir.path().join("library/Cover Author/Huge Cover").exists());
+}

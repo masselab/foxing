@@ -44,6 +44,9 @@ pub enum DomainError {
     #[error("Conflict: {0}")]
     Conflict(String),
 
+    #[error("Too large: {0}")]
+    TooLarge(String),
+
     #[error("Too many failed attempts, retry in {retry_after_seconds} seconds")]
     TooManyAttempts { retry_after_seconds: u64 },
 
