@@ -102,7 +102,7 @@ async fn test_pdf_extractor_invalid_header_fails() {
 
     match result {
         Err(DomainError::ExtractionError(msg)) => {
-            assert!(msg.contains("missing '%PDF-' header"));
+            assert!(msg.contains("no '%PDF-' header") && !msg.contains(".pdf"), "{msg}");
         }
         other => panic!("Expected ExtractionError, got {other:?}"),
     }
@@ -120,7 +120,7 @@ async fn test_pdf_extractor_empty_file_fails() {
 
     match result {
         Err(DomainError::ExtractionError(msg)) => {
-            assert!(msg.contains("missing '%PDF-' header"));
+            assert!(msg.contains("no '%PDF-' header") && !msg.contains(".pdf"), "{msg}");
         }
         other => panic!("Expected ExtractionError, got {other:?}"),
     }
@@ -139,7 +139,7 @@ async fn test_pdf_extractor_missing_metadata_and_invalid_filename_fails() {
 
     match result {
         Err(DomainError::ExtractionError(msg)) => {
-            assert!(msg.contains("missing title or author"));
+            assert!(msg.contains("no title or no author") && !msg.contains(".pdf"), "{msg}");
         }
         other => panic!("Expected ExtractionError, got {other:?}"),
     }

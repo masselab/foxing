@@ -400,19 +400,14 @@ impl FormatExtractor for PdfExtractor {
 }
 
 fn extract_pdf_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainError> {
-    let read_failed = |e: std::io::Error| {
-        DomainError::ExtractionError(format!(
-            "Failed to read PDF file '{}': {e}",
-            file_path.display()
-        ))
-    };
+    let read_failed =
+        |e: std::io::Error| DomainError::ExtractionError(format!("Failed to read the PDF file: {e}"));
     let file = std::fs::File::open(file_path).map_err(read_failed)?;
     let embedded = scan_pdf_metadata(file).map_err(|error| match error {
         PdfScanError::Read(e) => read_failed(e),
-        PdfScanError::MissingHeader => DomainError::ExtractionError(format!(
-            "File '{}' is not a valid PDF: missing '%PDF-' header",
-            file_path.display()
-        )),
+        PdfScanError::MissingHeader => DomainError::ExtractionError(
+            "The file is not a valid PDF: it has no '%PDF-' header".to_string(),
+        ),
     })?;
     let (fn_author, fn_title) = parse_filename_metadata(file_path);
 
@@ -435,9 +430,8 @@ fn extract_pdf_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainErr
             description,
             cover_image: None,
         }),
-        _ => Err(DomainError::ExtractionError(format!(
-            "Cannot extract metadata from PDF '{}': missing title or author in embedded metadata and filename does not match 'Author - Title.pdf' format",
-            file_path.display()
-        ))),
+        _ => Err(DomainError::ExtractionError(
+            "The PDF has no title or no author in its embedded metadata".to_string(),
+        )),
     }
 }
