@@ -187,6 +187,6 @@ pub trait PluginConfigRepository: Send + Sync {
 
 #[async_trait]
 pub trait PluginInstaller: Send + Sync {
-    async fn install_from_archive(&self, archive_bytes: &[u8]) -> Result<Arc<dyn BookPreprocessorPlugin>, DomainError>;
+    async fn install_from_archive(&self, archive_bytes: Vec<u8>) -> Result<Arc<dyn BookPreprocessorPlugin>, DomainError>;
     async fn uninstall_plugin(&self, plugin_id: &str) -> Result<(), DomainError>;
 }

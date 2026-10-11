@@ -22,6 +22,7 @@ use axum::Router;
 
 const DEFAULT_BODY_LIMIT_BYTES: usize = 64 * 1024;
 const UPLOAD_BODY_LIMIT_BYTES: usize = 1024 * 1024 * 1024;
+pub const PLUGIN_UPLOAD_BODY_LIMIT_BYTES: usize = 51 * 1024 * 1024;
 
 pub fn app_router(state: AppState) -> Router {
     Router::new()
@@ -79,7 +80,7 @@ pub fn app_router(state: AppState) -> Router {
         .route("/api/plugins", get(plugins::list_plugins))
         .route(
             "/api/plugins/upload",
-            post(plugins::upload_plugin).layer(DefaultBodyLimit::max(UPLOAD_BODY_LIMIT_BYTES)),
+            post(plugins::upload_plugin).layer(DefaultBodyLimit::max(PLUGIN_UPLOAD_BODY_LIMIT_BYTES)),
         )
         .route("/api/plugins/:id/delete", post(plugins::delete_plugin_form))
         .route("/api/plugins/:id", delete(plugins::delete_plugin_api))
