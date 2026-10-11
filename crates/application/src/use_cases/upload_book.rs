@@ -13,6 +13,7 @@ const HEADER_SAMPLE_BYTES: usize = 1024;
 enum StagedPath {
     File(String),
     Directory(String),
+    SharedDirectory(String),
 }
 
 pub struct UploadBookUseCase {
@@ -102,9 +103,11 @@ impl UploadBookUseCase {
             .sanitize_path_component(&metadata.author)?;
         let title_file = self.file_storage.sanitize_path_component(&metadata.title)?;
 
+        let author_path = format!("library/{author_dir}");
+        staged.push(StagedPath::SharedDirectory(author_path.clone()));
         let book_dir = self
             .file_storage
-            .claim_unique_directory(&format!("library/{author_dir}/{title_file}"))
+            .claim_unique_directory(&format!("{author_path}/{title_file}"))
             .await?;
         staged.push(StagedPath::Directory(book_dir.clone()));
 
@@ -199,6 +202,9 @@ impl UploadBookUseCase {
             let outcome = match &path {
                 StagedPath::File(file) => self.file_storage.delete_file(file).await,
                 StagedPath::Directory(dir) => self.file_storage.remove_empty_directory(dir).await,
+                StagedPath::SharedDirectory(dir) => {
+                    self.file_storage.prune_directory_if_empty(dir).await
+                }
             };
             if let Err(error) = outcome {
                 tracing::warn!("Upload rollback could not clean a staged path: {error}");

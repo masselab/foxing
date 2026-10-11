@@ -25,6 +25,7 @@ pub trait FileStorage: Send + Sync {
     async fn fingerprint(&self, relative_path: &str) -> Result<crate::catalog::FileFingerprint, DomainError>;
     async fn claim_unique_directory(&self, relative_base: &str) -> Result<String, DomainError>;
     async fn remove_empty_directory(&self, relative_path: &str) -> Result<(), DomainError>;
+    async fn prune_directory_if_empty(&self, relative_path: &str) -> Result<(), DomainError>;
     fn sanitize_path_component(&self, name: &str) -> Result<String, DomainError>;
     fn get_local_path(&self, relative_path: &str) -> Result<PathBuf, DomainError>;
 }

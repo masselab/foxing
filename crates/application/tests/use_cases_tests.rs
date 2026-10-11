@@ -335,6 +335,10 @@ impl FileStorage for MockStorage {
         Ok(())
     }
 
+    async fn prune_directory_if_empty(&self, _relative_path: &str) -> Result<(), DomainError> {
+        Ok(())
+    }
+
     fn sanitize_path_component(&self, name: &str) -> Result<String, DomainError> {
         let trimmed = name.trim();
         if trimmed.is_empty() {
