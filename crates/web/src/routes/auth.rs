@@ -1,3 +1,4 @@
+use crate::extract::Checked;
 use crate::components::LoginPage;
 use crate::error::AppError;
 use crate::i18n::Language;
@@ -60,7 +61,7 @@ fn safe_next(next: Option<String>) -> String {
 pub async fn login(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Json(payload): Json<LoginPayload>,
+    Checked(Json(payload)): Checked<Json<LoginPayload>>,
 ) -> Result<Response, AppError> {
     let issued = state
         .login_use_case
@@ -77,7 +78,7 @@ fn render_login(lang: Language, next: &str, error: Option<String>) -> Html<Strin
 }
 
 pub async fn render_login_page(
-    Query(query): Query<LoginPageQuery>,
+    Checked(Query(query)): Checked<Query<LoginPageQuery>>,
     lang: Language,
 ) -> Html<String> {
     render_login(lang, &safe_next(query.next), None)
@@ -87,7 +88,7 @@ pub async fn login_form(
     State(state): State<AppState>,
     headers: HeaderMap,
     lang: Language,
-    Form(payload): Form<LoginFormPayload>,
+    Checked(Form(payload)): Checked<Form<LoginFormPayload>>,
 ) -> Result<Response, AppError> {
     let next = safe_next(payload.next);
     match state
@@ -148,7 +149,7 @@ pub async fn current_user(
 pub async fn register(
     State(state): State<AppState>,
     Extension(CurrentUser(caller)): Extension<CurrentUser>,
-    Json(payload): Json<RegisterPayload>,
+    Checked(Json(payload)): Checked<Json<RegisterPayload>>,
 ) -> Result<impl IntoResponse, AppError> {
     if !state.account_directory_use_case.has_accounts().await? {
         let outcome = state

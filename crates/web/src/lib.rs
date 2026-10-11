@@ -4,6 +4,7 @@ pub mod assets;
 pub mod bootstrap;
 pub mod components;
 pub mod error;
+pub mod extract;
 pub mod i18n;
 pub mod routes;
 pub mod security;

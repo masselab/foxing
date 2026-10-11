@@ -1,3 +1,4 @@
+use crate::extract::Checked;
 use crate::components::ImportPage;
 use crate::error::AppError;
 use crate::i18n::Language;
@@ -44,7 +45,7 @@ fn render_import_html(
 
 pub async fn render_import_page(
     State(_state): State<AppState>,
-    Query(query): Query<ImportPageQuery>,
+    Checked(Query(query)): Checked<Query<ImportPageQuery>>,
     lang: Language,
 ) -> Result<Html<String>, AppError> {
     Ok(render_import_html(lang, query.status, query.error, None))
@@ -54,7 +55,7 @@ pub async fn import_from_path(
     State(state): State<AppState>,
     headers: HeaderMap,
     lang: Language,
-    Form(payload): Form<ImportPathRequest>,
+    Checked(Form(payload)): Checked<Form<ImportPathRequest>>,
 ) -> Result<impl IntoResponse, AppError> {
     let is_browser = prefers_html(&headers);
 
@@ -98,7 +99,7 @@ pub async fn import_from_upload(
     State(state): State<AppState>,
     headers: HeaderMap,
     lang: Language,
-    mut multipart: Multipart,
+    Checked(mut multipart): Checked<Multipart>,
 ) -> Result<impl IntoResponse, AppError> {
     let is_browser = prefers_html(&headers);
 

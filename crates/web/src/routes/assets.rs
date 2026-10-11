@@ -1,3 +1,4 @@
+use crate::extract::Checked;
 use crate::assets::{APP_CSS, FAVICON_SVG, THEME_INIT_JS};
 use crate::state::AppState;
 use axum::extract::{Path, State};
@@ -77,7 +78,7 @@ fn matches_entity_tag(headers: &HeaderMap, tag: &str) -> bool {
 
 pub async fn serve_islands_asset(
     State(state): State<AppState>,
-    Path(file_name): Path<String>,
+    Checked(Path(file_name)): Checked<Path<String>>,
     headers: HeaderMap,
 ) -> Response {
     let Some(content_type) = islands_content_type(&file_name).filter(|_| is_plain_file_name(&file_name)) else {

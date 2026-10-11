@@ -1,3 +1,4 @@
+use crate::extract::Checked;
 use crate::error::AppError;
 use crate::security::percent_encode_path;
 use crate::state::AppState;
@@ -245,8 +246,8 @@ impl ReaderPrefsQuery {
 
 pub async fn redirect_to_chapter(
     State(state): State<AppState>,
-    Path((file_id, page)): Path<(Uuid, usize)>,
-    Query(query): Query<ReaderPrefsQuery>,
+    Checked(Path((file_id, page))): Checked<Path<(Uuid, usize)>>,
+    Checked(Query(query)): Checked<Query<ReaderPrefsQuery>>,
 ) -> Result<Response, AppError> {
     let prefs = query.resolve()?;
     let chapter = state
@@ -267,7 +268,7 @@ pub async fn redirect_to_chapter(
 
 pub async fn serve_granted_content(
     State(state): State<AppState>,
-    Path((grant, prefs, resource_path)): Path<(String, String, String)>,
+    Checked(Path((grant, prefs, resource_path))): Checked<Path<(String, String, String)>>,
 ) -> Result<Response, AppError> {
     let file_id = verify_grant(state.reader_grant_signer.as_ref(), &grant, Utc::now().timestamp())?;
     let prefs = ReaderPrefs::parse_segment(&prefs)?;
@@ -276,7 +277,7 @@ pub async fn serve_granted_content(
 
 pub async fn serve_authenticated_content(
     State(state): State<AppState>,
-    Path((file_id, resource_path)): Path<(Uuid, String)>,
+    Checked(Path((file_id, resource_path))): Checked<Path<(Uuid, String)>>,
 ) -> Result<Response, AppError> {
     isolated_resource(
         &state,

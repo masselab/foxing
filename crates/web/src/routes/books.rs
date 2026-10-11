@@ -1,3 +1,4 @@
+use crate::extract::Checked;
 use crate::error::AppError;
 use crate::security::prefers_html;
 use crate::routes::file_response::{book_file_response, Disposition};
@@ -51,7 +52,7 @@ impl SearchQuery {
 
 pub async fn list_or_search_books(
     State(state): State<AppState>,
-    Query(params): Query<SearchQuery>,
+    Checked(Query(params)): Checked<Query<SearchQuery>>,
 ) -> Result<impl IntoResponse, AppError> {
     let page = params.page_request(API_DEFAULT_PER_PAGE)?;
     let result = state
@@ -66,7 +67,7 @@ pub async fn list_or_search_books(
 pub async fn upload_book(
     State(state): State<AppState>,
     headers: HeaderMap,
-    mut multipart: Multipart,
+    Checked(mut multipart): Checked<Multipart>,
 ) -> Result<impl IntoResponse, AppError> {
     let field = loop {
         match multipart
@@ -126,7 +127,7 @@ pub async fn upload_book(
 
 pub async fn download_book_file(
     State(state): State<AppState>,
-    Path(file_id): Path<Uuid>,
+    Checked(Path(file_id)): Checked<Path<Uuid>>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     book_file_response(&state, file_id, Disposition::Attachment, &headers).await
@@ -134,7 +135,7 @@ pub async fn download_book_file(
 
 pub async fn get_book_cover(
     State(state): State<AppState>,
-    Path(book_id): Path<Uuid>,
+    Checked(Path(book_id)): Checked<Path<Uuid>>,
 ) -> Result<impl IntoResponse, AppError> {
     let (cover_path, stream) = state.get_book_cover_use_case.execute(book_id).await?;
 
@@ -163,7 +164,7 @@ pub async fn get_book_cover(
 
 pub async fn stream_book_file(
     State(state): State<AppState>,
-    Path(file_id): Path<Uuid>,
+    Checked(Path(file_id)): Checked<Path<Uuid>>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     book_file_response(&state, file_id, Disposition::Inline, &headers).await
@@ -171,7 +172,7 @@ pub async fn stream_book_file(
 
 pub async fn read_book_chapter(
     State(state): State<AppState>,
-    Path((file_id, page)): Path<(Uuid, usize)>,
+    Checked(Path((file_id, page))): Checked<Path<(Uuid, usize)>>,
 ) -> Result<impl IntoResponse, AppError> {
     let chapter = state.read_book_chapter_use_case.execute(file_id, page).await?;
     Ok(Json(chapter))
@@ -179,7 +180,7 @@ pub async fn read_book_chapter(
 
 pub async fn compress_book(
     State(state): State<AppState>,
-    Path(file_id): Path<Uuid>,
+    Checked(Path(file_id)): Checked<Path<Uuid>>,
 ) -> Result<impl IntoResponse, AppError> {
     let summary = state.compress_book_use_case.execute(file_id).await?;
     Ok(Json(summary))
@@ -194,8 +195,8 @@ pub struct UpdateBookMetadataRequest {
 
 pub async fn update_book_metadata(
     State(state): State<AppState>,
-    Path(book_id): Path<Uuid>,
-    Json(payload): Json<UpdateBookMetadataRequest>,
+    Checked(Path(book_id)): Checked<Path<Uuid>>,
+    Checked(Json(payload)): Checked<Json<UpdateBookMetadataRequest>>,
 ) -> Result<impl IntoResponse, AppError> {
     let updated = state
         .update_book_metadata_use_case
@@ -218,8 +219,8 @@ pub struct SendToDeviceRequest {
 
 pub async fn send_book_to_device(
     State(state): State<AppState>,
-    Path(file_id): Path<Uuid>,
-    Json(payload): Json<SendToDeviceRequest>,
+    Checked(Path(file_id)): Checked<Path<Uuid>>,
+    Checked(Json(payload)): Checked<Json<SendToDeviceRequest>>,
 ) -> Result<impl IntoResponse, AppError> {
     let summary = state
         .send_book_to_device_use_case

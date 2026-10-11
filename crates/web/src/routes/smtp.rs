@@ -1,3 +1,4 @@
+use crate::extract::Checked;
 use crate::components::SmtpPage;
 use crate::error::AppError;
 use crate::state::AppState;
@@ -18,7 +19,7 @@ use crate::i18n::Language;
 
 pub async fn render_smtp_settings(
     State(state): State<AppState>,
-    Query(params): Query<SmtpQueryParams>,
+    Checked(Query(params)): Checked<Query<SmtpQueryParams>>,
     lang: Language,
 ) -> Result<Html<String>, AppError> {
     let config = state.get_smtp_config_use_case.execute().await?;
@@ -45,7 +46,7 @@ use application::{SaveSmtpConfigInput, SmtpPasswordInput};
 
 pub async fn handle_save_smtp_form(
     State(state): State<AppState>,
-    axum::Form(payload): axum::Form<SmtpFormPayload>,
+    Checked(axum::Form(payload)): Checked<axum::Form<SmtpFormPayload>>,
 ) -> Result<impl IntoResponse, AppError> {
     let encryption = SmtpEncryption::from_str(&payload.encryption)?;
     state
@@ -115,7 +116,7 @@ pub struct TestSmtpResponse {
 
 pub async fn test_smtp_api(
     State(state): State<AppState>,
-    Json(payload): Json<TestSmtpRequest>,
+    Checked(Json(payload)): Checked<Json<TestSmtpRequest>>,
 ) -> Result<impl IntoResponse, AppError> {
     let override_cfg = match payload.override_config {
         Some(raw) => Some(

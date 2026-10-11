@@ -1,3 +1,4 @@
+use crate::extract::Checked;
 use crate::error::AppError;
 use crate::i18n::Language;
 use crate::security::is_safe_redirect_target;
@@ -15,7 +16,7 @@ pub struct LanguageQuery {
 }
 
 pub async fn handle_set_language(
-    Query(query): Query<LanguageQuery>,
+    Checked(Query(query)): Checked<Query<LanguageQuery>>,
 ) -> Result<Response, AppError> {
     let return_target = query
         .return_to

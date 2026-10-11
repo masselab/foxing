@@ -1,3 +1,4 @@
+use crate::extract::Checked;
 use crate::error::AppError;
 use crate::security::prefers_html;
 use crate::state::AppState;
@@ -24,7 +25,7 @@ pub async fn list_plugins(
 
 pub async fn get_plugin_config(
     State(state): State<AppState>,
-    Path(id): Path<String>,
+    Checked(Path(id)): Checked<Path<String>>,
 ) -> Result<impl IntoResponse, AppError> {
     let detail = state.get_plugin_config_use_case.execute(&id, true).await?;
     Ok(Json(detail))
@@ -32,8 +33,8 @@ pub async fn get_plugin_config(
 
 pub async fn save_plugin_config_json(
     State(state): State<AppState>,
-    Path(id): Path<String>,
-    Json(payload): Json<SavePluginConfigJsonPayload>,
+    Checked(Path(id)): Checked<Path<String>>,
+    Checked(Json(payload)): Checked<Json<SavePluginConfigJsonPayload>>,
 ) -> Result<impl IntoResponse, AppError> {
     let config = PluginConfig::new(payload.config);
     state
@@ -45,9 +46,9 @@ pub async fn save_plugin_config_json(
 
 pub async fn save_plugin_config_form(
     State(state): State<AppState>,
-    Path(id): Path<String>,
+    Checked(Path(id)): Checked<Path<String>>,
     headers: HeaderMap,
-    Form(raw_form): Form<HashMap<String, String>>,
+    Checked(Form(raw_form)): Checked<Form<HashMap<String, String>>>,
 ) -> Result<impl IntoResponse, AppError> {
     let enabled = raw_form.get("enabled").map(|v| v == "on" || v == "true" || v == "1").unwrap_or(false);
     let mut config_values = HashMap::new();
@@ -91,7 +92,7 @@ pub async fn save_plugin_config_form(
 pub async fn upload_plugin(
     State(state): State<AppState>,
     headers: HeaderMap,
-    mut multipart: axum::extract::Multipart,
+    Checked(mut multipart): Checked<axum::extract::Multipart>,
 ) -> Result<impl IntoResponse, AppError> {
     if !state.security.allow_plugin_upload {
         return Err(domain::DomainError::AuthorizationError(
@@ -138,7 +139,7 @@ pub async fn upload_plugin(
 
 pub async fn delete_plugin_form(
     State(state): State<AppState>,
-    Path(id): Path<String>,
+    Checked(Path(id)): Checked<Path<String>>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, AppError> {
     state.delete_plugin_use_case.execute(&id).await?;
@@ -154,7 +155,7 @@ pub async fn delete_plugin_form(
 
 pub async fn delete_plugin_api(
     State(state): State<AppState>,
-    Path(id): Path<String>,
+    Checked(Path(id)): Checked<Path<String>>,
 ) -> Result<impl IntoResponse, AppError> {
     state.delete_plugin_use_case.execute(&id).await?;
     Ok(StatusCode::NO_CONTENT)
