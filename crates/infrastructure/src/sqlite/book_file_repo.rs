@@ -1,5 +1,6 @@
 use async_trait::async_trait;
-use domain::{ContentDigest, BookFile, BookFileRepository, BookFormat, DomainError};
+use super::repository_error;
+use domain::{BookFile, BookFileRepository, BookFormat, ContentDigest, DomainError, FileFingerprint};
 use sqlx::{Row, SqlitePool};
 use uuid::Uuid;
 
@@ -122,19 +123,25 @@ impl BookFileRepository for SqliteBookFileRepository {
         }
     }
 
-    async fn update_size(&self, id: Uuid, size_bytes: u64) -> Result<(), DomainError> {
-        if size_bytes == 0 {
+    async fn update_content(&self, id: Uuid, content: &FileFingerprint) -> Result<(), DomainError> {
+        if content.size_bytes == 0 {
             return Err(DomainError::ValidationError(
                 "File size cannot be zero".to_string(),
             ));
         }
+        let size_bytes = i64::try_from(content.size_bytes)
+            .map_err(|_| DomainError::ValidationError("Book file is too large".to_string()))?;
 
-        sqlx::query("UPDATE book_files SET size_bytes = ? WHERE id = ?")
-            .bind(size_bytes as i64)
+        let updated = sqlx::query("UPDATE book_files SET size_bytes = ?, content_sha256 = ? WHERE id = ?")
+            .bind(size_bytes)
+            .bind(content.digest.as_str())
             .bind(id.to_string())
             .execute(&self.pool)
             .await
-            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+            .map_err(repository_error)?;
+        if updated.rows_affected() == 0 {
+            return Err(DomainError::NotFound(format!("Book file with ID '{id}' not found")));
+        }
 
         Ok(())
     }

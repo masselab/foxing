@@ -2,7 +2,7 @@ use crate::entities::{
     Author, Book, BookFile, BookFormat, BookPage, BookSortOrder, BookSummary, Device, PageRequest,
     SmtpConfig, User,
 };
-use crate::catalog::ContentDigest;
+use crate::catalog::{ContentDigest, FileFingerprint};
 use crate::errors::DomainError;
 use async_trait::async_trait;
 use uuid::Uuid;
@@ -46,7 +46,7 @@ pub trait BookFileRepository: Send + Sync {
     async fn get_by_id(&self, id: Uuid) -> Result<Option<BookFile>, DomainError>;
     async fn get_by_book_id(&self, book_id: Uuid) -> Result<Vec<BookFile>, DomainError>;
     async fn find_by_digest(&self, digest: &ContentDigest) -> Result<Option<BookFile>, DomainError>;
-    async fn update_size(&self, id: Uuid, size_bytes: u64) -> Result<(), DomainError>;
+    async fn update_content(&self, id: Uuid, content: &FileFingerprint) -> Result<(), DomainError>;
     async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
 }
 

@@ -22,35 +22,22 @@ impl Default for EpubCompressor {
 
 #[async_trait]
 impl BookCompressor for EpubCompressor {
-    async fn compress_book(&self, local_path: &Path) -> Result<(u64, u64), DomainError> {
-        let path = local_path.to_path_buf();
-        tokio::task::spawn_blocking(move || compress_in_place(&path))
+    async fn write_compressed_copy(&self, source: &Path, destination: &Path) -> Result<u64, DomainError> {
+        let source = source.to_path_buf();
+        let destination = destination.to_path_buf();
+        tokio::task::spawn_blocking(move || write_recompressed_copy(&source, &destination))
             .await
             .map_err(|e| DomainError::StorageError(format!("Compression task failed: {e}")))?
     }
 }
 
-fn compress_in_place(local_path: &Path) -> Result<(u64, u64), DomainError> {
-    let original_size = file_size(local_path)?;
-    let temp_path = local_path.with_extension("tmp_compress");
-    let outcome = write_recompressed_copy(local_path, &temp_path).and_then(|compressed_size| {
-        if compressed_size < original_size {
-            fs::rename(&temp_path, local_path).map_err(|e| {
-                DomainError::StorageError(format!(
-                    "Failed to replace original with compressed file: {e}"
-                ))
-            })?;
-            Ok((original_size, compressed_size))
-        } else {
-            Ok((original_size, original_size))
-        }
-    });
-    discard_temp_file(&temp_path);
-    outcome
-}
-
 fn write_recompressed_copy(source: &Path, destination: &Path) -> Result<u64, DomainError> {
     let mut archive = open_bounded_file(source, ArchiveLimits::EPUB)?;
+    if let Some(parent) = destination.parent() {
+        fs::create_dir_all(parent).map_err(|e| {
+            DomainError::StorageError(format!("Failed to create compression directory: {e}"))
+        })?;
+    }
     let output = File::create(destination).map_err(|e| {
         DomainError::StorageError(format!("Failed to create compressed temp file: {e}"))
     })?;
@@ -81,15 +68,4 @@ fn file_size(path: &Path) -> Result<u64, DomainError> {
     fs::metadata(path)
         .map(|meta| meta.len())
         .map_err(|e| DomainError::StorageError(format!("Failed to read '{}': {e}", path.display())))
-}
-
-fn discard_temp_file(path: &Path) {
-    if path.exists() {
-        if let Err(error) = fs::remove_file(path) {
-            tracing::warn!(
-                "Could not remove compression temp file '{}': {error}",
-                path.display()
-            );
-        }
-    }
 }

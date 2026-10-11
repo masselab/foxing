@@ -82,14 +82,20 @@ async fn test_epub_compressor_compresses_epub() {
     let epub_path = dir.path().join("uncompressed.epub");
     create_test_epub(&epub_path);
 
-    let compressor = EpubCompressor::new();
-    let (orig_size, new_size) = compressor.compress_book(&epub_path).await.unwrap();
+    let original_bytes = std::fs::read(&epub_path).unwrap();
+    let copy_path = dir.path().join("work/compressed.epub");
 
-    assert!(orig_size > 0);
-    assert!(new_size <= orig_size);
-    assert!(epub_path.exists());
+    let compressor = EpubCompressor::new();
+    let new_size = compressor
+        .write_compressed_copy(&epub_path, &copy_path)
+        .await
+        .unwrap();
+
+    assert!(new_size > 0);
+    assert_eq!(new_size, std::fs::metadata(&copy_path).unwrap().len());
+    assert_eq!(std::fs::read(&epub_path).unwrap(), original_bytes, "the source must stay untouched");
 
     let reader = EpubContentReader::new();
-    let chapter = reader.read_chapter(&epub_path, 0).await.unwrap();
+    let chapter = reader.read_chapter(&copy_path, 0).await.unwrap();
     assert!(chapter.html_content.contains("Premier Chapitre"));
 }
