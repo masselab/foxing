@@ -208,6 +208,14 @@ impl BookFileRepository for MockBookFileRepo {
         Ok(())
     }
 
+    async fn list_without_digest(&self) -> Result<Vec<BookFile>, DomainError> {
+        Ok(Vec::new())
+    }
+
+    async fn record_missing_digest(&self, _id: Uuid, _digest: &ContentDigest) -> Result<(), DomainError> {
+        Ok(())
+    }
+
     async fn delete(&self, id: Uuid) -> Result<(), DomainError> {
         self.files.lock().unwrap().remove(&id);
         Ok(())
