@@ -173,7 +173,7 @@ struct MockPluginInstaller {
 impl domain::PluginInstaller for MockPluginInstaller {
     async fn install_from_archive(
         &self,
-        archive_bytes: &[u8],
+        archive_bytes: Vec<u8>,
     ) -> Result<Arc<dyn domain::BookPreprocessorPlugin>, DomainError> {
         if archive_bytes.is_empty() {
             return Err(DomainError::ValidationError("Empty archive".to_string()));
@@ -213,10 +213,10 @@ async fn test_install_and_delete_plugin_use_cases() {
     );
     let list_use_case = ListPluginsUseCase::new(registry.clone(), repo.clone());
 
-    let empty_err = install_use_case.execute(b"").await;
+    let empty_err = install_use_case.execute(Vec::new()).await;
     assert!(empty_err.is_err());
 
-    let installed_meta = install_use_case.execute(b"valid_zip_payload").await.unwrap();
+    let installed_meta = install_use_case.execute(b"valid_zip_payload".to_vec()).await.unwrap();
     assert_eq!(installed_meta.id, "custom_dynamic");
     assert_eq!(registry.list().len(), 1);
     assert_eq!(registry.preprocessors().len(), 1);

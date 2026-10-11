@@ -125,7 +125,7 @@ pub async fn upload_plugin(
         .into());
     }
 
-    let metadata = state.install_plugin_use_case.execute(&zip_bytes).await?;
+    let metadata = state.install_plugin_use_case.execute(zip_bytes).await?;
 
     let is_browser = prefers_html(&headers);
 

@@ -167,9 +167,8 @@ impl FsPluginInstaller {
     }
 }
 
-#[async_trait]
-impl PluginInstaller for FsPluginInstaller {
-    async fn install_from_archive(
+impl FsPluginInstaller {
+    fn install_blocking(
         &self,
         archive_bytes: &[u8],
     ) -> Result<Arc<dyn BookPreprocessorPlugin>, DomainError> {
@@ -209,7 +208,7 @@ impl PluginInstaller for FsPluginInstaller {
         Ok(Arc::new(ExternalPreprocessorPlugin::new(manifest, target_dir)))
     }
 
-    async fn uninstall_plugin(&self, plugin_id: &str) -> Result<(), DomainError> {
+    fn uninstall_blocking(&self, plugin_id: &str) -> Result<(), DomainError> {
         Self::validate_id(plugin_id)?;
         let target_dir = self.plugins_dir.join(plugin_id);
         if !target_dir.exists() {
@@ -226,5 +225,26 @@ impl PluginInstaller for FsPluginInstaller {
         })?;
 
         Ok(())
+    }
+}
+
+#[async_trait]
+impl PluginInstaller for FsPluginInstaller {
+    async fn install_from_archive(
+        &self,
+        archive_bytes: Vec<u8>,
+    ) -> Result<Arc<dyn BookPreprocessorPlugin>, DomainError> {
+        let installer = self.clone();
+        tokio::task::spawn_blocking(move || installer.install_blocking(&archive_bytes))
+            .await
+            .map_err(|e| DomainError::StorageError(format!("Plugin install task failed: {e}")))?
+    }
+
+    async fn uninstall_plugin(&self, plugin_id: &str) -> Result<(), DomainError> {
+        let installer = self.clone();
+        let plugin_id = plugin_id.to_string();
+        tokio::task::spawn_blocking(move || installer.uninstall_blocking(&plugin_id))
+            .await
+            .map_err(|e| DomainError::StorageError(format!("Plugin uninstall task failed: {e}")))?
     }
 }

@@ -15,7 +15,7 @@ impl InstallPluginUseCase {
         }
     }
 
-    pub async fn execute(&self, archive_bytes: &[u8]) -> Result<PluginMetadata, DomainError> {
+    pub async fn execute(&self, archive_bytes: Vec<u8>) -> Result<PluginMetadata, DomainError> {
         let plugin = self.installer.install_from_archive(archive_bytes).await?;
         let metadata = plugin.metadata();
         self.registry.register_preprocessor(plugin);

@@ -53,7 +53,7 @@ async fn test_install_valid_plugin_archive() {
     let installer = FsPluginInstaller::new(dir.path());
 
     let zip_bytes = create_valid_plugin_zip("custom_one", false);
-    let plugin = installer.install_from_archive(&zip_bytes).await.unwrap();
+    let plugin = installer.install_from_archive(zip_bytes.clone()).await.unwrap();
 
     assert_eq!(plugin.id(), "custom_one");
     assert_eq!(plugin.metadata().name, "Custom Test Plugin");
@@ -76,7 +76,7 @@ async fn test_install_valid_plugin_in_subfolder() {
     let installer = FsPluginInstaller::new(dir.path());
 
     let zip_bytes = create_valid_plugin_zip("custom_nested", true);
-    let plugin = installer.install_from_archive(&zip_bytes).await.unwrap();
+    let plugin = installer.install_from_archive(zip_bytes.clone()).await.unwrap();
 
     assert_eq!(plugin.id(), "custom_nested");
     assert!(dir.path().join("custom_nested/plugin.json").is_file());
@@ -87,7 +87,7 @@ async fn test_install_valid_plugin_in_subfolder() {
 async fn test_install_empty_archive_fails() {
     let dir = tempdir().unwrap();
     let installer = FsPluginInstaller::new(dir.path());
-    let err = installer.install_from_archive(&[]).await;
+    let err = installer.install_from_archive(Vec::new()).await;
     assert!(err.is_err());
 }
 
@@ -105,7 +105,7 @@ async fn test_install_zip_slip_rejected() {
         writer.finish().unwrap();
     }
 
-    let err = installer.install_from_archive(&buf).await;
+    let err = installer.install_from_archive(buf.clone()).await;
     assert!(err.is_err());
 }
 
@@ -115,7 +115,7 @@ async fn test_install_cannot_overwrite_builtin() {
     let installer = FsPluginInstaller::new(dir.path());
 
     let zip_bytes = create_valid_plugin_zip("builtin", false);
-    let err = installer.install_from_archive(&zip_bytes).await;
+    let err = installer.install_from_archive(zip_bytes.clone()).await;
     assert!(err.is_err());
 }
 
@@ -125,7 +125,7 @@ async fn test_uninstall_plugin_lifecycle() {
     let installer = FsPluginInstaller::new(dir.path());
 
     let zip_bytes = create_valid_plugin_zip("custom_to_delete", false);
-    installer.install_from_archive(&zip_bytes).await.unwrap();
+    installer.install_from_archive(zip_bytes.clone()).await.unwrap();
     assert!(dir.path().join("custom_to_delete").is_dir());
 
     installer.uninstall_plugin("custom_to_delete").await.unwrap();
@@ -133,4 +133,14 @@ async fn test_uninstall_plugin_lifecycle() {
 
     let builtin_err = installer.uninstall_plugin("builtin").await;
     assert!(builtin_err.is_err());
+}
+
+#[tokio::test]
+async fn archive_extraction_is_handed_off_instead_of_running_on_the_async_worker() {
+    use futures_util::FutureExt;
+    let dir = tempdir().unwrap();
+    let installer = FsPluginInstaller::new(dir.path());
+
+    assert!(installer.install_from_archive(Vec::new()).now_or_never().is_none());
+    assert!(installer.uninstall_plugin("absent_plugin").now_or_never().is_none());
 }

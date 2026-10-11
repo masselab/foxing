@@ -202,3 +202,28 @@ async fn test_plugin_upload_and_delete_web_flow() {
     let page_after_body = String::from_utf8(page_after_res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
     assert!(!page_after_body.contains("Custom Formatter"));
 }
+
+#[tokio::test]
+async fn plugin_upload_stops_reading_past_its_own_size_limit() {
+    let app = setup_test_app_with(SecurityConfig {
+        allow_plugin_upload: true,
+        ..SecurityConfig::default()
+    })
+    .await;
+    let oversized = vec![0u8; web::routes::PLUGIN_UPLOAD_BODY_LIMIT_BYTES + 1024 * 1024];
+
+    let response = app
+        .router
+        .clone()
+        .oneshot(plugin_upload_request(&oversized))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let message = String::from_utf8_lossy(&body);
+    assert!(
+        !message.contains("Plugin archive exceeds"),
+        "the route must stop reading before the installer sees the archive: {message}"
+    );
+}
