@@ -549,6 +549,7 @@ a.brand {
     font-size: 1rem;
     font-family: inherit;
     min-height: 44px;
+    min-width: 0;
 }
 .search-input:focus {
     outline: none;
@@ -1204,13 +1205,18 @@ a.brand {
         min-width: 100%;
     }
     .app-header .header-actions {
-        display: grid;
-        grid-template-columns: repeat(5, 1fr);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: stretch;
         gap: 0.35rem;
         width: 100%;
     }
+    .app-header .header-actions .btn-settings {
+        flex: 1 1 auto;
+        min-width: 44px;
+    }
     .btn-upload-trigger {
-        grid-column: 1 / -1;
+        flex-basis: 100%;
         width: 100%;
         justify-content: center;
         min-height: 48px;
@@ -1928,8 +1934,10 @@ footer {
 }
 .portal-page header {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
+    gap: 0.5rem;
     padding: 0.75rem 0;
     border-bottom: 1px solid var(--md-sys-color-outline-variant);
 }
@@ -1972,6 +1980,7 @@ footer {
     font-family: monospace;
     font-size: 0.9rem;
     color: var(--md-sys-color-primary);
+    overflow-wrap: anywhere;
 }
 .url-copy-row {
     display: flex;
@@ -1982,7 +1991,7 @@ footer {
 }
 .url-input {
     flex: 1;
-    min-width: 260px;
+    min-width: min(260px, 100%);
     min-height: 44px;
     padding: 0.6rem 0.85rem;
     border-radius: var(--md-sys-shape-corner-medium);
@@ -2099,6 +2108,12 @@ footer {
 }
 .form-submit-row {
     margin-top: 1rem;
+}
+.form-submit-row .btn {
+    max-width: 100%;
+    white-space: normal;
+    line-height: 1.25;
+    text-align: center;
 }
 .form-submit-row-end {
     margin-top: 1.25rem;
