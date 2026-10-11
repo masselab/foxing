@@ -144,6 +144,42 @@ const scenarios = [
     },
   },
   {
+    name: "live search reports a lost connection and sends an expired session to the login page",
+    async run(page) {
+      await openHydrated(page, `${baseUrl}/`);
+      await waitFor(page, `${bookTitles}.length === ${seededBooks.length}`, "the full grid");
+
+      await page.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+      try {
+        await evaluate(page, typeInto("search-input", "quokka"));
+        await waitFor(page, isDisplayed(".search-island [role=alert]"), "the search failure message");
+      } finally {
+        await page.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+      }
+      const message = await evaluate(page, textOf(".search-island [role=alert]"));
+      if (!/Search failed|La recherche a échoué/.test(message)) throw new Error(`unexpected failure message: ${message}`);
+      if (await evaluate(page, "document.getElementById('catalog-section').classList.contains('is-searching')")) {
+        throw new Error("catalog stayed in the searching state after a failure");
+      }
+      await evaluate(page, typeInto("search-input", "zanzibar"));
+      await waitFor(page, `${bookTitles}.length === 1 && !document.querySelector('.search-island [role=alert]')`, "a successful search to clear the failure message");
+
+      const origin = new URL(baseUrl);
+      const cookies = await page.send("Network.getCookies", { urls: [baseUrl] });
+      const session = cookies.cookies.find((c) => c.name === "foxing_session");
+      if (!session) throw new Error("no session cookie to expire");
+      await page.send("Network.deleteCookies", { name: "foxing_session", domain: origin.hostname, path: "/" });
+      try {
+        await evaluate(page, typeInto("search-input", "quokka"));
+        await waitFor(page, "location.pathname === '/login'", "the expired session to land on the login page");
+        const next = await evaluate(page, "new URLSearchParams(location.search).get('next')");
+        if (next !== "/?q=zanzibar") throw new Error(`login page lost the catalog address: ${next}`);
+      } finally {
+        await page.send("Network.setCookie", { name: "foxing_session", value: session.value, domain: origin.hostname, path: "/" });
+      }
+    },
+  },
+  {
     name: "book card opens its modal, edits metadata inline and persists it",
     async run(page) {
       await openHydrated(page, `${baseUrl}/`);
