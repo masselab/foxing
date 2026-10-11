@@ -34,6 +34,21 @@ pub fn html_to_plain_text(raw: &str) -> String {
     lines.join("\n").trim().to_string()
 }
 
+pub fn spaces_for_control_characters(raw: &str) -> String {
+    let mut cleaned = String::with_capacity(raw.len());
+    let mut previous_was_replaced = false;
+    for c in raw.chars() {
+        let forbidden = c.is_control() && !matches!(c, '\t' | '\n' | '\r');
+        if !forbidden {
+            cleaned.push(c);
+        } else if !previous_was_replaced {
+            cleaned.push(' ');
+        }
+        previous_was_replaced = forbidden;
+    }
+    cleaned
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
