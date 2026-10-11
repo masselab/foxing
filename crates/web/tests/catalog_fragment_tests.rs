@@ -133,20 +133,29 @@ fn island_components(html: &str) -> Vec<String> {
 #[tokio::test]
 async fn every_island_a_catalog_swap_can_bring_is_released_by_the_next_swap() {
     let empty_app = TestApp::new().await;
-    let (_, empty_library) = body_of(&empty_app, "/fragments/books").await;
     let filled_app = TestApp::new().await;
     seed_books(&filled_app, 3).await;
-    let (_, grid) = body_of(&filled_app, "/fragments/books").await;
-    let (_, no_results) = body_of(&filled_app, "/fragments/books?q=introuvable").await;
-    let (_, no_format) = body_of(&filled_app, "/fragments/books?format=pdf").await;
-    let (_, past_the_end) = body_of(&filled_app, "/fragments/books?page=9").await;
+    let mut fragments = Vec::new();
+    for (app, uri) in [
+        (&empty_app, "/fragments/books"),
+        (&filled_app, "/fragments/books"),
+        (&filled_app, "/fragments/books?q=introuvable"),
+        (&filled_app, "/fragments/books?format=pdf"),
+        (&filled_app, "/fragments/books?page=9"),
+    ] {
+        let (status, fragment) = body_of(app, uri).await;
+        assert_eq!(status, StatusCode::OK, "{uri}");
+        assert!(fragment.starts_with("<section id=\"catalog-section\""), "{uri}: {fragment}");
+        fragments.push(fragment);
+    }
+    let [empty_library, grid, ..] = fragments.as_slice() else { unreachable!() };
 
-    let empty_islands = island_components(&empty_library);
+    let empty_islands = island_components(empty_library);
     assert!(empty_islands.iter().any(|name| name.starts_with("AddBookButton_")), "{empty_library}");
-    let grid_islands = island_components(&grid);
+    let grid_islands = island_components(grid);
     assert_eq!(grid_islands.iter().filter(|name| name.starts_with("BookCardIsland_")).count(), 3);
 
-    for fragment in [&empty_library, &grid, &no_results, &no_format, &past_the_end] {
+    for fragment in &fragments {
         for component in island_components(fragment) {
             assert!(islands::is_swappable_island(&component), "{component} would never be released after a swap");
         }
