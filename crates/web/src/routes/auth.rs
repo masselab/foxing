@@ -127,6 +127,20 @@ pub async fn login_form(
                 .insert(RETRY_AFTER, HeaderValue::from(retry_after_seconds));
             Ok(response)
         }
+        Err(DomainError::ServiceBusy {
+            retry_after_seconds,
+        }) => {
+            let message = lang.login_busy().to_string();
+            let mut response = (
+                StatusCode::SERVICE_UNAVAILABLE,
+                render_login(lang, &next, Some(message)),
+            )
+                .into_response();
+            response
+                .headers_mut()
+                .insert(RETRY_AFTER, HeaderValue::from(retry_after_seconds));
+            Ok(response)
+        }
         Err(other) => Err(other.into()),
     }
 }

@@ -72,6 +72,17 @@ impl LoginAttemptLimiter {
         Ok(())
     }
 
+    pub fn forgive_attempt(&self, username: &str) -> Result<(), DomainError> {
+        let mut windows = self.lock_windows()?;
+        if let Some(window) = windows.get_mut(&throttle_key(username)) {
+            window.failures = window.failures.saturating_sub(1);
+            if window.failures < self.policy.max_failures {
+                window.locked_until = None;
+            }
+        }
+        Ok(())
+    }
+
     pub fn record_success(&self, username: &str) -> Result<(), DomainError> {
         self.lock_windows()?.remove(&throttle_key(username));
         Ok(())

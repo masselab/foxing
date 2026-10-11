@@ -58,17 +58,23 @@ impl PasswordHasher for SimpleTestHasher {
         Ok(format!("hash:{password}"))
     }
 
-    async fn verify_password(&self, password: &str, stored_hash: &str) -> PasswordVerification {
+    async fn verify_password(
+        &self,
+        password: &str,
+        stored_hash: &str,
+    ) -> Result<PasswordVerification, DomainError> {
         if stored_hash == format!("hash:{password}") {
-            PasswordVerification::Valid
+            Ok(PasswordVerification::Valid)
         } else if stored_hash == format!("legacy:{password}") {
-            PasswordVerification::ValidNeedsRehash
+            Ok(PasswordVerification::ValidNeedsRehash)
         } else {
-            PasswordVerification::Invalid
+            Ok(PasswordVerification::Invalid)
         }
     }
 
-    async fn verify_against_decoy(&self, _password: &str) {}
+    async fn verify_against_decoy(&self, _password: &str) -> Result<(), DomainError> {
+        Ok(())
+    }
 }
 
 #[tokio::test]
@@ -266,4 +272,61 @@ async fn test_a_burst_of_parallel_guesses_gets_no_more_than_the_allowed_attempts
         .filter(|outcome| matches!(outcome, Ok(Err(DomainError::AuthenticationError(_)))))
         .count();
     assert_eq!(verified, LoginAttemptPolicy::STANDARD.max_failures as usize);
+}
+
+struct BusyThenReadyHasher {
+    busy_calls_left: Mutex<u32>,
+}
+
+#[async_trait::async_trait]
+impl PasswordHasher for BusyThenReadyHasher {
+    async fn hash_password(&self, password: &str) -> Result<String, DomainError> {
+        Ok(format!("hash:{password}"))
+    }
+
+    async fn verify_password(
+        &self,
+        password: &str,
+        stored_hash: &str,
+    ) -> Result<PasswordVerification, DomainError> {
+        let mut busy_calls_left = self.busy_calls_left.lock().unwrap();
+        if *busy_calls_left > 0 {
+            *busy_calls_left -= 1;
+            return Err(DomainError::ServiceBusy { retry_after_seconds: 5 });
+        }
+        if stored_hash == format!("hash:{password}") {
+            Ok(PasswordVerification::Valid)
+        } else {
+            Ok(PasswordVerification::Invalid)
+        }
+    }
+
+    async fn verify_against_decoy(&self, _password: &str) -> Result<(), DomainError> {
+        Err(DomainError::ServiceBusy { retry_after_seconds: 5 })
+    }
+}
+
+#[tokio::test]
+async fn busy_password_checks_surface_as_busy_and_never_lock_the_account() {
+    let repo = Arc::new(MockUserRepo::default());
+    repo.save(&User::new("patient_reader", "hash:Patience#1", UserRole::Member).unwrap())
+        .await
+        .unwrap();
+    let hasher = Arc::new(BusyThenReadyHasher {
+        busy_calls_left: Mutex::new(LoginAttemptPolicy::STANDARD.max_failures * 2),
+    });
+    let auth = AuthenticateUserUseCase::new(repo, hasher);
+
+    for _ in 0..LoginAttemptPolicy::STANDARD.max_failures * 2 {
+        let outcome = auth.execute("patient_reader", "Patience#1").await;
+        assert!(
+            matches!(outcome, Err(DomainError::ServiceBusy { retry_after_seconds: 5 })),
+            "{outcome:?}"
+        );
+    }
+    let unknown = auth.execute("nobody_here", "whatever").await;
+    assert!(matches!(unknown, Err(DomainError::ServiceBusy { .. })), "{unknown:?}");
+
+    let user = auth.execute("patient_reader", "Patience#1").await.unwrap();
+    assert_eq!(user.username, "patient_reader");
 }

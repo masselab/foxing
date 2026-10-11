@@ -8,6 +8,7 @@ use rand::rngs::OsRng;
 use rand::RngCore;
 use sha2::{Digest, Sha256};
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 use subtle::ConstantTimeEq;
 use tokio::sync::Semaphore;
 
@@ -15,15 +16,29 @@ const LEGACY_SHA256_PREFIX: &str = "sha256:";
 
 const MAX_CONCURRENT_PASSWORD_HASHES: usize = 4;
 
+pub const PASSWORD_HASH_QUEUE_TIMEOUT: Duration = Duration::from_secs(5);
+
 #[derive(Clone)]
 pub struct Argon2PasswordHasher {
     permits: Arc<Semaphore>,
+    queue_timeout: Duration,
 }
 
 impl Argon2PasswordHasher {
     pub fn new() -> Self {
+        Self::with_limits(MAX_CONCURRENT_PASSWORD_HASHES, PASSWORD_HASH_QUEUE_TIMEOUT)
+    }
+
+    pub fn with_limits(max_concurrent_hashes: usize, queue_timeout: Duration) -> Self {
         Self {
-            permits: Arc::new(Semaphore::new(MAX_CONCURRENT_PASSWORD_HASHES)),
+            permits: Arc::new(Semaphore::new(max_concurrent_hashes)),
+            queue_timeout,
+        }
+    }
+
+    fn busy(&self) -> DomainError {
+        DomainError::ServiceBusy {
+            retry_after_seconds: self.queue_timeout.as_secs_f64().ceil() as u64,
         }
     }
 
@@ -31,11 +46,9 @@ impl Argon2PasswordHasher {
         &self,
         work: impl FnOnce() -> T + Send + 'static,
     ) -> Result<T, DomainError> {
-        let permit = self
-            .permits
-            .clone()
-            .acquire_owned()
+        let permit = tokio::time::timeout(self.queue_timeout, self.permits.clone().acquire_owned())
             .await
+            .map_err(|_| self.busy())?
             .map_err(|e| DomainError::Internal(format!("Password hashing pool closed: {e}")))?;
         tokio::task::spawn_blocking(move || {
             let _permit = permit;
@@ -60,26 +73,20 @@ impl PasswordHasher for Argon2PasswordHasher {
             .await?
     }
 
-    async fn verify_password(&self, password: &str, stored_hash: &str) -> PasswordVerification {
+    async fn verify_password(
+        &self,
+        password: &str,
+        stored_hash: &str,
+    ) -> Result<PasswordVerification, DomainError> {
         let password = password.to_string();
         let stored_hash = stored_hash.to_string();
-        match self
-            .run_bounded(move || verify_with_argon2(&password, &stored_hash))
+        self.run_bounded(move || verify_with_argon2(&password, &stored_hash))
             .await
-        {
-            Ok(verification) => verification,
-            Err(error) => {
-                tracing::error!("Password verification could not run: {error}");
-                PasswordVerification::Invalid
-            }
-        }
     }
 
-    async fn verify_against_decoy(&self, password: &str) {
+    async fn verify_against_decoy(&self, password: &str) -> Result<(), DomainError> {
         let password = password.to_string();
-        if let Err(error) = self.run_bounded(move || verify_decoy(&password)).await {
-            tracing::error!("Decoy password verification could not run: {error}");
-        }
+        self.run_bounded(move || verify_decoy(&password)).await
     }
 }
 

@@ -83,6 +83,17 @@ impl IntoResponse for AppError {
                     .insert(RETRY_AFTER, HeaderValue::from(retry_after_seconds));
                 return response;
             }
+            busy @ DomainError::ServiceBusy {
+                retry_after_seconds,
+            } => {
+                let error = busy.to_string();
+                let mut response =
+                    (StatusCode::SERVICE_UNAVAILABLE, Json(ErrorResponse::new(error))).into_response();
+                response
+                    .headers_mut()
+                    .insert(RETRY_AFTER, HeaderValue::from(retry_after_seconds));
+                return response;
+            }
             server_fault @ (DomainError::RepositoryError(_)
             | DomainError::StorageError(_)
             | DomainError::Internal(_)) => {
