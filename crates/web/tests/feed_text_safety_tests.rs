@@ -170,3 +170,18 @@ async fn search_feed_escapes_the_query() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(self_href(&parsed_feed(&xml)), "/opds/search?q=Paged%20%26%20x");
 }
+
+#[tokio::test]
+async fn upload_with_a_control_character_in_the_description_keeps_a_space() {
+    let app = TestApp::new().await;
+    let pdf = b"%PDF-1.4\n1 0 obj\n<< /Title (Form Feed Notes) /Author (Control Author) /Subject (Page\x0cBreak\tand\nlines) >>\nendobj\ntrailer\n<< >>\n%%EOF";
+
+    let (status, body) = upload_pdf(&app, pdf).await;
+
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let description: String = sqlx::query_scalar("SELECT description FROM books WHERE title = 'Form Feed Notes'")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(description, "Page Break\tand\nlines");
+}
