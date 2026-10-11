@@ -136,6 +136,11 @@ async fn auth_menu_server_render_shows_the_signed_in_user() {
     let label_start = page.find("id=\"auth-btn-label\"").expect("auth label rendered");
     let label = &page[label_start..label_start + 80];
     assert!(label.contains(TEST_ADMIN_USERNAME), "{label}");
+    let button_start = page.find("id=\"global-auth-btn\"").expect("auth button rendered");
+    let button = &page[button_start..label_start];
+    let account_name = format!("aria-label=\"Compte : {TEST_ADMIN_USERNAME}\"");
+    assert!(button.contains(&account_name), "{button}");
+    assert!(button.contains(&format!("title=\"Compte : {TEST_ADMIN_USERNAME}\"")), "{button}");
     assert!(page.contains("id=\"auth-logged-in-view\""));
     let logged_in = page.find("id=\"auth-logged-in-view\"").unwrap();
     assert!(!page[logged_in..logged_in + 200].contains("display: none"), "{}", &page[logged_in..logged_in + 200]);
@@ -153,6 +158,10 @@ async fn auth_menu_server_render_stays_signed_out_without_a_session() {
     let page = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
     let label_start = page.find("id=\"auth-btn-label\"").expect("auth label rendered");
     assert!(!page[label_start..label_start + 80].contains(TEST_ADMIN_USERNAME));
+    let button_start = page.find("id=\"global-auth-btn\"").expect("auth button rendered");
+    let button = &page[button_start..label_start];
+    assert!(button.contains("aria-label=\"Connexion\""), "{button}");
+    assert!(!button.contains("Compte"), "{button}");
 }
 
 #[tokio::test]

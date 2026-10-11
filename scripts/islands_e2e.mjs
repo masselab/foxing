@@ -450,6 +450,7 @@ const scenarios = [
     async run(page) {
       await openHydrated(page, `${baseUrl}/`);
       await waitFor(page, `${textOf("#auth-btn-label")} === ${JSON.stringify(username)}`, "signed-in username on the auth button");
+      await waitFor(page, `[${JSON.stringify("Account: " + username)}, ${JSON.stringify("Compte : " + username)}].includes(document.getElementById('global-auth-btn').getAttribute('aria-label'))`, "the signed-in user as the auth button name");
       await evaluate(page, "document.getElementById('global-auth-btn').click()");
       await waitFor(page, "document.getElementById('auth-modal-dialog').open", "auth dialog to open");
       await waitFor(page, isDisplayed("#auth-logged-in-view"), "logged-in view");
@@ -459,6 +460,7 @@ const scenarios = [
       await evaluate(page, "document.querySelector('#auth-logged-in-view button').click()");
       await waitFor(page, "!document.getElementById('auth-modal-dialog').open", "dialog to close after sign out");
       await waitFor(page, `/^(Sign in|Connexion)$/.test(${textOf("#auth-btn-label")})`, "signed-out button label");
+      await waitFor(page, `/^(Sign in|Connexion)$/.test(document.getElementById('global-auth-btn').getAttribute('aria-label'))`, "signed-out auth button name");
 
       await evaluate(page, "document.getElementById('global-auth-btn').click()");
       await waitFor(page, isDisplayed("#auth-logged-out-view"), "login form");
@@ -485,6 +487,7 @@ const scenarios = [
       })()`);
       await waitFor(page, "!document.getElementById('auth-modal-dialog').open", "dialog to close after login");
       await waitFor(page, `${textOf("#auth-btn-label")} === ${JSON.stringify(username)}`, "username after login");
+      await waitFor(page, `[${JSON.stringify("Account: " + username)}, ${JSON.stringify("Compte : " + username)}].includes(document.getElementById('global-auth-btn').getAttribute('aria-label'))`, "the user as the auth button name after login");
     },
   },
   {
