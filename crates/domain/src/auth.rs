@@ -11,10 +11,11 @@ pub enum PasswordVerification {
     Invalid,
 }
 
+#[async_trait]
 pub trait PasswordHasher: Send + Sync {
-    fn hash_password(&self, password: &str) -> Result<String, DomainError>;
-    fn verify_password(&self, password: &str, stored_hash: &str) -> PasswordVerification;
-    fn verify_against_decoy(&self, password: &str);
+    async fn hash_password(&self, password: &str) -> Result<String, DomainError>;
+    async fn verify_password(&self, password: &str, stored_hash: &str) -> PasswordVerification;
+    async fn verify_against_decoy(&self, password: &str);
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

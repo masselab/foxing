@@ -45,19 +45,19 @@ impl AuthenticateUserUseCase {
     async fn verify(&self, trimmed_username: &str, password: &str) -> Result<User, DomainError> {
 
         let Some(mut user) = self.user_repo.get_by_username(trimmed_username).await? else {
-            self.password_hasher.verify_against_decoy(password);
+            self.password_hasher.verify_against_decoy(password).await;
             return Err(DomainError::AuthenticationError(
                 "Invalid username or password".to_string(),
             ));
         };
 
-        match self.password_hasher.verify_password(password, &user.password_hash) {
+        match self.password_hasher.verify_password(password, &user.password_hash).await {
             PasswordVerification::Invalid => Err(DomainError::AuthenticationError(
                 "Invalid username or password".to_string(),
             )),
             PasswordVerification::Valid => Ok(user),
             PasswordVerification::ValidNeedsRehash => {
-                user.password_hash = self.password_hasher.hash_password(password)?;
+                user.password_hash = self.password_hasher.hash_password(password).await?;
                 self.user_repo.save(&user).await?;
                 Ok(user)
             }

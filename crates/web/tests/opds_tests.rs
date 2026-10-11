@@ -137,7 +137,7 @@ async fn test_opds_basic_auth_protection() {
 
     let user = User::new(
         "ereader_user",
-        Argon2PasswordHasher::new().hash_password("readersecret123").unwrap(),
+        Argon2PasswordHasher::new().hash_password("readersecret123").await.unwrap(),
         UserRole::Member,
     )
     .unwrap();
