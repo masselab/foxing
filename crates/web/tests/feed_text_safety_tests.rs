@@ -102,13 +102,47 @@ async fn edit(app: &TestApp, book_id: &str, payload: serde_json::Value) -> Statu
         .status()
 }
 
+fn pdf_with_metadata(title: &[u8], author: &[u8]) -> Vec<u8> {
+    let mut pdf = b"%PDF-1.4\n1 0 obj\n<< /Title (".to_vec();
+    pdf.extend_from_slice(title);
+    pdf.extend_from_slice(b") /Author (");
+    pdf.extend_from_slice(author);
+    pdf.extend_from_slice(b") >>\nendobj\ntrailer\n<< >>\n%%EOF");
+    pdf
+}
+
 #[tokio::test]
-async fn upload_with_a_control_character_in_the_title_is_rejected() {
+async fn control_characters_in_an_embedded_title_or_author_become_spaces_on_upload() {
     let app = TestApp::new().await;
 
     let (status, body) = upload_pdf(&app, &pdf_titled(b"Ctl\x01Title")).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let (status, body) = upload_pdf(&app, &pdf_with_metadata(b"\x02Second\x7f\x1bBook\x03", b"Bell\x07Author\t")).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
 
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let mut stored: Vec<(String, String)> = sqlx::query_as(
+        "SELECT books.title, authors.name FROM books JOIN authors ON authors.id = books.author_id ORDER BY books.title",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    stored.sort();
+    assert_eq!(
+        stored,
+        vec![
+            ("Ctl Title".to_string(), "Control Author".to_string()),
+            ("Second Book".to_string(), "Bell Author".to_string()),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn upload_whose_embedded_title_is_only_control_characters_is_rejected() {
+    let app = TestApp::new().await;
+
+    let (status, body) = upload_pdf(&app, &pdf_titled(b"\x01\x02")).await;
+
+    assert!(status.is_client_error(), "{status} {body}");
     let books: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM books").fetch_one(&app.pool).await.unwrap();
     assert_eq!(books, 0);
 }
