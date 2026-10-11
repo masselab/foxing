@@ -379,11 +379,14 @@ impl DeviceKind {
         }
     }
 
-    pub fn from_str_lenient(s: &str) -> Self {
-        match s.trim().to_lowercase().as_str() {
-            "kindle" => DeviceKind::Kindle,
-            "kobo" => DeviceKind::Kobo,
-            _ => DeviceKind::Generic,
+    pub fn parse(raw: &str) -> Result<Self, DomainError> {
+        match raw.trim().to_lowercase().as_str() {
+            "kindle" => Ok(DeviceKind::Kindle),
+            "kobo" => Ok(DeviceKind::Kobo),
+            "generic" => Ok(DeviceKind::Generic),
+            _ => Err(DomainError::ValidationError(format!(
+                "Unknown device kind '{raw}': expected kindle, kobo or generic"
+            ))),
         }
     }
 }
