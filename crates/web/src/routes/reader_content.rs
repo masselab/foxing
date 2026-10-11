@@ -3,15 +3,18 @@ use crate::error::AppError;
 use crate::routes::file_response::{content_range, parse_range, unsatisfiable_range, RangeRequest};
 use crate::security::percent_encode_path;
 use crate::state::AppState;
+use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::header::{
-    ACCEPT_RANGES, ACCESS_CONTROL_ALLOW_ORIGIN, CACHE_CONTROL, CONTENT_RANGE,
+    ACCEPT_RANGES, ACCESS_CONTROL_ALLOW_ORIGIN, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_RANGE,
     CONTENT_SECURITY_POLICY, CONTENT_TYPE, RANGE, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS,
 };
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
+use bytes::Bytes;
 use chrono::Utc;
-use domain::{DomainError, MessageSigner};
+use domain::{DomainError, MessageSigner, StaticByteStream};
+use futures_util::TryStreamExt;
 use regex::Regex;
 use serde::Deserialize;
 use std::sync::LazyLock;
@@ -215,19 +218,26 @@ struct ResourceRequest<'a> {
     request_headers: &'a HeaderMap,
 }
 
+async fn collect_document(stream: StaticByteStream, resource_path: &str) -> Result<String, DomainError> {
+    let chunks: Vec<Bytes> = stream
+        .try_collect()
+        .await
+        .map_err(|e| DomainError::ExtractionError(format!("Cannot read resource '{resource_path}': {e}")))?;
+    String::from_utf8(chunks.concat()).map_err(|_| {
+        DomainError::ExtractionError(format!("Resource '{resource_path}' is not valid UTF-8"))
+    })
+}
+
 async fn isolated_resource(state: &AppState, request: ResourceRequest<'_>) -> Result<Response, AppError> {
-    let (bytes, mime) = state
+    let resource = state
         .get_book_resource_use_case
         .execute(request.file_id, request.resource_path)
         .await?;
-    let mut headers = isolation_headers(&mime, request.allow_anonymous_fetch)?;
-    if is_html_mime(&mime) {
-        let text = String::from_utf8(bytes).map_err(|_| {
-            DomainError::ExtractionError(format!(
-                "Resource '{}' is not valid UTF-8",
-                request.resource_path
-            ))
-        })?;
+    let mut headers = isolation_headers(&resource.mime, request.allow_anonymous_fetch)?;
+    let total = resource.content.size_bytes();
+    if is_html_mime(&resource.mime) {
+        let stream = resource.content.into_stream(0, total).await?;
+        let text = collect_document(stream, request.resource_path).await?;
         let body = render_isolated_chapter(&text, request.prefs).into_bytes();
         return Ok((headers, body).into_response());
     }
@@ -236,16 +246,21 @@ async fn isolated_resource(state: &AppState, request: ResourceRequest<'_>) -> Re
         .request_headers
         .get(RANGE)
         .and_then(|value| value.to_str().ok());
-    let total = bytes.len() as u64;
     match parse_range(range_header, total) {
-        RangeRequest::Full => Ok((headers, bytes).into_response()),
+        RangeRequest::Full => {
+            let stream = resource.content.into_stream(0, total).await?;
+            headers.insert(CONTENT_LENGTH, HeaderValue::from(total));
+            Ok((headers, Body::from_stream(stream)).into_response())
+        }
         RangeRequest::Partial {
             start,
             end_inclusive,
         } => {
+            let length = end_inclusive - start + 1;
+            let stream = resource.content.into_stream(start, length).await?;
+            headers.insert(CONTENT_LENGTH, HeaderValue::from(length));
             headers.insert(CONTENT_RANGE, content_range(start, end_inclusive, total)?);
-            let slice = bytes[start as usize..=end_inclusive as usize].to_vec();
-            Ok((StatusCode::PARTIAL_CONTENT, headers, slice).into_response())
+            Ok((StatusCode::PARTIAL_CONTENT, headers, Body::from_stream(stream)).into_response())
         }
         RangeRequest::Unsatisfiable => unsatisfiable_range(total),
     }

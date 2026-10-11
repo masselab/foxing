@@ -4,6 +4,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use std::io::{Cursor, Read, Write};
+use sha2::{Digest, Sha256};
 use support::{minimal_epub, upload_epub, TestApp};
 use tower::ServiceExt;
 use zip::write::SimpleFileOptions;
@@ -16,6 +17,10 @@ fn media_bytes() -> Vec<u8> {
 }
 
 fn epub_with_media() -> Vec<u8> {
+    epub_with_entry(media_bytes(), zip::CompressionMethod::Stored)
+}
+
+fn epub_with_entry(media: Vec<u8>, method: zip::CompressionMethod) -> Vec<u8> {
     let base = minimal_epub("Range Probe", "Sound Author", CHAPTER);
     let mut source = ZipArchive::new(Cursor::new(base)).unwrap();
     let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
@@ -28,8 +33,10 @@ fn epub_with_media() -> Vec<u8> {
         writer.start_file(name, options).unwrap();
         writer.write_all(&content).unwrap();
     }
-    writer.start_file("OEBPS/clip.mp3", options).unwrap();
-    writer.write_all(&media_bytes()).unwrap();
+    writer
+        .start_file("OEBPS/clip.mp3", SimpleFileOptions::default().compression_method(method))
+        .unwrap();
+    writer.write_all(&media).unwrap();
     writer.finish().unwrap().into_inner()
 }
 
@@ -99,4 +106,58 @@ async fn styled_chapter_documents_ignore_ranges() {
     assert_eq!(status, StatusCode::OK);
     assert!(headers.get("accept-ranges").is_none());
     assert!(body.len() > 10);
+}
+
+const LARGE_MEDIA_BYTES: usize = 6 * 1024 * 1024 + 4321;
+
+fn large_media() -> Vec<u8> {
+    let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+    (0..LARGE_MEDIA_BYTES)
+        .map(|index| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            if index % 3 == 0 { b'a' + (state % 4) as u8 } else { (state >> 24) as u8 }
+        })
+        .collect()
+}
+
+fn sha256(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+#[tokio::test]
+async fn large_media_entries_stream_exact_slices_for_every_storage_method() {
+    let media = large_media();
+    let last = media.len() - 1;
+    let windows = [
+        (0, 15),
+        (65_530, 65_545),
+        (1_048_575, 3_145_729),
+        (last - 99_999, last),
+    ];
+    for method in [zip::CompressionMethod::Deflated, zip::CompressionMethod::Stored] {
+        let app = TestApp::new().await;
+        let file_id = upload_epub(&app, epub_with_entry(media.clone(), method)).await;
+        let uri = format!("/api/books/{file_id}/content/OEBPS/clip.mp3");
+
+        let (status, headers, body) = fetch(&app, &uri, None).await;
+        assert_eq!(status, StatusCode::OK, "{method:?}");
+        assert_eq!(headers.get("content-length").unwrap(), media.len().to_string().as_str());
+        assert_eq!(sha256(&body), sha256(&media), "{method:?} full body");
+
+        for (start, end) in windows {
+            let (status, headers, body) = fetch(&app, &uri, Some(&format!("bytes={start}-{end}"))).await;
+            assert_eq!(status, StatusCode::PARTIAL_CONTENT, "{method:?} {start}-{end}");
+            assert_eq!(
+                headers.get("content-range").unwrap(),
+                format!("bytes {start}-{end}/{}", media.len()).as_str()
+            );
+            assert_eq!(
+                headers.get("content-length").unwrap(),
+                (end - start + 1).to_string().as_str()
+            );
+            assert_eq!(sha256(&body), sha256(&media[start..=end]), "{method:?} {start}-{end}");
+        }
+    }
 }

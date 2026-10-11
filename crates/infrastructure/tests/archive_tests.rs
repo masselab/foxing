@@ -177,3 +177,28 @@ async fn epub_reader_refuses_a_lying_size_header() {
     let epub = lying_epub("cover.jpg");
     assert!(security_error(EpubContentReader::new().read_chapter(epub.path(), 0).await));
 }
+
+#[test]
+fn entry_windows_return_exact_slices_and_still_count_skipped_bytes() {
+    let content: Vec<u8> = (0..900u32).map(|i| (i * 7 % 251) as u8).collect();
+    let bytes = zip_with(&[("media.bin", content.clone())]);
+    let mut archive = ZipArchive::new(Cursor::new(bytes)).unwrap();
+
+    let mut slice = Vec::new();
+    let mut entry = archive.by_name("media.bin").unwrap();
+    let written = DecompressionBudget::new(TIGHT)
+        .copy_entry_window(&mut entry, 640, 200, &mut slice)
+        .unwrap();
+    drop(entry);
+    assert_eq!(written, 200);
+    assert_eq!(slice, content[640..840]);
+
+    let mut entry = archive.by_name("media.bin").unwrap();
+    let mut budget = DecompressionBudget::new(ArchiveLimits {
+        max_total_bytes: 500,
+        ..TIGHT
+    });
+    let mut sink = Vec::new();
+    assert!(security_error(budget.copy_entry_window(&mut entry, 600, 10, &mut sink)));
+    assert!(sink.is_empty());
+}
