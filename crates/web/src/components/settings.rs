@@ -3,12 +3,14 @@ use crate::i18n::Language;
 use application::use_cases::PluginSummary;
 use domain::PluginConfigFieldType;
 use islands::DeleteButton;
+use crate::components::language_switch::language_switch_href;
 use leptos::prelude::*;
 
 #[component]
 pub fn SettingsPage(
     plugins: Vec<PluginSummary>,
     #[prop(default = Language::Fr)] lang: Language,
+    #[prop(default = "/settings/plugins".to_string())] return_to: String,
     #[prop(default = None)] status: Option<String>,
 ) -> impl IntoView {
     let save_btn_label = lang.save();
@@ -286,7 +288,7 @@ pub fn SettingsPage(
                         <h1 class="brand-title">"⚙️ " {brand_title}</h1>
                         <div class="header-actions">
                             <a
-                                href={format!("/set-language?lang={}&return_to=/settings/plugins", lang.toggle().as_str())}
+                                href={language_switch_href(lang, &return_to)}
                                 class="btn btn-ghost"
                                 title={if lang == Language::Fr { "Switch to English" } else { "Passer en Français" }}
                             >

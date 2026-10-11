@@ -1,5 +1,6 @@
 use crate::extract::Checked;
 use crate::components::form_notice::form_error_detail;
+use crate::components::language_switch::return_target;
 use crate::components::SmtpPage;
 use crate::error::client_error_status;
 use crate::extract::RejectedInput;
@@ -27,13 +28,14 @@ use crate::i18n::Language;
 
 pub async fn render_smtp_settings(
     State(state): State<AppState>,
+    uri: axum::http::Uri,
     Checked(Query(params)): Checked<Query<SmtpQueryParams>>,
     lang: Language,
 ) -> Result<Html<String>, AppError> {
     let config = state.get_smtp_config_use_case.execute().await?;
     let saved = params.saved.is_some();
     let html = view! {
-        <SmtpPage config=config saved=saved lang=lang />
+        <SmtpPage config=config saved=saved lang=lang return_to=return_target(&uri) />
     }
     .to_html();
     Ok(Html(html))

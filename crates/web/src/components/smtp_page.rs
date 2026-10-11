@@ -3,6 +3,7 @@ use crate::i18n::Language;
 use domain::{SmtpConfig, SmtpEncryption};
 use islands::SmtpTestPanel;
 use crate::components::form_notice::ErrorNotice;
+use crate::components::language_switch::language_switch_href;
 use leptos::prelude::*;
 
 #[component]
@@ -10,6 +11,7 @@ pub fn SmtpPage(
     config: Option<SmtpConfig>,
     saved: bool,
     #[prop(default = Language::Fr)] lang: Language,
+    #[prop(default = "/settings/smtp".to_string())] return_to: String,
     #[prop(default = None)] error: Option<String>,
 ) -> impl IntoView {
     let host_val = config.as_ref().map(|c| c.host.clone()).unwrap_or_else(|| "smtp.gmail.com".to_string());
@@ -72,7 +74,7 @@ pub fn SmtpPage(
                         <h1 class="brand-title">"⚙️ " {lang.settings()}</h1>
                         <div class="header-actions">
                             <a
-                                href={format!("/set-language?lang={}&return_to=/settings/smtp", lang.toggle().as_str())}
+                                href={language_switch_href(lang, &return_to)}
                                 class="btn btn-ghost"
                                 title={if lang == Language::Fr { "Switch to English" } else { "Passer en Français" }}
                             >
