@@ -10,7 +10,9 @@ use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use domain::{BookFormat, BookSortOrder, DomainError, PageRequest};
+use crate::components::form_notice::UploadProblem;
+use axum::response::Redirect;
+use domain::{BookSummary, BookFormat, BookSortOrder, DomainError, PageRequest};
 use futures_util::{StreamExt, TryStreamExt};
 use serde::Deserialize;
 use std::io;
@@ -67,8 +69,23 @@ pub async fn list_or_search_books(
 pub async fn upload_book(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Checked(mut multipart): Checked<Multipart>,
-) -> Result<impl IntoResponse, AppError> {
+    Checked(multipart): Checked<Multipart>,
+) -> Result<Response, AppError> {
+    let is_browser_form = prefers_html(&headers);
+    match store_upload(&state, multipart).await {
+        Ok(_) if is_browser_form => Ok(Redirect::to("/").into_response()),
+        Ok(summary) => Ok((StatusCode::CREATED, Json(summary)).into_response()),
+        Err(error) if is_browser_form => match UploadProblem::from_error(&error) {
+            Some(problem) => {
+                Ok(Redirect::to(&format!("/?upload_error={}", problem.code())).into_response())
+            }
+            None => Err(error.into()),
+        },
+        Err(error) => Err(error.into()),
+    }
+}
+
+async fn store_upload(state: &AppState, mut multipart: Multipart) -> Result<BookSummary, DomainError> {
     let field = loop {
         match multipart
             .next_field()
@@ -84,8 +101,7 @@ pub async fn upload_book(
             None => {
                 return Err(DomainError::ValidationError(
                     "No file was uploaded in the request".to_string(),
-                )
-                .into());
+                ));
             }
         }
     };
@@ -111,18 +127,7 @@ pub async fn upload_book(
         .map_err(|e| io::Error::new(io::ErrorKind::ConnectionAborted, e.to_string()))
         .boxed();
 
-    let summary = state
-        .upload_use_case
-        .execute(format, byte_stream)
-        .await?;
-
-    let is_browser_form = prefers_html(&headers);
-
-    if is_browser_form {
-        Ok(axum::response::Redirect::to("/").into_response())
-    } else {
-        Ok((StatusCode::CREATED, Json(summary)).into_response())
-    }
+    state.upload_use_case.execute(format, byte_stream).await
 }
 
 pub async fn download_book_file(

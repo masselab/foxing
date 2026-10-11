@@ -2,12 +2,22 @@ use crate::assets::{APP_CSS_PATH, FAVICON_PATH, ISLANDS_BOOT_PATH, THEME_INIT_PA
 use crate::i18n::Language;
 use domain::{Device, DeviceKind};
 use islands::DeleteButton;
+use crate::components::form_notice::ErrorNotice;
 use leptos::prelude::*;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DeviceDraft {
+    pub name: String,
+    pub email: String,
+    pub kind: String,
+}
 
 #[component]
 pub fn DevicesPage(
     devices: Vec<Device>,
     #[prop(default = Language::Fr)] lang: Language,
+    #[prop(default = None)] error: Option<String>,
+    #[prop(default = DeviceDraft::default())] draft: DeviceDraft,
 ) -> impl IntoView {
     let device_count = devices.len();
 
@@ -163,6 +173,7 @@ pub fn DevicesPage(
                                 {section_add_title}
                             </h2>
 
+                            {error.map(|message| view! { <ErrorNotice message=message /> })}
                             <form action="/api/devices/form" method="post">
                                 <div class="form-grid">
                                     <div class="form-group">
@@ -171,6 +182,7 @@ pub fn DevicesPage(
                                             type="text"
                                             id="dev-name"
                                             name="name"
+                                            value=draft.name.clone()
                                             required
                                             placeholder="Ex: Kindle Paperwhite"
                                             class="form-control"
@@ -182,6 +194,7 @@ pub fn DevicesPage(
                                             type="email"
                                             id="dev-email"
                                             name="email"
+                                            value=draft.email.clone()
                                             required
                                             placeholder="nom@kindle.com"
                                             class="form-control"
@@ -190,9 +203,9 @@ pub fn DevicesPage(
                                     <div class="form-group">
                                         <label for="dev-kind">{lang.device_type()}</label>
                                         <select id="dev-kind" name="kind" class="form-control">
-                                            <option value="kindle" selected>"Amazon Kindle (@kindle.com)"</option>
-                                            <option value="kobo">"Kobo / Tolino"</option>
-                                            <option value="generic">"Other"</option>
+                                            <option value="kindle" selected=draft.kind.is_empty() || draft.kind == "kindle">"Amazon Kindle (@kindle.com)"</option>
+                                            <option value="kobo" selected=draft.kind == "kobo">"Kobo / Tolino"</option>
+                                            <option value="generic" selected=draft.kind == "generic">"Other"</option>
                                         </select>
                                     </div>
                                 </div>

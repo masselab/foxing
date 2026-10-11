@@ -25,6 +25,20 @@ impl ErrorResponse {
 
 pub struct AppError(pub DomainError);
 
+pub fn client_error_status(error: &DomainError) -> Option<StatusCode> {
+    match error {
+        DomainError::ValidationError(_) | DomainError::UnsupportedFormat(_) => {
+            Some(StatusCode::BAD_REQUEST)
+        }
+        DomainError::Conflict(_) => Some(StatusCode::CONFLICT),
+        DomainError::ExtractionError(_) | DomainError::DrmError(_) => {
+            Some(StatusCode::UNPROCESSABLE_ENTITY)
+        }
+        DomainError::NotFound(_) => Some(StatusCode::NOT_FOUND),
+        _ => None,
+    }
+}
+
 impl From<DomainError> for AppError {
     fn from(err: DomainError) -> Self {
         AppError(err)

@@ -10,6 +10,7 @@ pub mod smtp_page;
 pub mod import_page;
 pub mod login_page;
 pub mod language_switch;
+pub mod form_notice;
 
 pub use book_card::BookCard;
 pub use book_grid::BookGrid;

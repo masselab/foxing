@@ -43,6 +43,41 @@ impl Language {
         }
     }
 
+    pub fn upload_problem(&self, problem: crate::components::form_notice::UploadProblem) -> &'static str {
+        use crate::components::form_notice::UploadProblem;
+        match (self, problem) {
+            (Self::Fr, UploadProblem::Duplicate) => "Ce fichier est déjà dans la bibliothèque : rien n'a été ajouté.",
+            (Self::En, UploadProblem::Duplicate) => "This file is already in the library: nothing was added.",
+            (Self::Fr, UploadProblem::Unreadable) => "Ce fichier n'a pas pu être lu : il est corrompu ou protégé. Rien n'a été ajouté.",
+            (Self::En, UploadProblem::Unreadable) => "This file could not be read: it is damaged or protected. Nothing was added.",
+            (Self::Fr, UploadProblem::Unsupported) => "Format non pris en charge : seuls les fichiers EPUB et PDF sont acceptés.",
+            (Self::En, UploadProblem::Unsupported) => "Unsupported format: only EPUB and PDF files are accepted.",
+            (Self::Fr, UploadProblem::Invalid) => "Le fichier envoyé est invalide : rien n'a été ajouté.",
+            (Self::En, UploadProblem::Invalid) => "The uploaded file is invalid: nothing was added.",
+        }
+    }
+
+    pub fn form_rejected(&self, detail: &str) -> String {
+        match self {
+            Self::Fr => format!("Enregistrement impossible. Corrigez le formulaire et réessayez. Détail : {detail}"),
+            Self::En => format!("Could not save. Fix the form and try again. Detail: {detail}"),
+        }
+    }
+
+    pub fn form_incomplete(&self) -> &'static str {
+        match self {
+            Self::Fr => "Enregistrement impossible : un champ obligatoire est manquant ou invalide.",
+            Self::En => "Could not save: a required field is missing or invalid.",
+        }
+    }
+
+    pub fn smtp_port_invalid(&self) -> &'static str {
+        match self {
+            Self::Fr => "Enregistrement impossible : le port SMTP doit être un nombre entre 1 et 65535, et tous les champs obligatoires doivent être remplis.",
+            Self::En => "Could not save: the SMTP port must be a number between 1 and 65535, and every required field must be filled in.",
+        }
+    }
+
     pub fn switch_language_aria(&self) -> &'static str {
         match self {
             Self::Fr => "Passer en anglais",

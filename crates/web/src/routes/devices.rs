@@ -1,5 +1,13 @@
 use crate::extract::Checked;
-use crate::components::devices_page::DevicesPage;
+use crate::components::devices_page::{DeviceDraft, DevicesPage};
+use crate::components::form_notice::form_error_detail;
+use crate::error::client_error_status;
+use crate::extract::RejectedInput;
+use crate::security::prefers_html;
+use axum::extract::rejection::FormRejection;
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::Response;
+use domain::DomainError;
 use crate::error::AppError;
 use crate::state::AppState;
 use axum::extract::{Path, State};
@@ -29,23 +37,44 @@ pub async fn create_device_json(
     State(state): State<AppState>,
     Checked(Json(payload)): Checked<Json<CreateDeviceRequest>>,
 ) -> Result<impl IntoResponse, AppError> {
-    let kind = payload
-        .kind
-        .as_deref()
-        .map(DeviceKind::parse)
-        .transpose()?
-        .unwrap_or(DeviceKind::Generic);
-    let device = state
-        .create_device_use_case
-        .execute(payload.name, payload.email, kind)
-        .await?;
-    Ok((axum::http::StatusCode::CREATED, Json(device)))
+    let device = create_device(&state, payload).await?;
+    Ok((StatusCode::CREATED, Json(device)))
 }
 
 pub async fn create_device_form(
     State(state): State<AppState>,
-    Checked(Form(payload)): Checked<Form<CreateDeviceRequest>>,
-) -> Result<Redirect, AppError> {
+    headers: HeaderMap,
+    lang: Language,
+    form: Result<Form<CreateDeviceRequest>, FormRejection>,
+) -> Result<Response, AppError> {
+    let wants_page = prefers_html(&headers);
+    let payload = match form {
+        Ok(Form(payload)) => payload,
+        Err(_) if wants_page => {
+            let message = lang.form_incomplete().to_string();
+            return devices_page_with_error(&state, lang, message, DeviceDraft::default(), StatusCode::BAD_REQUEST).await;
+        }
+        Err(rejection) => return Ok(RejectedInput::from_rejection(rejection).into_response()),
+    };
+    let draft = DeviceDraft {
+        name: payload.name.clone(),
+        email: payload.email.clone(),
+        kind: payload.kind.clone().unwrap_or_default(),
+    };
+    match create_device(&state, payload).await {
+        Ok(_) => Ok(Redirect::to("/settings/devices").into_response()),
+        Err(error) if wants_page => match client_error_status(&error) {
+            Some(status) => {
+                let message = form_error_detail(lang, &error);
+                devices_page_with_error(&state, lang, message, draft, status).await
+            }
+            None => Err(error.into()),
+        },
+        Err(error) => Err(error.into()),
+    }
+}
+
+async fn create_device(state: &AppState, payload: CreateDeviceRequest) -> Result<Device, DomainError> {
     let kind = payload
         .kind
         .as_deref()
@@ -55,8 +84,22 @@ pub async fn create_device_form(
     state
         .create_device_use_case
         .execute(payload.name, payload.email, kind)
-        .await?;
-    Ok(Redirect::to("/settings/devices"))
+        .await
+}
+
+async fn devices_page_with_error(
+    state: &AppState,
+    lang: Language,
+    message: String,
+    draft: DeviceDraft,
+    status: StatusCode,
+) -> Result<Response, AppError> {
+    let devices = state.list_devices_use_case.execute().await?;
+    let html = view! {
+        <DevicesPage devices=devices lang=lang error=Some(message) draft=draft />
+    }
+    .to_html();
+    Ok((status, Html(html)).into_response())
 }
 
 pub async fn delete_device(

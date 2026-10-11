@@ -2,6 +2,7 @@ use crate::assets::{APP_CSS_PATH, FAVICON_PATH, ISLANDS_BOOT_PATH, THEME_INIT_PA
 use crate::i18n::Language;
 use domain::{SmtpConfig, SmtpEncryption};
 use islands::SmtpTestPanel;
+use crate::components::form_notice::ErrorNotice;
 use leptos::prelude::*;
 
 #[component]
@@ -9,6 +10,7 @@ pub fn SmtpPage(
     config: Option<SmtpConfig>,
     saved: bool,
     #[prop(default = Language::Fr)] lang: Language,
+    #[prop(default = None)] error: Option<String>,
 ) -> impl IntoView {
     let host_val = config.as_ref().map(|c| c.host.clone()).unwrap_or_else(|| "smtp.gmail.com".to_string());
     let port_val = config.as_ref().map(|c| c.port.to_string()).unwrap_or_else(|| "587".to_string());
@@ -104,6 +106,7 @@ pub fn SmtpPage(
                     </nav>
 
                     {saved_banner}
+                    {error.map(|message| view! { <ErrorNotice message=message /> })}
 
                     <details class="guide-details">
                         <summary class="guide-summary">
