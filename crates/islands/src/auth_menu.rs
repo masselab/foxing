@@ -67,6 +67,15 @@ impl AuthText {
         }
     }
 
+    fn button_name(self, status: &AuthStatus) -> String {
+        match &status.user {
+            Some(user) if status.loaded && status.authenticated => {
+                format!("{}{}", self.lang.pick("Compte : ", "Account: "), user.username)
+            }
+            _ => self.button(status),
+        }
+    }
+
     fn title(self, register: bool, users_exist: bool) -> &'static str {
         match (register, users_exist) {
             (false, _) => self.lang.pick("Espace Utilisateur", "User Account"),
@@ -244,8 +253,8 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
             id="global-auth-btn"
             class="btn btn-ghost btn-settings"
             on:click=open
-            aria-label=lang.pick("Connexion", "Login")
-            title=lang.pick("Connexion", "Login")
+            aria-label=move || status.with(|s| text.button_name(s))
+            title=move || status.with(|s| text.button_name(s))
         >
             <span id="auth-btn-icon" aria-hidden="true">"👤"</span>
             <span id="auth-btn-label">{move || status.with(|s| text.button(s))}</span>
