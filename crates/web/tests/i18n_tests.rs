@@ -204,7 +204,7 @@ fn test_opds_portal_renders_fully_in_english() {
         "Amazon Kindle Guide",
         "Method 1: Direct download from the Kindle web browser (Recommended)",
         "Web Browser",
-        "Type the address of this page: ",
+        "In the Kindle browser, type this address: ",
         "Method 2: Wireless delivery by email (Send-to-Kindle)",
         "your_name@kindle.com",
         "OPDS Feed for Mobile Apps",

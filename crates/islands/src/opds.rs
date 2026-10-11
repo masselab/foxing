@@ -7,7 +7,7 @@ use wasm_bindgen::JsValue;
 use wasm_bindgen_futures::JsFuture;
 
 const FEED_PATH: &str = "/opds?format=xml";
-const CATALOG_PATH: &str = "/opds";
+const CATALOG_PATH: &str = "/kindle";
 const TOAST_DURATION: Duration = Duration::from_secs(3);
 
 #[wasm_bindgen]
@@ -82,7 +82,7 @@ pub fn OpdsFeedUrl(
 
 #[island]
 pub fn KindleAddress() -> impl IntoView {
-    let address = RwSignal::new("http://.../opds".to_string());
+    let address = RwSignal::new("http://.../kindle".to_string());
     Effect::new(move |_| {
         if let Some(origin) = origin() {
             address.set(format!("{origin}{CATALOG_PATH}"));
