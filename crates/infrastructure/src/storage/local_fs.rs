@@ -8,6 +8,24 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio_util::codec::{BytesCodec, FramedRead};
 
 const MAX_DIRECTORY_CLAIMS: usize = 1000;
+const MAX_PARENT_RECREATIONS: usize = 3;
+
+async fn create_directory_under_fresh_parent(full_path: &Path) -> std::io::Result<()> {
+    let mut attempts = 0;
+    loop {
+        if let Some(parent) = full_path.parent() {
+            fs::create_dir_all(parent).await?;
+        }
+        match fs::create_dir(full_path).await {
+            Err(error)
+                if error.kind() == std::io::ErrorKind::NotFound && attempts < MAX_PARENT_RECREATIONS =>
+            {
+                attempts += 1;
+            }
+            outcome => return outcome,
+        }
+    }
+}
 
 #[derive(Clone)]
 pub struct LocalFileStorage {
@@ -207,12 +225,7 @@ impl FileStorage for LocalFileStorage {
                 format!("{relative_base} ({attempt})")
             };
             let full_path = self.resolve_safe_path(&candidate)?;
-            if let Some(parent) = full_path.parent() {
-                fs::create_dir_all(parent).await.map_err(|e| {
-                    DomainError::StorageError(format!("Failed to create directories: {e}"))
-                })?;
-            }
-            match fs::create_dir(&full_path).await {
+            match create_directory_under_fresh_parent(&full_path).await {
                 Ok(()) => return Ok(candidate),
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
                 Err(error) => {
@@ -234,6 +247,24 @@ impl FileStorage for LocalFileStorage {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(error) => Err(DomainError::StorageError(format!(
                 "Failed to remove directory '{relative_path}': {error}"
+            ))),
+        }
+    }
+
+    async fn prune_directory_if_empty(&self, relative_path: &str) -> Result<(), DomainError> {
+        let full_path = self.resolve_safe_path(relative_path)?;
+        match fs::remove_dir(&full_path).await {
+            Ok(()) => Ok(()),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::DirectoryNotEmpty
+                ) =>
+            {
+                Ok(())
+            }
+            Err(error) => Err(DomainError::StorageError(format!(
+                "Failed to prune directory '{relative_path}': {error}"
             ))),
         }
     }

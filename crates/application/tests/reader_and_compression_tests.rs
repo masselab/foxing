@@ -114,6 +114,10 @@ impl FileStorage for MockFileStorage {
         Ok(())
     }
 
+    async fn prune_directory_if_empty(&self, _relative_path: &str) -> Result<(), DomainError> {
+        Ok(())
+    }
+
     async fn delete_file(&self, _path: &str) -> Result<(), DomainError> {
         Ok(())
     }
@@ -233,6 +237,10 @@ impl FileStorage for CompressionStorage {
     }
 
     async fn remove_empty_directory(&self, _relative_path: &str) -> Result<(), DomainError> {
+        Ok(())
+    }
+
+    async fn prune_directory_if_empty(&self, _relative_path: &str) -> Result<(), DomainError> {
         Ok(())
     }
 
