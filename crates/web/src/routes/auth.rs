@@ -5,6 +5,7 @@ use crate::i18n::Language;
 use crate::security::{is_safe_redirect_target, session_token_from, CurrentUser};
 use crate::state::AppState;
 use application::AdminBootstrapOutcome;
+use axum::extract::rejection::FormRejection;
 use axum::extract::{Form, Query, State};
 use axum::http::header::{RETRY_AFTER, SET_COOKIE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
@@ -88,8 +89,12 @@ pub async fn login_form(
     State(state): State<AppState>,
     headers: HeaderMap,
     lang: Language,
-    Checked(Form(payload)): Checked<Form<LoginFormPayload>>,
+    form: Result<Form<LoginFormPayload>, FormRejection>,
 ) -> Result<Response, AppError> {
+    let Ok(Form(payload)) = form else {
+        let message = lang.login_form_incomplete().to_string();
+        return Ok((StatusCode::BAD_REQUEST, render_login(lang, "/", Some(message))).into_response());
+    };
     let next = safe_next(payload.next);
     match state
         .login_use_case
