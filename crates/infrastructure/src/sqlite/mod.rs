@@ -24,6 +24,24 @@ use sqlx::SqlitePool;
 use std::str::FromStr;
 use std::time::Duration;
 
+pub(crate) fn repository_error(error: sqlx::Error) -> DomainError {
+    match &error {
+        sqlx::Error::Database(db) if db.message().contains("book_files.content_sha256") => {
+            DomainError::Conflict("This exact file is already in the library".to_string())
+        }
+        sqlx::Error::Database(db) if db.message().contains("book_files.file_path") => {
+            DomainError::Conflict("A book file is already registered at this path".to_string())
+        }
+        _ => DomainError::RepositoryError(error.to_string()),
+    }
+}
+
+pub async fn begin_write_transaction(
+    pool: &SqlitePool,
+) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, sqlx::Error> {
+    pool.begin_with("BEGIN IMMEDIATE").await
+}
+
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
 
 pub async fn init_sqlite_pool(database_url: &str) -> Result<SqlitePool, DomainError> {

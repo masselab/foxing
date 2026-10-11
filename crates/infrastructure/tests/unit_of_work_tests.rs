@@ -166,3 +166,90 @@ async fn storage_moves_never_overwrite_and_directories_are_claimed_uniquely() {
         "a7937b64b8caa58f03721bb6bacf5c78cb235febe0e70b1b84cd99541461a08e"
     );
 }
+
+fn numbered_registration(author: &str, title: &str, seed: usize) -> BookRegistration {
+    BookRegistration {
+        author_name: author.to_string(),
+        title: title.to_string(),
+        description: None,
+        cover_path: None,
+        files: vec![NewBookFile {
+            format: BookFormat::Epub,
+            file_path: format!("library/{author}/{title}.epub"),
+            size_bytes: 10,
+            digest: ContentDigest::from_hex(format!("{seed:064x}")).unwrap(),
+        }],
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn simultaneous_registrations_on_a_file_database_all_commit() {
+    let mut failures = Vec::new();
+    for run in 0..30usize {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = init_sqlite_pool(&format!(
+            "sqlite://{}?mode=rwc",
+            dir.path().join("app.db").display()
+        ))
+        .await
+        .unwrap();
+        let catalog = std::sync::Arc::new(SqliteLibraryUnitOfWork::new(pool.clone()));
+        let tasks: Vec<_> = (0..2usize)
+            .map(|lane| {
+                let catalog = catalog.clone();
+                let registration =
+                    numbered_registration(&format!("Author {run}-{lane}"), "Title", run * 2 + lane + 1);
+                tokio::spawn(async move { catalog.register_book(registration).await })
+            })
+            .collect();
+        for task in tasks {
+            if let Err(error) = task.await.unwrap() {
+                failures.push(format!("run {run}: {error}"));
+            }
+        }
+        pool.close().await;
+    }
+    assert!(failures.is_empty(), "{} failures: {failures:?}", failures.len());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn registration_survives_unrelated_writes_committing_meanwhile() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = init_sqlite_pool(&format!(
+        "sqlite://{}?mode=rwc",
+        dir.path().join("app.db").display()
+    ))
+    .await
+    .unwrap();
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let background_writer = {
+        let pool = pool.clone();
+        let stop = stop.clone();
+        tokio::spawn(async move {
+            let mut writes = 0u64;
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                sqlx::query(
+                    "INSERT INTO plugin_configs (plugin_id, enabled, config_json, updated_at) VALUES ('p', 1, '{}', ?) ON CONFLICT(plugin_id) DO UPDATE SET updated_at = excluded.updated_at",
+                )
+                .bind(writes.to_string())
+                .execute(&pool)
+                .await
+                .unwrap();
+                writes += 1;
+            }
+        })
+    };
+    let catalog = SqliteLibraryUnitOfWork::new(pool.clone());
+    let mut failures = Vec::new();
+    for index in 0..100usize {
+        if let Err(error) = catalog
+            .register_book(numbered_registration(&format!("Solo {index}"), "Book", 10_000 + index))
+            .await
+        {
+            failures.push(error.to_string());
+        }
+    }
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    background_writer.await.unwrap();
+    assert!(failures.is_empty(), "{} failures: {failures:?}", failures.len());
+}
