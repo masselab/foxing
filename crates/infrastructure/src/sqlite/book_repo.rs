@@ -233,6 +233,9 @@ const SUMMARY_SELECT: &str = "SELECT \
     JOIN authors a ON b.author_id = a.id \
     LEFT JOIN book_files f ON b.id = f.book_id";
 
+pub const FORMAT_FILTER_CLAUSE: &str =
+    "EXISTS (SELECT 1 FROM book_files bf WHERE bf.book_id = b.id AND bf.format = ?)";
+
 struct CatalogFilter {
     clauses: Vec<&'static str>,
     bindings: Vec<String>,
@@ -249,7 +252,7 @@ impl CatalogFilter {
             bindings.push(pattern);
         }
         if let Some(fmt) = format {
-            clauses.push("EXISTS (SELECT 1 FROM book_files bf WHERE bf.book_id = b.id AND bf.format = ?)");
+            clauses.push(FORMAT_FILTER_CLAUSE);
             bindings.push(fmt.extension().to_string());
         }
         Self { clauses, bindings }
