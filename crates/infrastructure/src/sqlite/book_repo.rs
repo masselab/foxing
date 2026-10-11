@@ -60,12 +60,14 @@ impl BookRepository for SqliteBookRepository {
                 .map_err(|e| DomainError::RepositoryError(format!("Invalid date: {e}")))?
                 .with_timezone(&Utc);
 
-            Book::new(title, author_id, description, cover_path)
-                .map(|mut b| {
-                    b.id = id;
-                    b.created_at = created_at;
-                    b
-                })
+            Ok(Book {
+                id,
+                title,
+                author_id,
+                description,
+                cover_path,
+                created_at,
+            })
         })
         .transpose()
     }
@@ -210,10 +212,13 @@ impl BookRepository for SqliteBookRepository {
                 .map_err(|e| DomainError::RepositoryError(format!("Invalid date: {e}")))?
                 .with_timezone(&Utc);
 
-            Book::new(title, author_id, description, cover_path).map(|mut b| {
-                b.id = id;
-                b.created_at = created_at;
-                b
+            Ok(Book {
+                id,
+                title,
+                author_id,
+                description,
+                cover_path,
+                created_at,
             })
         })
         .transpose()

@@ -4,6 +4,41 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+fn reject_control_characters(field: &str, value: &str) -> Result<(), DomainError> {
+    if value.chars().any(char::is_control) {
+        return Err(DomainError::ValidationError(format!(
+            "{field} cannot contain control characters"
+        )));
+    }
+    Ok(())
+}
+
+fn normalized_description(description: Option<String>) -> Result<Option<String>, DomainError> {
+    let description = description.map(|d| d.trim().to_string()).filter(|d| !d.is_empty());
+    let has_forbidden_control = description.as_deref().is_some_and(|text| {
+        text.chars()
+            .any(|c| c.is_control() && !matches!(c, '\t' | '\n' | '\r'))
+    });
+    if has_forbidden_control {
+        return Err(DomainError::ValidationError(
+            "Book description cannot contain control characters other than tabs and line breaks"
+                .to_string(),
+        ));
+    }
+    Ok(description)
+}
+
+fn validated_title(title: &str) -> Result<String, DomainError> {
+    let trimmed_title = title.trim();
+    if trimmed_title.is_empty() {
+        return Err(DomainError::ValidationError(
+            "Book title cannot be empty or whitespace".to_string(),
+        ));
+    }
+    reject_control_characters("Book title", trimmed_title)?;
+    Ok(trimmed_title.to_string())
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Author {
     pub id: Uuid,
@@ -19,6 +54,7 @@ impl Author {
                 "Author name cannot be empty or whitespace".to_string(),
             ));
         }
+        reject_control_characters("Author name", trimmed)?;
 
         Ok(Self {
             id: Uuid::new_v4(),
@@ -44,19 +80,11 @@ impl Book {
         description: Option<String>,
         cover_path: Option<String>,
     ) -> Result<Self, DomainError> {
-        let title = title.into();
-        let trimmed_title = title.trim();
-        if trimmed_title.is_empty() {
-            return Err(DomainError::ValidationError(
-                "Book title cannot be empty or whitespace".to_string(),
-            ));
-        }
-
         Ok(Self {
             id: Uuid::new_v4(),
-            title: trimmed_title.to_string(),
+            title: validated_title(&title.into())?,
             author_id,
-            description: description.map(|d| d.trim().to_string()).filter(|d| !d.is_empty()),
+            description: normalized_description(description)?,
             cover_path: cover_path.map(|c| c.trim().to_string()).filter(|c| !c.is_empty()),
             created_at: Utc::now(),
         })
@@ -68,17 +96,11 @@ impl Book {
         author_id: Uuid,
         description: Option<String>,
     ) -> Result<(), DomainError> {
-        let title = title.into();
-        let trimmed_title = title.trim();
-        if trimmed_title.is_empty() {
-            return Err(DomainError::ValidationError(
-                "Book title cannot be empty or whitespace".to_string(),
-            ));
-        }
-
-        self.title = trimmed_title.to_string();
+        let title = validated_title(&title.into())?;
+        let description = normalized_description(description)?;
+        self.title = title;
         self.author_id = author_id;
-        self.description = description.map(|d| d.trim().to_string()).filter(|d| !d.is_empty());
+        self.description = description;
         Ok(())
     }
 }

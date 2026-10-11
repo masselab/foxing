@@ -68,6 +68,7 @@ dependencies = [
  "chrono",
  "domain",
  "futures-util",
+ "percent-encoding",
  "serde",
  "serde_json",
  "tokio",
@@ -3490,6 +3491,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
+ "xml-rs",
  "zip 2.4.2",
 ]
 
