@@ -1,7 +1,7 @@
 use domain::{
     EmailAddress,
     BookFileRepository, BookRepository, DeviceDeliveryService, DeviceDeliverySummary, DomainError,
-    FileStorage,
+    FileStorage, MAX_DEVICE_DELIVERY_BYTES,
 };
 use std::sync::Arc;
 use uuid::Uuid;
@@ -40,6 +40,13 @@ impl SendBookToDeviceUseCase {
             .get_by_id(file_id)
             .await?
             .ok_or_else(|| DomainError::NotFound(format!("Book file with ID '{file_id}' not found")))?;
+
+        if book_file.size_bytes > MAX_DEVICE_DELIVERY_BYTES {
+            return Err(DomainError::ValidationError(format!(
+                "Ebook file exceeds maximum email size limit of 50MB (actual: {} MB)",
+                book_file.size_bytes / (1024 * 1024)
+            )));
+        }
 
         let book = self
             .book_repo
