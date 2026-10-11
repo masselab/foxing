@@ -137,8 +137,8 @@ pub fn AppLayout(
                                 <span class="filter-label">{format!("{} :", lang.filter_format())}</span>
                                 <div class="filter-chips">
                                     <a href={url_all} class={class_all} aria-label={lang.filter_all()}>{label_all}</a>
-                                    <a href={url_epub} class={class_epub} aria-label="Format EPUB uniquement">{label_epub}</a>
-                                    <a href={url_pdf} class={class_pdf} aria-label="Format PDF uniquement">{label_pdf}</a>
+                                    <a href={url_epub} class={class_epub} aria-label={lang.format_only_aria("EPUB")}>{label_epub}</a>
+                                    <a href={url_pdf} class={class_pdf} aria-label={lang.format_only_aria("PDF")}>{label_pdf}</a>
                                 </div>
                             </div>
                             <div class="sort-group">

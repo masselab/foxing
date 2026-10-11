@@ -83,7 +83,7 @@ pub async fn root_opds_catalog(
 
     let xml = state
         .generate_opds_feed_use_case
-        .execute(OpdsFeedType::Root)
+        .execute(OpdsFeedType::Root, &lang.opds_feed_labels())
         .await?;
     let mut resp_headers = HeaderMap::new();
     resp_headers.insert(CONTENT_TYPE, OPDS_MIME_TYPE.parse().unwrap());
@@ -111,10 +111,11 @@ async fn render_opds_portal(state: AppState, lang: crate::i18n::Language) -> Res
 
 pub async fn all_books_opds(
     State(state): State<AppState>,
+    lang: crate::i18n::Language,
 ) -> Result<Response, AppError> {
     let xml = state
         .generate_opds_feed_use_case
-        .execute(OpdsFeedType::AllBooks)
+        .execute(OpdsFeedType::AllBooks, &lang.opds_feed_labels())
         .await?;
     let mut resp_headers = HeaderMap::new();
     resp_headers.insert(CONTENT_TYPE, OPDS_MIME_TYPE.parse().unwrap());
@@ -123,10 +124,11 @@ pub async fn all_books_opds(
 
 pub async fn recent_books_opds(
     State(state): State<AppState>,
+    lang: crate::i18n::Language,
 ) -> Result<Response, AppError> {
     let xml = state
         .generate_opds_feed_use_case
-        .execute(OpdsFeedType::Recent)
+        .execute(OpdsFeedType::Recent, &lang.opds_feed_labels())
         .await?;
     let mut resp_headers = HeaderMap::new();
     resp_headers.insert(CONTENT_TYPE, OPDS_MIME_TYPE.parse().unwrap());
@@ -141,11 +143,12 @@ pub struct OpdsSearchQuery {
 pub async fn search_books_opds(
     State(state): State<AppState>,
     Checked(Query(query)): Checked<Query<OpdsSearchQuery>>,
+    lang: crate::i18n::Language,
 ) -> Result<Response, AppError> {
     let q = query.q.unwrap_or_default();
     let xml = state
         .generate_opds_feed_use_case
-        .execute(OpdsFeedType::Search(q))
+        .execute(OpdsFeedType::Search(q), &lang.opds_feed_labels())
         .await?;
     let mut resp_headers = HeaderMap::new();
     resp_headers.insert(CONTENT_TYPE, OPDS_MIME_TYPE.parse().unwrap());

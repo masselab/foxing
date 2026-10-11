@@ -10,6 +10,17 @@ pub enum OpdsFeedType {
     Search(String),
 }
 
+pub struct OpdsFeedLabels {
+    pub catalog_title: &'static str,
+    pub all_books: &'static str,
+    pub all_books_summary: &'static str,
+    pub recent: &'static str,
+    pub recent_summary: &'static str,
+    pub search: &'static str,
+    pub search_results_prefix: &'static str,
+    pub home: &'static str,
+}
+
 pub struct GenerateOpdsFeedUseCase {
     book_repo: Arc<dyn BookRepository>,
 }
@@ -19,9 +30,13 @@ impl GenerateOpdsFeedUseCase {
         Self { book_repo }
     }
 
-    pub async fn execute(&self, feed_type: OpdsFeedType) -> Result<String, DomainError> {
+    pub async fn execute(
+        &self,
+        feed_type: OpdsFeedType,
+        labels: &OpdsFeedLabels,
+    ) -> Result<String, DomainError> {
         let feed = match feed_type {
-            OpdsFeedType::Root => self.build_root_feed(),
+            OpdsFeedType::Root => self.build_root_feed(labels),
             OpdsFeedType::AllBooks => {
                 let books = self
                     .book_repo
@@ -29,9 +44,10 @@ impl GenerateOpdsFeedUseCase {
                     .await?;
                 self.build_acquisition_feed(
                     "urn:foxing:catalog:all",
-                    "Tous les livres",
+                    labels.all_books,
                     "/opds/books",
                     books,
+                    labels,
                 )
             }
             OpdsFeedType::Recent => {
@@ -41,9 +57,10 @@ impl GenerateOpdsFeedUseCase {
                     .await?;
                 self.build_acquisition_feed(
                     "urn:foxing:catalog:recent",
-                    "Récemment ajoutés",
+                    labels.recent,
                     "/opds/recent",
                     books,
+                    labels,
                 )
             }
             OpdsFeedType::Search(query) => {
@@ -53,9 +70,10 @@ impl GenerateOpdsFeedUseCase {
                     .await?;
                 self.build_acquisition_feed(
                     &format!("urn:foxing:catalog:search:{query}"),
-                    &format!("Recherche : {query}"),
+                    &format!("{}{query}", labels.search_results_prefix),
                     &format!("/opds/search?q={query}"),
                     books,
+                    labels,
                 )
             }
         };
@@ -63,8 +81,8 @@ impl GenerateOpdsFeedUseCase {
         Ok(feed.to_xml())
     }
 
-    fn build_root_feed(&self) -> OpdsFeed {
-        let mut feed = OpdsFeed::new("urn:foxing:root", "Bibliothèque Foxing");
+    fn build_root_feed(&self, labels: &OpdsFeedLabels) -> OpdsFeed {
+        let mut feed = OpdsFeed::new("urn:foxing:root", labels.catalog_title);
 
         feed.links.push(OpdsLink {
             href: "/opds".to_string(),
@@ -82,34 +100,34 @@ impl GenerateOpdsFeedUseCase {
             href: "/opds/search?q={searchTerms}".to_string(),
             rel: "search".to_string(),
             mime_type: "application/atom+xml;profile=opds-catalog;kind=acquisition".to_string(),
-            title: Some("Recherche dans le catalogue".to_string()),
+            title: Some(labels.search.to_string()),
         });
 
         feed.entries.push(OpdsEntry {
             id: "urn:foxing:nav:all".to_string(),
-            title: "Tous les livres".to_string(),
+            title: labels.all_books.to_string(),
             updated: feed.updated,
             author_name: None,
-            summary: Some("Parcourir tous les livres du catalogue".to_string()),
+            summary: Some(labels.all_books_summary.to_string()),
             links: vec![OpdsLink {
                 href: "/opds/books".to_string(),
                 rel: "subsection".to_string(),
                 mime_type: "application/atom+xml;profile=opds-catalog;kind=acquisition".to_string(),
-                title: Some("Tous les livres".to_string()),
+                title: Some(labels.all_books.to_string()),
             }],
         });
 
         feed.entries.push(OpdsEntry {
             id: "urn:foxing:nav:recent".to_string(),
-            title: "Récemment ajoutés".to_string(),
+            title: labels.recent.to_string(),
             updated: feed.updated,
             author_name: None,
-            summary: Some("Les derniers livres ajoutés à la bibliothèque".to_string()),
+            summary: Some(labels.recent_summary.to_string()),
             links: vec![OpdsLink {
                 href: "/opds/recent".to_string(),
                 rel: "subsection".to_string(),
                 mime_type: "application/atom+xml;profile=opds-catalog;kind=acquisition".to_string(),
-                title: Some("Récemment ajoutés".to_string()),
+                title: Some(labels.recent.to_string()),
             }],
         });
 
@@ -122,6 +140,7 @@ impl GenerateOpdsFeedUseCase {
         title: &str,
         self_href: &str,
         books: Vec<domain::BookSummary>,
+        labels: &OpdsFeedLabels,
     ) -> OpdsFeed {
         let mut feed = OpdsFeed::new(id, title);
 
@@ -135,7 +154,7 @@ impl GenerateOpdsFeedUseCase {
             href: "/opds".to_string(),
             rel: "start".to_string(),
             mime_type: "application/atom+xml;profile=opds-catalog;kind=navigation".to_string(),
-            title: Some("Accueil".to_string()),
+            title: Some(labels.home.to_string()),
         });
 
         for book in books {
