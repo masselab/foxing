@@ -22,6 +22,7 @@ pub use device_picker::DevicePicker;
 pub use epub_reader::EpubReader;
 pub use lang::Lang;
 pub use opds::{KindleAddress, OpdsFeedUrl};
+pub use rehydrate::is_swappable_island;
 pub use search_bar::SearchBar;
 pub use smtp_test::SmtpTestPanel;
 pub use sort_select::{SortOption, SortSelect};
