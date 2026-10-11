@@ -48,10 +48,7 @@ fn extract_epub_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainEr
         .map(|t| t.value.trim().to_string())
         .filter(|t| !t.is_empty())
         .ok_or_else(|| {
-            DomainError::ExtractionError(format!(
-                "EPUB '{}' is missing mandatory 'title' metadata",
-                file_path.display()
-            ))
+            DomainError::ExtractionError("The EPUB is missing its mandatory 'title' metadata".to_string())
         })?;
 
     let author = doc
@@ -59,10 +56,7 @@ fn extract_epub_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainEr
         .map(|a| a.value.trim().to_string())
         .filter(|a| !a.is_empty())
         .ok_or_else(|| {
-            DomainError::ExtractionError(format!(
-                "EPUB '{}' is missing mandatory 'creator' (author) metadata",
-                file_path.display()
-            ))
+            DomainError::ExtractionError("The EPUB is missing its mandatory 'creator' (author) metadata".to_string())
         })?;
 
     let description = doc

@@ -98,3 +98,28 @@ async fn interrupted_book_upload_is_a_client_error_without_leftovers() {
     assert!(entries_under(&app.dir.path().join("tmp")).is_empty());
     assert!(entries_under(&app.dir.path().join("library")).is_empty());
 }
+
+#[tokio::test]
+async fn rejected_pdf_upload_reports_no_server_path() {
+    let app = TestApp::builder().file_database().build().await;
+    let library_root = app.dir.path().to_string_lossy().into_owned();
+
+    for (file_name, payload) in [
+        ("not-a-pdf.pdf", b"plain text pretending to be a PDF".to_vec()),
+        ("Some Author - Some Title.pdf", b"%PDF-1.4\n%%EOF\n".to_vec()),
+    ] {
+        let response = app
+            .router
+            .clone()
+            .oneshot(multipart_upload("/api/books/upload", file_name, &payload, true))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{file_name}");
+        let body = http_body_util::BodyExt::collect(response.into_body()).await.unwrap().to_bytes();
+        let message = String::from_utf8(body.to_vec()).unwrap();
+        assert!(!message.contains(&library_root), "{message}");
+        assert!(!message.contains("/tmp") && !message.contains(".pdf"), "{message}");
+    }
+    assert!(entries_under(&app.dir.path().join("tmp")).is_empty());
+}
