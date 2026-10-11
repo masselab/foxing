@@ -52,12 +52,13 @@ impl UserRepository for MockUserRepo {
 
 struct SimpleTestHasher;
 
+#[async_trait::async_trait]
 impl PasswordHasher for SimpleTestHasher {
-    fn hash_password(&self, password: &str) -> Result<String, DomainError> {
+    async fn hash_password(&self, password: &str) -> Result<String, DomainError> {
         Ok(format!("hash:{password}"))
     }
 
-    fn verify_password(&self, password: &str, stored_hash: &str) -> PasswordVerification {
+    async fn verify_password(&self, password: &str, stored_hash: &str) -> PasswordVerification {
         if stored_hash == format!("hash:{password}") {
             PasswordVerification::Valid
         } else if stored_hash == format!("legacy:{password}") {
@@ -67,7 +68,7 @@ impl PasswordHasher for SimpleTestHasher {
         }
     }
 
-    fn verify_against_decoy(&self, _password: &str) {}
+    async fn verify_against_decoy(&self, _password: &str) {}
 }
 
 #[tokio::test]

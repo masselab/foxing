@@ -16,25 +16,25 @@ fn legacy_sha256_hash(salt: &str, password: &str) -> String {
     format!("sha256:{salt}:{:x}", hasher.finalize())
 }
 
-#[test]
-fn test_argon2id_hash_is_phc_encoded_and_verifies() {
+#[tokio::test]
+async fn test_argon2id_hash_is_phc_encoded_and_verifies() {
     let hasher = Argon2PasswordHasher::new();
-    let hashed = hasher.hash_password("MySecurePass#2026").unwrap();
+    let hashed = hasher.hash_password("MySecurePass#2026").await.unwrap();
 
     assert!(hashed.starts_with("$argon2id$"));
-    assert_eq!(hasher.verify_password("MySecurePass#2026", &hashed), PasswordVerification::Valid);
-    assert_eq!(hasher.verify_password("WrongPassword", &hashed), PasswordVerification::Invalid);
-    assert_eq!(hasher.verify_password("mysecurepass#2026", &hashed), PasswordVerification::Invalid);
-    assert_eq!(hasher.verify_password("DirectPass", "invalid_format"), PasswordVerification::Invalid);
+    assert_eq!(hasher.verify_password("MySecurePass#2026", &hashed).await, PasswordVerification::Valid);
+    assert_eq!(hasher.verify_password("WrongPassword", &hashed).await, PasswordVerification::Invalid);
+    assert_eq!(hasher.verify_password("mysecurepass#2026", &hashed).await, PasswordVerification::Invalid);
+    assert_eq!(hasher.verify_password("DirectPass", "invalid_format").await, PasswordVerification::Invalid);
 }
 
-#[test]
-fn test_legacy_sha256_hash_verifies_and_requests_rehash() {
+#[tokio::test]
+async fn test_legacy_sha256_hash_verifies_and_requests_rehash() {
     let hasher = Argon2PasswordHasher::new();
     let legacy = legacy_sha256_hash("0123456789abcdef", "OldSecret#1");
 
-    assert_eq!(hasher.verify_password("OldSecret#1", &legacy), PasswordVerification::ValidNeedsRehash);
-    assert_eq!(hasher.verify_password("OldSecret#2", &legacy), PasswordVerification::Invalid);
+    assert_eq!(hasher.verify_password("OldSecret#1", &legacy).await, PasswordVerification::ValidNeedsRehash);
+    assert_eq!(hasher.verify_password("OldSecret#2", &legacy).await, PasswordVerification::Invalid);
 }
 
 #[test]
@@ -80,7 +80,7 @@ async fn test_sqlite_user_repository_crud() {
 
     let user = User::new(
         "admin",
-        Argon2PasswordHasher::new().hash_password("adminpass123").unwrap(),
+        Argon2PasswordHasher::new().hash_password("adminpass123").await.unwrap(),
         UserRole::Admin,
     )
     .unwrap();
@@ -103,7 +103,7 @@ async fn test_sqlite_user_repository_crud() {
 
     let user2 = User::new(
         "reader_bob",
-        Argon2PasswordHasher::new().hash_password("bobpass123").unwrap(),
+        Argon2PasswordHasher::new().hash_password("bobpass123").await.unwrap(),
         UserRole::Member,
     )
     .unwrap();
@@ -127,4 +127,15 @@ async fn test_insert_if_no_users_admits_exactly_one_first_account() {
 
     assert_ne!(first_inserted.unwrap(), second_inserted.unwrap());
     assert_eq!(repo.count().await.unwrap(), 1);
+}
+
+#[tokio::test]
+async fn argon2_work_is_handed_off_instead_of_running_on_the_async_worker() {
+    use futures_util::FutureExt;
+    let hasher = Argon2PasswordHasher::new();
+    let stored = hasher.hash_password("Offloaded#1").await.unwrap();
+
+    assert!(hasher.hash_password("Offloaded#1").now_or_never().is_none());
+    assert!(hasher.verify_password("Offloaded#1", &stored).now_or_never().is_none());
+    assert!(hasher.verify_against_decoy("Offloaded#1").now_or_never().is_none());
 }

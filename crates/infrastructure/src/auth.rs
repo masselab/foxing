@@ -1,80 +1,145 @@
 use argon2::password_hash::{PasswordHash, PasswordHasher as _, PasswordVerifier as _, SaltString};
 use argon2::Argon2;
-use domain::{DomainError, PasswordHasher, PasswordVerification, SessionToken, SessionTokenService};
+use async_trait::async_trait;
+use domain::{
+    DomainError, PasswordHasher, PasswordVerification, SessionToken, SessionTokenService,
+};
 use rand::rngs::OsRng;
 use rand::RngCore;
 use sha2::{Digest, Sha256};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use subtle::ConstantTimeEq;
+use tokio::sync::Semaphore;
 
 const LEGACY_SHA256_PREFIX: &str = "sha256:";
 
-#[derive(Clone, Default)]
-pub struct Argon2PasswordHasher;
+const MAX_CONCURRENT_PASSWORD_HASHES: usize = 4;
+
+#[derive(Clone)]
+pub struct Argon2PasswordHasher {
+    permits: Arc<Semaphore>,
+}
 
 impl Argon2PasswordHasher {
     pub fn new() -> Self {
-        Self
+        Self {
+            permits: Arc::new(Semaphore::new(MAX_CONCURRENT_PASSWORD_HASHES)),
+        }
+    }
+
+    async fn run_bounded<T: Send + 'static>(
+        &self,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T, DomainError> {
+        let permit = self
+            .permits
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|e| DomainError::Internal(format!("Password hashing pool closed: {e}")))?;
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            work()
+        })
+        .await
+        .map_err(|e| DomainError::Internal(format!("Password hashing task failed: {e}")))
     }
 }
 
+impl Default for Argon2PasswordHasher {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[async_trait]
 impl PasswordHasher for Argon2PasswordHasher {
-    fn hash_password(&self, password: &str) -> Result<String, DomainError> {
+    async fn hash_password(&self, password: &str) -> Result<String, DomainError> {
+        let password = password.to_string();
+        self.run_bounded(move || hash_with_argon2(&password))
+            .await?
+    }
+
+    async fn verify_password(&self, password: &str, stored_hash: &str) -> PasswordVerification {
+        let password = password.to_string();
+        let stored_hash = stored_hash.to_string();
+        match self
+            .run_bounded(move || verify_with_argon2(&password, &stored_hash))
+            .await
+        {
+            Ok(verification) => verification,
+            Err(error) => {
+                tracing::error!("Password verification could not run: {error}");
+                PasswordVerification::Invalid
+            }
+        }
+    }
+
+    async fn verify_against_decoy(&self, password: &str) {
+        let password = password.to_string();
+        if let Err(error) = self.run_bounded(move || verify_decoy(&password)).await {
+            tracing::error!("Decoy password verification could not run: {error}");
+        }
+    }
+}
+
+fn hash_with_argon2(password: &str) -> Result<String, DomainError> {
+    let salt = SaltString::generate(&mut OsRng);
+    Argon2::default()
+        .hash_password(password.as_bytes(), &salt)
+        .map(|hash| hash.to_string())
+        .map_err(|e| DomainError::Internal(format!("Password hashing failed: {e}")))
+}
+
+fn verify_with_argon2(password: &str, stored_hash: &str) -> PasswordVerification {
+    if stored_hash.starts_with(LEGACY_SHA256_PREFIX) {
+        return if verify_legacy_sha256(password, stored_hash) {
+            PasswordVerification::ValidNeedsRehash
+        } else {
+            PasswordVerification::Invalid
+        };
+    }
+
+    let Ok(parsed) = PasswordHash::new(stored_hash) else {
+        return PasswordVerification::Invalid;
+    };
+    if Argon2::default()
+        .verify_password(password.as_bytes(), &parsed)
+        .is_err()
+    {
+        return PasswordVerification::Invalid;
+    }
+
+    let uses_current_parameters = parsed.algorithm == argon2::ARGON2ID_IDENT
+        && argon2::Params::try_from(&parsed)
+            .map(|params| {
+                let current = argon2::Params::default();
+                params.m_cost() == current.m_cost()
+                    && params.t_cost() == current.t_cost()
+                    && params.p_cost() == current.p_cost()
+            })
+            .unwrap_or(false);
+    if uses_current_parameters {
+        PasswordVerification::Valid
+    } else {
+        PasswordVerification::ValidNeedsRehash
+    }
+}
+
+fn verify_decoy(password: &str) {
+    let decoy = DECOY_HASH.get_or_init(|| {
         let salt = SaltString::generate(&mut OsRng);
         Argon2::default()
-            .hash_password(password.as_bytes(), &salt)
+            .hash_password(b"decoy-password-never-issued", &salt)
             .map(|hash| hash.to_string())
-            .map_err(|e| DomainError::Internal(format!("Password hashing failed: {e}")))
-    }
-
-    fn verify_password(&self, password: &str, stored_hash: &str) -> PasswordVerification {
-        if stored_hash.starts_with(LEGACY_SHA256_PREFIX) {
-            return if verify_legacy_sha256(password, stored_hash) {
-                PasswordVerification::ValidNeedsRehash
-            } else {
-                PasswordVerification::Invalid
-            };
-        }
-
-        let Ok(parsed) = PasswordHash::new(stored_hash) else {
-            return PasswordVerification::Invalid;
-        };
-        if Argon2::default()
-            .verify_password(password.as_bytes(), &parsed)
-            .is_err()
-        {
-            return PasswordVerification::Invalid;
-        }
-
-        let uses_current_parameters = parsed.algorithm == argon2::ARGON2ID_IDENT
-            && argon2::Params::try_from(&parsed)
-                .map(|params| {
-                    let current = argon2::Params::default();
-                    params.m_cost() == current.m_cost()
-                        && params.t_cost() == current.t_cost()
-                        && params.p_cost() == current.p_cost()
-                })
-                .unwrap_or(false);
-        if uses_current_parameters {
-            PasswordVerification::Valid
-        } else {
-            PasswordVerification::ValidNeedsRehash
-        }
-    }
-
-    fn verify_against_decoy(&self, password: &str) {
-        let decoy = DECOY_HASH.get_or_init(|| {
-            let salt = SaltString::generate(&mut OsRng);
-            Argon2::default()
-                .hash_password(b"decoy-password-never-issued", &salt)
-                .map(|hash| hash.to_string())
-                .ok()
-        });
-        let decoy_hash = decoy.as_deref().and_then(|encoded| PasswordHash::new(encoded).ok());
-        if let Some(parsed) = decoy_hash {
-            let decoy_outcome = Argon2::default().verify_password(password.as_bytes(), &parsed);
-            std::hint::black_box(decoy_outcome.is_ok());
-        }
+            .ok()
+    });
+    let decoy_hash = decoy
+        .as_deref()
+        .and_then(|encoded| PasswordHash::new(encoded).ok());
+    if let Some(parsed) = decoy_hash {
+        let decoy_outcome = Argon2::default().verify_password(password.as_bytes(), &parsed);
+        std::hint::black_box(decoy_outcome.is_ok());
     }
 }
 
@@ -82,7 +147,8 @@ static DECOY_HASH: OnceLock<Option<String>> = OnceLock::new();
 
 fn verify_legacy_sha256(password: &str, stored_hash: &str) -> bool {
     let mut parts = stored_hash.splitn(3, ':');
-    let (Some(_), Some(salt), Some(expected_hex)) = (parts.next(), parts.next(), parts.next()) else {
+    let (Some(_), Some(salt), Some(expected_hex)) = (parts.next(), parts.next(), parts.next())
+    else {
         return false;
     };
     let mut hasher = Sha256::new();
