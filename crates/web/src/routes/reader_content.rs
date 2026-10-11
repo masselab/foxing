@@ -11,6 +11,7 @@ use axum::http::header::{
 };
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
+use bytes::Bytes;
 use chrono::Utc;
 use domain::{ensure_reader_document_fits, DomainError, MessageSigner, StaticByteStream};
 use futures_util::TryStreamExt;
@@ -22,30 +23,52 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use uuid::Uuid;
 
 pub const READER_GRANT_TTL_SECONDS: i64 = 12 * 60 * 60;
-const CONCURRENT_DOCUMENT_RENDERS: usize = 4;
+const DOCUMENT_RENDER_BUDGET_BYTES: u64 = 192 * 1024 * 1024;
+const DOCUMENT_RENDER_UNIT_BYTES: u64 = 1024 * 1024;
+const DOCUMENT_RENDER_COPIES: u64 = 3;
 const DOCUMENT_RENDER_QUEUE_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Clone)]
 pub struct DocumentRenderGate {
-    permits: Arc<Semaphore>,
+    units: Arc<Semaphore>,
+    total_units: u32,
+    queue_timeout: Duration,
 }
 
 impl DocumentRenderGate {
     pub fn new() -> Self {
+        Self::with_budget(DOCUMENT_RENDER_BUDGET_BYTES, DOCUMENT_RENDER_QUEUE_TIMEOUT)
+    }
+
+    pub fn with_budget(budget_bytes: u64, queue_timeout: Duration) -> Self {
+        let total_units = u32::try_from((budget_bytes / DOCUMENT_RENDER_UNIT_BYTES).max(1)).unwrap_or(u32::MAX);
         Self {
-            permits: Arc::new(Semaphore::new(CONCURRENT_DOCUMENT_RENDERS)),
+            units: Arc::new(Semaphore::new(total_units as usize)),
+            total_units,
+            queue_timeout,
         }
     }
 
-    async fn enter(&self) -> Result<OwnedSemaphorePermit, DomainError> {
+    pub async fn reserve(&self, document_bytes: u64) -> Result<OwnedSemaphorePermit, DomainError> {
+        let wanted = document_bytes
+            .saturating_mul(DOCUMENT_RENDER_COPIES)
+            .div_ceil(DOCUMENT_RENDER_UNIT_BYTES)
+            .clamp(1, u64::from(self.total_units)) as u32;
         let busy = DomainError::ServiceBusy {
-            retry_after_seconds: DOCUMENT_RENDER_QUEUE_TIMEOUT.as_secs(),
+            retry_after_seconds: self.queue_timeout.as_secs().max(1),
         };
-        tokio::time::timeout(DOCUMENT_RENDER_QUEUE_TIMEOUT, self.permits.clone().acquire_owned())
+        tokio::time::timeout(self.queue_timeout, self.units.clone().acquire_many_owned(wanted))
             .await
             .map_err(|_| busy)?
             .map_err(|e| DomainError::Internal(format!("Document render permits are closed: {e}")))
     }
+}
+
+pub fn body_holding_permit(content: Bytes, permit: OwnedSemaphorePermit) -> Body {
+    let frames = futures_util::stream::unfold((Some(content), permit), |(content, permit)| async move {
+        content.map(|bytes| (Ok::<Bytes, std::convert::Infallible>(bytes), (None, permit)))
+    });
+    Body::from_stream(frames)
 }
 
 impl Default for DocumentRenderGate {
@@ -278,11 +301,13 @@ async fn isolated_resource(state: &AppState, request: ResourceRequest<'_>) -> Re
     let total = resource.content.size_bytes();
     if is_html_mime(&resource.mime) {
         ensure_reader_document_fits(request.resource_path, total)?;
-        let _render_permit = state.document_render_gate.enter().await?;
+        let render_permit = state.document_render_gate.reserve(total).await?;
         let stream = resource.content.into_stream(0, total).await?;
         let text = collect_document(stream, total, request.resource_path).await?;
-        let body = render_isolated_chapter(&text, request.prefs).into_bytes();
-        return Ok((headers, body).into_response());
+        let body = Bytes::from(render_isolated_chapter(&text, request.prefs));
+        drop(text);
+        headers.insert(CONTENT_LENGTH, HeaderValue::from(body.len()));
+        return Ok((headers, body_holding_permit(body, render_permit)).into_response());
     }
     headers.insert(ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     let range_header = request
