@@ -36,6 +36,19 @@ fn stream_read_error(error: std::io::Error) -> DomainError {
     }
 }
 
+pub fn fingerprint_local_file(path: &Path) -> Result<FileFingerprint, DomainError> {
+    let mut file = std::fs::File::open(path).map_err(|e| {
+        DomainError::StorageError(format!("Failed to open '{}' for hashing: {e}", path.display()))
+    })?;
+    let mut hasher = Sha256::new();
+    let size_bytes = std::io::copy(&mut file, &mut hasher)
+        .map_err(|e| DomainError::StorageError(format!("Failed to hash '{}': {e}", path.display())))?;
+    Ok(FileFingerprint {
+        digest: ContentDigest::from_hex(format!("{:x}", hasher.finalize()))?,
+        size_bytes,
+    })
+}
+
 #[derive(Clone)]
 pub struct LocalFileStorage {
     base_dir: PathBuf,
@@ -210,20 +223,9 @@ impl FileStorage for LocalFileStorage {
 
     async fn fingerprint(&self, relative_path: &str) -> Result<FileFingerprint, DomainError> {
         let full_path = self.resolve_safe_path(relative_path)?;
-        let (hex, size_bytes) = tokio::task::spawn_blocking(move || -> Result<(String, u64), DomainError> {
-            let mut file = std::fs::File::open(&full_path)
-                .map_err(|e| DomainError::StorageError(format!("Failed to open file for hashing: {e}")))?;
-            let mut hasher = Sha256::new();
-            let size_bytes = std::io::copy(&mut file, &mut hasher)
-                .map_err(|e| DomainError::StorageError(format!("Failed to hash file: {e}")))?;
-            Ok((format!("{:x}", hasher.finalize()), size_bytes))
-        })
-        .await
-        .map_err(|e| DomainError::StorageError(format!("Hashing task failed: {e}")))??;
-        Ok(FileFingerprint {
-            digest: ContentDigest::from_hex(hex)?,
-            size_bytes,
-        })
+        tokio::task::spawn_blocking(move || fingerprint_local_file(&full_path))
+            .await
+            .map_err(|e| DomainError::StorageError(format!("Hashing task failed: {e}")))?
     }
 
     async fn claim_unique_directory(&self, relative_base: &str) -> Result<String, DomainError> {

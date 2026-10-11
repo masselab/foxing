@@ -280,6 +280,74 @@ async fn test_calibre_import_from_db_file() {
 
     assert!(book_repo.list_summaries().await.unwrap().is_empty());
     assert!(author_repo.list_all().await.unwrap().is_empty());
-    assert_eq!(std::fs::read_dir(app_storage_dir.path().join("library/Bram Stoker")).unwrap().count(), 0);
+    assert!(
+        !app_storage_dir.path().join("library/Bram Stoker").exists(),
+        "a skipped book must not leave its author directory behind"
+    );
 }
 
+
+fn importer_for(pool: &sqlx::SqlitePool, storage_root: &std::path::Path) -> SqliteCalibreImporter {
+    SqliteCalibreImporter::new(
+        Arc::new(SqliteLibraryUnitOfWork::new(pool.clone())),
+        Arc::new(SqliteAuthorRepository::new(pool.clone())),
+        Arc::new(SqliteBookRepository::new(pool.clone())),
+        Arc::new(SqliteBookFileRepository::new(pool.clone())),
+        Arc::new(LocalFileStorage::new(storage_root)),
+    )
+}
+
+fn files_under(root: &std::path::Path) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                found.push(path.strip_prefix(root).unwrap().display().to_string());
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+#[tokio::test]
+async fn duplicate_format_of_an_imported_book_leaves_no_untracked_file() {
+    let app_pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+    let storage_dir = tempdir().unwrap();
+    let calibre_dir = tempdir().unwrap();
+    let calibre_pool = setup_mock_calibre_db(&calibre_dir.path().join("metadata.db")).await;
+    for statement in [
+        "INSERT INTO authors (id, name) VALUES (1, 'First Author'), (2, 'Second Author')",
+        "INSERT INTO books (id, title, path) VALUES (1, 'First', 'First Author/First (1)'), (2, 'Second', 'Second Author/Second (2)')",
+        "INSERT INTO books_authors_link (book, author) VALUES (1, 1), (2, 2)",
+        "INSERT INTO data (book, format, uncompressed_size, name) VALUES (1, 'EPUB', 1, 'First'), (2, 'EPUB', 1, 'Second'), (2, 'PDF', 1, 'Second')",
+    ] {
+        sqlx::query(statement).execute(&calibre_pool).await.unwrap();
+    }
+    calibre_pool.close().await;
+    let shared_epub = b"identical epub bytes";
+    let first = calibre_dir.path().join("First Author/First (1)");
+    let second = calibre_dir.path().join("Second Author/Second (2)");
+    std::fs::create_dir_all(&first).unwrap();
+    std::fs::create_dir_all(&second).unwrap();
+    std::fs::write(first.join("First.epub"), shared_epub).unwrap();
+    std::fs::write(second.join("Second.epub"), shared_epub).unwrap();
+    std::fs::write(second.join("Second.pdf"), b"%PDF-1.4 distinct").unwrap();
+
+    let report = importer_for(&app_pool, storage_dir.path())
+        .import_from_path(calibre_dir.path())
+        .await
+        .unwrap();
+
+    assert_eq!(report.books_imported, 2, "{report:?}");
+    let mut registered: Vec<String> = sqlx::query_scalar("SELECT file_path FROM book_files")
+        .fetch_all(&app_pool)
+        .await
+        .unwrap();
+    registered.sort();
+    assert_eq!(files_under(storage_dir.path()), registered);
+}

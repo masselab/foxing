@@ -1,16 +1,20 @@
 use crate::archive::{extract_bounded, open_bounded, ArchiveLimits};
+use crate::storage::local_fs::fingerprint_local_file;
 use crate::text::html_to_plain_text;
 use async_trait::async_trait;
 use domain::{
-    AuthorRepository, BookFileRepository, BookFormat, BookRegistration, LibraryUnitOfWork, NewBookFile,
-    BookRepository, CalibreImportReport, CalibreLibraryImporter, DomainError, FileStorage,
+    AuthorRepository, BookFileRepository, BookFormat, BookRegistration, ByteStream,
+    FileFingerprint, LibraryUnitOfWork, NewBookFile, BookRepository, CalibreImportReport,
+    CalibreLibraryImporter, DomainError, FileStorage,
 };
+use futures_util::{StreamExt, TryStreamExt};
 use sqlx::Row;
 use std::collections::HashSet;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tempfile::tempdir;
+use tokio_util::codec::{BytesCodec, FramedRead};
 
 fn find_calibre_root(dir: &Path) -> Option<PathBuf> {
     if dir.join("metadata.db").exists() {
@@ -32,6 +36,22 @@ fn extract_calibre_archive(archive_bytes: Vec<u8>, target_dir: &Path) -> Result<
     extract_bounded(&mut archive, target_dir, ArchiveLimits::CALIBRE_LIBRARY)?;
     find_calibre_root(target_dir)
         .ok_or_else(|| DomainError::NotFound("Archive does not contain metadata.db".into()))
+}
+
+async fn fingerprint_source(source: &Path) -> Result<FileFingerprint, DomainError> {
+    let source = source.to_path_buf();
+    tokio::task::spawn_blocking(move || fingerprint_local_file(&source))
+        .await
+        .map_err(|e| DomainError::StorageError(format!("Hashing task failed: {e}")))?
+}
+
+async fn source_stream(source: &Path) -> Result<ByteStream<'static>, DomainError> {
+    let file = tokio::fs::File::open(source).await.map_err(|e| {
+        DomainError::StorageError(format!("Cannot read '{}': {e}", source.display()))
+    })?;
+    Ok(FramedRead::new(file, BytesCodec::new())
+        .map_ok(|bytes| bytes.freeze())
+        .boxed())
 }
 
 pub struct SqliteCalibreImporter {
@@ -112,18 +132,23 @@ impl SqliteCalibreImporter {
             let Some(source) = candidates.into_iter().find(|c| c.is_file()) else {
                 continue;
             };
-            let bytes = tokio::fs::read(&source).await.map_err(|e| {
-                DomainError::StorageError(format!("Cannot read '{}': {e}", source.display()))
-            })?;
-            if bytes.is_empty() {
+            let fingerprint = fingerprint_source(&source).await?;
+            if fingerprint.size_bytes == 0
+                || self.book_file_repo.find_by_digest(&fingerprint.digest).await?.is_some()
+            {
                 continue;
             }
             let target = format!("{book_dir}/{title_file}.{}", format.extension());
-            self.file_storage.save_bytes(&target, &bytes).await?;
             staged.push(target.clone());
-            let fingerprint = self.file_storage.fingerprint(&target).await?;
-            if self.book_file_repo.find_by_digest(&fingerprint.digest).await?.is_some() {
-                continue;
+            let copied = self
+                .file_storage
+                .save_file(&target, source_stream(&source).await?)
+                .await?;
+            if copied != fingerprint.size_bytes {
+                return Err(DomainError::StorageError(format!(
+                    "'{}' changed while it was being imported",
+                    source.display()
+                )));
             }
             files.push(NewBookFile {
                 format,
@@ -163,10 +188,18 @@ impl SqliteCalibreImporter {
         }
         let author_dir = self.file_storage.sanitize_path_component(&row.author_name)?;
         let title_file = self.file_storage.sanitize_path_component(&row.title)?;
-        let book_dir = self
+        let author_path = format!("library/{author_dir}");
+        let book_dir = match self
             .file_storage
-            .claim_unique_directory(&format!("library/{author_dir}/{title_file}"))
-            .await?;
+            .claim_unique_directory(&format!("{author_path}/{title_file}"))
+            .await
+        {
+            Ok(book_dir) => book_dir,
+            Err(error) => {
+                self.prune_author_directory(&author_path).await;
+                return Err(error);
+            }
+        };
         let source_dir = library_dir.join(&row.relative_dir);
 
         let mut staged = Vec::new();
@@ -175,6 +208,7 @@ impl SqliteCalibreImporter {
             .await;
         if !matches!(outcome, Ok(BookOutcome::Imported { .. })) {
             self.discard(staged, &book_dir).await;
+            self.prune_author_directory(&author_path).await;
         }
         outcome
     }
@@ -213,6 +247,12 @@ impl SqliteCalibreImporter {
             author_name: registered.author.name,
             files: file_count,
         })
+    }
+
+    async fn prune_author_directory(&self, author_path: &str) {
+        if let Err(error) = self.file_storage.prune_directory_if_empty(author_path).await {
+            tracing::warn!("Import rollback could not prune '{author_path}': {error}");
+        }
     }
 
     async fn discard(&self, staged: Vec<String>, book_dir: &str) {
