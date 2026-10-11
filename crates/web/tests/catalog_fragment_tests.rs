@@ -90,3 +90,34 @@ fn catalog_urls_encode_utf8_bytes() {
     );
     assert_eq!(catalog_url("/", None, Some("all"), Some("recent"), 1), "/");
 }
+
+#[tokio::test]
+async fn pager_links_keep_a_custom_page_size() {
+    let app = TestApp::new().await;
+    seed_books(&app, 9).await;
+
+    let (_, page) = body_of(&app, "/?per_page=3&page=2&lang=en").await;
+    assert!(page.contains("Page 2 of 3"), "{page}");
+    assert!(page.contains("href=\"/?per_page=3\""), "{page}");
+    assert!(page.contains("href=\"/?page=3&amp;per_page=3\""), "{page}");
+
+    let (_, default_size) = body_of(&app, &format!("/fragments/books?per_page={CATALOG_PAGE_SIZE}")).await;
+    assert!(!default_size.contains("per_page="));
+}
+
+#[tokio::test]
+async fn page_past_the_end_says_so_and_links_back_to_the_last_page() {
+    let app = TestApp::new().await;
+    seed_books(&app, 9).await;
+
+    let (status, past) = body_of(&app, "/fragments/books?per_page=3&page=7&lang=en").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(past.contains("No books on this page"), "{past}");
+    assert!(past.contains("href=\"/?page=3&amp;per_page=3\""), "{past}");
+    assert!(!past.contains("Your library is empty"));
+    assert!(!past.contains("catalog-pager"));
+
+    let (_, french) = body_of(&app, "/fragments/books?page=2&lang=fr").await;
+    assert!(french.contains("Aucun livre sur cette page"), "{french}");
+    assert!(french.contains("href=\"/\""), "{french}");
+}

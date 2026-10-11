@@ -24,6 +24,17 @@ pub fn catalog_url(
     sort: Option<&str>,
     page: u32,
 ) -> String {
+    catalog_url_with_page_size(base, query, format, sort, page, None)
+}
+
+pub fn catalog_url_with_page_size(
+    base: &str,
+    query: Option<&str>,
+    format: Option<&str>,
+    sort: Option<&str>,
+    page: u32,
+    per_page: Option<u32>,
+) -> String {
     let mut params = Vec::new();
     if let Some(q) = query.map(str::trim).filter(|q| !q.is_empty()) {
         params.push(format!("q={}", encode_query_value(q)));
@@ -36,6 +47,9 @@ pub fn catalog_url(
     }
     if page > 1 {
         params.push(format!("page={page}"));
+    }
+    if let Some(size) = per_page.filter(|size| *size != CATALOG_PAGE_SIZE) {
+        params.push(format!("per_page={size}"));
     }
     if params.is_empty() {
         base.to_string()
@@ -52,17 +66,23 @@ pub struct PagerState {
     pub query: Option<String>,
     pub format: Option<String>,
     pub sort: Option<String>,
+    pub per_page: Option<u32>,
 }
 
 impl PagerState {
-    fn link(&self, page: u32) -> String {
-        catalog_url(
+    pub fn link(&self, page: u32) -> String {
+        catalog_url_with_page_size(
             "/",
             self.query.as_deref(),
             self.format.as_deref(),
             self.sort.as_deref(),
             page,
+            self.per_page,
         )
+    }
+
+    pub fn is_past_the_end(&self) -> bool {
+        self.total > 0 && self.page > self.page_count
     }
 }
 
