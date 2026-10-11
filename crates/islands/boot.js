@@ -16,6 +16,7 @@ async function hydrateIsland(element) {
 
 async function traverse(node) {
   if (node.nodeType !== Node.ELEMENT_NODE) return;
+  if (node.id === "catalog-section") return;
   const tag = node.tagName.toLowerCase();
   if (tag === "leptos-island") {
     await hydrateIsland(node);
@@ -31,9 +32,8 @@ async function traverse(node) {
   for (const child of node.children) await traverse(child);
 }
 
-globalThis.hydrateIslandsIn = (root) => traverse(root);
-
 await init();
 islands.hydrate();
 await traverse(document.body);
+islands.hydrate_catalog_section();
 document.documentElement.dataset.islands = "ready";

@@ -1,7 +1,7 @@
 use crate::browser::{document, window};
 use crate::http::{get_html_fragment, FragmentFailure};
 use crate::lang::Lang;
-use crate::rehydrate::replace_swapped_islands;
+use crate::rehydrate::{replace_swapped_islands, CATALOG_SECTION_ID};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use std::time::Duration;
@@ -10,7 +10,6 @@ use web_sys::{AbortController, HtmlTemplateElement, Url};
 
 const DEBOUNCE: Duration = Duration::from_millis(200);
 const SEARCHING_CLASS: &str = "is-searching";
-const SECTION_ID: &str = "catalog-section";
 const LOGIN_PATH: &str = "/login";
 
 fn location_params() -> Option<web_sys::UrlSearchParams> {
@@ -95,15 +94,15 @@ fn swap_catalog_section(html: &str) -> Option<()> {
     let document = document()?;
     let template = document.create_element("template").ok()?.dyn_into::<HtmlTemplateElement>().ok()?;
     template.set_inner_html(html.trim());
-    let fresh = template.content().get_element_by_id(SECTION_ID)?;
-    let current = document.get_element_by_id(SECTION_ID)?;
+    let fresh = template.content().get_element_by_id(CATALOG_SECTION_ID)?;
+    let current = document.get_element_by_id(CATALOG_SECTION_ID)?;
     current.replace_with_with_node_1(&fresh).ok()?;
     replace_swapped_islands(&fresh);
     Some(())
 }
 
 fn mark_searching(searching: bool) {
-    let Some(section) = document().and_then(|d| d.get_element_by_id(SECTION_ID)) else { return };
+    let Some(section) = document().and_then(|d| d.get_element_by_id(CATALOG_SECTION_ID)) else { return };
     let classes = section.class_list();
     let _ = if searching { classes.add_1(SEARCHING_CLASS) } else { classes.remove_1(SEARCHING_CLASS) };
 }
