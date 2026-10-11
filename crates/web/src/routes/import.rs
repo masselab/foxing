@@ -101,7 +101,11 @@ pub async fn import_from_path(
             "The library path cannot be empty.".to_string()
         };
         if is_browser {
-            return Ok(render_import_html(lang, Some("error".into()), Some(err), None).into_response());
+            return Ok((
+                StatusCode::BAD_REQUEST,
+                render_import_html(lang, Some("error".into()), Some(err), None),
+            )
+                .into_response());
         } else {
             return Err(domain::DomainError::ValidationError(err).into());
         }
@@ -155,7 +159,11 @@ pub async fn import_from_upload(
             "No file provided or file is empty.".to_string()
         };
         if is_browser {
-            return Ok(render_import_html(lang, Some("error".into()), Some(err), None).into_response());
+            return Ok((
+                StatusCode::BAD_REQUEST,
+                render_import_html(lang, Some("error".into()), Some(err), None),
+            )
+                .into_response());
         } else {
             return Err(domain::DomainError::ValidationError(err).into());
         }

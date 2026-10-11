@@ -401,3 +401,26 @@ async fn uploads_that_are_not_calibre_databases_are_rejected_as_bad_requests() {
     }
     assert!(app.state.search_books_use_case.execute(None, None, None).await.unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn empty_import_forms_are_bad_requests_for_browsers() {
+    let app = TestApp::new().await;
+
+    let empty_path = Request::builder()
+        .uri("/api/import/calibre/path?lang=en")
+        .method("POST")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header(header::ACCEPT, "text/html")
+        .body(Body::from("path=+"))
+        .unwrap();
+    let response = app.router.clone().oneshot(empty_path).await.unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+    let response = app
+        .router
+        .clone()
+        .oneshot(negotiated_upload_request("metadata.db", b"", "text/html"))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
