@@ -1,3 +1,4 @@
+use super::{begin_write_transaction, repository_error};
 use async_trait::async_trait;
 use domain::{
     Author, Book, BookFile, BookRegistration, DomainError, LibraryUnitOfWork, RegisteredBook,
@@ -14,18 +15,6 @@ pub struct SqliteLibraryUnitOfWork {
 impl SqliteLibraryUnitOfWork {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
-    }
-}
-
-fn repository_error(error: sqlx::Error) -> DomainError {
-    match &error {
-        sqlx::Error::Database(db) if db.message().contains("book_files.content_sha256") => {
-            DomainError::Conflict("This exact file is already in the library".to_string())
-        }
-        sqlx::Error::Database(db) if db.message().contains("book_files.file_path") => {
-            DomainError::Conflict("A book file is already registered at this path".to_string())
-        }
-        _ => DomainError::RepositoryError(error.to_string()),
     }
 }
 
@@ -68,7 +57,9 @@ impl LibraryUnitOfWork for SqliteLibraryUnitOfWork {
             ));
         }
 
-        let mut transaction = self.pool.begin().await.map_err(repository_error)?;
+        let mut transaction = begin_write_transaction(&self.pool)
+            .await
+            .map_err(repository_error)?;
         let author = author_in_transaction(&mut transaction, &registration.author_name).await?;
         let book = Book::new(
             registration.title,
