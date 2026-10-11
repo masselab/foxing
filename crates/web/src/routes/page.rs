@@ -6,7 +6,9 @@ use crate::i18n::Language;
 use crate::routes::books::SearchQuery;
 use crate::state::AppState;
 use axum::extract::{Query, State};
+use axum::http::Uri;
 use axum::response::Html;
+use crate::components::language_switch::return_target;
 use domain::{BookFormat, BookSummary};
 use leptos::prelude::*;
 
@@ -34,6 +36,7 @@ async fn catalog_page(state: &AppState, params: &SearchQuery) -> Result<(Vec<Boo
 
 pub async fn render_index_page(
     State(state): State<AppState>,
+    uri: Uri,
     Checked(Query(params)): Checked<Query<SearchQuery>>,
     lang: Language,
 ) -> Result<Html<String>, AppError> {
@@ -46,6 +49,7 @@ pub async fn render_index_page(
             current_sort=params.sort.clone()
             lang=lang
             pager=Some(pager)
+            return_to=return_target(&uri)
         />
     }
     .to_html();
@@ -93,6 +97,7 @@ pub async fn render_settings_page(
 
 pub async fn render_reader_page(
     State(state): State<AppState>,
+    uri: Uri,
     Checked(axum::extract::Path(file_id)): Checked<axum::extract::Path<uuid::Uuid>>,
     lang: Language,
 ) -> Result<Html<String>, AppError> {
@@ -116,6 +121,7 @@ pub async fn render_reader_page(
             file=book_file
             initial_chapter=initial_chapter
             lang=lang
+            return_to=return_target(&uri)
         />
     }
     .to_html();

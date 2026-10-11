@@ -1,11 +1,12 @@
 use crate::extract::Checked;
+use crate::components::language_switch::return_target;
 use crate::components::OpdsPortalPage;
 use crate::error::AppError;
 use crate::state::AppState;
 use application::OpdsFeedType;
 use axum::extract::{Query, State};
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{Html, IntoResponse, Response};
 use leptos::prelude::*;
 use serde::Deserialize;
@@ -66,6 +67,7 @@ pub struct OpdsRootQuery {
 
 pub async fn root_opds_catalog(
     State(state): State<AppState>,
+    uri: Uri,
     headers: HeaderMap,
     Checked(Query(query)): Checked<Query<OpdsRootQuery>>,
     lang: crate::i18n::Language,
@@ -78,7 +80,7 @@ pub async fn root_opds_catalog(
     let wants_html = query.format.as_deref() != Some("xml") && prefers_html_over_feed(accept);
 
     if wants_html {
-        return render_opds_portal(state, lang).await;
+        return render_opds_portal(state, lang, &uri).await;
     }
 
     let xml = state
@@ -92,18 +94,23 @@ pub async fn root_opds_catalog(
 
 pub async fn kindle_portal(
     State(state): State<AppState>,
+    uri: Uri,
     lang: crate::i18n::Language,
 ) -> Result<Response, AppError> {
-    render_opds_portal(state, lang).await
+    render_opds_portal(state, lang, &uri).await
 }
 
-async fn render_opds_portal(state: AppState, lang: crate::i18n::Language) -> Result<Response, AppError> {
+async fn render_opds_portal(
+    state: AppState,
+    lang: crate::i18n::Language,
+    uri: &Uri,
+) -> Result<Response, AppError> {
     let books = state
         .search_books_use_case
         .execute(None, None, None)
         .await?;
     let html = view! {
-        <OpdsPortalPage books=books lang=lang />
+        <OpdsPortalPage books=books lang=lang return_to=return_target(uri) />
     }
     .to_html();
     Ok(Html(html).into_response())

@@ -43,6 +43,13 @@ impl Language {
         }
     }
 
+    pub fn switch_language_aria(&self) -> &'static str {
+        match self {
+            Self::Fr => "Passer en anglais",
+            Self::En => "Switch to French",
+        }
+    }
+
     pub fn badge(&self) -> &'static str {
         match self {
             Self::Fr => "FR",

@@ -2,6 +2,7 @@ use crate::assets::{APP_CSS_PATH, FAVICON_PATH, ISLANDS_BOOT_PATH};
 use crate::i18n::Language;
 use domain::{BookFile, BookFormat, BookSummary, EpubChapter};
 use islands::EpubReader;
+use crate::components::language_switch::{language_switch_href, LanguageSwitch};
 use leptos::prelude::*;
 
 #[component]
@@ -10,7 +11,9 @@ pub fn ReaderPage(
     file: BookFile,
     initial_chapter: Option<EpubChapter>,
     #[prop(default = Language::Fr)] lang: Language,
+    #[prop(default = "/".to_string())] return_to: String,
 ) -> impl IntoView {
+    let language_href = language_switch_href(lang, &return_to);
     let title = book.title.clone();
     let author = book.author_name.clone();
     let file_id = file.id;
@@ -47,6 +50,7 @@ pub fn ReaderPage(
                             </div>
                             <div class="reader-controls">
                                 <span class="chapter-indicator">"PDF"</span>
+                                <LanguageSwitch lang=lang return_to=return_to.clone() class="btn btn-ghost" />
                                 <a href={download_url.clone()} class="btn btn-primary" download aria-label={lang.download()}>
                                     <span aria-hidden="true">"📥"</span>
                                     <span class="btn-reader-dl-text">{format!(" {}", lang.download())}</span>
@@ -66,6 +70,7 @@ pub fn ReaderPage(
                             title=title.clone()
                             author=author.clone()
                             lang=lang.island_lang()
+                            language_href=language_href.clone()
                         />
                     }.into_any()
                 }}
