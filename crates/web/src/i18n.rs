@@ -776,8 +776,8 @@ impl Language {
 
     pub fn opds_step_type_address(&self) -> &'static str {
         match self {
-            Self::Fr => "Tapez l'adresse de cette page : ",
-            Self::En => "Type the address of this page: ",
+            Self::Fr => "Dans le navigateur du Kindle, tapez cette adresse : ",
+            Self::En => "In the Kindle browser, type this address: ",
         }
     }
 

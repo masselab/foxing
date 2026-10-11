@@ -11,6 +11,53 @@ use serde::Deserialize;
 
 const OPDS_MIME_TYPE: &str = "application/atom+xml;profile=opds-catalog;charset=utf-8";
 
+const HTML_MEDIA_TYPES: [&str; 2] = ["text/html", "application/xhtml+xml"];
+const FEED_MEDIA_TYPES: [&str; 3] = ["application/atom+xml", "application/xml", "text/xml"];
+
+struct MediaPreference {
+    quality_per_mille: u16,
+    position: usize,
+}
+
+fn best_preference(accept: &str, media_types: &[&str]) -> Option<MediaPreference> {
+    accept
+        .split(',')
+        .enumerate()
+        .filter_map(|(position, range)| {
+            let mut parts = range.split(';').map(str::trim);
+            let media_type = parts.next()?.to_ascii_lowercase();
+            if !media_types.contains(&media_type.as_str()) {
+                return None;
+            }
+            let quality = parts
+                .filter_map(|param| param.strip_prefix("q="))
+                .find_map(|raw| raw.trim().parse::<f32>().ok())
+                .unwrap_or(1.0)
+                .clamp(0.0, 1.0);
+            let quality_per_mille = (quality * 1000.0).round() as u16;
+            Some(MediaPreference { quality_per_mille, position })
+        })
+        .filter(|preference| preference.quality_per_mille > 0)
+        .max_by(|a, b| {
+            a.quality_per_mille
+                .cmp(&b.quality_per_mille)
+                .then_with(|| b.position.cmp(&a.position))
+        })
+}
+
+pub fn prefers_html_over_feed(accept: &str) -> bool {
+    match (
+        best_preference(accept, &HTML_MEDIA_TYPES),
+        best_preference(accept, &FEED_MEDIA_TYPES),
+    ) {
+        (Some(_), None) => true,
+        (Some(html), Some(feed)) => {
+            (html.quality_per_mille, feed.position) > (feed.quality_per_mille, html.position)
+        }
+        (None, _) => false,
+    }
+}
+
 #[derive(Debug, Deserialize, Default)]
 pub struct OpdsRootQuery {
     pub format: Option<String>,
@@ -27,11 +74,7 @@ pub async fn root_opds_catalog(
         .and_then(|h| h.to_str().ok())
         .unwrap_or("");
 
-    let wants_xml = query.format.as_deref() == Some("xml")
-        || accept.contains("application/atom+xml")
-        || accept.contains("application/xml");
-
-    let wants_html = !wants_xml && accept.contains("text/html");
+    let wants_html = query.format.as_deref() != Some("xml") && prefers_html_over_feed(accept);
 
     if wants_html {
         return render_opds_portal(state, lang).await;

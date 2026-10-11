@@ -423,7 +423,7 @@ const scenarios = [
       await page.send("Browser.grantPermissions", { permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"], origin: baseUrl });
       await openHydrated(page, `${baseUrl}/kindle`);
       await waitFor(page, `document.getElementById('opds-feed-url-input').value === ${JSON.stringify(baseUrl + "/opds?format=xml")}`, "absolute feed url");
-      await waitFor(page, `${textOf("#kindle-addr-display")} === ${JSON.stringify(baseUrl + "/opds")}`, "absolute catalog address");
+      await waitFor(page, `${textOf("#kindle-addr-display")} === ${JSON.stringify(baseUrl + "/kindle")}`, "absolute catalog address");
       if (await evaluate(page, isDisplayed("#copy-toast"))) throw new Error("copy toast visible before copying");
       await evaluate(page, "document.querySelector('.url-copy-row button').click()");
       await waitFor(page, isDisplayed("#copy-toast"), "the copy confirmation toast");

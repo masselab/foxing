@@ -114,7 +114,7 @@ pub fn AppLayout(
                                 <span aria-hidden="true">"⚙️"</span>
                                 <span>{lang.settings()}</span>
                             </a>
-                            <a href="/opds" class="btn btn-ghost btn-settings" aria-label={lang.ereader_kindle()} title={lang.ereader_kindle()}>
+                            <a href="/opds/portal" class="btn btn-ghost btn-settings" aria-label={lang.ereader_kindle()} title={lang.ereader_kindle()}>
                                 <span aria-hidden="true">"📖"</span>
                                 <span>{lang.ereader_kindle()}</span>
                             </a>
