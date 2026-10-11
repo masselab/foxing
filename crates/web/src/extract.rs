@@ -45,7 +45,7 @@ pub struct RejectedInput {
 }
 
 impl RejectedInput {
-    fn from_rejection<R: DescribedRejection>(rejection: R) -> Self {
+    pub fn from_rejection<R: DescribedRejection>(rejection: R) -> Self {
         let status = match rejection.status() {
             StatusCode::UNPROCESSABLE_ENTITY => StatusCode::BAD_REQUEST,
             other => other,

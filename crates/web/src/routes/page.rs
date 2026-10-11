@@ -10,6 +10,7 @@ use axum::http::Uri;
 use axum::Extension;
 use crate::security::CurrentUser;
 use islands::SignedInUser;
+use crate::components::form_notice::UploadProblem;
 use axum::response::Html;
 use crate::components::language_switch::return_target;
 use domain::{BookFormat, BookSummary};
@@ -37,8 +38,14 @@ async fn catalog_page(state: &AppState, params: &SearchQuery) -> Result<(Vec<Boo
     Ok((result.items, pager))
 }
 
+#[derive(serde::Deserialize, Default)]
+pub struct CatalogNoticeQuery {
+    pub upload_error: Option<String>,
+}
+
 pub async fn render_index_page(
     State(state): State<AppState>,
+    Checked(Query(notice)): Checked<Query<CatalogNoticeQuery>>,
     Extension(CurrentUser(viewer)): Extension<CurrentUser>,
     uri: Uri,
     Checked(Query(params)): Checked<Query<SearchQuery>>,
@@ -54,6 +61,7 @@ pub async fn render_index_page(
             lang=lang
             pager=Some(pager)
             return_to=return_target(&uri)
+            upload_problem=notice.upload_error.as_deref().and_then(UploadProblem::from_code)
             signed_in=viewer.map(|user| SignedInUser {
                 username: user.username,
                 role: user.role.to_string(),

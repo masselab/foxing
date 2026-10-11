@@ -1,6 +1,7 @@
 use crate::assets::{APP_CSS_PATH, FAVICON_PATH, ISLANDS_BOOT_PATH, THEME_INIT_PATH};
 use crate::components::book_grid::BookGrid;
 use crate::components::catalog_nav::{catalog_url, PagerState};
+use crate::components::form_notice::{ErrorNotice, UploadProblem};
 use crate::components::language_switch::LanguageSwitch;
 use crate::i18n::Language;
 use domain::BookSummary;
@@ -21,6 +22,7 @@ pub fn AppLayout(
     #[prop(default = None)] pager: Option<PagerState>,
     #[prop(default = "/".to_string())] return_to: String,
     #[prop(default = None)] signed_in: Option<SignedInUser>,
+    #[prop(default = None)] upload_problem: Option<UploadProblem>,
 ) -> impl IntoView {
     let active_format = current_format.as_deref().unwrap_or("all");
     let active_sort = current_sort.as_deref().unwrap_or("recent");
@@ -127,6 +129,7 @@ pub fn AppLayout(
                         </div>
                     </header>
                     <main>
+                        {upload_problem.map(|problem| view! { <ErrorNotice message=lang.upload_problem(problem).to_string() /> })}
                         <div class="catalog-controls">
                             <div class="filter-group" role="group" aria-label={lang.filter_format()}>
                                 <span class="filter-label">{format!("{} :", lang.filter_format())}</span>

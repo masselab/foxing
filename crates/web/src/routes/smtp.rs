@@ -1,5 +1,13 @@
 use crate::extract::Checked;
+use crate::components::form_notice::form_error_detail;
 use crate::components::SmtpPage;
+use crate::error::client_error_status;
+use crate::extract::RejectedInput;
+use crate::security::prefers_html;
+use axum::extract::rejection::FormRejection;
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::Response;
+use domain::DomainError;
 use crate::error::AppError;
 use crate::state::AppState;
 use axum::extract::{Query, State};
@@ -46,8 +54,33 @@ use application::{SaveSmtpConfigInput, SmtpPasswordInput};
 
 pub async fn handle_save_smtp_form(
     State(state): State<AppState>,
-    Checked(axum::Form(payload)): Checked<axum::Form<SmtpFormPayload>>,
-) -> Result<impl IntoResponse, AppError> {
+    headers: HeaderMap,
+    lang: Language,
+    form: Result<axum::Form<SmtpFormPayload>, FormRejection>,
+) -> Result<Response, AppError> {
+    let wants_page = prefers_html(&headers);
+    let payload = match form {
+        Ok(axum::Form(payload)) => payload,
+        Err(_) if wants_page => {
+            let message = lang.smtp_port_invalid().to_string();
+            return smtp_page_with_error(&state, lang, message, StatusCode::BAD_REQUEST).await;
+        }
+        Err(rejection) => return Ok(RejectedInput::from_rejection(rejection).into_response()),
+    };
+    match save_smtp_form(&state, payload).await {
+        Ok(()) => Ok(Redirect::to("/settings/smtp?saved=1").into_response()),
+        Err(error) if wants_page => match client_error_status(&error) {
+            Some(status) => {
+                let message = form_error_detail(lang, &error);
+                smtp_page_with_error(&state, lang, message, status).await
+            }
+            None => Err(error.into()),
+        },
+        Err(error) => Err(error.into()),
+    }
+}
+
+async fn save_smtp_form(state: &AppState, payload: SmtpFormPayload) -> Result<(), DomainError> {
     let encryption = SmtpEncryption::from_str(&payload.encryption)?;
     state
         .save_smtp_config_use_case
@@ -60,9 +93,22 @@ pub async fn handle_save_smtp_form(
             sender_email: payload.sender_email,
             sender_name: payload.sender_name,
         })
-        .await?;
+        .await
+        .map(|_| ())
+}
 
-    Ok(Redirect::to("/settings/smtp?saved=1"))
+async fn smtp_page_with_error(
+    state: &AppState,
+    lang: Language,
+    message: String,
+    status: StatusCode,
+) -> Result<Response, AppError> {
+    let config = state.get_smtp_config_use_case.execute().await?;
+    let html = view! {
+        <SmtpPage config=config saved=false lang=lang error=Some(message) />
+    }
+    .to_html();
+    Ok((status, Html(html)).into_response())
 }
 
 #[derive(Serialize)]
