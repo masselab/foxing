@@ -3,12 +3,14 @@ mod support;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use axum::response::Response;
-use domain::MAX_READER_DOCUMENT_BYTES;
+use bytes::Bytes;
+use domain::{DomainError, MAX_READER_DOCUMENT_BYTES};
 use http_body_util::BodyExt;
 use std::io::{Cursor, Read, Write};
 use std::time::Duration;
 use support::{minimal_epub, upload_epub, TestApp};
 use tower::ServiceExt;
+use web::routes::reader_content::{body_holding_permit, DocumentRenderGate};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
@@ -123,4 +125,25 @@ fn idle_resource_responses_leave_downloads_responsive() {
         .await
         .expect("idle reader responses blocked the server");
     });
+}
+
+#[tokio::test]
+async fn document_render_budget_is_held_until_the_response_body_is_gone() {
+    let gate = DocumentRenderGate::with_budget(4 * 1024 * 1024, Duration::from_millis(100));
+
+    let large = gate.reserve(1024 * 1024).await.unwrap();
+    let small = gate.reserve(10).await.unwrap();
+    assert!(matches!(gate.reserve(10).await, Err(DomainError::ServiceBusy { retry_after_seconds: 1 })));
+
+    drop(small);
+    let body = body_holding_permit(Bytes::from_static(b"<html></html>"), gate.reserve(10).await.unwrap());
+    assert!(gate.reserve(10).await.is_err(), "an unsent body must keep its share of the budget");
+    assert_eq!(body.collect().await.unwrap().to_bytes(), Bytes::from_static(b"<html></html>"));
+    let after_send = gate.reserve(10).await.unwrap();
+
+    drop((large, after_send));
+    let everything = gate.reserve(u64::MAX).await.unwrap();
+    assert!(gate.reserve(1).await.is_err());
+    drop(everything);
+    assert!(gate.reserve(3 * 1024 * 1024).await.is_ok());
 }
