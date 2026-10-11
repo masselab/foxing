@@ -1,6 +1,6 @@
 use crate::archive::{extract_bounded, open_bounded_file, ArchiveLimits};
 use crate::storage::local_fs::fingerprint_local_file;
-use crate::text::html_to_plain_text;
+use crate::text::{html_to_plain_text, spaces_for_control_characters};
 use async_trait::async_trait;
 use domain::{
     AuthorRepository, BookFileRepository, BookFormat, BookRegistration, ByteStream,
@@ -503,7 +503,9 @@ impl SqliteCalibreImporter {
                 title: trimmed_title.clone(),
                 relative_dir: b_row.get("path"),
                 author_name,
-                description: comment_text.map(|c| html_to_plain_text(&c)).filter(|c| !c.is_empty()),
+                description: comment_text
+                    .map(|c| spaces_for_control_characters(&html_to_plain_text(&c)))
+                    .filter(|c| !c.is_empty()),
             };
 
             match self.import_book(&pool, &library, row).await {
