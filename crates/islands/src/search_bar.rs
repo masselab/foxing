@@ -1,5 +1,5 @@
 use crate::browser::{document, window};
-use crate::http::get_text;
+use crate::http::{get_html_fragment, FragmentFailure};
 use crate::lang::Lang;
 use crate::rehydrate::replace_swapped_islands;
 use leptos::prelude::*;
@@ -11,6 +11,7 @@ use web_sys::{AbortController, HtmlTemplateElement, Url};
 const DEBOUNCE: Duration = Duration::from_millis(200);
 const SEARCHING_CLASS: &str = "is-searching";
 const SECTION_ID: &str = "catalog-section";
+const LOGIN_PATH: &str = "/login";
 
 fn location_params() -> Option<web_sys::UrlSearchParams> {
     let search = window()?.location().search().ok()?;
@@ -82,6 +83,14 @@ fn sync_address_bar_and_links(query: &str) {
     rewrite_attribute("#sort-select option", "value", query, &origin);
 }
 
+fn redirect_to_login() {
+    let Some(window) = window() else { return };
+    let location = window.location();
+    let (Ok(path), Ok(search)) = (location.pathname(), location.search()) else { return };
+    let next: String = js_sys::encode_uri_component(&format!("{path}{search}")).into();
+    let _ = location.assign(&format!("{LOGIN_PATH}?next={next}"));
+}
+
 fn swap_catalog_section(html: &str) -> Option<()> {
     let document = document()?;
     let template = document.create_element("template").ok()?.dyn_into::<HtmlTemplateElement>().ok()?;
@@ -107,6 +116,11 @@ pub fn SearchBar(initial_query: Option<String>, lang: Lang) -> impl IntoView {
     let input = NodeRef::<leptos::html::Input>::new();
     let pending_search = StoredValue::new(None::<TimeoutHandle>);
     let in_flight = StoredValue::new(None::<AbortController>);
+    let search_error = RwSignal::new(None::<&'static str>);
+    let unavailable_message = lang.pick(
+        "La recherche a échoué. Vérifiez votre connexion puis réessayez.",
+        "Search failed. Check your connection and try again.",
+    );
 
     let run_search = move |text: String| {
         if let Some(handle) = pending_search.get_value() {
@@ -121,14 +135,27 @@ pub fn SearchBar(initial_query: Option<String>, lang: Lang) -> impl IntoView {
         mark_searching(true);
         spawn_local(async move {
             let Some(params) = fragment_query(&text) else { return };
-            let failure = lang.pick("Recherche impossible", "Search failed");
-            let outcome = get_text(&format!("/fragments/books?{params}"), Some(&controller.signal()), failure).await;
+            let outcome = get_html_fragment(&format!("/fragments/books?{params}"), &controller.signal()).await;
             if controller.signal().aborted() {
                 return;
             }
-            match outcome.ok().and_then(|html| swap_catalog_section(&html)) {
-                Some(()) => sync_address_bar_and_links(&text),
-                None => mark_searching(false),
+            let swapped = match outcome {
+                Ok(html) => swap_catalog_section(&html),
+                Err(FragmentFailure::SessionExpired) => {
+                    redirect_to_login();
+                    return;
+                }
+                Err(FragmentFailure::Unavailable) => None,
+            };
+            match swapped {
+                Some(()) => {
+                    search_error.set(None);
+                    sync_address_bar_and_links(&text);
+                }
+                None => {
+                    mark_searching(false);
+                    search_error.set(Some(unavailable_message));
+                }
             }
         });
     };
@@ -211,6 +238,9 @@ pub fn SearchBar(initial_query: Option<String>, lang: Lang) -> impl IntoView {
                     <kbd class="kbd-hint">"↵"</kbd>
                 </button>
             </form>
+            {move || search_error.get().map(|message| view! {
+                <p class="alert alert-error search-error" role="alert">{message}</p>
+            })}
         </div>
     }
 }

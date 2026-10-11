@@ -81,16 +81,31 @@ pub async fn patch_json<B: Serialize, R: DeserializeOwned>(
     decode(send(request, fallback).await?).await
 }
 
-pub async fn get_text(
-    url: &str,
-    signal: Option<&web_sys::AbortSignal>,
-    fallback: &str,
-) -> Result<String, String> {
+pub enum FragmentFailure {
+    SessionExpired,
+    Unavailable,
+}
+
+const LOGIN_PATH: &str = "/login";
+const UNAUTHORIZED: u16 = 401;
+
+fn landed_on_login(response: &Response) -> bool {
+    response.redirected()
+        && web_sys::Url::new(&response.url()).is_ok_and(|url| url.pathname() == LOGIN_PATH)
+}
+
+pub async fn get_html_fragment(url: &str, signal: &web_sys::AbortSignal) -> Result<String, FragmentFailure> {
     let request = Request::get(url)
         .header("Accept", "text/html")
-        .abort_signal(signal)
+        .abort_signal(Some(signal))
         .build()
-        .map_err(|e| e.to_string())?;
-    let response = send(request, fallback).await?;
-    response.text().await.map_err(|error| error.to_string())
+        .map_err(|_| FragmentFailure::Unavailable)?;
+    let response = request.send().await.map_err(|_| FragmentFailure::Unavailable)?;
+    if response.status() == UNAUTHORIZED || landed_on_login(&response) {
+        return Err(FragmentFailure::SessionExpired);
+    }
+    if !response.ok() {
+        return Err(FragmentFailure::Unavailable);
+    }
+    response.text().await.map_err(|_| FragmentFailure::Unavailable)
 }
