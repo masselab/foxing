@@ -27,6 +27,15 @@ async fn create_directory_under_fresh_parent(full_path: &Path) -> std::io::Resul
     }
 }
 
+fn stream_read_error(error: std::io::Error) -> DomainError {
+    match error.kind() {
+        std::io::ErrorKind::ConnectionAborted => {
+            DomainError::IncompleteUpload(format!("Upload stream ended early: {error}"))
+        }
+        _ => DomainError::StorageError(format!("Stream read error: {error}")),
+    }
+}
+
 #[derive(Clone)]
 pub struct LocalFileStorage {
     base_dir: PathBuf,
@@ -81,7 +90,7 @@ impl FileStorage for LocalFileStorage {
         let mut total_bytes = 0u64;
 
         while let Some(chunk_result) = stream.next().await {
-            let chunk = chunk_result.map_err(|e| DomainError::StorageError(format!("Stream read error: {e}")))?;
+            let chunk = chunk_result.map_err(stream_read_error)?;
             total_bytes += chunk.len() as u64;
             file.write_all(&chunk)
                 .await

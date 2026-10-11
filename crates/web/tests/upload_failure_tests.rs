@@ -81,3 +81,20 @@ async fn rollback_keeps_an_author_directory_that_holds_other_books() {
     assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(entries_under(&app.dir.path().join("library/Shared Author")), vec!["Kept".to_string()]);
 }
+
+#[tokio::test]
+async fn interrupted_book_upload_is_a_client_error_without_leftovers() {
+    let app = TestApp::builder().file_database().build().await;
+    let epub = minimal_epub("Cut Short", "Some Author", "<html><body><p>x</p></body></html>");
+
+    let response = app
+        .router
+        .clone()
+        .oneshot(multipart_upload("/api/books/upload", "cut.epub", &epub[..epub.len() / 2], false))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert!(entries_under(&app.dir.path().join("tmp")).is_empty());
+    assert!(entries_under(&app.dir.path().join("library")).is_empty());
+}
