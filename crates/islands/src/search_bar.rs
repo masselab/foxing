@@ -1,7 +1,7 @@
 use crate::browser::{document, window};
 use crate::http::get_text;
 use crate::lang::Lang;
-use crate::rehydrate::hydrate_new_islands;
+use crate::rehydrate::replace_swapped_islands;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use std::time::Duration;
@@ -89,7 +89,7 @@ fn swap_catalog_section(html: &str) -> Option<()> {
     let fresh = template.content().get_element_by_id(SECTION_ID)?;
     let current = document.get_element_by_id(SECTION_ID)?;
     current.replace_with_with_node_1(&fresh).ok()?;
-    hydrate_new_islands(&fresh);
+    replace_swapped_islands(&fresh);
     Some(())
 }
 
