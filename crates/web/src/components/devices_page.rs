@@ -147,7 +147,7 @@ pub fn DevicesPage(
                         </a>
                     </nav>
 
-                    <main style="display: flex; flex-direction: column; gap: 1.25rem;">
+                    <main class="page-main">
                         <section class="section-card">
                             <h2 class="section-title">
                                 <span aria-hidden="true">"📱 "</span>
@@ -202,13 +202,13 @@ pub fn DevicesPage(
                                 </button>
                             </form>
 
-                            <details class="guide-details" style="margin-top: 1rem;">
+                            <details class="guide-details guide-details-spaced">
                                 <summary class="guide-summary">
                                     <span aria-hidden="true">"💡 "</span>
                                     <span>{if lang == Language::Fr { "Astuce pour Amazon Kindle" } else { "Amazon Kindle Tip" }}</span>
                                     <span class="guide-summary-arrow" aria-hidden="true">"▾"</span>
                                 </summary>
-                                <p style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.5rem;">
+                                <p class="guide-note">
                                     {if lang == Language::Fr {
                                         "Autorisez votre adresse email expéditeur dans vos paramètres Amazon (Documents personnels)."
                                     } else {

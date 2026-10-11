@@ -10,9 +10,6 @@ use std::time::Duration;
 const STORAGE_KEY: &str = "foxing-device-email";
 const CUSTOM_CHOICE: &str = "__custom__";
 const CLOSE_DELAY: Duration = Duration::from_millis(1400);
-const DIALOG_STYLE: &str = "max-width: 480px; margin: auto; border-radius: var(--md-sys-shape-corner-extra-large);";
-const OPTION_STYLE: &str = "min-height: 44px;";
-const FIELD_STYLE: &str = "min-height: 44px; font-size: 1rem;";
 
 #[derive(Clone, Deserialize)]
 struct DeviceEntry {
@@ -146,28 +143,28 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
     let content = move || match state.get() {
         PickerState::Loading => ().into_any(),
         PickerState::Failed(message) => view! {
-            <div style="color: #fca5a5; font-size: 0.9rem;">
+            <div class="picker-error">
                 {format!("{} {message}", lang.pick("Erreur :", "Error:"))}
             </div>
         }
         .into_any(),
         PickerState::Ready(devices) if devices.is_empty() => view! {
-            <div class="empty-state-card" style="padding: 1.5rem; text-align: center;">
-                <span style="font-size: 2.2rem; display: block; margin-bottom: 0.5rem;" aria-hidden="true">"📱"</span>
-                <h4 style="margin-bottom: 0.35rem; color: var(--md-sys-color-on-surface);">
+            <div class="empty-state-card picker-empty">
+                <span class="picker-empty-icon" aria-hidden="true">"📱"</span>
+                <h4>
                     {lang.pick("Aucune liseuse configurée", "No e-reader configured")}
                 </h4>
-                <p style="font-size: 0.85rem; color: var(--md-sys-color-on-surface-variant); margin-bottom: 1.25rem;">
+                <p>
                     {lang.pick(
                         "Enregistrez vos liseuses dans les Paramètres pour envoyer vos ebooks d'un simple clic.",
                         "Save your e-readers in Settings to send ebooks with one click.",
                     )}
                 </p>
-                <a href="/settings/devices" class="btn btn-primary" style="margin-bottom: 1.25rem; min-height: 44px;">
+                <a href="/settings/devices" class="btn btn-primary picker-empty-cta">
                     {lang.pick("⚙️ Configurer mes liseuses", "⚙️ Configure e-readers")}
                 </a>
-                <div style="border-top: 1px solid var(--md-sys-color-outline-variant); padding-top: 1rem; text-align: left;">
-                    <label for="one-off-device-email" style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.35rem;">
+                <div class="picker-one-off">
+                    <label for="one-off-device-email">
                         {lang.pick("Ou envoi ponctuel vers une adresse :", "Or one-time send to address:")}
                     </label>
                     <input
@@ -175,15 +172,13 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                         id="one-off-device-email"
                         class="form-control"
                         placeholder="votre_nom@kindle.com"
-                        style="min-height: 44px; font-size: 1rem; margin-bottom: 0.75rem;"
                         prop:value=move || one_off_email.get()
                         on:input=move |ev| one_off_email.set(event_target_value(&ev))
                     />
                     <button
                         type="button"
                         id="btn-submit-send-device"
-                        class="btn btn-secondary"
-                        style="width: 100%; min-height: 44px;"
+                        class="btn btn-secondary btn-block"
                         prop:disabled=sending
                         on:click=move |_| submit(true)
                     >
@@ -201,7 +196,7 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                     let checked_value = value.clone();
                     let badge = badge_class(&device.kind);
                     view! {
-                        <label class="device-select-option" style=OPTION_STYLE>
+                        <label class="device-select-option">
                             <input
                                 type="radio"
                                 name="target_device_email"
@@ -221,9 +216,9 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                 })
                 .collect_view();
             view! {
-                <div style="display: flex; flex-direction: column; gap: 0.6rem;">
+                <div class="picker-options">
                     {options}
-                    <label class="device-select-option" style=OPTION_STYLE>
+                    <label class="device-select-option">
                         <input
                             type="radio"
                             name="target_device_email"
@@ -239,7 +234,7 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                     </label>
                     <div
                         id="custom-email-wrapper"
-                        style="flex-direction: column; gap: 0.35rem; margin-top: 0.25rem;"
+                        class="picker-custom-email"
                         style:display=move || if selection.get() == CUSTOM_CHOICE { "flex" } else { "none" }
                     >
                         <input
@@ -247,21 +242,19 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                             id="custom-device-email-input"
                             class="form-control"
                             placeholder="nom@kindle.com"
-                            style=FIELD_STYLE
                             prop:value=move || custom_email.get()
                             on:input=move |ev| custom_email.set(event_target_value(&ev))
                         />
                     </div>
                 </div>
-                <div style="display: flex; gap: 0.75rem; align-items: center; justify-content: space-between; margin-top: 0.5rem; flex-wrap: wrap;">
-                    <a href="/settings/devices" class="btn btn-ghost" style="font-size: 0.8rem; min-height: 44px;">
+                <div class="picker-footer">
+                    <a href="/settings/devices" class="btn btn-ghost btn-compact-text">
                         {lang.pick("⚙️ Gérer les liseuses", "⚙️ Manage e-readers")}
                     </a>
                     <button
                         type="button"
                         id="btn-submit-send-device"
                         class="btn btn-primary"
-                        style="min-height: 44px;"
                         prop:disabled=sending
                         on:click=move |_| submit(false)
                     >
@@ -273,13 +266,10 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
         }
     };
 
-    let status_style = move || {
-        let tone = match status.get() {
-            Some(SendStatus::Sending(_)) => "background: rgba(168, 199, 250, 0.15); color: var(--md-sys-color-primary);",
-            Some(SendStatus::Sent(_)) => "background: rgba(16, 185, 129, 0.15); color: #86efac;",
-            _ => "background: rgba(239, 68, 68, 0.15); color: #fca5a5;",
-        };
-        format!("padding: 0.75rem 1rem; border-radius: var(--radius-sm); font-size: 0.9rem; font-weight: 500; {tone}")
+    let status_class = move || match status.get() {
+        Some(SendStatus::Sending(_)) => "send-status status-info",
+        Some(SendStatus::Sent(_)) => "send-status status-success",
+        _ => "send-status status-danger",
     };
     let status_text = move || match status.get() {
         Some(SendStatus::Sending(email)) => {
@@ -304,13 +294,13 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                 }
             }
         >
-            <div class="modal-card" style=DIALOG_STYLE>
+            <div class="modal-card modal-card-picker">
                 <div class="modal-header">
                     <div>
                         <h3 id="device-picker-title" class="modal-title">
                             {lang.pick("📱 Envoyer vers une liseuse", "📱 Send to E-reader")}
                         </h3>
-                        <span id="device-picker-book-title" style="display: block; font-size: 0.85rem; color: var(--md-sys-color-on-surface-variant); margin-top: 0.2rem;">
+                        <span id="device-picker-book-title" class="modal-subtitle">
                             {move || book_title.get()}
                         </span>
                     </div>
@@ -323,18 +313,18 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                         <span aria-hidden="true">"✕"</span>
                     </button>
                 </div>
-                <div class="modal-body" style="flex-direction: column; padding: 1.5rem; gap: 1.25rem;">
+                <div class="modal-body modal-body-stack">
                     <div
                         id="device-picker-loading"
-                        style="text-align: center; padding: 1.5rem; color: var(--md-sys-color-outline);"
+                        class="picker-loading"
                         style:display=move || if matches!(state.get(), PickerState::Loading) { "block" } else { "none" }
                     >
-                        <span style="font-size: 1.5rem; display: block; margin-bottom: 0.5rem;" aria-hidden="true">"⏳"</span>
+                        <span class="picker-loading-icon" aria-hidden="true">"⏳"</span>
                         <span>{lang.pick("Chargement des liseuses...", "Loading e-readers...")}</span>
                     </div>
                     <div
                         id="device-picker-content"
-                        style="flex-direction: column; gap: 1rem;"
+                        class="picker-content"
                         style:display=move || if matches!(state.get(), PickerState::Loading) { "none" } else { "flex" }
                     >
                         {content}
@@ -342,7 +332,7 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                     <div
                         id="device-picker-status"
                         role="status"
-                        style=status_style
+                        class=status_class
                         style:display=move || if status.with(Option::is_some) { "block" } else { "none" }
                     >
                         {status_text}

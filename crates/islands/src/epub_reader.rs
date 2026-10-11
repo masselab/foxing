@@ -217,21 +217,19 @@ pub fn EpubReader(
             <button
                 type="button"
                 id="prev-bottom-btn"
-                class="btn btn-ghost"
+                class="btn btn-ghost reader-nav-btn"
                 aria-label=previous_word
-                style="min-height: 44px; padding: 0.5rem 1rem; flex: 1;"
                 on:click=previous_chapter
             >
                 <span aria-hidden="true">"← "</span>
                 {previous_word}
             </button>
-            <span id="chapter-label-bottom" class="chapter-indicator" style="white-space: nowrap;">{position}</span>
+            <span id="chapter-label-bottom" class="chapter-indicator">{position}</span>
             <button
                 type="button"
                 id="next-bottom-btn"
-                class="btn btn-primary"
+                class="btn btn-primary reader-nav-btn"
                 aria-label=next_word
-                style="min-height: 44px; padding: 0.5rem 1rem; flex: 1;"
                 on:click=next_chapter
             >
                 {next_word}

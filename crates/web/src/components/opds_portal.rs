@@ -69,8 +69,8 @@ pub fn OpdsPortalPage(
                         </a>
                     </header>
 
-                    <main style="display: flex; flex-direction: column; gap: 1.5rem;">
-                        <section class="section-card" style="border-left: 4px solid var(--md-sys-color-primary);">
+                    <main class="page-main">
+                        <section class="section-card section-card-accent">
                             <h2 class="section-title">
                                 <span aria-hidden="true">"📱"</span>
                                 {lang.opds_kindle_guide_title()}
@@ -78,14 +78,14 @@ pub fn OpdsPortalPage(
                             <p class="section-desc">
                                 {lang.opds_kindle_guide_intro()}
                             </p>
-                            <div style="margin-bottom: 1.5rem;">
-                                <h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--md-sys-color-primary);">
+                            <div class="portal-method">
+                                <h3 class="portal-method-title">
                                     {lang.opds_method_browser_title()}
                                 </h3>
                                 <ul class="steps-list">
                                     <li class="step-item">
                                         <span class="step-num">"1"</span>
-                                        <span>{lang.opds_step_open_browser_prefix()}<strong style="color: var(--md-sys-color-on-surface);">{lang.opds_step_open_browser_emphasis()}</strong>{lang.opds_step_open_browser_suffix()}</span>
+                                        <span>{lang.opds_step_open_browser_prefix()}<strong class="text-strong">{lang.opds_step_open_browser_emphasis()}</strong>{lang.opds_step_open_browser_suffix()}</span>
                                     </li>
                                     <li class="step-item">
                                         <span class="step-num">"2"</span>
@@ -93,16 +93,16 @@ pub fn OpdsPortalPage(
                                     </li>
                                     <li class="step-item">
                                         <span class="step-num">"3"</span>
-                                        <span>{lang.opds_step_download_prefix()}<strong style="color: var(--md-sys-color-primary);">{lang.download()}</strong>{lang.opds_step_download_suffix()}</span>
+                                        <span>{lang.opds_step_download_prefix()}<strong class="text-accent">{lang.download()}</strong>{lang.opds_step_download_suffix()}</span>
                                     </li>
                                 </ul>
                             </div>
                             <div>
-                                <h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--md-sys-color-primary);">
+                                <h3 class="portal-method-title">
                                     {lang.opds_method_email_title()}
                                 </h3>
-                                <p class="section-desc" style="margin-bottom: 0;">
-                                    {lang.opds_method_email_prefix()}<strong style="color: var(--md-sys-color-on-surface);">{format!("📱 {}", lang.send_to_device())}</strong>{lang.opds_method_email_middle()}<code class="code-badge">{lang.opds_kindle_address_example()}</code>{lang.opds_method_email_suffix()}
+                                <p class="section-desc section-desc-flush">
+                                    {lang.opds_method_email_prefix()}<strong class="text-strong">{format!("📱 {}", lang.send_to_device())}</strong>{lang.opds_method_email_middle()}<code class="code-badge">{lang.opds_kindle_address_example()}</code>{lang.opds_method_email_suffix()}
                                 </p>
                             </div>
                         </section>
@@ -132,7 +132,7 @@ pub fn OpdsPortalPage(
                             <p class="section-desc">
                                 {lang.opds_available_books_intro()}
                             </p>
-                            <div style="background: var(--md-sys-color-surface-container-high); border-radius: var(--md-sys-shape-corner-medium); overflow: hidden; border: 1px solid var(--md-sys-color-outline-variant);">
+                            <div class="kindle-book-list">
                                 {book_items}
                             </div>
                         </section>
