@@ -502,3 +502,36 @@ async fn symlinks_inside_a_calibre_library_cannot_reach_outside_files() {
 
     assert_nothing_escaped(&report, storage_dir.path(), secret_dir.path());
 }
+
+#[tokio::test]
+async fn calibre_comment_with_a_control_character_imports_with_a_space() {
+    let app_pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+    let storage_dir = tempdir().unwrap();
+    let calibre_dir = tempdir().unwrap();
+    let calibre_pool = setup_mock_calibre_db(&calibre_dir.path().join("metadata.db")).await;
+    for statement in [
+        "INSERT INTO authors (id, name) VALUES (1, 'Comment Author')",
+        "INSERT INTO books (id, title, path) VALUES (1, 'Form Feed Comment', 'Comment Author/Form Feed Comment (1)')",
+        "INSERT INTO books_authors_link (book, author) VALUES (1, 1)",
+        "INSERT INTO comments (book, text) VALUES (1, '<p>Page' || char(12) || 'Break' || char(1) || 'Here</p>')",
+        "INSERT INTO data (book, format, uncompressed_size, name) VALUES (1, 'EPUB', 1, 'Form Feed Comment')",
+    ] {
+        sqlx::query(statement).execute(&calibre_pool).await.unwrap();
+    }
+    calibre_pool.close().await;
+    let book_dir = calibre_dir.path().join("Comment Author/Form Feed Comment (1)");
+    std::fs::create_dir_all(&book_dir).unwrap();
+    std::fs::write(book_dir.join("Form Feed Comment.epub"), b"form feed epub bytes").unwrap();
+
+    let report = importer_for(&app_pool, storage_dir.path())
+        .import_from_path(calibre_dir.path())
+        .await
+        .unwrap();
+
+    assert_eq!(report.books_imported, 1, "{report:?}");
+    let description: String = sqlx::query_scalar("SELECT description FROM books WHERE title = 'Form Feed Comment'")
+        .fetch_one(&app_pool)
+        .await
+        .unwrap();
+    assert_eq!(description, "Page Break Here");
+}
