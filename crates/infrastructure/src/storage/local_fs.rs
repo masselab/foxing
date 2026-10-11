@@ -49,6 +49,16 @@ pub fn fingerprint_local_file(path: &Path) -> Result<FileFingerprint, DomainErro
     })
 }
 
+const MAX_PATH_COMPONENT_BYTES: usize = 200;
+
+fn trim_unsafe_edges(component: &str) -> &str {
+    component.trim_matches(|c| c == '.' || c == ' ' || c == '_')
+}
+
+fn truncate_to_byte_budget(component: &str, budget: usize) -> &str {
+    &component[..component.floor_char_boundary(budget)]
+}
+
 #[derive(Clone)]
 pub struct LocalFileStorage {
     base_dir: PathBuf,
@@ -284,13 +294,16 @@ impl FileStorage for LocalFileStorage {
         let sanitized: String = name
             .chars()
             .map(|c| match c {
-                '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' | '\0' => '_',
+                '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' | '\0' | '~' => '_',
                 c if c.is_control() => '_',
                 c => c,
             })
             .collect();
 
-        let trimmed = sanitized.trim_matches(|c| c == '.' || c == ' ' || c == '_');
+        let trimmed = trim_unsafe_edges(truncate_to_byte_budget(
+            trim_unsafe_edges(&sanitized),
+            MAX_PATH_COMPONENT_BYTES,
+        ));
 
         if trimmed.is_empty() {
             Err(DomainError::ValidationError(format!(
