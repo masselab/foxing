@@ -120,8 +120,6 @@ const scenarios = [
 
       await openHydrated(page, `${baseUrl}/`);
       await waitFor(page, `${bookTitles}.length === ${seededBooks.length}`, "the full grid");
-      await swapTo("quokka", 1);
-      await swapTo("", seededBooks.length);
       const baseline = await measure();
       for (let swap = 0; swap < swaps / 2; swap += 1) {
         await swapTo("quokka", 1);
