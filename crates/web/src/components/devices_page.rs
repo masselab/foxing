@@ -3,6 +3,7 @@ use crate::i18n::Language;
 use domain::{Device, DeviceKind};
 use islands::DeleteButton;
 use crate::components::form_notice::ErrorNotice;
+use crate::components::language_switch::language_switch_href;
 use leptos::prelude::*;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -16,6 +17,7 @@ pub struct DeviceDraft {
 pub fn DevicesPage(
     devices: Vec<Device>,
     #[prop(default = Language::Fr)] lang: Language,
+    #[prop(default = "/settings/devices".to_string())] return_to: String,
     #[prop(default = None)] error: Option<String>,
     #[prop(default = DeviceDraft::default())] draft: DeviceDraft,
 ) -> impl IntoView {
@@ -125,7 +127,7 @@ pub fn DevicesPage(
                         <h1 class="brand-title">"⚙️ " {lang.settings()}</h1>
                         <div class="header-actions">
                             <a
-                                href={format!("/set-language?lang={}&return_to=/settings/devices", lang.toggle().as_str())}
+                                href={language_switch_href(lang, &return_to)}
                                 class="btn btn-ghost"
                                 title={if lang == Language::Fr { "Switch to English" } else { "Passer en Français" }}
                             >

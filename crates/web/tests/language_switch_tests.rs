@@ -84,3 +84,15 @@ async fn language_switch_refuses_off_site_return_targets() {
         assert_eq!(location.as_deref(), Some("/"), "{target}");
     }
 }
+
+#[tokio::test]
+async fn settings_pages_switch_language_without_losing_their_query() {
+    let app = TestApp::new().await;
+    assert_eq!(switch_lands_on(&app, "/settings/smtp?saved=1").await, "/settings/smtp?saved=1");
+    assert_eq!(
+        switch_lands_on(&app, "/settings/plugins?status=saved&lang=en").await,
+        "/settings/plugins?status=saved"
+    );
+    assert_eq!(switch_lands_on(&app, "/settings/devices").await, "/settings/devices");
+    assert_eq!(switch_lands_on(&app, "/settings").await, "/settings");
+}

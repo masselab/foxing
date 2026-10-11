@@ -98,12 +98,13 @@ pub struct SettingsPageQuery {
 
 pub async fn render_settings_page(
     State(state): State<AppState>,
+    uri: Uri,
     Checked(Query(query)): Checked<Query<SettingsPageQuery>>,
     lang: Language,
 ) -> Result<Html<String>, AppError> {
     let plugins = state.list_plugins_use_case.execute().await?;
     let rendered_html = view! {
-        <SettingsPage plugins=plugins lang=lang status=query.status />
+        <SettingsPage plugins=plugins lang=lang status=query.status return_to=return_target(&uri) />
     }
     .to_html();
     let html = format!("<!DOCTYPE html>\n{rendered_html}");

@@ -1,4 +1,5 @@
 use crate::extract::Checked;
+use crate::components::language_switch::return_target;
 use crate::components::devices_page::{DeviceDraft, DevicesPage};
 use crate::components::form_notice::form_error_detail;
 use crate::error::client_error_status;
@@ -121,11 +122,12 @@ use crate::i18n::Language;
 
 pub async fn render_devices_settings_page(
     State(state): State<AppState>,
+    uri: axum::http::Uri,
     lang: Language,
 ) -> Result<Html<String>, AppError> {
     let devices = state.list_devices_use_case.execute().await?;
     let html = view! {
-        <DevicesPage devices=devices lang=lang />
+        <DevicesPage devices=devices lang=lang return_to=return_target(&uri) />
     }
     .to_html();
     Ok(Html(html))
