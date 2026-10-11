@@ -1,4 +1,4 @@
-import { defaultChromePath, navigate, sleep, withChrome } from "./lib/chrome.mjs";
+import { defaultChromePath, evaluate, navigate, sleep, withChrome } from "./lib/chrome.mjs";
 
 const baseUrl = process.env.UI_CHECK_BASE_URL;
 const sessionCookie = process.env.UI_CHECK_SESSION;
@@ -11,18 +11,22 @@ if (!baseUrl || !sessionCookie) {
 }
 
 const themes = ["dark", "light", "black"];
-const pages = ["/", "/login", "/settings/devices", "/settings/smtp", "/settings/import", "/settings/plugins", "/kindle"];
+const languages = ["en", "fr"];
+const pages = ["/", "/?q=Fixture", "/login", "/settings/devices", "/settings/smtp", "/settings/import", "/settings/plugins", "/kindle", "/opds/portal"];
 const viewports = [
+  { name: "mobile-320", width: 320, height: 640, mobile: true },
   { name: "mobile-375", width: 375, height: 812, mobile: true },
   { name: "desktop-1280", width: 1280, height: 800, mobile: false },
 ];
+const narrowViewports = [360, 390, 430].map((width) => ({ name: `mobile-${width}`, width, height: 800, mobile: true }));
 
-const auditInPage = `(() => {
-  const isMobile = window.innerWidth < 640;
-  const report = { overflow: null, smallTargets: [], lowContrast: [], clippedText: [] };
+const auditInPage = (layoutOnly, viewportWidth) => `(() => {
+  const viewportWidth = ${viewportWidth};
+  const isMobile = viewportWidth < 640;
+  const report = { overflow: null, clippedControls: [], smallTargets: [], lowContrast: [], clippedText: [] };
   const docWidth = document.documentElement.scrollWidth;
-  if (docWidth > window.innerWidth + 1) {
-    report.overflow = { documentWidth: docWidth, viewportWidth: window.innerWidth };
+  if (docWidth > viewportWidth + 1) {
+    report.overflow = { documentWidth: docWidth, viewportWidth };
   }
   const visible = (el) => {
     const rect = el.getBoundingClientRect();
@@ -33,8 +37,26 @@ const auditInPage = `(() => {
     const label = (el.getAttribute("aria-label") || el.textContent || el.getAttribute("name") || "").trim().replace(/\\s+/g, " ").slice(0, 40);
     return el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\\s+/).join(".") : "") + (label ? " [" + label + "]" : "");
   };
+  const controls = "a[href], button, input:not([type=hidden]), select, textarea, [role=button]";
+  const clippingBox = (el) => {
+    for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+      const overflowX = getComputedStyle(node).overflowX;
+      if (overflowX === "auto" || overflowX === "scroll") return null;
+      if (overflowX === "hidden" || overflowX === "clip") return { box: node.getBoundingClientRect(), by: describe(node) };
+    }
+    return { box: { left: 0, right: viewportWidth }, by: "viewport" };
+  };
+  for (const el of document.querySelectorAll(controls)) {
+    if (!visible(el)) continue;
+    const rect = el.getBoundingClientRect();
+    const clip = clippingBox(el);
+    if (clip && (rect.right > clip.box.right + 1 || rect.left < clip.box.left - 1)) {
+      report.clippedControls.push({ element: describe(el), left: Math.round(rect.left), right: Math.round(rect.right), clippedBy: clip.by });
+    }
+  }
+  if (${layoutOnly}) return report;
   if (isMobile) {
-    for (const el of document.querySelectorAll("a[href], button, input:not([type=hidden]), select, textarea, [role=button]")) {
+    for (const el of document.querySelectorAll(controls)) {
       if (!visible(el)) continue;
       if (getComputedStyle(el).display === "inline" && el.closest("p, li, span, label")) continue;
       const rect = el.getBoundingClientRect();
@@ -97,7 +119,7 @@ const applyTheme = (theme) => `(() => {
   return document.documentElement.getAttribute("data-theme") || "dark";
 })()`;
 
-const modalAudit = `(() => {
+const modalAudit = (viewportWidth) => `(() => {
   const findings = [];
   for (const dialog of document.querySelectorAll("dialog.book-modal-dialog")) {
     const card = dialog.querySelector(".modal-card");
@@ -111,7 +133,7 @@ const modalAudit = `(() => {
       cardScrollWidth: card.scrollWidth,
       cardClientWidth: card.clientWidth,
       dialogRight: Math.round(rect.right),
-      viewportWidth: window.innerWidth,
+      viewportWidth: ${viewportWidth},
       labelledBy: dialog.getAttribute("aria-labelledby"),
       named: !!(dialog.getAttribute("aria-labelledby") && document.getElementById(dialog.getAttribute("aria-labelledby"))),
     });
@@ -122,39 +144,60 @@ const modalAudit = `(() => {
 
 const longTitleProbe = `(() => Array.from(document.querySelectorAll(".modal-title")).some((el) => el.textContent.includes(${JSON.stringify(process.env.UI_CHECK_LONG_TITLE ?? "")})))()`;
 
-async function auditThemes(page, viewport, path, results, failures) {
-  for (const theme of themes) {
-    await page.send("Runtime.evaluate", { expression: applyTheme(theme), returnByValue: true });
-    const { result } = await page.send("Runtime.evaluate", { expression: auditInPage, returnByValue: true });
-    const report = result.value;
-    const where = `${viewport.name} ${theme} ${path}`;
-    results.push({ viewport: viewport.name, theme, path, ...report });
-    if (report.overflow) failures.push(`${where}: horizontal overflow ${JSON.stringify(report.overflow)}`);
-    report.smallTargets.forEach((t) => failures.push(`${where}: touch target ${t.width}x${t.height} ${t.element}`));
-    report.lowContrast.forEach((c) => failures.push(`${where}: contrast ${c.ratio} < ${c.minimum} ${c.element}`));
-    report.clippedText.forEach((c) => failures.push(`${where}: text clipped without wrap or ellipsis (scrollWidth ${c.scrollWidth} > clientWidth ${c.clientWidth}) ${c.element}`));
-  }
-  await page.send("Runtime.evaluate", { expression: applyTheme("dark"), returnByValue: true });
+function recordReport(report, where, results, entry, failures) {
+  results.push({ ...entry, ...report });
+  if (report.overflow) failures.push(`${where}: horizontal overflow ${JSON.stringify(report.overflow)}`);
+  report.clippedControls.forEach((c) => failures.push(`${where}: control outside its visible box (${c.left}..${c.right}, clipped by ${c.clippedBy}) ${c.element}`));
+  report.smallTargets.forEach((t) => failures.push(`${where}: touch target ${t.width}x${t.height} ${t.element}`));
+  report.lowContrast.forEach((c) => failures.push(`${where}: contrast ${c.ratio} < ${c.minimum} ${c.element}`));
+  report.clippedText.forEach((c) => failures.push(`${where}: text clipped without wrap or ellipsis (scrollWidth ${c.scrollWidth} > clientWidth ${c.clientWidth}) ${c.element}`));
 }
 
-async function auditModals(page, viewport, results, failures) {
-  const { result } = await page.send("Runtime.evaluate", { expression: modalAudit, returnByValue: true });
-  const modals = result.value;
-  results.push({ viewport: viewport.name, path: "/ (open book modals)", modals });
-  if (modals.length === 0) failures.push(`${viewport.name}: no book modal found on the catalog`);
+async function auditThemes(page, scope, path, results, failures) {
+  for (const theme of themes) {
+    await evaluate(page, applyTheme(theme));
+    const report = await evaluate(page, auditInPage(false, scope.viewport.width));
+    recordReport(report, `${scope.lang} ${scope.viewport.name} ${theme} ${path}`, results, { lang: scope.lang, viewport: scope.viewport.name, theme, path }, failures);
+  }
+  await evaluate(page, applyTheme("dark"));
+}
+
+async function auditLayout(page, scope, path, results, failures) {
+  const report = await evaluate(page, auditInPage(true, scope.viewport.width));
+  recordReport(report, `${scope.lang} ${scope.viewport.name} ${path}`, results, { lang: scope.lang, viewport: scope.viewport.name, path }, failures);
+}
+
+async function auditModals(page, scope, results, failures) {
+  const where = `${scope.lang} ${scope.viewport.name}`;
+  const modals = await evaluate(page, modalAudit(scope.viewport.width));
+  results.push({ lang: scope.lang, viewport: scope.viewport.name, path: "/ (open book modals)", modals });
+  if (modals.length === 0) failures.push(`${where}: no book modal found on the catalog`);
   modals.forEach((m) => {
     if (m.cardScrollWidth > m.cardClientWidth + 1) {
-      failures.push(`${viewport.name}: book modal "${m.title}" overflows (scrollWidth ${m.cardScrollWidth} > clientWidth ${m.cardClientWidth})`);
+      failures.push(`${where}: book modal "${m.title}" overflows (scrollWidth ${m.cardScrollWidth} > clientWidth ${m.cardClientWidth})`);
     }
     if (m.dialogRight > m.viewportWidth + 1) {
-      failures.push(`${viewport.name}: book modal "${m.title}" exceeds the viewport (right ${m.dialogRight} > ${m.viewportWidth})`);
+      failures.push(`${where}: book modal "${m.title}" exceeds the viewport (right ${m.dialogRight} > ${m.viewportWidth})`);
     }
-    if (!m.named) failures.push(`${viewport.name}: book modal "${m.title}" has no accessible name (aria-labelledby)`);
+    if (!m.named) failures.push(`${where}: book modal "${m.title}" has no accessible name (aria-labelledby)`);
   });
-  if (process.env.UI_CHECK_LONG_TITLE) {
-    const probe = await page.send("Runtime.evaluate", { expression: longTitleProbe, returnByValue: true });
-    if (!probe.result.value) failures.push(`${viewport.name}: long-title fixture is missing from the catalog`);
+  if (process.env.UI_CHECK_LONG_TITLE && !(await evaluate(page, longTitleProbe))) {
+    failures.push(`${where}: long-title fixture is missing from the catalog`);
   }
+}
+
+async function useViewport(page, viewport) {
+  await page.send("Emulation.setDeviceMetricsOverride", {
+    width: viewport.width,
+    height: viewport.height,
+    deviceScaleFactor: viewport.mobile ? 3 : 1,
+    mobile: viewport.mobile,
+  });
+}
+
+async function useLanguage(page, lang) {
+  const { hostname } = new URL(baseUrl);
+  await page.send("Network.setCookie", { name: "foxing_lang", value: lang, domain: hostname, path: "/" });
 }
 
 async function main() {
@@ -162,40 +205,41 @@ async function main() {
   const results = [];
   await withChrome({ chromePath, sessionCookie, baseUrl }, async (page) => {
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    const readerResponses = [];
+    page.on((m) => {
+      if (m.method === "Network.responseReceived" && m.params.response.url.includes("/reader-content/")) {
+        readerResponses.push({ url: m.params.response.url, status: m.params.response.status });
+      }
+    });
+    const readerPath = readerFileId ? `/reader/${readerFileId}` : null;
 
-    for (const viewport of viewports) {
-      await page.send("Emulation.setDeviceMetricsOverride", {
-        width: viewport.width,
-        height: viewport.height,
-        deviceScaleFactor: viewport.mobile ? 3 : 1,
-        mobile: viewport.mobile,
-      });
-      for (const path of pages) {
-        await navigate(page, baseUrl + path);
-        await auditThemes(page, viewport, path, results, failures);
-        if (path === "/") await auditModals(page, viewport, results, failures);
+    for (const lang of languages) {
+      await useLanguage(page, lang);
+      for (const viewport of viewports) {
+        const scope = { lang, viewport };
+        await useViewport(page, viewport);
+        for (const path of pages) {
+          await navigate(page, baseUrl + path);
+          await auditThemes(page, scope, path, results, failures);
+          if (path === "/") await auditModals(page, scope, results, failures);
+        }
+        if (readerPath) {
+          await navigate(page, baseUrl + readerPath);
+          await sleep(1500);
+          await auditThemes(page, scope, readerPath, results, failures);
+        }
+      }
+      for (const viewport of narrowViewports) {
+        const scope = { lang, viewport };
+        await useViewport(page, viewport);
+        for (const path of readerPath ? [...pages, readerPath] : pages) {
+          await navigate(page, baseUrl + path);
+          await auditLayout(page, scope, path, results, failures);
+        }
       }
     }
 
-    if (readerFileId) {
-      const readerResponses = [];
-      page.on((m) => {
-        if (m.method === "Network.responseReceived" && m.params.response.url.includes("/reader-content/")) {
-          readerResponses.push({ url: m.params.response.url, status: m.params.response.status });
-        }
-      });
-      const readerPath = `/reader/${readerFileId}`;
-      for (const viewport of viewports) {
-        await page.send("Emulation.setDeviceMetricsOverride", {
-          width: viewport.width,
-          height: viewport.height,
-          deviceScaleFactor: viewport.mobile ? 3 : 1,
-          mobile: viewport.mobile,
-        });
-        await navigate(page, baseUrl + readerPath);
-        await sleep(1500);
-        await auditThemes(page, viewport, readerPath, results, failures);
-      }
+    if (readerPath) {
       const ok = readerResponses.filter((r) => r.status === 200);
       const denied = readerResponses.filter((r) => r.status >= 400);
       results.push({ viewport: "all", path: readerPath, readerResponses });
@@ -204,7 +248,7 @@ async function main() {
     }
   });
 
-  const modalReport = results.filter((r) => r.modals).map((r) => ({ viewport: r.viewport, modals: r.modals }));
+  const modalReport = results.filter((r) => r.modals).map((r) => ({ lang: r.lang, viewport: r.viewport, modals: r.modals }));
   console.log(JSON.stringify({ checked: results.length, modals: modalReport, failures }, null, 2));
   process.exit(failures.length === 0 ? 0 : 1);
 }

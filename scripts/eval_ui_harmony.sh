@@ -16,7 +16,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "=== UI audit (headless Chrome, 375px and 1280px, dark/light/black themes) ==="
+echo "=== UI check (headless Chrome, EN and FR, 320/375/1280px with dark/light/black themes, 360/390/430px layout) ==="
 cargo build --quiet -p web --manifest-path "${REPO_ROOT}/Cargo.toml"
 
 mkdir -p "${WORK_DIR}/library" "${WORK_DIR}/plugins"
