@@ -296,6 +296,7 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
         <dialog
             id="device-picker-dialog"
             class="book-modal-dialog"
+            aria-labelledby="device-picker-title"
             node_ref=dialog
             on:click=move |event: leptos::ev::MouseEvent| {
                 if event.target() == event.current_target() {

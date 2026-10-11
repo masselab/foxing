@@ -383,6 +383,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
         .collect_view();
 
     let modal_id = format!("modal-{}", book.id);
+    let modal_title_id = format!("modal-title-{}", book.id);
     let view_id = format!("modal-view-{}", book.id);
     let edit_id = format!("modal-edit-{}", book.id);
     let title_field_id = format!("edit-title-{}", book.id);
@@ -414,10 +415,10 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                 {description_preview}
                 {primary_actions}
             </div>
-            <dialog id=modal_id class="book-modal-dialog" node_ref=dialog on:click=close_on_backdrop>
+            <dialog id=modal_id class="book-modal-dialog" aria-labelledby=modal_title_id.clone() node_ref=dialog on:click=close_on_backdrop>
                 <div class="modal-card">
                     <div class="modal-header">
-                        <h3 class="modal-title">{move || title.get()}</h3>
+                        <h3 id=modal_title_id.clone() class="modal-title">{move || title.get()}</h3>
                         <div class="modal-header-actions" style="display: flex; align-items: center; gap: 0.5rem;">
                             <button
                                 type="button"
