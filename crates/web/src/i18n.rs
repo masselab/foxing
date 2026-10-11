@@ -64,6 +64,13 @@ impl Language {
         }
     }
 
+    pub fn import_failed(&self, detail: &str) -> String {
+        match self {
+            Self::Fr => format!("Import impossible. Vérifiez le fichier ou le chemin et réessayez. Détail : {detail}"),
+            Self::En => format!("Import failed. Check the file or path and try again. Detail: {detail}"),
+        }
+    }
+
     pub fn form_incomplete(&self) -> &'static str {
         match self {
             Self::Fr => "Enregistrement impossible : un champ obligatoire est manquant ou invalide.",
