@@ -1,4 +1,5 @@
 use crate::assets::{APP_CSS_PATH, FAVICON_PATH, ISLANDS_BOOT_PATH, THEME_INIT_PATH};
+use crate::components::language_switch::LanguageSwitch;
 use crate::i18n::Language;
 use islands::{KindleAddress, OpdsFeedUrl};
 use domain::BookSummary;
@@ -8,6 +9,7 @@ use leptos::prelude::*;
 pub fn OpdsPortalPage(
     books: Vec<BookSummary>,
     #[prop(default = Language::Fr)] lang: Language,
+    #[prop(default = "/kindle".to_string())] return_to: String,
 ) -> impl IntoView {
     let book_items = books
         .into_iter()
@@ -68,6 +70,7 @@ pub fn OpdsPortalPage(
                             <span aria-hidden="true">"← "</span>
                             <span>{lang.brand()}</span>
                         </a>
+                        <LanguageSwitch lang=lang return_to=return_to class="btn btn-ghost" />
                     </header>
 
                     <main class="page-main">

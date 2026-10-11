@@ -1,5 +1,7 @@
 use crate::assets::{APP_CSS_PATH, FAVICON_PATH, THEME_INIT_PATH};
+use crate::components::language_switch::LanguageSwitch;
 use crate::i18n::Language;
+use crate::security::percent_encode_path;
 use leptos::prelude::*;
 
 #[component]
@@ -8,6 +10,7 @@ pub fn LoginPage(
     next: String,
     error: Option<String>,
 ) -> impl IntoView {
+    let return_to = format!("/login?next={}", percent_encode_path(&next));
     let (title, hint, username_label, password_label, submit_label) = match lang {
         Language::Fr => (
             "Connexion",
@@ -48,6 +51,7 @@ pub fn LoginPage(
                         <input id="login-password" name="password" type="password" autocomplete="current-password" required />
                         <button type="submit">{submit_label}</button>
                     </form>
+                    <LanguageSwitch lang=lang return_to=return_to class="btn btn-ghost" />
                 </main>
             </body>
         </html>

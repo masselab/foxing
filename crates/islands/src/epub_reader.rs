@@ -76,6 +76,7 @@ pub fn EpubReader(
     title: String,
     author: String,
     lang: Lang,
+    language_href: String,
 ) -> impl IntoView {
     let page = RwSignal::new(initial_page);
     let theme = RwSignal::new(ReaderTheme::Dark);
@@ -193,6 +194,16 @@ pub fn EpubReader(
                 <button type="button" id="theme-btn" class="btn btn-ghost" aria-label="Theme" title="Theme" on:click=cycle_theme>"🎨"</button>
                 <button type="button" id="zoom-out-btn" class="btn btn-ghost" aria-label="A-" on:click=zoom_out>"A-"</button>
                 <button type="button" id="zoom-in-btn" class="btn btn-ghost" aria-label="A+" on:click=zoom_in>"A+"</button>
+                <a
+                    href=language_href
+                    id="reader-language-switch"
+                    class="btn btn-ghost"
+                    aria-label=lang.pick("Passer en anglais", "Switch to French")
+                    title=lang.pick("Passer en anglais", "Switch to French")
+                >
+                    <span aria-hidden="true">"🌐"</span>
+                    <span>{lang.pick("EN", "FR")}</span>
+                </a>
                 <a href=download_url class="btn btn-primary" download aria-label=download_word>
                     <span aria-hidden="true">"📥"</span>
                     <span class="btn-reader-dl-text">{format!(" {download_word}")}</span>

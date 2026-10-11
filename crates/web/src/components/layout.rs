@@ -1,6 +1,7 @@
 use crate::assets::{APP_CSS_PATH, FAVICON_PATH, ISLANDS_BOOT_PATH, THEME_INIT_PATH};
 use crate::components::book_grid::BookGrid;
 use crate::components::catalog_nav::{catalog_url, PagerState};
+use crate::components::language_switch::LanguageSwitch;
 use crate::i18n::Language;
 use domain::BookSummary;
 use islands::{AddBookButton, AuthMenu, DevicePicker, SearchBar, SortOption, SortSelect, ThemeToggle, UploadDropzone};
@@ -18,6 +19,7 @@ pub fn AppLayout(
     #[prop(default = None)] current_sort: Option<String>,
     #[prop(default = Language::Fr)] lang: Language,
     #[prop(default = None)] pager: Option<PagerState>,
+    #[prop(default = "/".to_string())] return_to: String,
 ) -> impl IntoView {
     let active_format = current_format.as_deref().unwrap_or("all");
     let active_sort = current_sort.as_deref().unwrap_or("recent");
@@ -120,15 +122,7 @@ pub fn AppLayout(
                             </a>
                             <AuthMenu lang=lang.island_lang() />
                             <ThemeToggle lang=lang.island_lang() />
-                            <a
-                                href={format!("/set-language?lang={}&return_to=/", lang.toggle().as_str())}
-                                class="btn btn-ghost btn-settings"
-                                aria-label={if lang == Language::Fr { "Passer en Anglais" } else { "Switch to French" }}
-                                title={if lang == Language::Fr { "Passer en Anglais" } else { "Switch to French" }}
-                            >
-                                <span aria-hidden="true">"🌐"</span>
-                                <span>{lang.toggle_label()}</span>
-                            </a>
+                            <LanguageSwitch lang=lang return_to=return_to />
                         </div>
                     </header>
                     <main>
