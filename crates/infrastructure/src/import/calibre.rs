@@ -120,6 +120,11 @@ fn is_plain_file_stem(name: &str) -> bool {
         )
 }
 
+fn not_a_calibre_database(error: sqlx::Error) -> DomainError {
+    tracing::warn!("Rejected a Calibre database that cannot be read: {error}");
+    DomainError::ValidationError("The file is not a readable Calibre metadata.db database".to_string())
+}
+
 fn import_failure_reason(calibre_id: i64, title: &str, error: &DomainError) -> String {
     match error {
         DomainError::ValidationError(message) | DomainError::Conflict(message) => {
@@ -442,9 +447,7 @@ impl SqliteCalibreImporter {
                     .read_only(true),
             )
             .await
-            .map_err(|e| {
-                DomainError::RepositoryError(format!("Failed to connect to Calibre database: {e}"))
-            })?;
+            .map_err(not_a_calibre_database)?;
 
         let library = ConfinedLibrary::open(library_dir)?;
         let mut report = CalibreImportReport::default();
@@ -475,11 +478,7 @@ impl SqliteCalibreImporter {
         )
         .fetch_all(&pool)
         .await
-        .map_err(|e| {
-            DomainError::RepositoryError(format!(
-                "Failed to query books from Calibre database: {e}"
-            ))
-        })?;
+        .map_err(not_a_calibre_database)?;
 
         for b_row in book_rows {
             let calibre_id: i64 = b_row.get("id");

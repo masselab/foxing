@@ -2,7 +2,7 @@ use crate::extract::{Checked, RejectedInput};
 use axum::extract::rejection::FormRejection;
 use axum::response::Response;
 use crate::components::ImportPage;
-use crate::error::AppError;
+use crate::error::{client_error_status, AppError};
 use crate::i18n::Language;
 use crate::security::prefers_html;
 use crate::state::AppState;
@@ -10,7 +10,7 @@ use axum::extract::{Form, Multipart, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse};
 use axum::Json;
-use domain::CalibreImportReport;
+use domain::{CalibreImportReport, DomainError};
 use leptos::prelude::*;
 use serde::Deserialize;
 use futures_util::{stream, StreamExt, TryStreamExt};
@@ -43,6 +43,26 @@ fn render_import_html(
     }
     .to_html();
     Html(format!("<!DOCTYPE html>\n{rendered_html}"))
+}
+
+fn import_error_page(lang: Language, error: DomainError) -> Result<Response, AppError> {
+    let status = match &error {
+        DomainError::AuthorizationError(_) | DomainError::SecurityError(_) => Some(StatusCode::FORBIDDEN),
+        other => client_error_status(other),
+    };
+    let Some(status) = status else {
+        return Err(error.into());
+    };
+    let detail = match &error {
+        DomainError::ValidationError(message)
+        | DomainError::NotFound(message)
+        | DomainError::Conflict(message)
+        | DomainError::AuthorizationError(message)
+        | DomainError::SecurityError(message) => message.clone(),
+        other => other.to_string(),
+    };
+    let message = lang.import_failed(&detail);
+    Ok((status, render_import_html(lang, Some("error".into()), Some(message), None)).into_response())
 }
 
 pub async fn render_import_page(
@@ -99,13 +119,8 @@ pub async fn import_from_path(
                 Ok(Json(report).into_response())
             }
         }
-        Err(e) => {
-            if is_browser {
-                Ok(render_import_html(lang, Some("error".into()), Some(e.to_string()), None).into_response())
-            } else {
-                Err(e.into())
-            }
-        }
+        Err(e) if is_browser => import_error_page(lang, e),
+        Err(e) => Err(e.into()),
     }
 }
 
@@ -163,12 +178,7 @@ pub async fn import_from_upload(
                 Ok((StatusCode::CREATED, Json(report)).into_response())
             }
         }
-        Err(e) => {
-            if is_browser {
-                Ok(render_import_html(lang, Some("error".into()), Some(e.to_string()), None).into_response())
-            } else {
-                Err(e.into())
-            }
-        }
+        Err(e) if is_browser => import_error_page(lang, e),
+        Err(e) => Err(e.into()),
     }
 }

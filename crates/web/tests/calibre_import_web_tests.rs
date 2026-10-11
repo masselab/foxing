@@ -313,3 +313,91 @@ async fn interrupted_calibre_upload_is_a_client_error_without_leftovers() {
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     assert!(temp_upload_leftovers(&app).is_empty(), "{:?}", temp_upload_leftovers(&app));
 }
+
+fn negotiated_upload_request(file_name: &str, bytes: &[u8], accept: &str) -> Request<Body> {
+    let boundary = "---------------------------boundary777";
+    let mut body = Vec::new();
+    body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+    body.extend_from_slice(
+        format!("Content-Disposition: form-data; name=\"file\"; filename=\"{file_name}\"\r\n").as_bytes(),
+    );
+    body.extend_from_slice(b"Content-Type: application/octet-stream\r\n\r\n");
+    body.extend_from_slice(bytes);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    Request::builder()
+        .uri("/api/import/calibre/upload?lang=en")
+        .method("POST")
+        .header(header::CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"))
+        .header(header::ACCEPT, accept)
+        .body(Body::from(body))
+        .unwrap()
+}
+
+fn zipped_metadata(db_bytes: &[u8]) -> Vec<u8> {
+    let mut buffer = Vec::new();
+    let mut zip = ZipWriter::new(std::io::Cursor::new(&mut buffer));
+    zip.start_file("metadata.db", SimpleFileOptions::default()).unwrap();
+    zip.write_all(db_bytes).unwrap();
+    zip.finish().unwrap();
+    buffer
+}
+
+async fn sqlite_without_calibre_tables(dir: &std::path::Path) -> Vec<u8> {
+    let db_path = dir.join("other.db");
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect(&format!("sqlite://{}?mode=rwc", db_path.display()))
+        .await
+        .unwrap();
+    sqlx::query("CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    pool.close().await;
+    std::fs::read(db_path).unwrap()
+}
+
+fn assert_hides_internals(text: &str) {
+    let lowered = text.to_lowercase();
+    for leak in ["sqlite", "file is not a database", "no such table", "database error", "/tmp", "code: 26"] {
+        assert!(!lowered.contains(leak), "leaked {leak:?} in {text}");
+    }
+}
+
+#[tokio::test]
+async fn uploads_that_are_not_calibre_databases_are_rejected_as_bad_requests() {
+    let app = TestApp::new().await;
+    let scratch = tempdir().unwrap();
+    let garbage: Vec<u8> = (0..4096u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8).collect();
+    let foreign_sqlite = sqlite_without_calibre_tables(scratch.path()).await;
+    let uploads = [
+        ("metadata.db", garbage.clone()),
+        ("library.zip", zipped_metadata(&garbage)),
+        ("metadata.db", foreign_sqlite),
+    ];
+
+    for (file_name, bytes) in uploads {
+        let api = app
+            .router
+            .clone()
+            .oneshot(negotiated_upload_request(file_name, &bytes, "application/json"))
+            .await
+            .unwrap();
+        assert_eq!(api.status(), StatusCode::BAD_REQUEST, "{file_name}");
+        let api_body = String::from_utf8(api.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+        assert_hides_internals(&api_body);
+
+        let page = app
+            .router
+            .clone()
+            .oneshot(negotiated_upload_request(file_name, &bytes, "text/html"))
+            .await
+            .unwrap();
+        assert_eq!(page.status(), StatusCode::BAD_REQUEST, "{file_name}");
+        let html = String::from_utf8(page.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+        assert!(html.contains("role=\"alert\""), "{html}");
+        assert!(html.contains("Import failed"), "{html}");
+        assert_hides_internals(&html);
+    }
+    assert!(app.state.search_books_use_case.execute(None, None, None).await.unwrap().is_empty());
+}
