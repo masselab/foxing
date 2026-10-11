@@ -116,6 +116,7 @@ pub struct TestSmtpResponse {
 
 pub async fn test_smtp_api(
     State(state): State<AppState>,
+    lang: Language,
     Checked(Json(payload)): Checked<Json<TestSmtpRequest>>,
 ) -> Result<impl IntoResponse, AppError> {
     let override_cfg = match payload.override_config {
@@ -143,6 +144,6 @@ pub async fn test_smtp_api(
 
     Ok(Json(TestSmtpResponse {
         success: true,
-        message: format!("E-mail de test envoyé avec succès vers '{}' !", payload.test_recipient),
+        message: lang.smtp_test_sent(&payload.test_recipient),
     }))
 }

@@ -921,6 +921,45 @@ impl Language {
         }
     }
 
+    pub fn opds_feed_labels(&self) -> application::OpdsFeedLabels {
+        match self {
+            Self::Fr => application::OpdsFeedLabels {
+                catalog_title: "Bibliothèque Foxing",
+                all_books: "Tous les livres",
+                all_books_summary: "Parcourir tous les livres du catalogue",
+                recent: "Récemment ajoutés",
+                recent_summary: "Les derniers livres ajoutés à la bibliothèque",
+                search: "Recherche dans le catalogue",
+                search_results_prefix: "Recherche : ",
+                home: "Accueil",
+            },
+            Self::En => application::OpdsFeedLabels {
+                catalog_title: "Foxing Library",
+                all_books: "All books",
+                all_books_summary: "Browse every book in the catalog",
+                recent: "Recently added",
+                recent_summary: "The latest books added to the library",
+                search: "Search the catalog",
+                search_results_prefix: "Search: ",
+                home: "Home",
+            },
+        }
+    }
+
+    pub fn format_only_aria(&self, format: &str) -> String {
+        match self {
+            Self::Fr => format!("Format {format} uniquement"),
+            Self::En => format!("{format} format only"),
+        }
+    }
+
+    pub fn smtp_test_sent(&self, recipient: &str) -> String {
+        match self {
+            Self::Fr => format!("E-mail de test envoyé avec succès vers '{recipient}' !"),
+            Self::En => format!("Test email sent to '{recipient}'."),
+        }
+    }
+
     pub fn download_book_in_format(&self, title: &str, format: &str) -> String {
         match self {
             Self::Fr => format!("Télécharger {title} au format {format}"),
