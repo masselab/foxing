@@ -1,4 +1,4 @@
-use crate::assets::{APP_CSS_PATH, THEME_INIT_PATH};
+use crate::assets::{APP_CSS_PATH, FAVICON_PATH, THEME_INIT_PATH};
 use crate::i18n::Language;
 use domain::CalibreImportReport;
 use leptos::prelude::*;
@@ -104,6 +104,7 @@ pub fn ImportPage(
                 <title>{format!("{brand_title} • {}", lang.settings())}</title>
                 <script src=THEME_INIT_PATH></script>
                 <link rel="stylesheet" href=APP_CSS_PATH />
+                <link rel="icon" type="image/svg+xml" href=FAVICON_PATH />
             </head>
             <body class="import-page">
                 <div class="container">

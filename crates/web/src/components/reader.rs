@@ -1,4 +1,4 @@
-use crate::assets::{APP_CSS_PATH, ISLANDS_BOOT_PATH};
+use crate::assets::{APP_CSS_PATH, FAVICON_PATH, ISLANDS_BOOT_PATH};
 use crate::i18n::Language;
 use domain::{BookFile, BookFormat, BookSummary, EpubChapter};
 use islands::EpubReader;
@@ -28,6 +28,7 @@ pub fn ReaderPage(
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <title>{format!("{} • Foxing Reader", title)}</title>
                 <link rel="stylesheet" href=APP_CSS_PATH />
+                <link rel="icon" type="image/svg+xml" href=FAVICON_PATH />
                 <script type="module" src=ISLANDS_BOOT_PATH></script>
             </head>
             <body class="reader-page">

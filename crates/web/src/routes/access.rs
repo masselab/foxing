@@ -1,4 +1,4 @@
-use crate::assets::{APP_CSS_PATH, ISLANDS_ROUTE, THEME_INIT_PATH};
+use crate::assets::{APP_CSS_PATH, FAVICON_PATH, ISLANDS_ROUTE, THEME_INIT_PATH};
 use crate::error::AppError;
 use crate::security::{
     basic_credentials_from, percent_encode_path, prefers_html, session_token_from, CurrentUser,
@@ -41,6 +41,7 @@ pub const ROUTE_POLICIES: &[RoutePolicy] = &[
     rule("GET", "/healthz", Public),
     rule("GET", APP_CSS_PATH, Public),
     rule("GET", THEME_INIT_PATH, Public),
+    rule("GET", FAVICON_PATH, Public),
     rule("GET", ISLANDS_ROUTE, Public),
     rule("GET", "/set-language", Public),
     rule("GET", "/login", Public),

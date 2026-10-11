@@ -1,4 +1,4 @@
-use crate::assets::{APP_CSS_PATH, THEME_INIT_PATH};
+use crate::assets::{APP_CSS_PATH, FAVICON_PATH, THEME_INIT_PATH};
 use crate::i18n::Language;
 use leptos::prelude::*;
 
@@ -33,6 +33,7 @@ pub fn LoginPage(
                 <title>{title}</title>
                 <script src=THEME_INIT_PATH></script>
                 <link rel="stylesheet" href=APP_CSS_PATH />
+                <link rel="icon" type="image/svg+xml" href=FAVICON_PATH />
             </head>
             <body class="login-page">
                 <main class="login-card">
