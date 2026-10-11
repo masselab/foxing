@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use domain::{
     BookFormat, DeviceDeliveryService, DeviceDeliverySummary, DomainError, SmtpConfig,
-    SmtpConfigRepository, SmtpEncryption, SmtpTester,
+    SmtpConfigRepository, SmtpEncryption, SmtpTester, MAX_DEVICE_DELIVERY_BYTES,
 };
 use lettre::message::header::ContentType;
 use lettre::message::{Attachment, Mailbox, Message, MultiPart, SinglePart};
@@ -265,8 +265,7 @@ impl DeviceDeliveryService for SmtpDeviceDeliveryService {
         let maybe_config = self.smtp_repo.get_config().await?;
         match maybe_config {
             Some(config) => {
-                let max_size = 50 * 1024 * 1024;
-                if file_bytes.len() > max_size {
+                if file_bytes.len() as u64 > MAX_DEVICE_DELIVERY_BYTES {
                     return Err(DomainError::ValidationError(format!(
                         "Ebook file exceeds maximum email size limit of 50MB (actual: {} MB)",
                         file_bytes.len() / (1024 * 1024)
