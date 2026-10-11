@@ -11,6 +11,29 @@ struct AuthUser {
     role: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignedInUser {
+    pub username: String,
+    pub role: String,
+}
+
+impl AuthStatus {
+    fn seeded(signed_in: Option<SignedInUser>) -> Self {
+        match signed_in {
+            Some(user) => Self {
+                authenticated: true,
+                users_exist: true,
+                user: Some(AuthUser {
+                    username: user.username,
+                    role: user.role,
+                }),
+                loaded: true,
+            },
+            None => Self::default(),
+        }
+    }
+}
+
 #[derive(Clone, Default, Deserialize)]
 struct AuthStatus {
     #[serde(default)]
@@ -111,9 +134,9 @@ async fn refresh_status(
 }
 
 #[island]
-pub fn AuthMenu(lang: Lang) -> impl IntoView {
+pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
     let text = AuthText { lang };
-    let status = RwSignal::new(AuthStatus::default());
+    let status = RwSignal::new(AuthStatus::seeded(signed_in));
     let register_mode = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     let busy = RwSignal::new(false);

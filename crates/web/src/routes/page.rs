@@ -7,6 +7,9 @@ use crate::routes::books::SearchQuery;
 use crate::state::AppState;
 use axum::extract::{Query, State};
 use axum::http::Uri;
+use axum::Extension;
+use crate::security::CurrentUser;
+use islands::SignedInUser;
 use axum::response::Html;
 use crate::components::language_switch::return_target;
 use domain::{BookFormat, BookSummary};
@@ -36,6 +39,7 @@ async fn catalog_page(state: &AppState, params: &SearchQuery) -> Result<(Vec<Boo
 
 pub async fn render_index_page(
     State(state): State<AppState>,
+    Extension(CurrentUser(viewer)): Extension<CurrentUser>,
     uri: Uri,
     Checked(Query(params)): Checked<Query<SearchQuery>>,
     lang: Language,
@@ -50,6 +54,10 @@ pub async fn render_index_page(
             lang=lang
             pager=Some(pager)
             return_to=return_target(&uri)
+            signed_in=viewer.map(|user| SignedInUser {
+                username: user.username,
+                role: user.role.to_string(),
+            })
         />
     }
     .to_html();
