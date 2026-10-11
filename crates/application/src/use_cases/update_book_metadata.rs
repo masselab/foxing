@@ -1,21 +1,15 @@
-use domain::{AuthorRepository, Book, BookRepository, DomainError};
+use domain::{Author, Book, BookRepository, DomainError, LibraryUnitOfWork};
 use std::sync::Arc;
 use uuid::Uuid;
 
 pub struct UpdateBookMetadataUseCase {
-    author_repo: Arc<dyn AuthorRepository>,
+    catalog: Arc<dyn LibraryUnitOfWork>,
     book_repo: Arc<dyn BookRepository>,
 }
 
 impl UpdateBookMetadataUseCase {
-    pub fn new(
-        author_repo: Arc<dyn AuthorRepository>,
-        book_repo: Arc<dyn BookRepository>,
-    ) -> Self {
-        Self {
-            author_repo,
-            book_repo,
-        }
+    pub fn new(catalog: Arc<dyn LibraryUnitOfWork>, book_repo: Arc<dyn BookRepository>) -> Self {
+        Self { catalog, book_repo }
     }
 
     pub async fn execute(
@@ -31,11 +25,10 @@ impl UpdateBookMetadataUseCase {
             .await?
             .ok_or_else(|| DomainError::NotFound(format!("Book '{book_id}' not found")))?;
 
-        let author = self.author_repo.get_or_create(&author_name).await?;
+        let author = Author::new(&author_name)?;
+        let current_author_id = book.author_id;
+        book.update_metadata(title, current_author_id, description)?;
 
-        book.update_metadata(title, author.id, description)?;
-        self.book_repo.update(&book).await?;
-
-        Ok(book)
+        self.catalog.revise_book(book, &author.name).await
     }
 }

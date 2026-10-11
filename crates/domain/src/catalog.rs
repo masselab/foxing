@@ -58,4 +58,6 @@ pub trait LibraryUnitOfWork: Send + Sync {
         &self,
         registration: BookRegistration,
     ) -> Result<RegisteredBook, DomainError>;
+
+    async fn revise_book(&self, book: Book, author_name: &str) -> Result<Book, DomainError>;
 }

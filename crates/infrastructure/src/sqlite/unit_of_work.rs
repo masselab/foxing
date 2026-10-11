@@ -112,4 +112,28 @@ impl LibraryUnitOfWork for SqliteLibraryUnitOfWork {
             files,
         })
     }
+
+    async fn revise_book(&self, book: Book, author_name: &str) -> Result<Book, DomainError> {
+        let mut transaction = begin_write_transaction(&self.pool)
+            .await
+            .map_err(repository_error)?;
+        let author = author_in_transaction(&mut transaction, author_name).await?;
+        let mut revised = book;
+        let title = revised.title.clone();
+        let description = revised.description.clone();
+        revised.update_metadata(title, author.id, description)?;
+        let updated = sqlx::query("UPDATE books SET title = ?, author_id = ?, description = ? WHERE id = ?")
+            .bind(&revised.title)
+            .bind(revised.author_id.to_string())
+            .bind(&revised.description)
+            .bind(revised.id.to_string())
+            .execute(&mut *transaction)
+            .await
+            .map_err(repository_error)?;
+        if updated.rows_affected() == 0 {
+            return Err(DomainError::NotFound(format!("Book '{}' not found", revised.id)));
+        }
+        transaction.commit().await.map_err(repository_error)?;
+        Ok(revised)
+    }
 }

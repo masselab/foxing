@@ -179,7 +179,7 @@ pub fn build_app_state(
             compressor,
         )),
         update_book_metadata_use_case: Arc::new(UpdateBookMetadataUseCase::new(
-            author_repo,
+            library_catalog.clone(),
             book_repo.clone(),
         )),
         generate_opds_feed_use_case: Arc::new(GenerateOpdsFeedUseCase::new(book_repo.clone())),
