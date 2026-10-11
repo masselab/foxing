@@ -1,5 +1,7 @@
 use async_trait::async_trait;
-use domain::{ByteStream, ContentDigest, DomainError, FileFingerprint, FileStorage, StaticByteStream};
+use domain::{
+    ByteStream, ContentDigest, DomainError, FileFingerprint, FileStorage, StaticByteStream, StoredFile,
+};
 use sha2::{Digest, Sha256};
 use futures_util::{StreamExt, TryStreamExt};
 use std::path::{Component, Path, PathBuf};
@@ -95,6 +97,29 @@ impl LocalFileStorage {
     }
 }
 
+struct OpenLocalFile {
+    file: fs::File,
+    size_bytes: u64,
+}
+
+#[async_trait]
+impl StoredFile for OpenLocalFile {
+    fn size_bytes(&self) -> u64 {
+        self.size_bytes
+    }
+
+    async fn into_stream(self: Box<Self>, start: u64, length: u64) -> Result<StaticByteStream, DomainError> {
+        let mut file = self.file;
+        file.seek(std::io::SeekFrom::Start(start))
+            .await
+            .map_err(|e| DomainError::StorageError(format!("Failed to seek file: {e}")))?;
+        let stream: StaticByteStream = FramedRead::new(file.take(length), BytesCodec::new())
+            .map_ok(|bytes_mut| bytes_mut.freeze())
+            .boxed();
+        Ok(stream)
+    }
+}
+
 #[async_trait]
 impl FileStorage for LocalFileStorage {
     async fn save_file(&self, relative_path: &str, mut stream: ByteStream<'_>) -> Result<u64, DomainError> {
@@ -161,24 +186,18 @@ impl FileStorage for LocalFileStorage {
         Ok(stream)
     }
 
-    async fn get_file_range_stream(
-        &self,
-        relative_path: &str,
-        start: u64,
-        length: u64,
-    ) -> Result<StaticByteStream, DomainError> {
+    async fn open_file(&self, relative_path: &str) -> Result<Box<dyn StoredFile>, DomainError> {
         let full_path = self.resolve_safe_path(relative_path)?;
-        let mut file = fs::File::open(&full_path).await.map_err(|e| match e.kind() {
+        let file = fs::File::open(&full_path).await.map_err(|e| match e.kind() {
             std::io::ErrorKind::NotFound => DomainError::NotFound(format!("File not found: {relative_path}")),
             _ => DomainError::StorageError(format!("Failed to open file: {e}")),
         })?;
-        file.seek(std::io::SeekFrom::Start(start))
+        let size_bytes = file
+            .metadata()
             .await
-            .map_err(|e| DomainError::StorageError(format!("Failed to seek file: {e}")))?;
-        let stream: StaticByteStream = FramedRead::new(file.take(length), BytesCodec::new())
-            .map_ok(|bytes_mut| bytes_mut.freeze())
-            .boxed();
-        Ok(stream)
+            .map_err(|e| DomainError::StorageError(format!("Failed to read file metadata: {e}")))?
+            .len();
+        Ok(Box::new(OpenLocalFile { file, size_bytes }))
     }
 
     async fn move_file(&self, from_relative_path: &str, to_relative_path: &str) -> Result<(), DomainError> {

@@ -9,16 +9,17 @@ pub type StaticByteStream = BoxStream<'static, Result<Bytes, io::Error>>;
 pub type ByteStream<'a> = BoxStream<'a, Result<Bytes, io::Error>>;
 
 #[async_trait]
+pub trait StoredFile: Send {
+    fn size_bytes(&self) -> u64;
+    async fn into_stream(self: Box<Self>, start: u64, length: u64) -> Result<StaticByteStream, DomainError>;
+}
+
+#[async_trait]
 pub trait FileStorage: Send + Sync {
     async fn save_file(&self, relative_path: &str, stream: ByteStream<'_>) -> Result<u64, DomainError>;
     async fn save_bytes(&self, relative_path: &str, data: &[u8]) -> Result<u64, DomainError>;
     async fn get_file_stream(&self, relative_path: &str) -> Result<StaticByteStream, DomainError>;
-    async fn get_file_range_stream(
-        &self,
-        relative_path: &str,
-        start: u64,
-        length: u64,
-    ) -> Result<StaticByteStream, DomainError>;
+    async fn open_file(&self, relative_path: &str) -> Result<Box<dyn StoredFile>, DomainError>;
     async fn move_file(&self, from_relative_path: &str, to_relative_path: &str) -> Result<(), DomainError>;
     async fn replace_file(&self, from_relative_path: &str, to_relative_path: &str) -> Result<(), DomainError>;
     async fn delete_file(&self, relative_path: &str) -> Result<(), DomainError>;
