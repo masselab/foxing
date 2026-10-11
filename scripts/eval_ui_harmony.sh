@@ -16,7 +16,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "=== UI audit (headless Chrome, 375px and 1280px) ==="
+echo "=== UI audit (headless Chrome, 375px and 1280px, dark/light/black themes) ==="
 cargo build --quiet -p web --manifest-path "${REPO_ROOT}/Cargo.toml"
 
 mkdir -p "${WORK_DIR}/library" "${WORK_DIR}/plugins"
@@ -48,22 +48,38 @@ curl -fsS -c "${WORK_DIR}/jar" -H "Content-Type: application/json" \
   "${BASE_URL}/api/auth/login" > /dev/null
 SESSION="$(awk '$6 == "foxing_session" { print $7 }' "${WORK_DIR}/jar")"
 
-python3.13 - "${WORK_DIR}/fixture.epub" <<'PY'
+LONG_TITLE="Donaudampfschifffahrtsgesellschaftskapitänswitwenrentenversicherungsanstaltsdirektorenstellvertreter"
+LONG_AUTHOR="Rindfleischetikettierungsüberwachungsaufgabenübertragungsgesetzbeauftragter"
+
+make_fixture() {
+python3.13 -I - "$1" "$2" "$3" "$4" <<'PY'
 import sys, zipfile, base64
+from xml.sax.saxutils import escape
+path, title, author, identifier = sys.argv[1:5]
 png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
-with zipfile.ZipFile(sys.argv[1], "w") as book:
+with zipfile.ZipFile(path, "w") as book:
     book.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip", compress_type=zipfile.ZIP_STORED)
     book.writestr("META-INF/container.xml", '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
-    book.writestr("OEBPS/content.opf", '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>UI Fixture</dc:title><dc:creator>UI Check</dc:creator><dc:identifier id="id">ui-check</dc:identifier><dc:language>fr</dc:language><dc:description>Livre de contrôle visuel.</dc:description></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="img" href="pixel.png" media-type="image/png"/></manifest><spine><itemref idref="ch1"/></spine></package>')
+    book.writestr("OEBPS/content.opf", '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>' + escape(title) + '</dc:title><dc:creator>' + escape(author) + '</dc:creator><dc:identifier id="id">' + escape(identifier) + '</dc:identifier><dc:language>fr</dc:language><dc:description>Livre de contrôle visuel.</dc:description></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="img" href="pixel.png" media-type="image/png"/></manifest><spine><itemref idref="ch1"/></spine></package>')
     book.writestr("OEBPS/ch1.xhtml", '<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>Ch</title></head><body><p>Chapitre de contrôle.</p><img src="pixel.png" alt="pixel"/></body></html>')
     book.writestr("OEBPS/pixel.png", png)
 PY
+}
 
-FILE_ID="$(curl -fsS -b "${WORK_DIR}/jar" -H "Accept: application/json" -H "Origin: ${BASE_URL}" \
-  -F "file=@${WORK_DIR}/fixture.epub;type=application/epub+zip" \
-  "${BASE_URL}/api/books/upload" | python3.13 -c 'import json,sys; print(json.load(sys.stdin)["file_ids"][0])')"
+upload_fixture() {
+  curl -fsS -b "${WORK_DIR}/jar" -H "Accept: application/json" -H "Origin: ${BASE_URL}" \
+    -F "file=@$1;type=application/epub+zip" \
+    "${BASE_URL}/api/books/upload" | python3.13 -I -c 'import json,sys; print(json.load(sys.stdin)["file_ids"][0])'
+}
+
+make_fixture "${WORK_DIR}/fixture.epub" "UI Fixture" "UI Check" "ui-check"
+make_fixture "${WORK_DIR}/long-title.epub" "${LONG_TITLE}" "${LONG_AUTHOR}" "ui-check-long-title"
+
+upload_fixture "${WORK_DIR}/fixture.epub" > /dev/null
+FILE_ID="$(upload_fixture "${WORK_DIR}/long-title.epub")"
 
 UI_CHECK_BASE_URL="${BASE_URL}" \
 UI_CHECK_SESSION="${SESSION}" \
 UI_CHECK_READER_FILE_ID="${FILE_ID}" \
+UI_CHECK_LONG_TITLE="${LONG_TITLE}" \
 node "${REPO_ROOT}/scripts/ui_check.mjs"

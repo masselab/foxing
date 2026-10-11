@@ -10,6 +10,7 @@ if (!baseUrl || !sessionCookie) {
   process.exit(2);
 }
 
+const themes = ["dark", "light", "black"];
 const pages = ["/", "/login", "/settings/devices", "/settings/smtp", "/settings/import", "/settings/plugins", "/kindle"];
 const viewports = [
   { name: "mobile-375", width: 375, height: 812, mobile: true },
@@ -18,7 +19,7 @@ const viewports = [
 
 const auditInPage = `(() => {
   const isMobile = window.innerWidth < 640;
-  const report = { overflow: null, smallTargets: [], lowContrast: [] };
+  const report = { overflow: null, smallTargets: [], lowContrast: [], clippedText: [] };
   const docWidth = document.documentElement.scrollWidth;
   if (docWidth > window.innerWidth + 1) {
     report.overflow = { documentWidth: docWidth, viewportWidth: window.innerWidth };
@@ -79,13 +80,88 @@ const auditInPage = `(() => {
       report.lowContrast.push({ element: describe(el), ratio: Math.round(ratio * 100) / 100, minimum, fontSize: size });
     }
   }
+  for (const el of document.querySelectorAll(".book-title, .book-author, .modal-title, .meta-value, .reader-book-title, .kindle-book-title, .kindle-book-author")) {
+    if (!visible(el)) continue;
+    const style = getComputedStyle(el);
+    if (style.textOverflow === "ellipsis") continue;
+    if (el.scrollWidth > el.clientWidth + 1) {
+      report.clippedText.push({ element: describe(el), scrollWidth: el.scrollWidth, clientWidth: el.clientWidth });
+    }
+  }
   return report;
 })()`;
+
+const applyTheme = (theme) => `(() => {
+  if (${JSON.stringify(theme)} === "dark") document.documentElement.removeAttribute("data-theme");
+  else document.documentElement.setAttribute("data-theme", ${JSON.stringify(theme)});
+  return document.documentElement.getAttribute("data-theme") || "dark";
+})()`;
+
+const modalAudit = `(() => {
+  const findings = [];
+  for (const dialog of document.querySelectorAll("dialog.book-modal-dialog")) {
+    const card = dialog.querySelector(".modal-card");
+    const title = dialog.querySelector(".modal-title");
+    if (!card || !title) continue;
+    dialog.showModal();
+    card.scrollLeft = 0;
+    const rect = dialog.getBoundingClientRect();
+    findings.push({
+      title: title.textContent.trim().slice(0, 40),
+      cardScrollWidth: card.scrollWidth,
+      cardClientWidth: card.clientWidth,
+      dialogRight: Math.round(rect.right),
+      viewportWidth: window.innerWidth,
+      labelledBy: dialog.getAttribute("aria-labelledby"),
+      named: !!(dialog.getAttribute("aria-labelledby") && document.getElementById(dialog.getAttribute("aria-labelledby"))),
+    });
+    dialog.close();
+  }
+  return findings;
+})()`;
+
+const longTitleProbe = `(() => Array.from(document.querySelectorAll(".modal-title")).some((el) => el.textContent.includes(${JSON.stringify(process.env.UI_CHECK_LONG_TITLE ?? "")})))()`;
+
+async function auditThemes(page, viewport, path, results, failures) {
+  for (const theme of themes) {
+    await page.send("Runtime.evaluate", { expression: applyTheme(theme), returnByValue: true });
+    const { result } = await page.send("Runtime.evaluate", { expression: auditInPage, returnByValue: true });
+    const report = result.value;
+    const where = `${viewport.name} ${theme} ${path}`;
+    results.push({ viewport: viewport.name, theme, path, ...report });
+    if (report.overflow) failures.push(`${where}: horizontal overflow ${JSON.stringify(report.overflow)}`);
+    report.smallTargets.forEach((t) => failures.push(`${where}: touch target ${t.width}x${t.height} ${t.element}`));
+    report.lowContrast.forEach((c) => failures.push(`${where}: contrast ${c.ratio} < ${c.minimum} ${c.element}`));
+    report.clippedText.forEach((c) => failures.push(`${where}: text clipped without wrap or ellipsis (scrollWidth ${c.scrollWidth} > clientWidth ${c.clientWidth}) ${c.element}`));
+  }
+  await page.send("Runtime.evaluate", { expression: applyTheme("dark"), returnByValue: true });
+}
+
+async function auditModals(page, viewport, results, failures) {
+  const { result } = await page.send("Runtime.evaluate", { expression: modalAudit, returnByValue: true });
+  const modals = result.value;
+  results.push({ viewport: viewport.name, path: "/ (open book modals)", modals });
+  if (modals.length === 0) failures.push(`${viewport.name}: no book modal found on the catalog`);
+  modals.forEach((m) => {
+    if (m.cardScrollWidth > m.cardClientWidth + 1) {
+      failures.push(`${viewport.name}: book modal "${m.title}" overflows (scrollWidth ${m.cardScrollWidth} > clientWidth ${m.cardClientWidth})`);
+    }
+    if (m.dialogRight > m.viewportWidth + 1) {
+      failures.push(`${viewport.name}: book modal "${m.title}" exceeds the viewport (right ${m.dialogRight} > ${m.viewportWidth})`);
+    }
+    if (!m.named) failures.push(`${viewport.name}: book modal "${m.title}" has no accessible name (aria-labelledby)`);
+  });
+  if (process.env.UI_CHECK_LONG_TITLE) {
+    const probe = await page.send("Runtime.evaluate", { expression: longTitleProbe, returnByValue: true });
+    if (!probe.result.value) failures.push(`${viewport.name}: long-title fixture is missing from the catalog`);
+  }
+}
 
 async function main() {
   const failures = [];
   const results = [];
   await withChrome({ chromePath, sessionCookie, baseUrl }, async (page) => {
+    await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
 
     for (const viewport of viewports) {
       await page.send("Emulation.setDeviceMetricsOverride", {
@@ -96,12 +172,8 @@ async function main() {
       });
       for (const path of pages) {
         await navigate(page, baseUrl + path);
-        const { result } = await page.send("Runtime.evaluate", { expression: auditInPage, returnByValue: true });
-        const report = result.value;
-        results.push({ viewport: viewport.name, path, ...report });
-        if (report.overflow) failures.push(`${viewport.name} ${path}: horizontal overflow ${JSON.stringify(report.overflow)}`);
-        report.smallTargets.forEach((t) => failures.push(`${viewport.name} ${path}: touch target ${t.width}x${t.height} ${t.element}`));
-        report.lowContrast.forEach((c) => failures.push(`${viewport.name} ${path}: contrast ${c.ratio} < ${c.minimum} ${c.element}`));
+        await auditThemes(page, viewport, path, results, failures);
+        if (path === "/") await auditModals(page, viewport, results, failures);
       }
     }
 
@@ -112,18 +184,28 @@ async function main() {
           readerResponses.push({ url: m.params.response.url, status: m.params.response.status });
         }
       });
-      await page.send("Emulation.setDeviceMetricsOverride", { width: 375, height: 812, deviceScaleFactor: 3, mobile: true });
-      await navigate(page, `${baseUrl}/reader/${readerFileId}`);
-      await sleep(1500);
+      const readerPath = `/reader/${readerFileId}`;
+      for (const viewport of viewports) {
+        await page.send("Emulation.setDeviceMetricsOverride", {
+          width: viewport.width,
+          height: viewport.height,
+          deviceScaleFactor: viewport.mobile ? 3 : 1,
+          mobile: viewport.mobile,
+        });
+        await navigate(page, baseUrl + readerPath);
+        await sleep(1500);
+        await auditThemes(page, viewport, readerPath, results, failures);
+      }
       const ok = readerResponses.filter((r) => r.status === 200);
       const denied = readerResponses.filter((r) => r.status >= 400);
-      results.push({ viewport: "mobile-375", path: `/reader/${readerFileId}`, readerResponses });
+      results.push({ viewport: "all", path: readerPath, readerResponses });
       if (ok.length === 0) failures.push("reader: sandboxed chapter never loaded (no 200 from /reader-content/)");
       denied.forEach((r) => failures.push(`reader: ${r.status} for ${r.url}`));
     }
   });
 
-  console.log(JSON.stringify({ checked: results.length, failures }, null, 2));
+  const modalReport = results.filter((r) => r.modals).map((r) => ({ viewport: r.viewport, modals: r.modals }));
+  console.log(JSON.stringify({ checked: results.length, modals: modalReport, failures }, null, 2));
   process.exit(failures.length === 0 ? 0 : 1);
 }
 
