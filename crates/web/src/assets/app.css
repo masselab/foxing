@@ -706,6 +706,7 @@ a.brand {
     transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.2s cubic-bezier(0.2, 0, 0, 1), background-color 0.2s;
     padding: 0.75rem;
     cursor: pointer;
+    min-width: 0;
 }
 .book-card:hover {
     transform: translateY(-4px);
@@ -784,6 +785,7 @@ a.brand {
     -webkit-box-orient: vertical;
     overflow: hidden;
     min-height: 2.7em;
+    overflow-wrap: anywhere;
     transition: color 0.15s;
 }
 .book-title:hover {
@@ -967,8 +969,21 @@ a.brand {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 0.75rem;
     padding: 1.25rem 1.75rem;
     border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+.modal-header > :first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.modal-header > :not(:first-child) {
+    flex-shrink: 0;
+}
+.modal-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
 }
 .modal-title {
     font-size: 1.35rem;
@@ -976,6 +991,8 @@ a.brand {
     color: var(--md-sys-color-on-surface);
     margin: 0;
     letter-spacing: -0.015em;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 .btn-modal-close {
     background: transparent;
@@ -1031,6 +1048,7 @@ a.brand {
     flex: 1;
     display: flex;
     flex-direction: column;
+    min-width: 0;
 }
 .modal-meta {
     font-size: 0.875rem;
@@ -1042,6 +1060,7 @@ a.brand {
 .meta-value {
     color: var(--md-sys-color-on-surface);
     font-weight: 600;
+    overflow-wrap: anywhere;
 }
 .modal-synopsis {
     margin-top: 0.85rem;
@@ -1066,6 +1085,7 @@ a.brand {
     color: var(--md-sys-color-on-surface-variant);
     white-space: pre-line;
     max-width: 65ch;
+    overflow-wrap: anywhere;
 }
 .modal-synopsis-empty p {
     font-size: 0.85rem;
@@ -1348,6 +1368,7 @@ footer {
 }
 .reader-header .btn, .reader-bottom-bar .btn {
     padding: 0.4rem 0.75rem;
+    min-width: 44px;
 }
 .reader-header .btn-ghost, .reader-bottom-bar .btn-ghost {
     background: transparent;
@@ -1952,8 +1973,11 @@ footer {
     display: flex;
     flex-direction: column;
     gap: 0.2rem;
-    min-width: 180px;
-    flex: 1;
+    flex: 1 1 180px;
+    min-width: 0;
+}
+.kindle-book-title, .kindle-book-author {
+    overflow-wrap: anywhere;
 }
 .kindle-book-title {
     font-weight: 700;
