@@ -31,6 +31,7 @@ pub fn client_error_status(error: &DomainError) -> Option<StatusCode> {
             Some(StatusCode::BAD_REQUEST)
         }
         DomainError::Conflict(_) => Some(StatusCode::CONFLICT),
+        DomainError::TooLarge(_) => Some(StatusCode::PAYLOAD_TOO_LARGE),
         DomainError::ExtractionError(_) | DomainError::DrmError(_) => {
             Some(StatusCode::UNPROCESSABLE_ENTITY)
         }
@@ -61,6 +62,7 @@ impl IntoResponse for AppError {
             DomainError::DrmError(msg) => (StatusCode::UNPROCESSABLE_ENTITY, msg),
             DomainError::DeliveryError(msg) => (StatusCode::BAD_GATEWAY, msg),
             DomainError::Conflict(msg) => (StatusCode::CONFLICT, msg),
+            DomainError::TooLarge(msg) => (StatusCode::PAYLOAD_TOO_LARGE, msg),
             DomainError::IncompleteUpload(msg) => {
                 tracing::warn!("client upload did not complete: {msg}");
                 (StatusCode::BAD_REQUEST, msg)

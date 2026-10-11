@@ -14,9 +14,11 @@ use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use tempfile::tempdir;
+use tokio::io::AsyncReadExt;
 use tokio_util::codec::{BytesCodec, FramedRead};
 
 const ZIP_LOCAL_HEADER_MAGIC: &[u8; 4] = b"PK\x03\x04";
+const MAX_COVER_BYTES: u64 = 20 * 1024 * 1024;
 
 fn find_calibre_root(dir: &Path) -> Option<PathBuf> {
     if dir.join("metadata.db").exists() {
@@ -71,11 +73,11 @@ async fn fingerprint_source(source: &Path) -> Result<FileFingerprint, DomainErro
         .map_err(|e| DomainError::StorageError(format!("Hashing task failed: {e}")))?
 }
 
-async fn source_stream(source: &Path) -> Result<ByteStream<'static>, DomainError> {
+async fn source_stream(source: &Path, max_bytes: u64) -> Result<ByteStream<'static>, DomainError> {
     let file = tokio::fs::File::open(source).await.map_err(|e| {
         DomainError::StorageError(format!("Cannot read '{}': {e}", source.display()))
     })?;
-    Ok(FramedRead::new(file, BytesCodec::new())
+    Ok(FramedRead::new(file.take(max_bytes), BytesCodec::new())
         .map_ok(|bytes| bytes.freeze())
         .boxed())
 }
@@ -127,7 +129,7 @@ fn not_a_calibre_database(error: sqlx::Error) -> DomainError {
 
 fn import_failure_reason(calibre_id: i64, title: &str, error: &DomainError) -> String {
     match error {
-        DomainError::ValidationError(message) | DomainError::Conflict(message) => {
+        DomainError::ValidationError(message) | DomainError::Conflict(message) | DomainError::TooLarge(message) => {
             format!("Book ID {calibre_id} ('{title}'): {message}")
         }
         other => {
@@ -236,7 +238,7 @@ impl SqliteCalibreImporter {
             staged.push(target.clone());
             let copied = self
                 .file_storage
-                .save_file(&target, source_stream(&source).await?)
+                .save_file(&target, source_stream(&source, fingerprint.size_bytes + 1).await?)
                 .await?;
             if copied != fingerprint.size_bytes {
                 return Err(DomainError::StorageError(format!(
@@ -262,12 +264,28 @@ impl SqliteCalibreImporter {
             else {
                 continue;
             };
-            let bytes = tokio::fs::read(&candidate).await.map_err(|e| {
-                DomainError::StorageError(format!("Cannot read cover '{}': {e}", candidate.display()))
-            })?;
+            let size_bytes = tokio::fs::metadata(&candidate)
+                .await
+                .map_err(|e| DomainError::StorageError(format!("Cannot read cover '{}': {e}", candidate.display())))?
+                .len();
+            if size_bytes > MAX_COVER_BYTES {
+                return Err(DomainError::TooLarge(format!(
+                    "cover.{extension} holds {size_bytes} bytes, covers are limited to {} MiB",
+                    MAX_COVER_BYTES / (1024 * 1024)
+                )));
+            }
             let target = format!("{book_dir}/cover.{extension}");
-            self.file_storage.save_bytes(&target, &bytes).await?;
             staged.push(target.clone());
+            let copied = self
+                .file_storage
+                .save_file(&target, source_stream(&candidate, MAX_COVER_BYTES + 1).await?)
+                .await?;
+            if copied != size_bytes {
+                return Err(DomainError::StorageError(format!(
+                    "Cover '{}' changed while it was being imported",
+                    candidate.display()
+                )));
+            }
             return Ok(Some(target));
         }
         Ok(None)
