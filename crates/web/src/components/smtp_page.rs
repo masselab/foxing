@@ -27,7 +27,7 @@ pub fn SmtpPage(
         }
         .into_any()
     } else {
-        view! { <div style="display:none"></div> }.into_any()
+        view! { <div hidden></div> }.into_any()
     };
 
     let starttls_selected = encryption_val == SmtpEncryption::StartTls;
@@ -129,7 +129,7 @@ pub fn SmtpPage(
                         </div>
                     </details>
 
-                    <main style="display: flex; flex-direction: column; gap: 1.25rem;">
+                    <main class="page-main">
                         <section class="section-card">
                             <h2 class="section-title">
                                 <span aria-hidden="true">"⚙️ "</span>
@@ -227,8 +227,8 @@ pub fn SmtpPage(
                                     </div>
                                 </div>
 
-                                <div style="margin-top: 1.25rem; display: flex; justify-content: flex-end;">
-                                    <button type="submit" class="btn btn-primary" style="min-width: 200px;">
+                                <div class="form-submit-row form-submit-row-end">
+                                    <button type="submit" class="btn btn-primary btn-wide">
                                         <span aria-hidden="true">"💾 "</span>
                                         {lang.smtp_save_btn()}
                                     </button>

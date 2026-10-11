@@ -99,17 +99,11 @@ pub fn SmtpTestPanel(lang: Lang, subtitle: String, recipient_label: String, butt
             format!("📨 {button_label}")
         }
     };
-    let status_style = move || match outcome.get() {
-        None => "display: none;",
-        Some(TestOutcome::Running) => {
-            "display: block; background: rgba(168, 199, 250, 0.15); border: 1px solid rgba(168, 199, 250, 0.3); color: #a8c7fa;"
-        }
-        Some(TestOutcome::Success(_)) => {
-            "display: block; background: rgba(74, 222, 128, 0.15); border: 1px solid rgba(74, 222, 128, 0.4); color: #86efac;"
-        }
-        Some(TestOutcome::Failure(_)) => {
-            "display: block; background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5;"
-        }
+    let status_class = move || match outcome.get() {
+        None => "test-status",
+        Some(TestOutcome::Running) => "test-status is-visible status-info",
+        Some(TestOutcome::Success(_)) => "test-status is-visible status-success",
+        Some(TestOutcome::Failure(_)) => "test-status is-visible status-danger",
     };
     let status_body = move || match outcome.get() {
         None => ().into_any(),
@@ -128,7 +122,7 @@ pub fn SmtpTestPanel(lang: Lang, subtitle: String, recipient_label: String, butt
 
     view! {
         <div class="test-panel">
-            <p style="font-size: 0.85rem; color: var(--text-secondary);">{subtitle}</p>
+            <p class="test-subtitle">{subtitle}</p>
             <div class="test-row">
                 <div class="form-group test-input">
                     <label for="test_recipient_input">{recipient_label}</label>
@@ -153,7 +147,7 @@ pub fn SmtpTestPanel(lang: Lang, subtitle: String, recipient_label: String, butt
                     </button>
                 </div>
             </div>
-            <div id="smtp-test-result" class="test-status" role="alert" style=status_style>
+            <div id="smtp-test-result" class=status_class role="alert">
                 {status_body}
             </div>
         </div>

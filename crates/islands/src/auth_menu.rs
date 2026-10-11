@@ -28,10 +28,6 @@ struct Credentials {
     password: String,
 }
 
-const DIALOG_STYLE: &str = "max-width: 440px; margin: auto; border-radius: var(--md-sys-shape-corner-extra-large);";
-const ERROR_STYLE: &str = "padding: 0.65rem 0.85rem; margin-bottom: 1rem; border-radius: var(--md-sys-shape-corner-small); background: rgba(239, 68, 68, 0.15); color: #fca5a5; font-size: 0.85rem; border: 1px solid rgba(239, 68, 68, 0.3);";
-const FIELD_STYLE: &str = "width: 100%; min-height: 44px; font-size: 1rem;";
-const LABEL_STYLE: &str = "display: block; margin-bottom: 0.35rem; font-weight: 600;";
 
 #[derive(Clone, Copy)]
 struct AuthText {
@@ -232,7 +228,7 @@ pub fn AuthMenu(lang: Lang) -> impl IntoView {
             <span id="auth-btn-label">{move || status.with(|s| text.button(s))}</span>
         </button>
         <dialog id="auth-modal-dialog" class="book-modal-dialog" aria-labelledby="auth-modal-title" node_ref=dialog on:click=backdrop_close>
-            <div class="modal-card" style=DIALOG_STYLE>
+            <div class="modal-card modal-card-narrow">
                 <div class="modal-header">
                     <h3 id="auth-modal-title" class="modal-title">
                         {move || text.title(register_mode.get(), users_exist())}
@@ -246,21 +242,20 @@ pub fn AuthMenu(lang: Lang) -> impl IntoView {
                         <span aria-hidden="true">"✕"</span>
                     </button>
                 </div>
-                <div id="auth-modal-content" class="modal-body" style="flex-direction: column; padding: 1.5rem; gap: 1rem;">
+                <div id="auth-modal-content" class="modal-body modal-body-stack">
                     <div id="auth-logged-out-view" style:display=move || if signed_in() { "none" } else { "block" }>
-                        <div id="auth-mode-indicator" style="margin-bottom: 1rem; font-size: 0.9rem; color: var(--md-sys-color-on-surface-variant);">
+                        <div id="auth-mode-indicator" class="auth-mode-indicator">
                             {move || text.indicator(register_mode.get(), users_exist())}
                         </div>
                         <form id="auth-login-form" on:submit=submit>
-                            <div style="margin-bottom: 1rem;">
-                                <label for="auth-username-input" class="meta-label" style=LABEL_STYLE>
+                            <div class="auth-field">
+                                <label for="auth-username-input" class="meta-label">
                                     {lang.pick("Nom d'utilisateur :", "Username:")}
                                 </label>
                                 <input
                                     type="text"
                                     id="auth-username-input"
                                     class="sort-select"
-                                    style=FIELD_STYLE
                                     required=true
                                     minlength="3"
                                     maxlength="50"
@@ -270,15 +265,14 @@ pub fn AuthMenu(lang: Lang) -> impl IntoView {
                                     on:input=move |ev| username.set(event_target_value(&ev))
                                 />
                             </div>
-                            <div style="margin-bottom: 1.25rem;">
-                                <label for="auth-password-input" class="meta-label" style=LABEL_STYLE>
+                            <div class="auth-field">
+                                <label for="auth-password-input" class="meta-label">
                                     {lang.pick("Mot de passe :", "Password:")}
                                 </label>
                                 <input
                                     type="password"
                                     id="auth-password-input"
                                     class="sort-select"
-                                    style=FIELD_STYLE
                                     required=true
                                     minlength="6"
                                     autocomplete=move || if register_mode.get() { "new-password" } else { "current-password" }
@@ -290,17 +284,16 @@ pub fn AuthMenu(lang: Lang) -> impl IntoView {
                             <div
                                 id="auth-error-banner"
                                 role="alert"
-                                style=ERROR_STYLE
+                                class="form-error-banner"
                                 style:display=move || if error.with(Option::is_some) { "block" } else { "none" }
                             >
                                 {move || error.get().unwrap_or_default()}
                             </div>
-                            <div style="display: flex; gap: 0.75rem; justify-content: flex-end; align-items: center; flex-wrap: wrap;">
+                            <div class="dialog-actions">
                                 <button
                                     type="button"
                                     id="auth-toggle-mode-btn"
-                                    class="btn btn-ghost"
-                                    style="min-height: 44px; font-size: 0.85rem;"
+                                    class="btn btn-ghost btn-compact-text"
                                     on:click=toggle_mode
                                 >
                                     <span>{move || text.toggle(register_mode.get(), users_exist())}</span>
@@ -309,7 +302,6 @@ pub fn AuthMenu(lang: Lang) -> impl IntoView {
                                     type="submit"
                                     id="auth-submit-btn"
                                     class="btn btn-primary"
-                                    style="min-height: 44px;"
                                     prop:disabled=move || busy.get()
                                 >
                                     <span id="auth-submit-label">
@@ -327,17 +319,17 @@ pub fn AuthMenu(lang: Lang) -> impl IntoView {
                     </div>
                     <div
                         id="auth-logged-in-view"
-                        style="text-align: center; padding: 0.75rem 0;"
+                        class="auth-profile"
                         style:display=move || if signed_in() { "block" } else { "none" }
                     >
-                        <div style="font-size: 3rem; margin-bottom: 0.5rem;" aria-hidden="true">"👤"</div>
-                        <h4 id="auth-display-username" style="font-size: 1.25rem; font-weight: 700; margin: 0 0 0.35rem 0; color: var(--md-sys-color-on-surface);">
+                        <div class="auth-avatar" aria-hidden="true">"👤"</div>
+                        <h4 id="auth-display-username" class="auth-username">
                             {display_name}
                         </h4>
-                        <div style="margin-bottom: 1.5rem;">
+                        <div class="auth-role">
                             <span id="auth-display-role" class="chip active">{display_role}</span>
                         </div>
-                        <p style="font-size: 0.875rem; color: var(--md-sys-color-on-surface-variant); margin-bottom: 1.5rem;">
+                        <p class="auth-note">
                             {lang.pick(
                                 "Vous êtes connecté. Vos identifiants peuvent être utilisés pour synchroniser votre liseuse via OPDS.",
                                 "You are signed in. Your credentials can be used to sync your e-reader via OPDS.",
@@ -345,9 +337,8 @@ pub fn AuthMenu(lang: Lang) -> impl IntoView {
                         </p>
                         <button
                             type="button"
-                            class="btn btn-secondary"
+                            class="btn btn-secondary btn-block"
                             on:click=sign_out
-                            style="min-height: 44px; width: 100%; justify-content: center;"
                         >
                             <span>{lang.pick("Se déconnecter", "Sign out")}</span>
                         </button>

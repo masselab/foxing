@@ -140,7 +140,7 @@ pub fn ImportPage(
                         </a>
                     </nav>
 
-                    <main style="display: flex; flex-direction: column; gap: 1.5rem;">
+                    <main class="page-main">
                         {notification_view}
                         {report_view}
 
@@ -165,7 +165,7 @@ pub fn ImportPage(
                                     <p class="help-text">{lang.import_path_help()}</p>
                                 </div>
 
-                                <div style="margin-top: 1rem;">
+                                <div class="form-submit-row">
                                     <button type="submit" class="btn btn-primary">
                                         <span aria-hidden="true">"🚀 "</span>
                                         <span>{lang.import_btn_path()}</span>
@@ -189,12 +189,11 @@ pub fn ImportPage(
                                         name="file"
                                         accept=".db,.zip"
                                         required
-                                        class="form-control"
-                                        style="padding: 0.5rem;"
+                                        class="form-control file-picker"
                                     />
                                 </div>
 
-                                <div style="margin-top: 1rem;">
+                                <div class="form-submit-row">
                                     <button type="submit" class="btn btn-primary">
                                         <span aria-hidden="true">"📤 "</span>
                                         <span>{lang.import_btn_file()}</span>

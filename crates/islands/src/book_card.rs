@@ -7,10 +7,6 @@ use leptos::task::spawn_local;
 use serde::{Deserialize, Serialize};
 
 const PREVIEW_CHARS: usize = 100;
-const SUCCESS_COLOR: &str = "#86efac";
-const FIELD_STYLE: &str = "width: 100%; border-radius: var(--md-sys-shape-corner-medium); border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); padding: 0.6rem 0.85rem; font-size: 1rem;";
-const LABEL_STYLE: &str = "font-size: 0.875rem; font-weight: 600; color: var(--md-sys-color-on-surface-variant);";
-const GROUP_STYLE: &str = "display: flex; flex-direction: column; gap: 0.35rem;";
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct BookFileData {
@@ -114,9 +110,9 @@ fn FileActionRow(file: BookFileData, title: RwSignal<String>, lang: Lang) -> imp
         let file_id = file_id.clone();
         move || sent_files.with(|files| files.contains(&file_id))
     };
-    let send_color = {
+    let send_succeeded = {
         let is_sent = is_sent.clone();
-        move || is_sent().then_some(SUCCESS_COLOR)
+        move || is_sent()
     };
     let send_label = move || {
         if is_sent() {
@@ -145,10 +141,10 @@ fn FileActionRow(file: BookFileData, title: RwSignal<String>, lang: Lang) -> imp
         CompressState::Working => format!("⏳ {}", lang.pick("Compression...", "Compressing...")),
         CompressState::Done(saved) => format!("✅ -{saved}"),
     };
-    let compress_color = move || matches!(compress.get(), CompressState::Done(_)).then_some(SUCCESS_COLOR);
+    let compress_succeeded = move || matches!(compress.get(), CompressState::Done(_));
 
     view! {
-        <div class="modal-file-action-row" style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+        <div class="modal-file-action-row">
             <a href=format!("/reader/{file_id}") class="btn btn-primary btn-read-modal" aria-label=read_aria>
                 <span aria-hidden="true">"📖 "</span>
                 {format!("{read_word} ({format})")}
@@ -162,7 +158,7 @@ fn FileActionRow(file: BookFileData, title: RwSignal<String>, lang: Lang) -> imp
                 class="btn btn-ghost btn-sm btn-compress-modal"
                 title=optimize_word
                 prop:disabled=move || compress.get() != CompressState::Idle
-                style:color=compress_color
+                class:is-success=compress_succeeded
                 on:click=start_compress
             >
                 {compress_label}
@@ -172,7 +168,7 @@ fn FileActionRow(file: BookFileData, title: RwSignal<String>, lang: Lang) -> imp
                 class="btn btn-ghost btn-sm btn-send-modal"
                 aria-label=send_aria
                 title=send_word
-                style:color=send_color
+                class:is-success=send_succeeded
                 on:click=request_send
             >
                 {send_label}
@@ -392,7 +388,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
 
     view! {
         <article class="book-card" data-book-id=book.id.clone()>
-            <div class="cover-wrapper" on:click=open_details style="cursor: pointer;">
+            <div class="cover-wrapper" on:click=open_details>
                 {cover}
             </div>
             <div class="book-details">
@@ -408,7 +404,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                         <span aria-hidden="true">"ℹ️"</span>
                     </button>
                 </div>
-                <h3 class="book-title" title=move || title.get() on:click=open_details style="cursor: pointer;">
+                <h3 class="book-title" title=move || title.get() on:click=open_details>
                     {move || title.get()}
                 </h3>
                 <p class="book-author">{move || author.get()}</p>
@@ -419,7 +415,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                 <div class="modal-card">
                     <div class="modal-header">
                         <h3 id=modal_title_id.clone() class="modal-title">{move || title.get()}</h3>
-                        <div class="modal-header-actions" style="display: flex; align-items: center; gap: 0.5rem;">
+                        <div class="modal-header-actions">
                             <button
                                 type="button"
                                 class="btn btn-ghost btn-sm btn-edit-toggle"
@@ -460,63 +456,58 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                             <div
                                 id=edit_id
                                 class="modal-edit-pane"
-                                style="flex-direction: column; gap: 0.85rem;"
                                 style:display=move || if editing.get() { "flex" } else { "none" }
                             >
-                                <div class="form-group" style=GROUP_STYLE>
-                                    <label for=title_field_id.clone() class="form-label" style=LABEL_STYLE>
+                                <div class="form-group">
+                                    <label for=title_field_id.clone() class="form-label">
                                         {lang.pick("Titre :", "Title:")}
                                     </label>
                                     <input
                                         type="text"
                                         id=title_field_id
                                         class="search-input"
-                                        style=FIELD_STYLE
                                         required
                                         node_ref=title_input
                                         prop:value=move || edit_title.get()
                                         on:input=move |ev| edit_title.set(event_target_value(&ev))
                                     />
                                 </div>
-                                <div class="form-group" style=GROUP_STYLE>
-                                    <label for=author_field_id.clone() class="form-label" style=LABEL_STYLE>
+                                <div class="form-group">
+                                    <label for=author_field_id.clone() class="form-label">
                                         {lang.pick("Auteur :", "Author:")}
                                     </label>
                                     <input
                                         type="text"
                                         id=author_field_id
                                         class="search-input"
-                                        style=FIELD_STYLE
                                         required
                                         prop:value=move || edit_author.get()
                                         on:input=move |ev| edit_author.set(event_target_value(&ev))
                                     />
                                 </div>
-                                <div class="form-group" style=GROUP_STYLE>
-                                    <label for=description_field_id.clone() class="form-label" style=LABEL_STYLE>
+                                <div class="form-group">
+                                    <label for=description_field_id.clone() class="form-label">
                                         {lang.pick("Résumé :", "Summary:")}
                                     </label>
                                     <textarea
                                         id=description_field_id
                                         class="search-input"
                                         rows="4"
-                                        style=format!("{FIELD_STYLE} resize: vertical;")
                                         prop:value=move || edit_description.get()
                                         on:input=move |ev| edit_description.set(event_target_value(&ev))
                                     ></textarea>
                                 </div>
-                                <div class="edit-actions" style="display: flex; gap: 0.75rem; align-items: center; margin-top: 0.5rem;">
+                                <div class="edit-actions">
                                     <button
                                         type="button"
                                         class="btn btn-primary btn-save-metadata"
-                                        style="min-height: 44px;"
                                         prop:disabled=move || saving.get()
                                         on:click=save
                                     >
                                         <span aria-hidden="true">"💾 "</span>
                                         {lang.pick("Enregistrer", "Save")}
                                     </button>
-                                    <button type="button" class="btn btn-ghost" style="min-height: 44px;" on:click=cancel_edit>
+                                    <button type="button" class="btn btn-ghost" on:click=cancel_edit>
                                         {lang.pick("Annuler", "Cancel")}
                                     </button>
                                 </div>

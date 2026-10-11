@@ -253,3 +253,43 @@ fn danger_button_text_reaches_wcag_aa() {
         assert!(ratio >= 4.5, "{background} is {ratio:.2}:1");
     }
 }
+
+const MARKUP_SOURCES: [(&str, &str); 22] = [
+    ("islands/auth_menu.rs", include_str!("../../islands/src/auth_menu.rs")),
+    ("islands/book_card.rs", include_str!("../../islands/src/book_card.rs")),
+    ("islands/confirm_button.rs", include_str!("../../islands/src/confirm_button.rs")),
+    ("islands/device_picker.rs", include_str!("../../islands/src/device_picker.rs")),
+    ("islands/epub_reader.rs", include_str!("../../islands/src/epub_reader.rs")),
+    ("islands/opds.rs", include_str!("../../islands/src/opds.rs")),
+    ("islands/search_bar.rs", include_str!("../../islands/src/search_bar.rs")),
+    ("islands/smtp_test.rs", include_str!("../../islands/src/smtp_test.rs")),
+    ("islands/sort_select.rs", include_str!("../../islands/src/sort_select.rs")),
+    ("islands/theme_toggle.rs", include_str!("../../islands/src/theme_toggle.rs")),
+    ("islands/upload.rs", include_str!("../../islands/src/upload.rs")),
+    ("web/book_card.rs", include_str!("../src/components/book_card.rs")),
+    ("web/book_grid.rs", include_str!("../src/components/book_grid.rs")),
+    ("web/catalog_nav.rs", include_str!("../src/components/catalog_nav.rs")),
+    ("web/devices_page.rs", include_str!("../src/components/devices_page.rs")),
+    ("web/import_page.rs", include_str!("../src/components/import_page.rs")),
+    ("web/layout.rs", include_str!("../src/components/layout.rs")),
+    ("web/login_page.rs", include_str!("../src/components/login_page.rs")),
+    ("web/opds_portal.rs", include_str!("../src/components/opds_portal.rs")),
+    ("web/reader.rs", include_str!("../src/components/reader.rs")),
+    ("web/settings.rs", include_str!("../src/components/settings.rs")),
+    ("web/smtp_page.rs", include_str!("../src/components/smtp_page.rs")),
+];
+
+#[test]
+fn markup_carries_no_inline_styles_or_colour_literals() {
+    for (name, source) in MARKUP_SOURCES {
+        assert!(!source.contains("style="), "{name} has an inline style attribute");
+        assert!(!source.contains("<style"), "{name} embeds a stylesheet");
+        assert!(!source.contains("style:color"), "{name} sets a colour inline");
+        assert!(!source.contains("rgb(") && !source.contains("rgba("), "{name} hard-codes a colour");
+        let hex_literal = source.match_indices("\"#").any(|(index, _)| {
+            let digits: String = source[index + 2..].chars().take_while(char::is_ascii_hexdigit).collect();
+            matches!(digits.len(), 3 | 6 | 8) && source[index + 2 + digits.len()..].starts_with('"')
+        });
+        assert!(!hex_literal, "{name} hard-codes a hex colour");
+    }
+}
