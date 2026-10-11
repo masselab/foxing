@@ -121,3 +121,135 @@ fn sort_select_stays_at_sixteen_pixels_to_avoid_ios_focus_zoom() {
     let block = &APP_CSS[block_start..block_start + APP_CSS[block_start..].find('}').unwrap()];
     assert!(block.contains("font-size: 1rem;"), "{block}");
 }
+
+const THEME_BLOCK_SELECTORS: [&str; 3] = [":root {", "[data-theme=\"light\"] {", "[data-theme=\"black\"] {"];
+
+fn theme_block(selector: &str) -> &'static str {
+    let start = APP_CSS
+        .match_indices(selector)
+        .find(|(index, _)| *index == 0 || APP_CSS.as_bytes()[index - 1] == b'\n')
+        .map(|(index, _)| index + selector.len())
+        .expect("theme block");
+    let end = start + APP_CSS[start..].find('}').expect("theme block end");
+    &APP_CSS[start..end]
+}
+
+fn stylesheet_without_theme_blocks() -> String {
+    let mut remaining = APP_CSS.to_string();
+    for selector in THEME_BLOCK_SELECTORS {
+        let block = theme_block(selector);
+        remaining = remaining.replacen(&format!("{selector}{block}}}"), "", 1);
+    }
+    remaining
+}
+
+fn declaration_values(css: &str) -> Vec<String> {
+    let mut values = Vec::new();
+    let mut segment = String::new();
+    for character in css.chars() {
+        match character {
+            '{' => segment.clear(),
+            ';' | '}' => {
+                if let Some((_, value)) = segment.split_once(':') {
+                    values.push(value.trim().to_string());
+                }
+                segment.clear();
+            }
+            other => segment.push(other),
+        }
+    }
+    values
+}
+
+fn is_literal_colour(value: &str) -> bool {
+    let has_hex = value.match_indices('#').any(|(index, _)| {
+        value[index + 1..]
+            .chars()
+            .next()
+            .is_some_and(|next| next.is_ascii_hexdigit())
+    });
+    has_hex || ["rgb(", "rgba(", "hsl(", "hsla("].iter().any(|function| value.contains(function))
+}
+
+fn token_value(block: &str, token: &str) -> Option<String> {
+    let declaration = format!("{token}:");
+    block
+        .lines()
+        .map(str::trim)
+        .find_map(|line| line.strip_prefix(declaration.as_str()))
+        .map(|value| value.trim().trim_end_matches(';').trim().to_string())
+}
+
+fn themed_token(theme: &str, token: &str) -> String {
+    let own = token_value(theme_block(theme), token);
+    own.or_else(|| token_value(theme_block(":root {"), token))
+        .unwrap_or_else(|| panic!("{token} is not declared for {theme}"))
+}
+
+fn relative_luminance(hex: &str) -> f64 {
+    let digits = hex.trim_start_matches('#');
+    assert_eq!(digits.len(), 6, "{hex} is not a six digit colour");
+    let channel = |range: std::ops::Range<usize>| {
+        let value = f64::from(u8::from_str_radix(&digits[range], 16).unwrap()) / 255.0;
+        if value <= 0.03928 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * channel(0..2) + 0.7152 * channel(2..4) + 0.0722 * channel(4..6)
+}
+
+fn contrast_ratio(first: &str, second: &str) -> f64 {
+    let (a, b) = (relative_luminance(first), relative_luminance(second));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+#[test]
+fn colours_are_only_declared_inside_theme_blocks() {
+    let literals: Vec<String> = declaration_values(&stylesheet_without_theme_blocks())
+        .into_iter()
+        .filter(|value| !value.starts_with("--"))
+        .filter(|value| is_literal_colour(value))
+        .collect();
+    assert!(literals.is_empty(), "hard-coded colours outside theme blocks: {literals:?}");
+}
+
+#[test]
+fn outline_token_is_reserved_for_borders() {
+    let text_rules: Vec<&str> = APP_CSS
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("color: var(--md-sys-color-outline)"))
+        .collect();
+    assert!(text_rules.is_empty(), "{text_rules:?}");
+}
+
+#[test]
+fn text_tokens_reach_wcag_aa_on_every_theme_surface() {
+    let text_tokens = ["--text-muted", "--success", "--danger", "--md-sys-color-error", "--badge-kindle-text", "--badge-kobo-text"];
+    let surfaces = [
+        "--md-sys-color-surface",
+        "--md-sys-color-surface-container-low",
+        "--md-sys-color-surface-container",
+        "--md-sys-color-surface-container-high",
+    ];
+    for theme in THEME_BLOCK_SELECTORS {
+        for text in text_tokens {
+            let foreground = themed_token(theme, text);
+            for surface in surfaces {
+                let background = themed_token(theme, surface);
+                let ratio = contrast_ratio(&foreground, &background);
+                assert!(ratio >= 4.5, "{theme} {text} {foreground} on {surface} {background} is {ratio:.2}:1");
+            }
+        }
+    }
+}
+
+#[test]
+fn danger_button_text_reaches_wcag_aa() {
+    for background in ["--danger-solid", "--danger-solid-hover"] {
+        let ratio = contrast_ratio(&themed_token(":root {", "--on-danger-solid"), &themed_token(":root {", background));
+        assert!(ratio >= 4.5, "{background} is {ratio:.2}:1");
+    }
+}
