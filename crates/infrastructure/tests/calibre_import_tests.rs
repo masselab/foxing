@@ -377,3 +377,128 @@ async fn archive_without_metadata_is_a_validation_error_and_leaves_no_trace() {
     );
     assert!(files_under(storage_dir.path()).is_empty());
 }
+
+async fn crafted_calibre_db(db_path: &std::path::Path, books: &[(i64, &str, &str)]) {
+    let calibre_pool = setup_mock_calibre_db(db_path).await;
+    sqlx::query("INSERT INTO authors (id, name) VALUES (1, 'Escape Author')")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+    for (id, path, data_name) in books {
+        sqlx::query("INSERT INTO books (id, title, path) VALUES (?, ?, ?)")
+            .bind(id)
+            .bind(format!("Escape {id}"))
+            .bind(path)
+            .execute(&calibre_pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO books_authors_link (book, author) VALUES (?, 1)")
+            .bind(id)
+            .execute(&calibre_pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO data (book, format, uncompressed_size, name) VALUES (?, 'EPUB', 1, ?)")
+            .bind(id)
+            .bind(data_name)
+            .execute(&calibre_pool)
+            .await
+            .unwrap();
+    }
+    calibre_pool.close().await;
+}
+
+fn plant_secret(dir: &std::path::Path, stem: &str) {
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::write(dir.join(format!("{stem}.epub")), format!("secret epub {stem}")).unwrap();
+    std::fs::write(dir.join("cover.jpg"), format!("secret cover {stem}")).unwrap();
+}
+
+fn assert_nothing_escaped(
+    report: &domain::CalibreImportReport,
+    storage_root: &std::path::Path,
+    secret_root: &std::path::Path,
+) {
+    assert_eq!(report.books_imported, 0, "{report:?}");
+    assert_eq!(report.files_imported, 0, "{report:?}");
+    assert!(!report.errors.is_empty(), "{report:?}");
+    let leaked_path = secret_root.display().to_string();
+    assert!(
+        report.errors.iter().all(|error| !error.contains(&leaked_path) && !error.contains("/tmp")),
+        "{report:?}"
+    );
+    let library = storage_root.join("library");
+    assert!(!library.exists() || files_under(&library).is_empty(), "{:?}", files_under(storage_root));
+}
+
+#[tokio::test]
+async fn uploaded_database_with_absolute_book_path_imports_nothing_from_outside() {
+    let app_pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+    let storage_dir = tempdir().unwrap();
+    let secret_dir = tempdir().unwrap();
+    plant_secret(secret_dir.path(), "secret");
+    let upload_dir = tempdir().unwrap();
+    let uploaded_db = upload_dir.path().join("metadata.db");
+    let absolute = secret_dir.path().display().to_string();
+    crafted_calibre_db(&uploaded_db, &[(1, &absolute, "secret")]).await;
+
+    let report = importer_for(&app_pool, storage_dir.path())
+        .import_from_upload(&uploaded_db, false)
+        .await
+        .unwrap();
+
+    assert_nothing_escaped(&report, storage_dir.path(), secret_dir.path());
+}
+
+#[tokio::test]
+async fn calibre_paths_with_parent_segments_import_nothing_from_outside() {
+    let app_pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+    let storage_dir = tempdir().unwrap();
+    let outer = tempdir().unwrap();
+    let calibre_dir = outer.path().join("Calibre Library");
+    std::fs::create_dir_all(calibre_dir.join("Escape Author/Inside (3)")).unwrap();
+    plant_secret(&outer.path().join("secret"), "first");
+    plant_secret(&outer.path().join("secret"), "second");
+    plant_secret(&outer.path().join("Escape Author/Inside (3)"), "nested");
+    crafted_calibre_db(
+        &calibre_dir.join("metadata.db"),
+        &[
+            (1, "../secret", "first"),
+            (2, "Escape Author/../../secret", "second"),
+            (3, "Escape Author/Inside (3)", "../../../Escape Author/Inside (3)/nested"),
+        ],
+    )
+    .await;
+
+    let report = importer_for(&app_pool, storage_dir.path())
+        .import_from_path(&calibre_dir)
+        .await
+        .unwrap();
+
+    assert_nothing_escaped(&report, storage_dir.path(), outer.path());
+}
+
+#[tokio::test]
+async fn symlinks_inside_a_calibre_library_cannot_reach_outside_files() {
+    let app_pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+    let storage_dir = tempdir().unwrap();
+    let secret_dir = tempdir().unwrap();
+    plant_secret(secret_dir.path(), "secret");
+    plant_secret(secret_dir.path(), "other");
+    let calibre_dir = tempdir().unwrap();
+    let book_dir = calibre_dir.path().join("Escape Author/Linked (1)");
+    std::fs::create_dir_all(&book_dir).unwrap();
+    std::os::unix::fs::symlink(secret_dir.path().join("secret.epub"), book_dir.join("Linked.epub")).unwrap();
+    std::os::unix::fs::symlink(secret_dir.path(), calibre_dir.path().join("Escape Author/Folder (2)")).unwrap();
+    crafted_calibre_db(
+        &calibre_dir.path().join("metadata.db"),
+        &[(1, "Escape Author/Linked (1)", "Linked"), (2, "Escape Author/Folder (2)", "other")],
+    )
+    .await;
+
+    let report = importer_for(&app_pool, storage_dir.path())
+        .import_from_path(calibre_dir.path())
+        .await
+        .unwrap();
+
+    assert_nothing_escaped(&report, storage_dir.path(), secret_dir.path());
+}
