@@ -25,9 +25,7 @@ impl CreateUserUseCase {
     ) -> Result<User, DomainError> {
         let user = self.prepare_user(username.into(), password.into(), role).await?;
         if self.user_repo.get_by_username(&user.username).await?.is_some() {
-            return Err(DomainError::ValidationError(
-                "Username already taken".to_string(),
-            ));
+            return Err(DomainError::Conflict("Username already taken".to_string()));
         }
         self.user_repo.save(&user).await?;
         Ok(user)
