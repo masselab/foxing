@@ -199,11 +199,12 @@ impl BookFileRepository for MockBookFileRepo {
         Ok(file_id.and_then(|id| self.files.lock().unwrap().get(&id).cloned()))
     }
 
-    async fn update_size(&self, id: Uuid, size_bytes: u64) -> Result<(), DomainError> {
+    async fn update_content(&self, id: Uuid, content: &FileFingerprint) -> Result<(), DomainError> {
         let mut map = self.files.lock().unwrap();
         if let Some(f) = map.get_mut(&id) {
-            f.size_bytes = size_bytes;
+            f.size_bytes = content.size_bytes;
         }
+        self.digests.lock().unwrap().insert(content.digest.as_str().to_string(), id);
         Ok(())
     }
 
@@ -274,6 +275,15 @@ impl FileStorage for MockStorage {
     }
 
     async fn move_file(&self, from: &str, to: &str) -> Result<(), DomainError> {
+        let mut map = self.files.lock().unwrap();
+        let data = map
+            .remove(from)
+            .ok_or_else(|| DomainError::NotFound(from.to_string()))?;
+        map.insert(to.to_string(), data);
+        Ok(())
+    }
+
+    async fn replace_file(&self, from: &str, to: &str) -> Result<(), DomainError> {
         let mut map = self.files.lock().unwrap();
         let data = map
             .remove(from)

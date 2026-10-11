@@ -159,6 +159,16 @@ impl FileStorage for LocalFileStorage {
         Ok(())
     }
 
+    async fn replace_file(&self, from_relative_path: &str, to_relative_path: &str) -> Result<(), DomainError> {
+        let from_full = self.resolve_safe_path(from_relative_path)?;
+        let to_full = self.resolve_safe_path(to_relative_path)?;
+        fs::rename(&from_full, &to_full).await.map_err(|e| {
+            DomainError::StorageError(format!(
+                "Failed to replace '{to_relative_path}' with '{from_relative_path}': {e}"
+            ))
+        })
+    }
+
     async fn delete_file(&self, relative_path: &str) -> Result<(), DomainError> {
         let full_path = self.resolve_safe_path(relative_path)?;
 

@@ -20,6 +20,7 @@ pub trait FileStorage: Send + Sync {
         length: u64,
     ) -> Result<StaticByteStream, DomainError>;
     async fn move_file(&self, from_relative_path: &str, to_relative_path: &str) -> Result<(), DomainError>;
+    async fn replace_file(&self, from_relative_path: &str, to_relative_path: &str) -> Result<(), DomainError>;
     async fn delete_file(&self, relative_path: &str) -> Result<(), DomainError>;
     async fn fingerprint(&self, relative_path: &str) -> Result<crate::catalog::FileFingerprint, DomainError>;
     async fn claim_unique_directory(&self, relative_base: &str) -> Result<String, DomainError>;
@@ -36,6 +37,10 @@ pub trait BookContentReader: Send + Sync {
 
 #[async_trait]
 pub trait BookCompressor: Send + Sync {
-    async fn compress_book(&self, local_path: &std::path::Path) -> Result<(u64, u64), DomainError>;
+    async fn write_compressed_copy(
+        &self,
+        source: &std::path::Path,
+        destination: &std::path::Path,
+    ) -> Result<u64, DomainError>;
 }
 
