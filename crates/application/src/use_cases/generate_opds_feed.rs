@@ -1,7 +1,14 @@
 use domain::{
     BookFormat, BookRepository, BookSortOrder, DomainError, OpdsEntry, OpdsFeed, OpdsLink,
 };
+use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use std::sync::Arc;
+
+const QUERY_VALUE: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
 
 pub enum OpdsFeedType {
     Root,
@@ -68,10 +75,11 @@ impl GenerateOpdsFeedUseCase {
                     .book_repo
                     .search_with_filter(Some(&query), None, BookSortOrder::TitleAsc)
                     .await?;
+                let encoded_query = utf8_percent_encode(&query, QUERY_VALUE).to_string();
                 self.build_acquisition_feed(
-                    &format!("urn:foxing:catalog:search:{query}"),
+                    &format!("urn:foxing:catalog:search:{encoded_query}"),
                     &format!("{}{query}", labels.search_results_prefix),
-                    &format!("/opds/search?q={query}"),
+                    &format!("/opds/search?q={encoded_query}"),
                     books,
                     labels,
                 )
