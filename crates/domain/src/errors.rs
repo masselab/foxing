@@ -38,6 +38,9 @@ pub enum DomainError {
     #[error("Incomplete upload: {0}")]
     IncompleteUpload(String),
 
+    #[error("No SMTP server is configured")]
+    SmtpNotConfigured,
+
     #[error("Conflict: {0}")]
     Conflict(String),
 

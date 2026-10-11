@@ -5,9 +5,22 @@ use axum::Json;
 use domain::DomainError;
 use serde::Serialize;
 
+pub const SMTP_NOT_CONFIGURED_CODE: &str = "smtp_not_configured";
+
 #[derive(Serialize)]
 pub struct ErrorResponse {
     pub error: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<&'static str>,
+}
+
+impl ErrorResponse {
+    pub fn new(error: impl Into<String>) -> Self {
+        Self {
+            error: error.into(),
+            code: None,
+        }
+    }
 }
 
 pub struct AppError(pub DomainError);
@@ -38,12 +51,19 @@ impl IntoResponse for AppError {
                 tracing::warn!("client upload did not complete: {msg}");
                 (StatusCode::BAD_REQUEST, msg)
             }
+            not_configured @ DomainError::SmtpNotConfigured => {
+                let body = ErrorResponse {
+                    error: format!("{not_configured}. Configure one under Settings > Email (SMTP): /settings/smtp"),
+                    code: Some(SMTP_NOT_CONFIGURED_CODE),
+                };
+                return (StatusCode::CONFLICT, Json(body)).into_response();
+            }
             throttled @ DomainError::TooManyAttempts {
                 retry_after_seconds,
             } => {
                 let error = throttled.to_string();
                 let mut response =
-                    (StatusCode::TOO_MANY_REQUESTS, Json(ErrorResponse { error })).into_response();
+                    (StatusCode::TOO_MANY_REQUESTS, Json(ErrorResponse::new(error))).into_response();
                 response
                     .headers_mut()
                     .insert(RETRY_AFTER, HeaderValue::from(retry_after_seconds));
@@ -60,6 +80,6 @@ impl IntoResponse for AppError {
             }
         };
 
-        (status, Json(ErrorResponse { error: message })).into_response()
+        (status, Json(ErrorResponse::new(message))).into_response()
     }
 }

@@ -82,7 +82,7 @@ pub fn settings_from_env() -> Result<RuntimeSettings, DomainError> {
             library_dir: PathBuf::from(library_dir),
             plugins_dir: PathBuf::from(env_or("PLUGINS_PATH", "./plugins")),
             islands_dir: PathBuf::from(env_or("ISLANDS_PATH", "./islands-pkg")),
-            delivery: DeliveryBackend::SmtpWithLocalSpool,
+            delivery: DeliveryBackend::Smtp,
             security,
         },
     })

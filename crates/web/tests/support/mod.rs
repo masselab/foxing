@@ -66,6 +66,7 @@ pub struct TestAppBuilder {
     file_database: bool,
     without_admin: bool,
     security: Option<SecurityConfig>,
+    smtp_delivery: bool,
 }
 
 impl TestAppBuilder {
@@ -81,6 +82,11 @@ impl TestAppBuilder {
 
     pub fn security(mut self, security: SecurityConfig) -> Self {
         self.security = Some(security);
+        self
+    }
+
+    pub fn smtp_delivery(mut self) -> Self {
+        self.smtp_delivery = true;
         self
     }
 
@@ -101,7 +107,11 @@ impl TestAppBuilder {
             library_dir: dir.path().to_path_buf(),
             plugins_dir: dir.path().join("plugins"),
             islands_dir: dir.path().join("islands-pkg"),
-            delivery: DeliveryBackend::LocalSpoolOnly,
+            delivery: if self.smtp_delivery {
+                DeliveryBackend::Smtp
+            } else {
+                DeliveryBackend::LocalSpoolOnly
+            },
             security: self.security.unwrap_or_default(),
             app_secret: AppSecret::from_passphrase("integration-test-secret-0123456789abcdef")
                 .expect("valid test secret"),

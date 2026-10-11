@@ -1,12 +1,13 @@
 use crate::browser::{alert, open_modal, store_value, stored_value};
 use crate::bus;
-use crate::http::{get_json, post_json_ignoring_response};
+use crate::http::{get_json, post_json_reporting_failure};
 use crate::lang::Lang;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
+const SMTP_NOT_CONFIGURED: &str = "smtp_not_configured";
 const STORAGE_KEY: &str = "foxing-device-email";
 const CUSTOM_CHOICE: &str = "__custom__";
 const CLOSE_DELAY: Duration = Duration::from_millis(1400);
@@ -35,6 +36,7 @@ enum SendStatus {
     Sending(String),
     Sent(String),
     Failed(String),
+    SmtpMissing,
 }
 
 fn badge_class(kind: &str) -> &'static str {
@@ -122,13 +124,16 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
             let url = format!("/api/books/{target_file}/send-to-device");
             let failure = lang.pick("Erreur lors de l'envoi", "Error while sending");
             let payload = SendPayload { recipient_email: email.clone() };
-            match post_json_ignoring_response(&url, &payload, failure).await {
+            match post_json_reporting_failure(&url, &payload, failure).await {
                 Ok(()) => {
                     bus::mark_sent(&target_file);
                     status.set(Some(SendStatus::Sent(email)));
                     set_timeout(close, CLOSE_DELAY);
                 }
-                Err(message) => status.set(Some(SendStatus::Failed(message))),
+                Err(failure) if failure.code.as_deref() == Some(SMTP_NOT_CONFIGURED) => {
+                    status.set(Some(SendStatus::SmtpMissing))
+                }
+                Err(failure) => status.set(Some(SendStatus::Failed(failure.message))),
             }
         });
     };
@@ -136,7 +141,9 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
     let sending = move || matches!(status.get(), Some(SendStatus::Sending(_)));
     let submit_label = move |idle: &'static str| match status.get() {
         Some(SendStatus::Sending(_)) => format!("⏳ {}", lang.pick("Envoi en cours...", "Sending...")),
-        Some(SendStatus::Failed(_)) => format!("📤 {}", lang.pick("Réessayer l'envoi", "Retry sending")),
+        Some(SendStatus::Failed(_) | SendStatus::SmtpMissing) => {
+            format!("📤 {}", lang.pick("Réessayer l'envoi", "Retry sending"))
+        }
         _ => format!("📤 {idle}"),
     };
 
@@ -279,8 +286,9 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
             format!("✅ {} {email} !", lang.pick("Envoyé avec succès vers", "Sent successfully to"))
         }
         Some(SendStatus::Failed(message)) => format!("❌ {} {message}", lang.pick("Échec :", "Failed:")),
-        None => String::new(),
+        Some(SendStatus::SmtpMissing) | None => String::new(),
     };
+    let smtp_missing = move || matches!(status.get(), Some(SendStatus::SmtpMissing));
 
     view! {
         <dialog
@@ -336,6 +344,18 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                         style:display=move || if status.with(Option::is_some) { "block" } else { "none" }
                     >
                         {status_text}
+                        <span id="device-picker-smtp-missing" style:display=move || if smtp_missing() { "inline" } else { "none" }>
+                            {format!(
+                                "❌ {} ",
+                                lang.pick(
+                                    "Rien n'a été envoyé : aucun serveur d'e-mail (SMTP) n'est configuré.",
+                                    "Nothing was sent: no email (SMTP) server is configured.",
+                                )
+                            )}
+                            <a href="/settings/smtp">
+                                {lang.pick("Configurer le SMTP", "Set up SMTP")}
+                            </a>
+                        </span>
                     </div>
                 </div>
             </div>

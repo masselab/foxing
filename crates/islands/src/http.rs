@@ -5,18 +5,30 @@ use serde::{Deserialize, Serialize};
 #[derive(Deserialize)]
 struct ErrorBody {
     error: String,
+    code: Option<String>,
 }
 
-async fn failure_message(response: Response, fallback: &str) -> String {
+pub struct Failure {
+    pub message: String,
+    pub code: Option<String>,
+}
+
+async fn failure(response: Response, fallback: &str) -> Failure {
     let body = response.text().await.unwrap_or_default();
-    let message = serde_json::from_str::<ErrorBody>(&body)
-        .map(|parsed| parsed.error)
-        .unwrap_or(body);
-    if message.trim().is_empty() {
+    let (message, code) = match serde_json::from_str::<ErrorBody>(&body) {
+        Ok(parsed) => (parsed.error, parsed.code),
+        Err(_) => (body, None),
+    };
+    let message = if message.trim().is_empty() {
         fallback.to_string()
     } else {
         message
-    }
+    };
+    Failure { message, code }
+}
+
+async fn failure_message(response: Response, fallback: &str) -> String {
+    failure(response, fallback).await.message
 }
 
 async fn checked(response: Response, fallback: &str) -> Result<Response, String> {
@@ -60,6 +72,23 @@ pub async fn post_json_ignoring_response<B: Serialize>(
 ) -> Result<(), String> {
     let request = json_request(Request::post(url), body)?;
     send(request, fallback).await.map(|_| ())
+}
+
+pub async fn post_json_reporting_failure<B: Serialize>(
+    url: &str,
+    body: &B,
+    fallback: &str,
+) -> Result<(), Failure> {
+    let request = json_request(Request::post(url), body).map_err(|message| Failure { message, code: None })?;
+    let response = request.send().await.map_err(|error| Failure {
+        message: error.to_string(),
+        code: None,
+    })?;
+    if response.ok() {
+        Ok(())
+    } else {
+        Err(failure(response, fallback).await)
+    }
 }
 
 pub async fn post_empty<R: DeserializeOwned>(url: &str, fallback: &str) -> Result<R, String> {
