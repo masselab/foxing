@@ -2,6 +2,7 @@ use crate::extract::Checked;
 use crate::error::AppError;
 use crate::security::prefers_html;
 use crate::routes::file_response::{book_file_response, Disposition};
+use crate::routes::reader_content::body_holding_permit;
 use crate::state::AppState;
 use infrastructure::text::html_to_plain_text;
 use axum::body::Body;
@@ -178,9 +179,20 @@ pub async fn stream_book_file(
 pub async fn read_book_chapter(
     State(state): State<AppState>,
     Checked(Path((file_id, page))): Checked<Path<(Uuid, usize)>>,
-) -> Result<impl IntoResponse, AppError> {
+) -> Result<Response, AppError> {
     let chapter = state.read_book_chapter_use_case.execute(file_id, page).await?;
-    Ok(Json(chapter))
+    let render_permit = state
+        .document_render_gate
+        .reserve(chapter.html_content.len() as u64)
+        .await?;
+    let json = serde_json::to_vec(&chapter)
+        .map_err(|e| DomainError::Internal(format!("Cannot serialize chapter {page}: {e}")))?;
+    drop(chapter);
+    Ok((
+        [(CONTENT_TYPE, "application/json")],
+        body_holding_permit(bytes::Bytes::from(json), render_permit),
+    )
+        .into_response())
 }
 
 pub async fn compress_book(
