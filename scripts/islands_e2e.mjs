@@ -97,6 +97,53 @@ const scenarios = [
     },
   },
   {
+    name: "repeated live searches release the cards they replace",
+    async run(page) {
+      const swaps = 40;
+      const nodeSlack = 150;
+      const listenerSlack = 20;
+      const swapTo = async (query, expectedCount) => {
+        await evaluate(page, "document.getElementById('catalog-section').dataset.stale = 'true'");
+        await evaluate(page, typeInto("search-input", query));
+        await waitFor(
+          page,
+          `(() => { const s = document.getElementById('catalog-section'); return !s.dataset.stale && !s.classList.contains('is-searching') && ${bookTitles}.length === ${expectedCount}; })()`,
+          `search swap to "${query}"`,
+        );
+      };
+      const measure = async () => {
+        await page.send("HeapProfiler.enable");
+        for (let pass = 0; pass < 3; pass += 1) await page.send("HeapProfiler.collectGarbage");
+        const { nodes, jsEventListeners } = await page.send("Memory.getDOMCounters");
+        return { nodes, listeners: jsEventListeners };
+      };
+
+      await openHydrated(page, `${baseUrl}/`);
+      await waitFor(page, `${bookTitles}.length === ${seededBooks.length}`, "the full grid");
+      await swapTo("quokka", 1);
+      await swapTo("", seededBooks.length);
+      const baseline = await measure();
+      for (let swap = 0; swap < swaps / 2; swap += 1) {
+        await swapTo("quokka", 1);
+        await swapTo("", seededBooks.length);
+      }
+      const after = await measure();
+      await page.send("HeapProfiler.disable");
+      console.log(`  dom counters after ${swaps} swaps: nodes ${baseline.nodes} -> ${after.nodes}, listeners ${baseline.listeners} -> ${after.listeners}`);
+
+      await evaluate(page, "document.querySelector('.book-card .cover-wrapper').click()");
+      await waitFor(page, "document.querySelector('.book-card dialog').open", "a card from the last swap to open its modal");
+      await evaluate(page, "document.querySelector('.book-card .btn-modal-close').click()");
+
+      if (after.nodes > baseline.nodes + nodeSlack) {
+        throw new Error(`DOM nodes grew from ${baseline.nodes} to ${after.nodes} over ${swaps} swaps`);
+      }
+      if (after.listeners > baseline.listeners + listenerSlack) {
+        throw new Error(`event listeners grew from ${baseline.listeners} to ${after.listeners} over ${swaps} swaps`);
+      }
+    },
+  },
+  {
     name: "book card opens its modal, edits metadata inline and persists it",
     async run(page) {
       await openHydrated(page, `${baseUrl}/`);
