@@ -132,7 +132,7 @@ pub fn AppLayout(
                         {upload_problem.map(|problem| view! { <ErrorNotice message=lang.upload_problem(problem).to_string() /> })}
                         <div class="catalog-controls">
                             <div class="filter-group" role="group" aria-label={lang.filter_format()}>
-                                <span class="filter-label">{format!("{} :", lang.filter_format())}</span>
+                                <span class="filter-label">{lang.filter_format_label()}</span>
                                 <div class="filter-chips">
                                     <a href={url_all} class={class_all} aria-label={lang.filter_all()}>{label_all}</a>
                                     <a href={url_epub} class={class_epub} aria-label={lang.format_only_aria("EPUB")}>{label_epub}</a>
@@ -140,7 +140,7 @@ pub fn AppLayout(
                                 </div>
                             </div>
                             <div class="sort-group">
-                                <label for="sort-select" class="sort-label">{format!("{} :", lang.sort_by())}</label>
+                                <label for="sort-select" class="sort-label">{lang.sort_by_label()}</label>
                                 <SortSelect aria_label=lang.sort_by().to_string() options=sort_options />
 
                             </div>

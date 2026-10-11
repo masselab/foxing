@@ -30,6 +30,25 @@ async fn catalog_format_filter_labels_are_english() {
 }
 
 #[tokio::test]
+async fn catalog_control_labels_use_the_punctuation_of_each_language() {
+    let app = TestApp::new().await;
+    let english = body_with_language(&app, english_get("/")).await;
+    assert!(english.contains(">Format:</span>"), "{english}");
+    assert!(english.contains(">Sort by:</label>"), "{english}");
+    assert!(!english.contains("Format :"));
+    assert!(!english.contains("Sort by :"));
+
+    let french = Request::builder()
+        .uri("/")
+        .header(header::COOKIE, "foxing_lang=fr")
+        .body(Body::empty())
+        .unwrap();
+    let french = body_with_language(&app, french).await;
+    assert!(french.contains(">Format :</span>"), "{french}");
+    assert!(french.contains(">Trier par :</label>"), "{french}");
+}
+
+#[tokio::test]
 async fn opds_feed_titles_follow_the_language() {
     let app = TestApp::new().await;
     for uri in ["/opds", "/opds/books", "/opds/recent", "/opds/search?q=x"] {
