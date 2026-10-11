@@ -10,7 +10,13 @@ use axum::Json;
 use domain::CalibreImportReport;
 use leptos::prelude::*;
 use serde::Deserialize;
+use futures_util::{stream, StreamExt, TryStreamExt};
+use std::io;
 use std::path::Path;
+
+fn interrupted_upload(error: axum::extract::multipart::MultipartError) -> domain::DomainError {
+    domain::DomainError::IncompleteUpload(format!("Upload was interrupted: {error}"))
+}
 
 #[derive(Deserialize, Default)]
 pub struct ImportPageQuery {
@@ -96,29 +102,23 @@ pub async fn import_from_upload(
 ) -> Result<impl IntoResponse, AppError> {
     let is_browser = prefers_html(&headers);
 
-    let mut file_bytes = Vec::new();
-    let mut file_name = String::new();
-
-    while let Some(field) = multipart
-        .next_field()
-        .await
-        .map_err(|e| domain::DomainError::ValidationError(format!("Invalid multipart payload: {e}")))?
-    {
-        let name = field.name().unwrap_or_default().to_string();
-        if name == "file" || field.file_name().is_some() {
-            if let Some(fname) = field.file_name() {
-                file_name = fname.to_string();
-            }
-            let bytes = field
-                .bytes()
-                .await
-                .map_err(|e| domain::DomainError::ValidationError(format!("Failed to read uploaded file: {e}")))?;
-            file_bytes = bytes.to_vec();
-            break;
+    let mut upload = loop {
+        match multipart
+            .next_field()
+            .await
+            .map_err(|e| domain::DomainError::ValidationError(format!("Invalid multipart payload: {e}")))?
+        {
+            Some(field) if field.name() == Some("file") || field.file_name().is_some() => break Some(field),
+            Some(_) => continue,
+            None => break None,
         }
-    }
+    };
 
-    if file_bytes.is_empty() {
+    let first_chunk = match upload.as_mut() {
+        Some(field) => field.chunk().await.map_err(interrupted_upload)?,
+        None => None,
+    };
+    let (Some(field), Some(first_chunk)) = (upload, first_chunk) else {
         let err = if lang == Language::Fr {
             "Aucun fichier fourni ou fichier vide.".to_string()
         } else {
@@ -129,22 +129,16 @@ pub async fn import_from_upload(
         } else {
             return Err(domain::DomainError::ValidationError(err).into());
         }
-    }
-
-    let is_zip = file_name.ends_with(".zip")
-        || (file_bytes.len() >= 4 && &file_bytes[..4] == b"PK\x03\x04");
-
-    let result = if is_zip {
-        state
-            .import_calibre_use_case
-            .import_from_archive(&file_bytes)
-            .await
-    } else {
-        state
-            .import_calibre_use_case
-            .import_from_db_file(&file_bytes)
-            .await
     };
+
+    let file_name = field.file_name().unwrap_or_default().to_string();
+    let upload_stream = stream::once(async move { Ok(first_chunk) })
+        .chain(field.map_err(|e| io::Error::new(io::ErrorKind::ConnectionAborted, e.to_string())))
+        .boxed();
+    let result = state
+        .import_calibre_use_case
+        .import_from_upload(&file_name, upload_stream)
+        .await;
 
     match result {
         Ok(report) => {

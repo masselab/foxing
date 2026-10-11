@@ -216,7 +216,10 @@ async fn test_calibre_import_from_archive() {
         file_storage.clone(),
     );
 
-    let report = importer.import_from_archive(&zip_buffer).await.unwrap();
+    let upload_dir = tempdir().unwrap();
+    let uploaded_archive = upload_dir.path().join("upload.bin");
+    std::fs::write(&uploaded_archive, &zip_buffer).unwrap();
+    let report = importer.import_from_upload(&uploaded_archive, false).await.unwrap();
 
     assert_eq!(report.books_imported, 1);
     assert_eq!(report.authors_imported, 1);
@@ -260,7 +263,7 @@ async fn test_calibre_import_from_db_file() {
         .await
         .unwrap();
 
-    let db_bytes = std::fs::read(&calibre_db_path).unwrap();
+    calibre_pool.close().await;
 
     let importer = SqliteCalibreImporter::new(
         Arc::new(SqliteLibraryUnitOfWork::new(app_pool.clone())),
@@ -270,7 +273,7 @@ async fn test_calibre_import_from_db_file() {
         file_storage.clone(),
     );
 
-    let report = importer.import_from_db_file(&db_bytes).await.unwrap();
+    let report = importer.import_from_upload(&calibre_db_path, false).await.unwrap();
 
     assert_eq!(report.books_imported, 0);
     assert_eq!(report.authors_imported, 0);
@@ -350,4 +353,27 @@ async fn duplicate_format_of_an_imported_book_leaves_no_untracked_file() {
         .unwrap();
     registered.sort();
     assert_eq!(files_under(storage_dir.path()), registered);
+}
+
+#[tokio::test]
+async fn archive_without_metadata_is_a_validation_error_and_leaves_no_trace() {
+    let app_pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+    let storage_dir = tempdir().unwrap();
+    let upload_dir = tempdir().unwrap();
+    let archive_path = upload_dir.path().join("library.zip");
+    let mut zip = ZipWriter::new(std::fs::File::create(&archive_path).unwrap());
+    zip.start_file("Some Author/Book (1)/Book.epub", SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(b"not a calibre library").unwrap();
+    zip.finish().unwrap();
+
+    let outcome = importer_for(&app_pool, storage_dir.path())
+        .import_from_upload(&archive_path, true)
+        .await;
+
+    assert!(
+        matches!(outcome, Err(domain::DomainError::ValidationError(_))),
+        "{outcome:?}"
+    );
+    assert!(files_under(storage_dir.path()).is_empty());
 }

@@ -246,3 +246,70 @@ async fn path_import_cannot_escape_import_root() {
     }
     assert!(app.state.search_books_use_case.execute(None, None, None).await.unwrap().is_empty());
 }
+
+fn calibre_upload_request(file_name: &str, payload: &[u8], complete: bool) -> Request<Body> {
+    let boundary = "calibre-upload-boundary";
+    let mut body = Vec::new();
+    body.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{file_name}\"\r\nContent-Type: application/zip\r\n\r\n").as_bytes());
+    body.extend_from_slice(payload);
+    if complete {
+        body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    }
+    Request::builder()
+        .uri("/api/import/calibre/upload")
+        .method("POST")
+        .header(header::CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"))
+        .header(header::ACCEPT, "application/json")
+        .body(Body::from(body))
+        .unwrap()
+}
+
+fn archive_without_metadata() -> Vec<u8> {
+    let mut buffer = Vec::new();
+    {
+        let mut zip = ZipWriter::new(std::io::Cursor::new(&mut buffer));
+        zip.start_file("Some Author/Book (1)/Book.epub", SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(b"no calibre metadata here").unwrap();
+        zip.finish().unwrap();
+    }
+    buffer
+}
+
+fn temp_upload_leftovers(app: &TestApp) -> Vec<std::path::PathBuf> {
+    match std::fs::read_dir(app.dir.path().join("tmp")) {
+        Ok(entries) => entries.flatten().map(|entry| entry.path()).collect(),
+        Err(_) => Vec::new(),
+    }
+}
+
+#[tokio::test]
+async fn archive_without_metadata_db_is_rejected_as_invalid_input() {
+    let app = TestApp::new().await;
+
+    let response = app
+        .router
+        .clone()
+        .oneshot(calibre_upload_request("library.zip", &archive_without_metadata(), true))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert!(temp_upload_leftovers(&app).is_empty(), "{:?}", temp_upload_leftovers(&app));
+}
+
+#[tokio::test]
+async fn interrupted_calibre_upload_is_a_client_error_without_leftovers() {
+    let app = TestApp::new().await;
+    let archive = archive_without_metadata();
+
+    let response = app
+        .router
+        .clone()
+        .oneshot(calibre_upload_request("library.zip", &archive[..archive.len() / 2], false))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert!(temp_upload_leftovers(&app).is_empty(), "{:?}", temp_upload_leftovers(&app));
+}

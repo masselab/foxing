@@ -219,6 +219,7 @@ pub fn build_app_state(
         import_calibre_use_case: Arc::new(ImportCalibreUseCase::new(
             calibre_importer,
             Arc::new(ConfinedImportRoot::new(config.security.import_root.clone())),
+            file_storage.clone(),
         )),
         user_repo,
         file_storage,
