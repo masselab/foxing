@@ -248,7 +248,7 @@ const scenarios = [
     },
   },
   {
-    name: "send to e-reader opens the shared picker, lists devices and reports failures",
+    name: "send to e-reader opens the shared picker, lists devices and reports a missing SMTP server",
     async run(page) {
       const create = await fetch(`${baseUrl}/api/devices`, {
         method: "POST",
@@ -274,7 +274,9 @@ const scenarios = [
 
       await evaluate(page, "document.getElementById('btn-submit-send-device').click()");
       await waitFor(page, `${textOf("#device-picker-status")}.length > 0 && ${isDisplayed("#device-picker-status")}`, "a send status");
-      await waitFor(page, `/Retry|Réessayer|Sent successfully|Envoyé avec succès/.test(document.getElementById('device-picker-status').textContent + document.getElementById('btn-submit-send-device').textContent)`, "a final send outcome", 15000);
+      await waitFor(page, `${isDisplayed("#device-picker-smtp-missing")} && /SMTP/.test(${textOf("#device-picker-smtp-missing")})`, "the no-SMTP outcome", 15000);
+      if (/Sent successfully|Envoyé avec succès/.test(await evaluate(page, textOf("#device-picker-status")))) throw new Error("the picker claims a delivery without SMTP");
+      if (!(await evaluate(page, "!!document.querySelector('#device-picker-smtp-missing a[href=\"/settings/smtp\"]')"))) throw new Error("no link to the SMTP settings");
       await evaluate(page, "document.querySelector('#device-picker-dialog .btn-modal-close').click()");
       await waitFor(page, "!document.getElementById('device-picker-dialog').open", "the picker to close");
     },

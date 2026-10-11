@@ -127,3 +127,61 @@ async fn test_send_book_to_device_not_found() {
 
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }
+
+async fn post_json(app: &TestApp, uri: String, payload: Value) -> (StatusCode, Value) {
+    let response = app
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(uri)
+                .header("Content-Type", "application/json")
+                .body(Body::from(payload.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+#[tokio::test]
+async fn send_without_smtp_reports_a_typed_not_configured_error_and_spools_nothing() {
+    let test_app = TestApp::builder().smtp_delivery().build().await;
+    let author = test_app.author_repo.get_or_create("Victor Hugo").await.unwrap();
+    let book = Book::new("Les Miserables", author.id, None, None).unwrap();
+    test_app.state.book_repo.insert(&book).await.unwrap();
+    let disk_path = test_app.dir.path().join("books").join("miserables.epub");
+    std::fs::create_dir_all(disk_path.parent().unwrap()).unwrap();
+    create_sample_epub(&disk_path);
+    let book_file = BookFile::new(book.id, BookFormat::Epub, "books/miserables.epub".to_string(), 100).unwrap();
+    test_app.state.file_repo.insert(&book_file).await.unwrap();
+
+    let (status, body) = post_json(
+        &test_app,
+        format!("/api/books/{}/send-to-device", book_file.id),
+        serde_json::json!({ "recipient_email": "mon_kindle@kindle.com" }),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["code"], "smtp_not_configured");
+    assert!(body["error"].as_str().unwrap().contains("/settings/smtp"));
+    assert!(body.get("bytes_sent").is_none());
+    assert!(!test_app.dir.path().join("outgoing").exists());
+}
+
+#[tokio::test]
+async fn smtp_test_without_any_configuration_reports_the_same_typed_error() {
+    let test_app = TestApp::builder().smtp_delivery().build().await;
+    let (status, body) = post_json(
+        &test_app,
+        "/api/settings/smtp/test".to_string(),
+        serde_json::json!({ "test_recipient": "mon_kindle@kindle.com" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["code"], "smtp_not_configured");
+}

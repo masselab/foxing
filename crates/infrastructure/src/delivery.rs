@@ -73,7 +73,7 @@ impl DeviceDeliveryService for LocalDeviceDeliveryService {
             "format": format.to_string(),
             "bytes_sent": file_bytes.len(),
             "delivered_at": chrono::Utc::now().to_rfc3339(),
-            "status": "delivered"
+            "status": "spooled"
         });
 
         fs::write(&meta_path, meta_json.to_string())
@@ -231,18 +231,11 @@ pub async fn test_smtp_connection(
 #[derive(Clone)]
 pub struct SmtpDeviceDeliveryService {
     smtp_repo: Arc<dyn SmtpConfigRepository>,
-    fallback_delivery: Option<Arc<dyn DeviceDeliveryService>>,
 }
 
 impl SmtpDeviceDeliveryService {
-    pub fn new(
-        smtp_repo: Arc<dyn SmtpConfigRepository>,
-        fallback_delivery: Option<Arc<dyn DeviceDeliveryService>>,
-    ) -> Self {
-        Self {
-            smtp_repo,
-            fallback_delivery,
-        }
+    pub fn new(smtp_repo: Arc<dyn SmtpConfigRepository>) -> Self {
+        Self { smtp_repo }
     }
 }
 
@@ -262,45 +255,34 @@ impl DeviceDeliveryService for SmtpDeviceDeliveryService {
             ));
         }
 
-        let maybe_config = self.smtp_repo.get_config().await?;
-        match maybe_config {
-            Some(config) => {
-                if file_bytes.len() as u64 > MAX_DEVICE_DELIVERY_BYTES {
-                    return Err(DomainError::ValidationError(format!(
-                        "Ebook file exceeds maximum email size limit of 50MB (actual: {} MB)",
-                        file_bytes.len() / (1024 * 1024)
-                    )));
-                }
-
-                let transport = build_smtp_transport(&config)?;
-                let message =
-                    build_email_message(&config, recipient_email, book_title, format, file_bytes)?;
-
-                transport
-                    .send(message)
-                    .await
-                    .map_err(|e| DomainError::DeliveryError(format!("SMTP delivery failed: {e}")))?;
-
-                Ok(DeviceDeliverySummary {
-                    file_id,
-                    recipient_email: recipient_email.to_string(),
-                    book_title: book_title.to_string(),
-                    format,
-                    bytes_sent: file_bytes.len() as u64,
-                })
-            }
-            None => {
-                if let Some(ref fallback) = self.fallback_delivery {
-                    fallback
-                        .send_book(file_id, recipient_email, book_title, format, file_bytes)
-                        .await
-                } else {
-                    Err(DomainError::ValidationError(
-                        "Aucun serveur SMTP n'est configuré. Veuillez renseigner vos identifiants SMTP dans les Paramètres pour envoyer des ebooks.".to_string(),
-                    ))
-                }
-            }
+        let config = self
+            .smtp_repo
+            .get_config()
+            .await?
+            .ok_or(DomainError::SmtpNotConfigured)?;
+        if file_bytes.len() as u64 > MAX_DEVICE_DELIVERY_BYTES {
+            return Err(DomainError::ValidationError(format!(
+                "Ebook file exceeds maximum email size limit of 50MB (actual: {} MB)",
+                file_bytes.len() / (1024 * 1024)
+            )));
         }
+
+        let transport = build_smtp_transport(&config)?;
+        let message =
+            build_email_message(&config, recipient_email, book_title, format, file_bytes)?;
+
+        transport
+            .send(message)
+            .await
+            .map_err(|e| DomainError::DeliveryError(format!("SMTP delivery failed: {e}")))?;
+
+        Ok(DeviceDeliverySummary {
+            file_id,
+            recipient_email: recipient_email.to_string(),
+            book_title: book_title.to_string(),
+            format,
+            bytes_sent: file_bytes.len() as u64,
+        })
     }
 }
 

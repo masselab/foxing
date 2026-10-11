@@ -934,7 +934,7 @@ async fn test_smtp_management_and_testing_lifecycle() {
     assert!(initial.is_none());
 
     let no_config_test = test_uc.execute(None, "dest@example.com").await;
-    assert!(matches!(no_config_test, Err(DomainError::ValidationError(_))));
+    assert!(matches!(no_config_test, Err(DomainError::SmtpNotConfigured)));
 
     let missing_secret = save_uc
         .execute(SaveSmtpConfigInput {

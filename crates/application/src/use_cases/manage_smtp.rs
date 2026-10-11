@@ -114,11 +114,7 @@ impl TestSmtpConnectionUseCase {
                 .smtp_repo
                 .get_config()
                 .await?
-                .ok_or_else(|| {
-                    DomainError::ValidationError(
-                        "Aucune configuration SMTP enregistrée à tester".to_string(),
-                    )
-                })?,
+                .ok_or(DomainError::SmtpNotConfigured)?,
         };
 
         let recipient = EmailAddress::parse(test_recipient)?;

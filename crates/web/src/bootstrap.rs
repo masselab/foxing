@@ -39,7 +39,7 @@ use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeliveryBackend {
-    SmtpWithLocalSpool,
+    Smtp,
     LocalSpoolOnly,
 }
 
@@ -101,19 +101,18 @@ pub fn build_app_state(
     let compressor = Arc::new(EpubCompressor::new());
     let password_hasher = Arc::new(Argon2PasswordHasher::new());
 
-    let local_spool = Arc::new(LocalDeviceDeliveryService::new(
-        config.library_dir.join("outgoing"),
-    ));
     let (delivery_service, smtp_tester): (Arc<dyn DeviceDeliveryService>, Arc<dyn SmtpTester>) =
         match config.delivery {
-            DeliveryBackend::SmtpWithLocalSpool => {
-                let smtp = Arc::new(SmtpDeviceDeliveryService::new(
-                    smtp_config_repo.clone(),
-                    Some(local_spool as Arc<dyn DeviceDeliveryService>),
-                ));
+            DeliveryBackend::Smtp => {
+                let smtp = Arc::new(SmtpDeviceDeliveryService::new(smtp_config_repo.clone()));
                 (smtp.clone(), smtp)
             }
-            DeliveryBackend::LocalSpoolOnly => (local_spool.clone(), local_spool),
+            DeliveryBackend::LocalSpoolOnly => {
+                let local_spool = Arc::new(LocalDeviceDeliveryService::new(
+                    config.library_dir.join("outgoing"),
+                ));
+                (local_spool.clone(), local_spool)
+            }
         };
 
     let authenticate_user_use_case = Arc::new(AuthenticateUserUseCase::new(
