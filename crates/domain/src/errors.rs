@@ -35,6 +35,9 @@ pub enum DomainError {
     #[error("Delivery error: {0}")]
     DeliveryError(String),
 
+    #[error("Incomplete upload: {0}")]
+    IncompleteUpload(String),
+
     #[error("Conflict: {0}")]
     Conflict(String),
 

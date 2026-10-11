@@ -107,7 +107,7 @@ pub async fn upload_book(
     let format = BookFormat::from_extension(extension)?;
 
     let byte_stream = field
-        .map_err(|e| io::Error::other(e.to_string()))
+        .map_err(|e| io::Error::new(io::ErrorKind::ConnectionAborted, e.to_string()))
         .boxed();
 
     let summary = state

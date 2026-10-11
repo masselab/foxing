@@ -34,6 +34,10 @@ impl IntoResponse for AppError {
             DomainError::DrmError(msg) => (StatusCode::UNPROCESSABLE_ENTITY, msg),
             DomainError::DeliveryError(msg) => (StatusCode::BAD_GATEWAY, msg),
             DomainError::Conflict(msg) => (StatusCode::CONFLICT, msg),
+            DomainError::IncompleteUpload(msg) => {
+                tracing::warn!("client upload did not complete: {msg}");
+                (StatusCode::BAD_REQUEST, msg)
+            }
             throttled @ DomainError::TooManyAttempts {
                 retry_after_seconds,
             } => {
