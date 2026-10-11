@@ -1,4 +1,6 @@
-use crate::extract::Checked;
+use crate::extract::{Checked, RejectedInput};
+use axum::extract::rejection::FormRejection;
+use axum::response::Response;
 use crate::components::ImportPage;
 use crate::error::AppError;
 use crate::i18n::Language;
@@ -55,9 +57,21 @@ pub async fn import_from_path(
     State(state): State<AppState>,
     headers: HeaderMap,
     lang: Language,
-    Checked(Form(payload)): Checked<Form<ImportPathRequest>>,
-) -> Result<impl IntoResponse, AppError> {
+    form: Result<Form<ImportPathRequest>, FormRejection>,
+) -> Result<Response, AppError> {
     let is_browser = prefers_html(&headers);
+    let payload = match form {
+        Ok(Form(payload)) => payload,
+        Err(_) if is_browser => {
+            let message = lang.form_incomplete().to_string();
+            return Ok((
+                StatusCode::BAD_REQUEST,
+                render_import_html(lang, Some("error".into()), Some(message), None),
+            )
+                .into_response());
+        }
+        Err(rejection) => return Ok(RejectedInput::from_rejection(rejection).into_response()),
+    };
 
     let path_str = payload.path.trim();
     if path_str.is_empty() {

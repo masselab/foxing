@@ -143,3 +143,34 @@ async fn failed_smtp_form_rerenders_the_settings_page_with_the_error() {
     assert_eq!(answer.status, StatusCode::SEE_OTHER);
     assert_eq!(answer.location.as_deref(), Some("/settings/smtp?saved=1"));
 }
+
+#[tokio::test]
+async fn malformed_login_form_rerenders_the_login_page() {
+    let app = TestApp::new().await;
+    for body in ["username=someone", "", "password=only"] {
+        let request = Request::builder()
+            .method("POST")
+            .uri("/login")
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(header::ACCEPT, BROWSER_ACCEPT)
+            .header(header::COOKIE, "foxing_lang=en")
+            .body(Body::from(body))
+            .unwrap();
+        let answer = app.anonymous_router.clone().oneshot(request).await.unwrap();
+        assert_eq!(answer.status(), StatusCode::BAD_REQUEST, "{body}");
+        let content_type = answer.headers().get(header::CONTENT_TYPE).unwrap().to_str().unwrap().to_string();
+        assert!(content_type.starts_with("text/html"), "{body}: {content_type}");
+        let page = String::from_utf8(answer.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+        assert!(page.contains("action=\"/login\""), "{body}");
+        assert!(page.contains("Enter both the username and the password."), "{body}");
+    }
+}
+
+#[tokio::test]
+async fn malformed_import_path_form_rerenders_the_import_page() {
+    let app = TestApp::new().await;
+    let answer = send(&app, browser_form("/api/import/calibre/path", "wrong_field=x", "en")).await;
+    assert_eq!(answer.status, StatusCode::BAD_REQUEST);
+    assert!(answer.content_type.starts_with("text/html"));
+    assert!(answer.body.contains("a required field is missing or invalid"), "{}", answer.body);
+}

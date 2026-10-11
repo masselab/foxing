@@ -176,6 +176,13 @@ impl Language {
         }
     }
 
+    pub fn login_form_incomplete(&self) -> &'static str {
+        match self {
+            Self::Fr => "Renseignez le nom d'utilisateur et le mot de passe.",
+            Self::En => "Enter both the username and the password.",
+        }
+    }
+
     pub fn login_invalid_credentials(&self) -> &'static str {
         match self {
             Self::Fr => "Nom d'utilisateur ou mot de passe invalide.",
