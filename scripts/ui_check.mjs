@@ -18,6 +18,19 @@ const viewports = [
   { name: "mobile-375", width: 375, height: 812, mobile: true },
   { name: "desktop-1280", width: 1280, height: 800, mobile: false },
 ];
+const minimumDesktopSearchWidth = 240;
+const searchWidthProbe = `(() => {
+  const center = document.querySelector(".header-center");
+  const input = document.getElementById("search-input");
+  if (!center || !input) return null;
+  const natural = Math.round(input.getBoundingClientRect().width);
+  const saved = center.getAttribute("style");
+  center.style.flex = "0 0 auto";
+  center.style.width = getComputedStyle(center).minWidth;
+  const squeezed = Math.round(input.getBoundingClientRect().width);
+  if (saved === null) center.removeAttribute("style"); else center.setAttribute("style", saved);
+  return { natural, squeezed };
+})()`;
 const narrowViewports = [360, 390, 430].map((width) => ({ name: `mobile-${width}`, width, height: 800, mobile: true }));
 
 const auditInPage = (layoutOnly, viewportWidth) => `(() => {
@@ -186,6 +199,20 @@ async function auditModals(page, scope, results, failures) {
   }
 }
 
+async function auditSearchWidth(page, scope, path, results, failures) {
+  const where = `${scope.lang} ${scope.viewport.name} ${path}`;
+  const widths = await evaluate(page, searchWidthProbe);
+  results.push({ lang: scope.lang, viewport: scope.viewport.name, path, searchInputWidth: widths });
+  if (widths === null) {
+    failures.push(`${where}: search input not found`);
+    return;
+  }
+  const narrowest = Math.min(widths.natural, widths.squeezed);
+  if (narrowest < minimumDesktopSearchWidth) {
+    failures.push(`${where}: search input can shrink to ${narrowest}px (minimum ${minimumDesktopSearchWidth}px)`);
+  }
+}
+
 async function useViewport(page, viewport) {
   await page.send("Emulation.setDeviceMetricsOverride", {
     width: viewport.width,
@@ -222,6 +249,9 @@ async function main() {
           await navigate(page, baseUrl + path);
           await auditThemes(page, scope, path, results, failures);
           if (path === "/") await auditModals(page, scope, results, failures);
+          if (!viewport.mobile && (path === "/" || path.startsWith("/?q="))) {
+            await auditSearchWidth(page, scope, path, results, failures);
+          }
         }
         if (readerPath) {
           await navigate(page, baseUrl + readerPath);
@@ -249,7 +279,8 @@ async function main() {
   });
 
   const modalReport = results.filter((r) => r.modals).map((r) => ({ lang: r.lang, viewport: r.viewport, modals: r.modals }));
-  console.log(JSON.stringify({ checked: results.length, modals: modalReport, failures }, null, 2));
+  const searchWidths = results.filter((r) => r.searchInputWidth !== undefined).map((r) => `${r.lang} ${r.viewport} ${r.path}: ${JSON.stringify(r.searchInputWidth)}`);
+  console.log(JSON.stringify({ checked: results.length, modals: modalReport, searchWidths, failures }, null, 2));
   process.exit(failures.length === 0 ? 0 : 1);
 }
 
