@@ -231,7 +231,7 @@ pub fn AuthMenu(lang: Lang) -> impl IntoView {
             <span id="auth-btn-icon" aria-hidden="true">"👤"</span>
             <span id="auth-btn-label">{move || status.with(|s| text.button(s))}</span>
         </button>
-        <dialog id="auth-modal-dialog" class="book-modal-dialog" node_ref=dialog on:click=backdrop_close>
+        <dialog id="auth-modal-dialog" class="book-modal-dialog" aria-labelledby="auth-modal-title" node_ref=dialog on:click=backdrop_close>
             <div class="modal-card" style=DIALOG_STYLE>
                 <div class="modal-header">
                     <h3 id="auth-modal-title" class="modal-title">
