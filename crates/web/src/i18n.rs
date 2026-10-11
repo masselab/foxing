@@ -572,6 +572,20 @@ impl Language {
         }
     }
 
+    pub fn filter_format_label(&self) -> &'static str {
+        match self {
+            Self::Fr => "Format :",
+            Self::En => "Format:",
+        }
+    }
+
+    pub fn sort_by_label(&self) -> &'static str {
+        match self {
+            Self::Fr => "Trier par :",
+            Self::En => "Sort by:",
+        }
+    }
+
     pub fn footer_text(&self) -> &'static str {
         match self {
             Self::Fr => "Foxing • serveur d'ebooks auto-hébergé • Axum + Leptos",
