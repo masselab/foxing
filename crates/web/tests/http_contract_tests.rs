@@ -127,3 +127,30 @@ async fn framework_rejections_use_the_json_error_shape_and_400() {
     let (status, content_type, body) = send(&app, bad_form).await;
     assert_json_error(status, &content_type, &body, StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn auth_menu_server_render_shows_the_signed_in_user() {
+    let app = TestApp::new().await;
+    let (status, _, page) = send(&app, Request::builder().uri("/").body(Body::empty()).unwrap()).await;
+    assert_eq!(status, StatusCode::OK);
+    let label_start = page.find("id=\"auth-btn-label\"").expect("auth label rendered");
+    let label = &page[label_start..label_start + 80];
+    assert!(label.contains(TEST_ADMIN_USERNAME), "{label}");
+    assert!(page.contains("id=\"auth-logged-in-view\""));
+    let logged_in = page.find("id=\"auth-logged-in-view\"").unwrap();
+    assert!(!page[logged_in..logged_in + 200].contains("display: none"), "{}", &page[logged_in..logged_in + 200]);
+}
+
+#[tokio::test]
+async fn auth_menu_server_render_stays_signed_out_without_a_session() {
+    let app = TestApp::builder().without_admin().build().await;
+    let response = app
+        .anonymous_router
+        .clone()
+        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let page = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    let label_start = page.find("id=\"auth-btn-label\"").expect("auth label rendered");
+    assert!(!page[label_start..label_start + 80].contains(TEST_ADMIN_USERNAME));
+}

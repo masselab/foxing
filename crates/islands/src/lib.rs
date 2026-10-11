@@ -15,7 +15,7 @@ mod sort_select;
 mod theme_toggle;
 mod upload;
 
-pub use auth_menu::AuthMenu;
+pub use auth_menu::{AuthMenu, SignedInUser};
 pub use book_card::{BookCardData, BookCardIsland, BookFileData};
 pub use confirm_button::DeleteButton;
 pub use device_picker::DevicePicker;

@@ -4,7 +4,7 @@ use crate::components::catalog_nav::{catalog_url, PagerState};
 use crate::components::language_switch::LanguageSwitch;
 use crate::i18n::Language;
 use domain::BookSummary;
-use islands::{AddBookButton, AuthMenu, DevicePicker, SearchBar, SortOption, SortSelect, ThemeToggle, UploadDropzone};
+use islands::{AddBookButton, AuthMenu, SignedInUser, DevicePicker, SearchBar, SortOption, SortSelect, ThemeToggle, UploadDropzone};
 use leptos::prelude::*;
 
 fn make_catalog_url(q: Option<&str>, format: Option<&str>, sort: Option<&str>) -> String {
@@ -20,6 +20,7 @@ pub fn AppLayout(
     #[prop(default = Language::Fr)] lang: Language,
     #[prop(default = None)] pager: Option<PagerState>,
     #[prop(default = "/".to_string())] return_to: String,
+    #[prop(default = None)] signed_in: Option<SignedInUser>,
 ) -> impl IntoView {
     let active_format = current_format.as_deref().unwrap_or("all");
     let active_sort = current_sort.as_deref().unwrap_or("recent");
@@ -120,7 +121,7 @@ pub fn AppLayout(
                                 <span aria-hidden="true">"📖"</span>
                                 <span>{lang.ereader_kindle()}</span>
                             </a>
-                            <AuthMenu lang=lang.island_lang() />
+                            <AuthMenu lang=lang.island_lang() signed_in=signed_in />
                             <ThemeToggle lang=lang.island_lang() />
                             <LanguageSwitch lang=lang return_to=return_to />
                         </div>
