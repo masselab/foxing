@@ -35,16 +35,24 @@ pub fn html_to_plain_text(raw: &str) -> String {
 }
 
 pub fn spaces_for_control_characters(raw: &str) -> String {
+    replace_runs_with_space(raw, |c| c.is_control() && !matches!(c, '\t' | '\n' | '\r'))
+}
+
+pub fn single_line_text(raw: &str) -> String {
+    replace_runs_with_space(raw, char::is_control).trim().to_string()
+}
+
+fn replace_runs_with_space(raw: &str, forbidden: impl Fn(char) -> bool) -> String {
     let mut cleaned = String::with_capacity(raw.len());
     let mut previous_was_replaced = false;
     for c in raw.chars() {
-        let forbidden = c.is_control() && !matches!(c, '\t' | '\n' | '\r');
-        if !forbidden {
+        let replaced = forbidden(c);
+        if !replaced {
             cleaned.push(c);
         } else if !previous_was_replaced {
             cleaned.push(' ');
         }
-        previous_was_replaced = forbidden;
+        previous_was_replaced = replaced;
     }
     cleaned
 }
@@ -74,5 +82,10 @@ mod tests {
     fn test_html_to_plain_text_handles_empty_and_plain_text() {
         assert_eq!(html_to_plain_text(""), "");
         assert_eq!(html_to_plain_text("Just plain text"), "Just plain text");
+    }
+
+    #[test]
+    fn single_line_text_turns_every_control_character_into_one_space() {
+        assert_eq!(single_line_text("\u{1}Title\u{1}\u{7f}Part\tTwo\r\nEnd\u{0}"), "Title Part Two End");
     }
 }

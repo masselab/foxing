@@ -1,4 +1,4 @@
-use crate::text::spaces_for_control_characters;
+use crate::text::{single_line_text, spaces_for_control_characters};
 use async_trait::async_trait;
 use domain::{BookFormat, DomainError, ExtractedMetadata, FormatExtractor, MetadataExtractorService};
 use std::collections::HashMap;
@@ -28,6 +28,8 @@ impl MetadataExtractorService for MetadataExtractorRegistry {
         })?;
 
         let mut metadata = extractor.extract_from_path(file_path).await?;
+        metadata.title = single_line_text(&metadata.title);
+        metadata.author = single_line_text(&metadata.author);
         metadata.description = metadata
             .description
             .map(|description| spaces_for_control_characters(&description));
