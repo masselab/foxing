@@ -11,7 +11,7 @@ use futures_util::{StreamExt, TryStreamExt};
 use sqlx::Row;
 use std::collections::HashSet;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use tempfile::tempdir;
 use tokio_util::codec::{BytesCodec, FramedRead};
@@ -80,6 +80,58 @@ async fn source_stream(source: &Path) -> Result<ByteStream<'static>, DomainError
         .boxed())
 }
 
+struct ConfinedLibrary {
+    root: PathBuf,
+}
+
+impl ConfinedLibrary {
+    fn open(library_dir: &Path) -> Result<Self, DomainError> {
+        let root = std::fs::canonicalize(library_dir).map_err(|e| {
+            DomainError::StorageError(format!(
+                "Calibre library folder '{}' is not accessible: {e}",
+                library_dir.display()
+            ))
+        })?;
+        Ok(Self { root })
+    }
+
+    fn book_dir(&self, relative_dir: &str) -> Option<PathBuf> {
+        is_plain_relative_path(Path::new(relative_dir)).then(|| self.root.join(relative_dir))
+    }
+
+    fn contained_file(&self, candidate: &Path) -> Option<PathBuf> {
+        std::fs::canonicalize(candidate)
+            .ok()
+            .filter(|resolved| resolved.starts_with(&self.root) && resolved.is_file())
+    }
+}
+
+fn is_plain_relative_path(path: &Path) -> bool {
+    let mut components = path.components().peekable();
+    components.peek().is_some() && components.all(|c| matches!(c, Component::Normal(_)))
+}
+
+fn is_plain_file_stem(name: &str) -> bool {
+    let mut components = Path::new(name).components();
+    !name.contains(['/', '\\'])
+        && matches!(
+            (components.next(), components.next()),
+            (Some(Component::Normal(_)), None)
+        )
+}
+
+fn import_failure_reason(calibre_id: i64, title: &str, error: &DomainError) -> String {
+    match error {
+        DomainError::ValidationError(message) | DomainError::Conflict(message) => {
+            format!("Book ID {calibre_id} ('{title}'): {message}")
+        }
+        other => {
+            tracing::warn!("Calibre import of book {calibre_id} failed: {other}");
+            format!("Book ID {calibre_id} ('{title}'): its files could not be read or stored")
+        }
+    }
+}
+
 pub struct SqliteCalibreImporter {
     catalog: Arc<dyn LibraryUnitOfWork>,
     author_repo: Arc<dyn AuthorRepository>,
@@ -94,6 +146,11 @@ struct CalibreBookRow {
     relative_dir: String,
     author_name: String,
     description: Option<String>,
+}
+
+struct BookSource<'a> {
+    library: &'a ConfinedLibrary,
+    dir: PathBuf,
 }
 
 enum BookOutcome {
@@ -133,7 +190,7 @@ impl SqliteCalibreImporter {
         &self,
         pool: &sqlx::SqlitePool,
         row: &CalibreBookRow,
-        source_dir: &Path,
+        source: &BookSource<'_>,
         book_dir: &str,
         title_file: &str,
         staged: &mut Vec<String>,
@@ -151,11 +208,17 @@ impl SqliteCalibreImporter {
             let Ok(format) = BookFormat::from_extension(&format_name) else {
                 continue;
             };
+            if !is_plain_file_stem(&data_name) {
+                continue;
+            }
             let candidates = [
-                source_dir.join(format!("{data_name}.{}", format.extension())),
-                source_dir.join(format!("{data_name}.{}", format_name.to_uppercase())),
+                source.dir.join(format!("{data_name}.{}", format.extension())),
+                source.dir.join(format!("{data_name}.{}", format_name.to_uppercase())),
             ];
-            let Some(source) = candidates.into_iter().find(|c| c.is_file()) else {
+            let Some(source) = candidates
+                .into_iter()
+                .find_map(|candidate| source.library.contained_file(&candidate))
+            else {
                 continue;
             };
             let fingerprint = fingerprint_source(&source).await?;
@@ -186,12 +249,14 @@ impl SqliteCalibreImporter {
         Ok(files)
     }
 
-    async fn stage_cover(&self, source_dir: &Path, book_dir: &str, staged: &mut Vec<String>) -> Result<Option<String>, DomainError> {
+    async fn stage_cover(&self, source: &BookSource<'_>, book_dir: &str, staged: &mut Vec<String>) -> Result<Option<String>, DomainError> {
         for extension in ["jpg", "jpeg", "png"] {
-            let candidate = source_dir.join(format!("cover.{extension}"));
-            if !candidate.is_file() {
+            let Some(candidate) = source
+                .library
+                .contained_file(&source.dir.join(format!("cover.{extension}")))
+            else {
                 continue;
-            }
+            };
             let bytes = tokio::fs::read(&candidate).await.map_err(|e| {
                 DomainError::StorageError(format!("Cannot read cover '{}': {e}", candidate.display()))
             })?;
@@ -206,9 +271,15 @@ impl SqliteCalibreImporter {
     async fn import_book(
         &self,
         pool: &sqlx::SqlitePool,
-        library_dir: &Path,
+        library: &ConfinedLibrary,
         row: CalibreBookRow,
     ) -> Result<BookOutcome, DomainError> {
+        let Some(source_dir) = library.book_dir(&row.relative_dir) else {
+            return Ok(BookOutcome::Skipped(Some(format!(
+                "Book ID {} ('{}'): its folder is not a plain path inside the Calibre library",
+                row.calibre_id, row.title
+            ))));
+        };
         if self.is_already_imported(&row).await? {
             return Ok(BookOutcome::Skipped(None));
         }
@@ -226,11 +297,14 @@ impl SqliteCalibreImporter {
                 return Err(error);
             }
         };
-        let source_dir = library_dir.join(&row.relative_dir);
+        let source = BookSource {
+            library,
+            dir: source_dir,
+        };
 
         let mut staged = Vec::new();
         let outcome = self
-            .register_staged_book(pool, &row, &source_dir, &book_dir, &title_file, &mut staged)
+            .register_staged_book(pool, &row, &source, &book_dir, &title_file, &mut staged)
             .await;
         if !matches!(outcome, Ok(BookOutcome::Imported { .. })) {
             self.discard(staged, &book_dir).await;
@@ -243,13 +317,13 @@ impl SqliteCalibreImporter {
         &self,
         pool: &sqlx::SqlitePool,
         row: &CalibreBookRow,
-        source_dir: &Path,
+        source: &BookSource<'_>,
         book_dir: &str,
         title_file: &str,
         staged: &mut Vec<String>,
     ) -> Result<BookOutcome, DomainError> {
         let files = self
-            .stage_files(pool, row, source_dir, book_dir, title_file, staged)
+            .stage_files(pool, row, source, book_dir, title_file, staged)
             .await?;
         if files.is_empty() {
             return Ok(BookOutcome::Skipped(Some(format!(
@@ -257,7 +331,7 @@ impl SqliteCalibreImporter {
                 row.calibre_id, row.title
             ))));
         }
-        let cover_path = self.stage_cover(source_dir, book_dir, staged).await?;
+        let cover_path = self.stage_cover(source, book_dir, staged).await?;
         let file_count = files.len();
         let registered = self
             .catalog
@@ -372,6 +446,7 @@ impl SqliteCalibreImporter {
                 DomainError::RepositoryError(format!("Failed to connect to Calibre database: {e}"))
             })?;
 
+        let library = ConfinedLibrary::open(library_dir)?;
         let mut report = CalibreImportReport::default();
         let mut imported_authors = HashSet::new();
 
@@ -432,7 +507,7 @@ impl SqliteCalibreImporter {
                 description: comment_text.map(|c| html_to_plain_text(&c)).filter(|c| !c.is_empty()),
             };
 
-            match self.import_book(&pool, library_dir, row).await {
+            match self.import_book(&pool, &library, row).await {
                 Ok(BookOutcome::Imported { author_name, files }) => {
                     report.books_imported += 1;
                     report.files_imported += files;
@@ -446,7 +521,7 @@ impl SqliteCalibreImporter {
                     report.books_skipped += 1;
                     report
                         .errors
-                        .push(format!("Book ID {calibre_id} ('{trimmed_title}'): {error}"));
+                        .push(import_failure_reason(calibre_id, &trimmed_title, &error));
                 }
             }
         }
