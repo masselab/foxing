@@ -32,7 +32,8 @@ impl DeviceRepository for SqliteDeviceRepository {
             let name: String = r.get("name");
             let email: String = r.get("email");
             let kind_str: String = r.get("kind");
-            let kind = DeviceKind::from_str_lenient(&kind_str);
+            let kind = DeviceKind::parse(&kind_str)
+                .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
             let created_at_str: String = r.get("created_at");
             let created_at = DateTime::from_str(&created_at_str)
                 .map_err(|e| DomainError::RepositoryError(format!("Invalid timestamp: {e}")))?;
@@ -63,7 +64,8 @@ impl DeviceRepository for SqliteDeviceRepository {
             let name: String = r.get("name");
             let email: String = r.get("email");
             let kind_str: String = r.get("kind");
-            let kind = DeviceKind::from_str_lenient(&kind_str);
+            let kind = DeviceKind::parse(&kind_str)
+                .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
             let created_at_str: String = r.get("created_at");
             let created_at = DateTime::from_str(&created_at_str)
                 .map_err(|e| DomainError::RepositoryError(format!("Invalid timestamp: {e}")))?;

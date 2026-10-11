@@ -31,7 +31,8 @@ pub async fn create_device_json(
     let kind = payload
         .kind
         .as_deref()
-        .map(DeviceKind::from_str_lenient)
+        .map(DeviceKind::parse)
+        .transpose()?
         .unwrap_or(DeviceKind::Generic);
     let device = state
         .create_device_use_case
@@ -47,7 +48,8 @@ pub async fn create_device_form(
     let kind = payload
         .kind
         .as_deref()
-        .map(DeviceKind::from_str_lenient)
+        .map(DeviceKind::parse)
+        .transpose()?
         .unwrap_or(DeviceKind::Generic);
     state
         .create_device_use_case
