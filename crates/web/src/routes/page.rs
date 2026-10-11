@@ -27,6 +27,7 @@ async fn catalog_page(state: &AppState, params: &SearchQuery) -> Result<(Vec<Boo
         query: params.q.clone(),
         format: params.format.clone(),
         sort: params.sort.clone(),
+        per_page: params.per_page,
     };
     Ok((result.items, pager))
 }

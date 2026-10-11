@@ -13,7 +13,21 @@ pub fn BookGrid(
     #[prop(default = Language::Fr)] lang: Language,
     #[prop(default = None)] pager: Option<PagerState>,
 ) -> impl IntoView {
-    let content = if books.is_empty() {
+    let past_the_end = pager.clone().filter(|state| books.is_empty() && state.is_past_the_end());
+    let content = if let Some(state) = past_the_end {
+        let last_page = state.link(state.page_count);
+        view! {
+            <div class="empty-state" role="status" aria-live="polite">
+                <span class="empty-icon" aria-hidden="true">"📄"</span>
+                <h2>{lang.page_out_of_range_title()}</h2>
+                <p>{lang.page_out_of_range_desc(state.page, state.page_count)}</p>
+                <div class="empty-actions">
+                    <a href=last_page class="btn btn-ghost btn-sm" rel="prev">{lang.page_out_of_range_back()}</a>
+                </div>
+            </div>
+        }
+        .into_any()
+    } else if books.is_empty() {
         if let Some(q) = query.filter(|q| !q.trim().is_empty()) {
             let desc = format!("{}{}{}", lang.empty_search_desc_prefix(), q, lang.empty_search_desc_suffix());
             view! {
@@ -75,7 +89,7 @@ pub fn BookGrid(
     view! {
         <section id="catalog-section" class="catalog-section" aria-live="polite">
             {content}
-            {pager.map(|state| view! { <CatalogPager state=state lang=lang /> })}
+            {pager.filter(|state| !state.is_past_the_end()).map(|state| view! { <CatalogPager state=state lang=lang /> })}
         </section>
     }
 }

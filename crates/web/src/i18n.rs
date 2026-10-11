@@ -208,6 +208,27 @@ impl Language {
         }
     }
 
+    pub fn page_out_of_range_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Aucun livre sur cette page",
+            Self::En => "No books on this page",
+        }
+    }
+
+    pub fn page_out_of_range_desc(&self, page: u32, page_count: u32) -> String {
+        match self {
+            Self::Fr => format!("La page {page} n'existe pas : le catalogue compte {page_count} page(s)."),
+            Self::En => format!("Page {page} does not exist: the catalog has {page_count} page(s)."),
+        }
+    }
+
+    pub fn page_out_of_range_back(&self) -> &'static str {
+        match self {
+            Self::Fr => "← Aller à la dernière page",
+            Self::En => "← Go to the last page",
+        }
+    }
+
     pub fn empty_search_title(&self) -> &'static str {
         match self {
             Self::Fr => "Aucun résultat trouvé",
