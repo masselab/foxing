@@ -72,8 +72,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     bootstrap_admin(&state, settings.admin_credentials).await?;
 
     let addr = SocketAddr::from(([0, 0, 0, 0], settings.port));
-    tracing::info!("🚀 Ebook server listening on http://{addr} (all interfaces)");
     let listener = TcpListener::bind(addr).await?;
+    tracing::info!(
+        "🚀 Ebook server listening on http://{} (all interfaces)",
+        listener.local_addr()?
+    );
     let backfill_state = state.clone();
     tokio::spawn(async move { backfill_content_digests(&backfill_state).await });
     axum::serve(listener, app_router(state))
