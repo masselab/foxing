@@ -58,16 +58,29 @@ impl DecompressionBudget {
         entry: &mut ZipFile<'_>,
         sink: &mut impl Write,
     ) -> Result<u64, DomainError> {
+        self.copy_entry_window(entry, 0, u64::MAX, sink)
+    }
+
+    pub fn copy_entry_window(
+        &mut self,
+        entry: &mut ZipFile<'_>,
+        start: u64,
+        length: u64,
+        sink: &mut impl Write,
+    ) -> Result<u64, DomainError> {
         let name = entry.name().to_string();
+        let window_end = start.saturating_add(length);
         let mut chunk = vec![0u8; COPY_BUFFER_BYTES];
         let mut entry_bytes = 0u64;
-        loop {
+        let mut written = 0u64;
+        while entry_bytes < window_end {
             let read = entry.read(&mut chunk).map_err(|e| {
                 DomainError::ExtractionError(format!("Cannot inflate '{name}': {e}"))
             })?;
             if read == 0 {
-                return Ok(entry_bytes);
+                break;
             }
+            let chunk_start = entry_bytes;
             entry_bytes += read as u64;
             self.consumed += read as u64;
             if entry_bytes > self.limits.max_entry_bytes {
@@ -82,9 +95,15 @@ impl DecompressionBudget {
                     self.limits.max_total_bytes
                 )));
             }
-            sink.write_all(&chunk[..read])
-                .map_err(|e| DomainError::StorageError(format!("Cannot write '{name}': {e}")))?;
+            let keep_from = start.saturating_sub(chunk_start).min(read as u64) as usize;
+            let keep_to = (window_end - chunk_start).min(read as u64) as usize;
+            if keep_from < keep_to {
+                sink.write_all(&chunk[keep_from..keep_to])
+                    .map_err(|e| DomainError::StorageError(format!("Cannot write '{name}': {e}")))?;
+                written += (keep_to - keep_from) as u64;
+            }
         }
+        Ok(written)
     }
 }
 

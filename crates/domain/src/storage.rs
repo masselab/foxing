@@ -31,10 +31,15 @@ pub trait FileStorage: Send + Sync {
     fn get_local_path(&self, relative_path: &str) -> Result<PathBuf, DomainError>;
 }
 
+pub struct BookResource {
+    pub mime: String,
+    pub content: Box<dyn StoredFile>,
+}
+
 #[async_trait]
 pub trait BookContentReader: Send + Sync {
     async fn read_chapter(&self, local_path: &std::path::Path, page_index: usize) -> Result<crate::entities::EpubChapter, DomainError>;
-    async fn read_resource(&self, local_path: &std::path::Path, resource_path: &str) -> Result<(Vec<u8>, String), DomainError>;
+    async fn open_resource(&self, local_path: &std::path::Path, resource_path: &str) -> Result<BookResource, DomainError>;
 }
 
 #[async_trait]

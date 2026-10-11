@@ -1,7 +1,7 @@
 use application::use_cases::{CompressBookUseCase, ReadBookChapterUseCase};
 use async_trait::async_trait;
 use domain::{
-    BookCompressor, BookContentReader, BookFile, BookFileRepository, BookFormat, ByteStream,
+    BookCompressor, BookContentReader, BookFile, BookResource, BookFileRepository, BookFormat, ByteStream,
     ContentDigest, DomainError, EpubChapter, FileFingerprint, FileStorage, StaticByteStream,
     StoredFile,
 };
@@ -139,12 +139,12 @@ impl BookContentReader for MockContentReader {
         })
     }
 
-    async fn read_resource(
+    async fn open_resource(
         &self,
         _local_path: &Path,
-        _resource_path: &str,
-    ) -> Result<(Vec<u8>, String), DomainError> {
-        Ok((b"fake_image_bytes".to_vec(), "image/jpeg".to_string()))
+        resource_path: &str,
+    ) -> Result<BookResource, DomainError> {
+        Err(DomainError::NotFound(format!("Resource '{resource_path}' not found")))
     }
 }
 
