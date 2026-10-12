@@ -4,8 +4,6 @@ mod shares;
 pub use send_deadline::{deadline_body, detached_chunks};
 pub use shares::{DocumentRenderGate, RenderReservation, StreamShare, StreamShareGate};
 
-use crate::routes::reader_content::ReaderGrant;
-use domain::SessionId;
 use infrastructure::reader::ReaderLimits;
 use std::time::Duration;
 use uuid::Uuid;
@@ -14,9 +12,7 @@ const MIB: u64 = 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum ReaderClient {
-    Session(SessionId),
     Account(Uuid),
-    Grant(ReaderGrant),
     Anonymous,
 }
 

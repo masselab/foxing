@@ -11,6 +11,7 @@ use infrastructure::reader::ReaderLimits;
 use std::future::IntoFuture;
 use std::time::Duration;
 use support::reader_fixtures::{epub_with_extra, granted_prefix, SMALL_CHAPTER};
+use domain::UserRole;
 use support::{session_cookie, upload_epub, TestApp, TEST_ADMIN_PASSWORD, TEST_ADMIN_USERNAME};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -22,6 +23,9 @@ const MIB: u64 = 1024 * 1024;
 const SHARE_STREAMS: usize = 2;
 const SHARE_DOCUMENTS: usize = 2;
 const STALL_ATTEMPTS: usize = 6;
+const ACCOUNT_KEYS: usize = 4;
+const OTHER_USERNAME: &str = "other_reader";
+const OTHER_PASSWORD: &str = "other-reader-password";
 const QUEUE_TIMEOUT: Duration = Duration::from_millis(200);
 
 fn tiny_quotas(send_idle_timeout: Duration) -> ReaderQuotas {
@@ -66,7 +70,7 @@ async fn send(router: &Router, uri: &str) -> Response {
         .unwrap()
 }
 
-async fn second_session(app: &TestApp) -> String {
+async fn admin_login(app: &TestApp) -> String {
     let issued = app
         .state
         .login_use_case
@@ -74,6 +78,23 @@ async fn second_session(app: &TestApp) -> String {
         .await
         .unwrap();
     session_cookie(issued.token.as_str())
+}
+
+async fn other_account(app: &TestApp) -> String {
+    app.state
+        .create_user_use_case
+        .execute(OTHER_USERNAME, OTHER_PASSWORD, UserRole::Member)
+        .await
+        .unwrap();
+    let issued = app.state.login_use_case.execute(OTHER_USERNAME, OTHER_PASSWORD).await.unwrap();
+    session_cookie(issued.token.as_str())
+}
+
+async fn grant_prefix_as(app: &TestApp, cookie: &str, file_id: uuid::Uuid) -> String {
+    let response = send_as(app, cookie, &format!("/api/books/{file_id}/chapter-html/0")).await;
+    assert_eq!(response.status(), StatusCode::TEMPORARY_REDIRECT);
+    let location = response.headers().get("location").unwrap().to_str().unwrap();
+    location.trim_end_matches("ch1.xhtml").to_string()
 }
 
 async fn send_as(app: &TestApp, cookie: &str, uri: &str) -> Response {
@@ -106,7 +127,7 @@ async fn stall_many(router: &Router, uri: &str) -> Vec<Response> {
 }
 
 #[tokio::test]
-async fn stalled_documents_from_one_session_or_grant_leave_other_readers_served() {
+async fn stalled_documents_from_one_account_leave_other_accounts_served() {
     let app = reader_app(Duration::from_secs(60)).await;
     let file_id = upload_epub(&app, reader_book("first")).await;
     let other_file_id = upload_epub(&app, epub_with_extra(&[])).await;
@@ -118,9 +139,9 @@ async fn stalled_documents_from_one_session_or_grant_leave_other_readers_served(
     assert_eq!(session_held.len(), SHARE_DOCUMENTS);
     assert_eq!(send(&app.router, &chapter).await.status(), StatusCode::SERVICE_UNAVAILABLE);
     let grant_held = stall_many(&app.anonymous_router, &format!("{granted}c2.xhtml")).await;
-    assert_eq!(grant_held.len(), SHARE_DOCUMENTS);
+    assert!(grant_held.is_empty(), "a grant shares the quota of the account that minted it");
 
-    let other = second_session(&app).await;
+    let other = other_account(&app).await;
     let document_for_other = send_as(&app, &other, &document).await;
     assert_eq!(document_for_other.status(), StatusCode::OK);
     assert!(String::from_utf8(body_of(document_for_other).await).unwrap().contains("small"));
@@ -129,17 +150,17 @@ async fn stalled_documents_from_one_session_or_grant_leave_other_readers_served(
     let json: serde_json::Value = serde_json::from_slice(&body_of(chapter_for_other).await).unwrap();
     assert!(json["html_content"].as_str().unwrap().contains("small"));
 
-    let other_grant = granted_prefix(&app, other_file_id).await;
+    let other_grant = grant_prefix_as(&app, &other, other_file_id).await;
     let granted_for_other = send(&app.anonymous_router, &format!("{other_grant}ch1.xhtml")).await;
     assert_eq!(granted_for_other.status(), StatusCode::OK);
     assert!(String::from_utf8(body_of(granted_for_other).await).unwrap().contains("small"));
 
-    drop((session_held, grant_held));
+    drop(session_held);
     assert_eq!(send(&app.router, &chapter).await.status(), StatusCode::OK);
 }
 
 #[tokio::test]
-async fn stalled_resource_streams_from_one_session_or_grant_leave_other_readers_served() {
+async fn stalled_resource_streams_from_one_account_leave_other_accounts_served() {
     let app = reader_app(Duration::from_secs(60)).await;
     let file_id = upload_epub(&app, reader_book("first")).await;
     let other_file_id = upload_epub(&app, reader_book("second")).await;
@@ -149,13 +170,13 @@ async fn stalled_resource_streams_from_one_session_or_grant_leave_other_readers_
     let session_held = stall_many(&app.router, &picture).await;
     assert_eq!(session_held.len(), SHARE_STREAMS);
     let grant_held = stall_many(&app.anonymous_router, &format!("{granted}pic.png")).await;
-    assert_eq!(grant_held.len(), SHARE_STREAMS);
+    assert!(grant_held.is_empty(), "a grant shares the quota of the account that minted it");
 
-    let other = second_session(&app).await;
+    let other = other_account(&app).await;
     let picture_for_other = send_as(&app, &other, &picture).await;
     assert_eq!(picture_for_other.status(), StatusCode::OK);
     assert_eq!(body_of(picture_for_other).await, media());
-    let other_grant = granted_prefix(&app, other_file_id).await;
+    let other_grant = grant_prefix_as(&app, &other, other_file_id).await;
     let granted_for_other = send(&app.anonymous_router, &format!("{other_grant}pic.png")).await;
     assert_eq!(granted_for_other.status(), StatusCode::OK);
     assert_eq!(body_of(granted_for_other).await, media());
@@ -164,6 +185,58 @@ async fn stalled_resource_streams_from_one_session_or_grant_leave_other_readers_
         assert_eq!(body_of(held).await, media());
     }
     assert_eq!(send(&app.router, &picture).await.status(), StatusCode::OK);
+}
+
+async fn other_account_is_served(app: &TestApp, other: &str, file_id: uuid::Uuid, other_file_id: uuid::Uuid) {
+    let document = send_as(app, other, &format!("/api/books/{file_id}/content/OEBPS/c2.xhtml")).await;
+    assert_eq!(document.status(), StatusCode::OK);
+    assert!(String::from_utf8(body_of(document).await).unwrap().contains("small"));
+    let chapter = send_as(app, other, &format!("/api/books/{file_id}/chapter/0")).await;
+    assert_eq!(chapter.status(), StatusCode::OK);
+    let json: serde_json::Value = serde_json::from_slice(&body_of(chapter).await).unwrap();
+    assert!(json["html_content"].as_str().unwrap().contains("small"));
+    let other_grant = grant_prefix_as(app, other, other_file_id).await;
+    let granted = send(&app.anonymous_router, &format!("{other_grant}ch1.xhtml")).await;
+    assert_eq!(granted.status(), StatusCode::OK);
+    assert!(String::from_utf8(body_of(granted).await).unwrap().contains("small"));
+}
+
+#[tokio::test]
+async fn four_logins_or_four_grants_of_one_account_cannot_starve_another_account() {
+    let app = reader_app(Duration::from_secs(60)).await;
+    let file_id = upload_epub(&app, reader_book("first")).await;
+    let other_file_id = upload_epub(&app, epub_with_extra(&[])).await;
+    let document = format!("/api/books/{file_id}/content/OEBPS/c2.xhtml");
+    let other = other_account(&app).await;
+
+    let mut logins = vec![app.admin_session.clone().map(|token| session_cookie(&token)).unwrap()];
+    for _ in 1..ACCOUNT_KEYS {
+        logins.push(admin_login(&app).await);
+    }
+    let mut held_by_logins = Vec::new();
+    for login in &logins {
+        let attempts = join_all((0..SHARE_DOCUMENTS).map(|_| send_as(&app, login, &document))).await;
+        held_by_logins.extend(attempts.into_iter().filter(|r| r.status() == StatusCode::OK));
+    }
+    assert_eq!(held_by_logins.len(), SHARE_DOCUMENTS, "every login of one account shares one quota");
+    other_account_is_served(&app, &other, file_id, other_file_id).await;
+    drop(held_by_logins);
+
+    let mut grants = Vec::new();
+    for minted in 0..ACCOUNT_KEYS {
+        if minted > 0 {
+            tokio::time::sleep(Duration::from_millis(1100)).await;
+        }
+        grants.push(granted_prefix(&app, file_id).await);
+    }
+    grants.dedup();
+    assert_eq!(grants.len(), ACCOUNT_KEYS, "each grant was minted in a different second");
+    let mut held_by_grants = Vec::new();
+    for grant in &grants {
+        held_by_grants.extend(stall_many(&app.anonymous_router, &format!("{grant}c2.xhtml")).await);
+    }
+    assert_eq!(held_by_grants.len(), SHARE_DOCUMENTS, "every grant of one account shares one quota");
+    other_account_is_served(&app, &other, file_id, other_file_id).await;
 }
 
 #[tokio::test]
