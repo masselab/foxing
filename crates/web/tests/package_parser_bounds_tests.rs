@@ -2,9 +2,14 @@ mod support;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
+use axum::response::Response;
+use http_body_util::BodyExt;
+use std::future::Future;
 use std::time::{Duration, Instant};
-use support::hostile_packages::{attribute_entity_epub, namespace_epub, text_entity_epub};
-use support::TestApp;
+use support::calibre_library::{calibre_library_zip, calibre_upload_request, CalibreBook};
+use support::hostile_packages::{attribute_entity_epub, namespace_epub, parameter_entity_epub, text_entity_epub};
+use support::reader_fixtures::replace_stored_book;
+use support::{minimal_epub, upload_epub, TestApp};
 use tower::ServiceExt;
 
 const PEAK_GROWTH_CEILING_KIB: u64 = 32 * 1024;
@@ -33,6 +38,21 @@ fn upload_request(epub: &[u8]) -> Request<Body> {
         .unwrap()
 }
 
+async fn within_budget(name: &str, request: impl Future<Output = Response>) -> Response {
+    let before = peak_resident_kib();
+    let started = Instant::now();
+    let response = request.await;
+    let elapsed = started.elapsed();
+    let growth = peak_resident_kib() - before;
+    assert!(elapsed < REFUSAL_DEADLINE, "{name}: answered after {elapsed:?}");
+    assert!(growth < PEAK_GROWTH_CEILING_KIB, "{name}: peak resident memory grew by {} MiB", growth / 1024);
+    response
+}
+
+async fn body_text(response: Response) -> String {
+    String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap()
+}
+
 #[tokio::test]
 async fn hostile_package_files_are_refused_quickly_and_within_a_small_memory_budget() {
     let app = TestApp::builder().file_database().build().await;
@@ -41,20 +61,38 @@ async fn hostile_package_files_are_refused_quickly_and_within_a_small_memory_bud
         ("text entity", text_entity_epub(mebibyte, 64)),
         ("attribute entity", attribute_entity_epub(mebibyte, 64, 1)),
         ("namespaces", namespace_epub(1_000, 10_000)),
+        ("parameter entities, depth 8", parameter_entity_epub(8)),
+        ("parameter entities, depth 10", parameter_entity_epub(10)),
+        ("parameter entities, depth 11", parameter_entity_epub(11)),
     ];
     for (name, epub) in fixtures {
         assert!(epub.len() < 64 * 1024, "{name}: the fixture stays a small upload: {} bytes", epub.len());
         let request = upload_request(&epub);
         drop(epub);
 
-        let before = peak_resident_kib();
-        let started = Instant::now();
-        let response = app.router.clone().oneshot(request).await.unwrap();
-        let elapsed = started.elapsed();
-        let growth = peak_resident_kib() - before;
+        let response = within_budget(name, async { app.router.clone().oneshot(request).await.unwrap() }).await;
 
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{name}");
-        assert!(elapsed < REFUSAL_DEADLINE, "{name}: refused after {elapsed:?}");
-        assert!(growth < PEAK_GROWTH_CEILING_KIB, "{name}: peak resident memory grew by {} MiB", growth / 1024);
     }
+
+    let file_id = upload_epub(&app, minimal_epub("Stored Book", "Stored Author", "<html><body><p>x</p></body></html>")).await;
+    replace_stored_book(&app, file_id, &parameter_entity_epub(11)).await;
+    for route in ["chapter", "chapter-html"] {
+        let request = Request::builder().uri(format!("/api/books/{file_id}/{route}/0")).body(Body::empty()).unwrap();
+        let response = within_budget(route, async { app.router.clone().oneshot(request).await.unwrap() }).await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{route}");
+        assert!(body_text(response).await.contains("declares a DOCTYPE with an internal subset"), "{route}");
+    }
+
+    let library = calibre_library_zip(&[
+        CalibreBook { title: "Bomb Depth 8", authors: &["Library Author"], epub: parameter_entity_epub(8) },
+        CalibreBook { title: "Bomb Depth 11", authors: &["Library Author"], epub: parameter_entity_epub(11) },
+    ])
+    .await;
+    let response = within_budget("calibre import", async { app.router.clone().oneshot(calibre_upload_request(&library)).await.unwrap() }).await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let report: serde_json::Value = serde_json::from_str(&body_text(response).await).unwrap();
+    assert_eq!(report["books_imported"], 0, "{report}");
+    assert_eq!(report["books_skipped"], 2, "{report}");
+    assert!(report["errors"].to_string().contains("declares a DOCTYPE with an internal subset"), "{report}");
 }

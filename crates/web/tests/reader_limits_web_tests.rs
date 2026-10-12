@@ -12,7 +12,7 @@ use support::reader_fixtures::{
     granted_prefix, oversized_document, replace_stored_book, PACKAGE_CAP_EXCEEDED,
 };
 use support::hostile_packages::{
-    attribute_entity_epub, container_doctype_epub, external_doctype_epub, namespace_epub, text_entity_epub,
+    attribute_entity_epub, container_doctype_epub, external_doctype_epub, namespace_epub, text_entity_epub, utf16_package_epub,
 };
 use support::{upload_epub, TestApp};
 use tower::ServiceExt;
@@ -376,6 +376,17 @@ async fn packages_whose_doctype_has_only_an_external_id_upload_and_read() {
         let response = send(&app, &format!("/api/books/{file_id}/chapter/0")).await;
         assert_eq!(response.status(), StatusCode::OK, "{doctype}");
     }
+}
+
+#[tokio::test]
+async fn a_utf16_package_document_uploads_and_reads() {
+    let app = TestApp::builder().file_database().build().await;
+    let file_id = upload_epub(&app, utf16_package_epub("Utf16 \u{e9}dition")).await;
+
+    let listed = String::from_utf8(body_of(send(&app, "/api/books").await).await).unwrap();
+    assert!(listed.contains("Utf16 \u{e9}dition"), "{listed}");
+    let response = send(&app, &format!("/api/books/{file_id}/chapter/0")).await;
+    assert_eq!(response.status(), StatusCode::OK);
 }
 
 #[tokio::test]

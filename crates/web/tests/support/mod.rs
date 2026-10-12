@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+pub mod calibre_library;
 pub mod hostile_packages;
 pub mod reader_fixtures;
 
