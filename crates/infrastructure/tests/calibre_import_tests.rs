@@ -710,3 +710,36 @@ async fn epubs_with_unreadable_package_files_are_skipped_with_a_reason_and_leave
         vec!["Package Author/Readable Package/Readable Package.epub".to_string()]
     );
 }
+
+#[tokio::test]
+async fn an_epub_with_malformed_package_xml_is_skipped_with_an_xml_reason() {
+    let app_dir = tempdir().unwrap();
+    let app_pool = init_sqlite_pool(&format!("sqlite://{}?mode=rwc", app_dir.path().join("app.db").display()))
+        .await
+        .unwrap();
+    let storage_dir = tempdir().unwrap();
+    let calibre_dir = tempdir().unwrap();
+    let truncated_spine = String::from_utf8(package_document("Bad Spine", 0))
+        .unwrap()
+        .replace("</spine>", r#"<itemref idref="ch1" linear="no&"/></spine>"#);
+    let bad_spine = epub_entries(&[
+        ("mimetype", b"application/epub+zip"),
+        ("META-INF/container.xml", PACKAGE_CONTAINER.as_bytes()),
+        ("OEBPS/content.opf", truncated_spine.as_bytes()),
+        ("OEBPS/ch1.xhtml", b"<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>x</p></body></html>"),
+    ]);
+    calibre_library_of(calibre_dir.path(), &[("Bad Spine", bad_spine)]).await;
+
+    let report = importer_for(&app_pool, storage_dir.path())
+        .import_from_path(calibre_dir.path())
+        .await
+        .unwrap();
+
+    assert_eq!(report.books_imported, 0, "{report:?}");
+    assert_eq!(report.books_skipped, 1, "{report:?}");
+    assert!(
+        report.errors.iter().any(|reason| reason.contains("Bad Spine") && reason.contains("is not well-formed XML")),
+        "{report:?}"
+    );
+    assert!(files_under(&storage_dir.path().join("library")).is_empty());
+}
