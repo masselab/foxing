@@ -10,6 +10,12 @@ use zip::ZipArchive;
 const CONTAINER_PATH: &str = "META-INF/container.xml";
 const DUBLIN_CORE_NAMESPACE: &str = "http://purl.org/dc/elements/1.1/";
 const MAX_PACKAGE_ELEMENT_DEPTH: usize = 64;
+const MAX_NAMESPACES_IN_SCOPE: usize = 32;
+const MAX_ATTRIBUTES_PER_ELEMENT: usize = 256;
+const MAX_ATTRIBUTE_VALUE_BYTES: usize = 64 * 1024;
+const MAX_XML_NAME_BYTES: usize = 1024;
+const MAX_ENTITY_EXPANSION_CHARS: usize = 1024;
+const MAX_ENTITY_EXPANSION_DEPTH: u8 = 1;
 
 struct ManifestItem {
     path: String,
@@ -168,22 +174,42 @@ struct PackageEvent {
     event: XmlEvent,
 }
 
-fn package_events<R: Read>(document: R, document_name: &str) -> impl Iterator<Item = Result<PackageEvent, DomainError>> {
-    let document_name = document_name.to_string();
-    let mut open_elements = 0usize;
+fn package_parser_config() -> ParserConfig {
     ParserConfig::new()
         .add_entity("nbsp", "\u{a0}")
         .add_entity("copy", "\u{a9}")
         .add_entity("reg", "\u{ae}")
+        .max_entity_expansion_length(MAX_ENTITY_EXPANSION_CHARS)
+        .max_entity_expansion_depth(MAX_ENTITY_EXPANSION_DEPTH)
+        .max_name_length(MAX_XML_NAME_BYTES)
+        .max_attributes(MAX_ATTRIBUTES_PER_ELEMENT)
+        .max_attribute_length(MAX_ATTRIBUTE_VALUE_BYTES)
+        .max_data_length(MAX_PACKAGE_DOCUMENT_BYTES as usize)
+}
+
+fn package_events<R: Read>(document: R, document_name: &str) -> impl Iterator<Item = Result<PackageEvent, DomainError>> {
+    let document_name = document_name.to_string();
+    let mut open_elements = 0usize;
+    package_parser_config()
         .create_reader(document)
         .into_iter()
         .map(move |parsed| {
             let event = parsed.map_err(|error| {
                 DomainError::ExtractionError(format!(
-                    "The EPUB package file '{document_name}' is not well-formed XML: {error}"
+                    "The EPUB package file '{document_name}' is not well-formed XML or exceeds the package parser limits: {error}"
                 ))
             })?;
-            let depth = match event {
+            let depth = match &event {
+                XmlEvent::Doctype { .. } => {
+                    return Err(DomainError::ExtractionError(format!(
+                        "The EPUB package file '{document_name}' declares a DOCTYPE, which EPUB package files must not contain"
+                    )));
+                }
+                XmlEvent::StartElement { namespace, .. } if namespace.0.len() > MAX_NAMESPACES_IN_SCOPE => {
+                    return Err(DomainError::ExtractionError(format!(
+                        "The EPUB package file '{document_name}' has more than {MAX_NAMESPACES_IN_SCOPE} XML namespaces in scope"
+                    )));
+                }
                 XmlEvent::StartElement { .. } => {
                     open_elements += 1;
                     open_elements

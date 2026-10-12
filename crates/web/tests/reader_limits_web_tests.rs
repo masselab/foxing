@@ -11,6 +11,7 @@ use support::reader_fixtures::{
     epub_with_package_body, epub_with_spine_document,
     granted_prefix, oversized_document, replace_stored_book, PACKAGE_CAP_EXCEEDED,
 };
+use support::hostile_packages::{attribute_entity_epub, container_doctype_epub, namespace_epub, text_entity_epub};
 use support::{upload_epub, TestApp};
 use tower::ServiceExt;
 use web::reader_limits::{ReaderClient, ReaderQuotas};
@@ -335,6 +336,46 @@ async fn upload_refuses_a_package_with_malformed_xml_in_its_spine_with_422() {
     let app = TestApp::builder().file_database().build().await;
     let package_body = format!(r#"{PROBE_MANIFEST}<spine><itemref idref="ch1"/><itemref idref="ncx" linear="no&"/></spine>"#);
     assert_upload_refused(&app, &package_body, "'OEBPS/content.opf' is not well-formed XML").await;
+}
+
+async fn assert_epub_refused(app: &TestApp, epub: Vec<u8>, expected: &str) {
+    let response = upload_response(app, epub).await;
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{expected}");
+    let message = String::from_utf8(body_of(response).await).unwrap();
+    assert!(message.contains(expected), "{message}");
+    let listed = send(app, "/api/books").await;
+    assert_eq!(body_of(listed).await, b"[]");
+}
+
+#[tokio::test]
+async fn upload_refuses_package_files_that_declare_a_doctype_with_422() {
+    let app = TestApp::builder().file_database().build().await;
+    assert_epub_refused(&app, text_entity_epub(16 * 1024, 64), "'OEBPS/content.opf' declares a DOCTYPE").await;
+    assert_epub_refused(&app, attribute_entity_epub(16 * 1024, 64, 2), "'OEBPS/content.opf' declares a DOCTYPE").await;
+    assert_epub_refused(&app, container_doctype_epub(), "'META-INF/container.xml' declares a DOCTYPE").await;
+}
+
+#[tokio::test]
+async fn upload_refuses_a_package_with_more_than_32_namespaces_in_scope_with_422() {
+    let app = TestApp::builder().file_database().build().await;
+    assert_epub_refused(&app, namespace_epub(200, 2_000), "more than 32 XML namespaces in scope").await;
+
+    let within_limit = upload_response(&app, namespace_epub(20, 2_000)).await;
+    assert_eq!(within_limit.status(), StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn both_reader_routes_refuse_a_stored_book_whose_package_declares_a_doctype() {
+    let app = TestApp::builder().file_database().build().await;
+    let file_id = upload_epub(&app, epub_with_extra(&[])).await;
+    replace_stored_book(&app, file_id, &text_entity_epub(16 * 1024, 64)).await;
+
+    for route in ["chapter", "chapter-html"] {
+        let response = send(&app, &format!("/api/books/{file_id}/{route}/0")).await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{route}");
+        let message = String::from_utf8(body_of(response).await).unwrap();
+        assert!(message.contains("declares a DOCTYPE"), "{route}: {message}");
+    }
 }
 
 #[tokio::test]
