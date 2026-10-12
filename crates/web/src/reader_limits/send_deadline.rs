@@ -39,7 +39,7 @@ impl SendPace {
     pub const DEFAULT: Self = Self {
         idle_timeout: Duration::from_secs(30),
         grace: Duration::from_secs(30),
-        min_bytes_per_second: 64 * 1024,
+        min_bytes_per_second: 128 * 1024,
     };
 
     fn time_to_send(&self, bytes: u64) -> Duration {
