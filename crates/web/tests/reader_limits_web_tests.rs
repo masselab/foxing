@@ -6,40 +6,14 @@ use axum::response::Response;
 use bytes::Bytes;
 use domain::{DomainError, MAX_READER_DOCUMENT_BYTES};
 use http_body_util::BodyExt;
-use std::io::{Cursor, Read, Write};
 use std::time::Duration;
-use support::{minimal_epub, upload_epub, TestApp};
+use support::reader_fixtures::{epub_with_extra, granted_prefix, replace_stored_book};
+use support::{upload_epub, TestApp};
 use tower::ServiceExt;
 use web::routes::reader_content::{body_holding_permit, DocumentRenderGate};
-use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipArchive, ZipWriter};
+use zip::CompressionMethod;
 
-const CHAPTER: &str = r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Ch</title></head><body><p>small</p></body></html>"#;
 const IDLE_RESOURCE_REQUESTS: usize = 6;
-
-fn epub_with_extra(entries: &[(&str, CompressionMethod, &[u8])]) -> Vec<u8> {
-    let base = minimal_epub("Limits Probe", "Limit Author", CHAPTER);
-    let mut source = ZipArchive::new(Cursor::new(base)).unwrap();
-    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
-    for index in 0..source.len() {
-        let mut entry = source.by_index(index).unwrap();
-        let name = entry.name().to_string();
-        let method = entry.compression();
-        let mut content = Vec::new();
-        entry.read_to_end(&mut content).unwrap();
-        writer
-            .start_file(name, SimpleFileOptions::default().compression_method(method))
-            .unwrap();
-        writer.write_all(&content).unwrap();
-    }
-    for (name, method, content) in entries {
-        writer
-            .start_file(*name, SimpleFileOptions::default().compression_method(*method))
-            .unwrap();
-        writer.write_all(content).unwrap();
-    }
-    writer.finish().unwrap().into_inner()
-}
 
 async fn send(app: &TestApp, uri: &str) -> Response {
     app.router
@@ -51,13 +25,6 @@ async fn send(app: &TestApp, uri: &str) -> Response {
 
 async fn body_of(response: Response) -> Vec<u8> {
     response.into_body().collect().await.unwrap().to_bytes().to_vec()
-}
-
-async fn granted_prefix(app: &TestApp, file_id: uuid::Uuid) -> String {
-    let response = send(app, &format!("/api/books/{file_id}/chapter-html/0")).await;
-    assert_eq!(response.status(), StatusCode::TEMPORARY_REDIRECT);
-    let location = response.headers().get("location").unwrap().to_str().unwrap();
-    location.trim_end_matches("ch1.xhtml").to_string()
 }
 
 async fn upload_response(app: &TestApp, epub: Vec<u8>) -> Response {
@@ -78,12 +45,6 @@ async fn upload_response(app: &TestApp, epub: Vec<u8>) -> Response {
         )
         .await
         .unwrap()
-}
-
-async fn replace_stored_book(app: &TestApp, file_id: uuid::Uuid, epub: &[u8]) {
-    let stored = app.state.file_repo.get_by_id(file_id).await.unwrap().unwrap();
-    let local_path = app.state.file_storage.get_local_path(&stored.file_path).unwrap();
-    std::fs::write(local_path, epub).unwrap();
 }
 
 #[tokio::test]

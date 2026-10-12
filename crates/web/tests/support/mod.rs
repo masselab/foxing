@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod reader_fixtures;
+
 use application::PluginRegistry;
 use axum::body::Body;
 use axum::http::header::COOKIE;

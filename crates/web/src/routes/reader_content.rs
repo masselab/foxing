@@ -1,5 +1,5 @@
 use crate::extract::Checked;
-use crate::error::AppError;
+use crate::error::{AppError, ErrorResponse};
 use crate::routes::file_response::{content_range, parse_range, unsatisfiable_range, RangeRequest};
 use crate::security::percent_encode_path;
 use crate::state::AppState;
@@ -7,13 +7,17 @@ use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::header::{
     ACCEPT_RANGES, ACCESS_CONTROL_ALLOW_ORIGIN, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_RANGE,
-    CONTENT_SECURITY_POLICY, CONTENT_TYPE, RANGE, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS,
+    CONTENT_SECURITY_POLICY, CONTENT_TYPE, RANGE, REFERRER_POLICY, RETRY_AFTER, WWW_AUTHENTICATE,
+    X_CONTENT_TYPE_OPTIONS,
 };
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
+use axum::Json;
 use bytes::Bytes;
 use chrono::Utc;
-use domain::{ensure_reader_document_fits, DomainError, MessageSigner, StaticByteStream};
+use domain::{
+    ensure_reader_document_fits, DomainError, MessageSigner, StaticByteStream, MAX_READER_DOCUMENT_BYTES,
+};
 use futures_util::TryStreamExt;
 use regex::Regex;
 use serde::Deserialize;
@@ -263,6 +267,42 @@ pub fn isolation_headers(
         headers.insert(ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
     }
     Ok(headers)
+}
+
+fn reader_error_message(status: StatusCode) -> String {
+    match status {
+        StatusCode::BAD_REQUEST => "The reader request is malformed".to_string(),
+        StatusCode::UNAUTHORIZED => "Authentication required".to_string(),
+        StatusCode::FORBIDDEN => "This reader link is invalid, expired or not allowed".to_string(),
+        StatusCode::NOT_FOUND => "The requested book or resource does not exist".to_string(),
+        StatusCode::PAYLOAD_TOO_LARGE => format!(
+            "This document holds more than {} MiB of text, which is above what the reader opens",
+            MAX_READER_DOCUMENT_BYTES / (1024 * 1024)
+        ),
+        StatusCode::UNPROCESSABLE_ENTITY => "This resource cannot be read from the book".to_string(),
+        StatusCode::SERVICE_UNAVAILABLE => "The reader is busy, retry shortly".to_string(),
+        status if status.is_client_error() => "The reader request was refused".to_string(),
+        _ => "Internal server error".to_string(),
+    }
+}
+
+pub async fn harden_error_response(response: Response) -> Response {
+    let status = response.status();
+    if !(status.is_client_error() || status.is_server_error()) {
+        return response;
+    }
+    let kept: Vec<_> = [RETRY_AFTER, WWW_AUTHENTICATE, CONTENT_RANGE]
+        .into_iter()
+        .filter_map(|name| response.headers().get(&name).cloned().map(|value| (name, value)))
+        .collect();
+    let mut hardened = (status, Json(ErrorResponse::new(reader_error_message(status)))).into_response();
+    let headers = hardened.headers_mut();
+    headers.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static(CONTENT_POLICY));
+    headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.extend(kept);
+    hardened
 }
 
 struct ResourceRequest<'a> {
