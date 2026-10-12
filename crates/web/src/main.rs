@@ -8,6 +8,18 @@ use web::startup::{
     backfill_content_digests, bootstrap_admin, discover_plugins, encrypt_legacy_secrets, islands_bundle_present, settings_from_env,
 };
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn return_large_buffers_to_the_system_on_free() {
+    const LARGE_BUFFER_BYTES: libc::c_int = 128 * 1024;
+    let applied = unsafe { libc::mallopt(libc::M_MMAP_THRESHOLD, LARGE_BUFFER_BYTES) };
+    if applied != 1 {
+        tracing::warn!("Cannot fix the allocator mmap threshold; freed reader buffers may stay resident");
+    }
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+fn return_large_buffers_to_the_system_on_free() {}
+
 fn report_signal_listener_failure(signal_name: &str, error: &std::io::Error) {
     tracing::error!("Cannot listen for {signal_name}: {error}");
 }
@@ -53,6 +65,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .with(tracing_subscriber::fmt::layer())
         .init();
+    return_large_buffers_to_the_system_on_free();
 
     let settings = settings_from_env()?;
 

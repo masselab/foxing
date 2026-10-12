@@ -3481,6 +3481,7 @@ dependencies = [
  "infrastructure",
  "islands",
  "leptos",
+ "libc",
  "regex",
  "serde",
  "serde_json",
