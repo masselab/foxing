@@ -90,3 +90,13 @@ pub fn single_byte_package_epub(encoding: &str, title: &str) -> Vec<u8> {
         .collect();
     epub_with_extra(&[("OEBPS/content.opf", CompressionMethod::Deflated, &encoded)])
 }
+
+pub fn calibre_custom_column_epub(title: &str, note_paragraphs: usize) -> Vec<u8> {
+    let escaped_json = format!(
+        "{{&quot;#notes&quot;: {{&quot;#value#&quot;: &quot;{}&quot;, &quot;datatype&quot;: &quot;comments&quot;}}}}",
+        "&lt;p&gt;note text here&lt;/p&gt;".repeat(note_paragraphs)
+    );
+    let custom_column = format!(r#"<meta name="calibre:user_metadata:#notes" content="{escaped_json}"/>"#);
+    let opf = package_document("", "", title, "").replacen("</metadata>", &format!("{custom_column}</metadata>"), 1);
+    epub_with_package(&opf)
+}

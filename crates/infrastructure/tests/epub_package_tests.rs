@@ -236,14 +236,25 @@ async fn namespaces_in_scope_are_limited_to_32() {
 #[tokio::test]
 async fn oversized_attributes_and_attribute_counts_are_refused() {
     let metadata = "<dc:title>Attributes</dc:title><dc:creator>Someone</dc:creator>";
-    let long_value = package("2.0", metadata, "", &format!(r#"{SPINE}<x v="{}"/>"#, "v".repeat(128 * 1024)));
+    let long_value = package("2.0", metadata, "", &format!(r#"{SPINE}<x v="{}"/>"#, "v".repeat(64 * 1024 + 1)));
+    let long_escaped_value = package("2.0", metadata, "", &format!(r#"{SPINE}<x v="{}"/>"#, "&#65;".repeat(60 * 1024)));
     let many: String = (0..257).map(|index| format!(r#" a{index}="1""#)).collect();
     let many_attributes = package("2.0", metadata, "", &format!("{SPINE}<x{many}/>"));
 
-    for opf in [long_value, many_attributes] {
+    for opf in [long_value, long_escaped_value, many_attributes] {
         let message = extraction_message(extract(&opf, &[]).await);
         assert!(message.contains("exceeds the package parser limits"), "{message}");
     }
+}
+
+#[tokio::test]
+async fn attribute_values_are_measured_after_unescaping() {
+    let metadata = "<dc:title>Escaped Attribute</dc:title><dc:creator>Someone</dc:creator>";
+    let at_the_limit = package("2.0", metadata, "", &format!(r#"{SPINE}<x v="{}"/>"#, "&lt;".repeat(64 * 1024)));
+
+    let extracted = extract(&at_the_limit, &[]).await.unwrap();
+
+    assert_eq!(extracted.title, "Escaped Attribute");
 }
 
 fn parameter_entity_doctype(depth: usize) -> String {
