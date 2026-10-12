@@ -158,20 +158,77 @@ fn read_package_document<R: Read + Seek, T>(
         .take(MAX_PACKAGE_DOCUMENT_BYTES)
         .read_to_end(&mut bytes)
         .map_err(|e| DomainError::ExtractionError(format!("Cannot read EPUB package file '{entry_name}': {e}")))?;
-    let text = package_text(bytes).ok_or_else(|| {
-        DomainError::ExtractionError(format!(
-            "The EPUB package file '{entry_name}' is neither UTF-8 nor UTF-16 with a byte order mark"
-        ))
-    })?;
+    let text = package_text(bytes, &entry_name)?;
     Ok(parse(PackageReader::new(&text, &entry_name)))
 }
 
-fn package_text(bytes: Vec<u8>) -> Option<String> {
-    match bytes.as_slice() {
-        [0xEF, 0xBB, 0xBF, rest @ ..] => String::from_utf8(rest.to_vec()).ok(),
-        [0xFF, 0xFE, rest @ ..] => utf16_text(rest, u16::from_le_bytes),
-        [0xFE, 0xFF, rest @ ..] => utf16_text(rest, u16::from_be_bytes),
-        _ => String::from_utf8(bytes).ok(),
+const MAX_XML_DECLARATION_BYTES: usize = 256;
+
+#[derive(Clone, Copy)]
+enum DeclaredEncoding {
+    Utf8,
+    Windows1252,
+}
+
+impl DeclaredEncoding {
+    fn from_label(label: &str) -> Option<Self> {
+        let matches = |names: &[&str]| names.iter().any(|name| name.eq_ignore_ascii_case(label));
+        if matches(&["utf-8", "utf8", "us-ascii", "ascii"]) {
+            Some(Self::Utf8)
+        } else if matches(&["iso-8859-1", "latin1", "windows-1252"]) {
+            Some(Self::Windows1252)
+        } else {
+            None
+        }
+    }
+}
+
+fn declared_encoding_label(bytes: &[u8]) -> Option<&str> {
+    let declaration = bytes.strip_prefix(b"<?xml")?;
+    let window = &declaration[..declaration.len().min(MAX_XML_DECLARATION_BYTES)];
+    let end = window.windows(2).position(|pair| pair == b"?>")?;
+    let declaration = std::str::from_utf8(&window[..end]).ok()?;
+    let (_, after_name) = declaration.split_once("encoding")?;
+    let value = after_name.trim_start().strip_prefix('=')?.trim_start();
+    let quote = value.chars().next().filter(|quote| matches!(quote, '"' | '\''))?;
+    value[1..].split(quote).next()
+}
+
+const WINDOWS_1252_0X80_TO_0X9F: [char; 32] = [
+    '\u{20ac}', '\u{81}', '\u{201a}', '\u{192}', '\u{201e}', '\u{2026}', '\u{2020}', '\u{2021}',
+    '\u{2c6}', '\u{2030}', '\u{160}', '\u{2039}', '\u{152}', '\u{8d}', '\u{17d}', '\u{8f}',
+    '\u{90}', '\u{2018}', '\u{2019}', '\u{201c}', '\u{201d}', '\u{2022}', '\u{2013}', '\u{2014}',
+    '\u{2dc}', '\u{2122}', '\u{161}', '\u{203a}', '\u{153}', '\u{9d}', '\u{17e}', '\u{178}',
+];
+
+fn windows_1252_text(bytes: &[u8]) -> String {
+    bytes
+        .iter()
+        .map(|&byte| match byte {
+            0x80..=0x9F => WINDOWS_1252_0X80_TO_0X9F[usize::from(byte - 0x80)],
+            _ => char::from(byte),
+        })
+        .collect()
+}
+
+fn package_text(bytes: Vec<u8>, entry_name: &str) -> Result<String, DomainError> {
+    let undecodable = || {
+        DomainError::ExtractionError(format!(
+            "The EPUB package file '{entry_name}' is neither UTF-8 nor UTF-16 with a byte order mark"
+        ))
+    };
+    let declared = match bytes.as_slice() {
+        [0xEF, 0xBB, 0xBF, rest @ ..] => return String::from_utf8(rest.to_vec()).map_err(|_| undecodable()),
+        [0xFF, 0xFE, rest @ ..] => return utf16_text(rest, u16::from_le_bytes).ok_or_else(undecodable),
+        [0xFE, 0xFF, rest @ ..] => return utf16_text(rest, u16::from_be_bytes).ok_or_else(undecodable),
+        _ => declared_encoding_label(&bytes).map(|label| (label.to_string(), DeclaredEncoding::from_label(label))),
+    };
+    match declared {
+        None | Some((_, Some(DeclaredEncoding::Utf8))) => String::from_utf8(bytes).map_err(|_| undecodable()),
+        Some((_, Some(DeclaredEncoding::Windows1252))) => Ok(windows_1252_text(&bytes)),
+        Some((label, None)) => Err(DomainError::ExtractionError(format!(
+            "The EPUB package file '{entry_name}' declares the encoding '{label}', which is not supported: package files must be UTF-8, UTF-16 with a byte order mark, ISO-8859-1 or Windows-1252"
+        ))),
     }
 }
 
