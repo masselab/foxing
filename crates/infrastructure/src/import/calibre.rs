@@ -531,7 +531,11 @@ impl SqliteCalibreImporter {
                 continue;
             }
             if let Err(error) = validated_title(&trimmed_title) {
-                report.errors.push(format!("Book ID {calibre_id}: {error}"));
+                let reason = match error {
+                    DomainError::ValidationError(reason) => reason,
+                    other => other.to_string(),
+                };
+                report.errors.push(format!("Book ID {calibre_id}: {reason}"));
                 report.books_skipped += 1;
                 continue;
             }

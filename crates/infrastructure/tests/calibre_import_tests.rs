@@ -790,13 +790,14 @@ async fn books_with_text_above_the_length_limits_are_skipped_without_echoing_the
     assert_eq!(report.books_imported, 1, "{report:?}");
     assert_eq!(report.books_skipped, 3, "{report:?}");
     for expected in [
-        "Book ID 2: Validation error: Book title is longer than 512 characters",
+        "Book ID 2: Book title is longer than 512 characters",
         "Book description is longer than 65536 characters",
         "Author byline is longer than 1024 characters",
     ] {
         assert!(report.errors.iter().any(|reason| reason.contains(expected)), "{expected}: {report:?}");
     }
     assert!(report.errors.iter().all(|reason| !reason.contains(&long_title) && !reason.contains(&long_author)));
+    assert!(report.errors.iter().all(|reason| !reason.contains("Validation error")), "{report:?}");
     assert_eq!(
         files_under(&storage_dir.path().join("library")),
         vec!["Package Author/Within Limits/Within Limits.epub".to_string()]
