@@ -208,14 +208,18 @@ const WINDOWS_1252_0X80_TO_0X9F: [char; 32] = [
     '\u{2dc}', '\u{2122}', '\u{161}', '\u{203a}', '\u{153}', '\u{9d}', '\u{17e}', '\u{178}',
 ];
 
+fn windows_1252_char(byte: u8) -> char {
+    match byte {
+        0x80..=0x9F => WINDOWS_1252_0X80_TO_0X9F[usize::from(byte - 0x80)],
+        _ => char::from(byte),
+    }
+}
+
 fn windows_1252_text(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .map(|&byte| match byte {
-            0x80..=0x9F => WINDOWS_1252_0X80_TO_0X9F[usize::from(byte - 0x80)],
-            _ => char::from(byte),
-        })
-        .collect()
+    let decoded_bytes = bytes.iter().map(|&byte| windows_1252_char(byte).len_utf8()).sum();
+    let mut text = String::with_capacity(decoded_bytes);
+    text.extend(bytes.iter().map(|&byte| windows_1252_char(byte)));
+    text
 }
 
 fn package_text(bytes: Vec<u8>, entry_name: &str) -> Result<String, DomainError> {
