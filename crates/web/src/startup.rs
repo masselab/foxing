@@ -6,7 +6,7 @@ use application::{AdminBootstrapOutcome, BackfillContentDigestsUseCase, PluginRe
 use domain::DomainError;
 use infrastructure::crypto::{AppSecret, SecretCipher};
 use infrastructure::plugins::discover_external_plugins;
-use infrastructure::sqlite::SqliteSmtpConfigRepository;
+use infrastructure::sqlite::{stored_text_above_limits, SqliteSmtpConfigRepository};
 use sqlx::SqlitePool;
 use std::env;
 use std::path::PathBuf;
@@ -121,6 +121,24 @@ pub async fn encrypt_legacy_secrets(
         tracing::info!("Encrypted {migrated} legacy plaintext SMTP password(s) at rest.");
     }
     Ok(())
+}
+
+pub async fn warn_about_stored_text_above_limits(pool: &SqlitePool) {
+    match stored_text_above_limits(pool).await {
+        Ok(above_limits) => {
+            for above_limit in above_limits {
+                tracing::warn!(
+                    "{} stored {}(s) are longer than {} characters; they stay unchanged until edited ({} ids: {})",
+                    above_limit.ids.len(),
+                    above_limit.field,
+                    above_limit.max_chars,
+                    above_limit.table,
+                    above_limit.ids.join(", ")
+                );
+            }
+        }
+        Err(error) => tracing::error!("Cannot check stored text against the length limits: {error}"),
+    }
 }
 
 pub async fn backfill_content_digests(state: &AppState) {

@@ -398,3 +398,52 @@ async fn test_search_page_paginates_counts_and_escapes_wildcards() {
     assert!(PageRequest::new(0, 10).is_err());
     assert!(PageRequest::new(1, PageRequest::MAX_PER_PAGE + 1).is_err());
 }
+
+#[tokio::test]
+async fn stored_text_above_the_length_limits_is_listed_by_id_and_left_unchanged() {
+    let dir = tempdir().unwrap();
+    let pool = init_sqlite_pool(&format!("sqlite://{}?mode=rwc", dir.path().join("library.db").display()))
+        .await
+        .unwrap();
+    let rows = [
+        ("a-ok", "Short Author".to_string(), "b-ok", "\u{e9}".repeat(512), Some("d".repeat(65_536))),
+        ("a-long", "A".repeat(257), "b-long-title", "T".repeat(513), None),
+        ("a-ok2", "Other Author".to_string(), "b-long-desc", "Fine".to_string(), Some("d".repeat(65_537))),
+    ];
+    for (author_id, author_name, book_id, title, description) in &rows {
+        sqlx::query("INSERT INTO authors (id, name) VALUES (?, ?)")
+            .bind(author_id)
+            .bind(author_name)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO books (id, title, author_id, description, created_at) VALUES (?, ?, ?, ?, '2026-01-01T00:00:00Z')")
+            .bind(book_id)
+            .bind(title)
+            .bind(author_id)
+            .bind(description)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+
+    let above_limits = infrastructure::sqlite::stored_text_above_limits(&pool).await.unwrap();
+
+    let listed: Vec<(&str, &str, usize, Vec<String>)> = above_limits
+        .iter()
+        .map(|above| (above.field, above.table, above.max_chars, above.ids.clone()))
+        .collect();
+    assert_eq!(
+        listed,
+        vec![
+            ("book title", "books", 512, vec!["b-long-title".to_string()]),
+            ("book description", "books", 65_536, vec!["b-long-desc".to_string()]),
+            ("author name", "authors", 256, vec!["a-long".to_string()]),
+        ]
+    );
+    let title_chars: i64 = sqlx::query_scalar("SELECT length(title) FROM books WHERE id = 'b-long-title'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(title_chars, 513);
+}

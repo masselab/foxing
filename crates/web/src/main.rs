@@ -6,6 +6,7 @@ use web::bootstrap::build_app_state;
 use web::routes::app_router;
 use web::startup::{
     backfill_content_digests, bootstrap_admin, discover_plugins, encrypt_legacy_secrets, islands_bundle_present, settings_from_env,
+    warn_about_stored_text_above_limits,
 };
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
@@ -72,6 +73,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing::info!("Initializing SQLite database at '{}'...", settings.database_url);
     let pool = init_sqlite_pool(&settings.database_url).await?;
     encrypt_legacy_secrets(&pool, &settings.app).await?;
+    warn_about_stored_text_above_limits(&pool).await;
 
     if !islands_bundle_present(&settings.app) {
         tracing::warn!(
