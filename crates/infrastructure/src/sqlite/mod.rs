@@ -5,6 +5,7 @@ pub mod device_repo;
 pub mod plugin_config_repo;
 pub mod session_repo;
 pub mod smtp_repo;
+pub mod text_limits;
 pub mod unit_of_work;
 pub mod user_repo;
 
@@ -15,6 +16,7 @@ pub use device_repo::SqliteDeviceRepository;
 pub use plugin_config_repo::SqlitePluginConfigRepository;
 pub use session_repo::SqliteSessionRepository;
 pub use smtp_repo::SqliteSmtpConfigRepository;
+pub use text_limits::{stored_text_above_limits, StoredTextAboveLimit};
 pub use unit_of_work::SqliteLibraryUnitOfWork;
 pub use user_repo::SqliteUserRepository;
 
