@@ -17,7 +17,7 @@ use axum::Json;
 use bytes::Bytes;
 use chrono::Utc;
 use domain::{
-    ensure_reader_document_fits, DomainError, MessageSigner, StaticByteStream, MAX_READER_DOCUMENT_BYTES,
+    ensure_reader_document_fits, remove_xml_forbidden_characters, DomainError, MessageSigner, StaticByteStream, MAX_READER_DOCUMENT_BYTES,
 };
 use futures_util::TryStreamExt;
 use regex::Regex;
@@ -307,9 +307,11 @@ async fn collect_document(
         ensure_reader_document_fits(resource_path, (document.len() + chunk.len()) as u64)?;
         document.extend_from_slice(&chunk);
     }
-    String::from_utf8(document).map_err(|_| {
+    let mut text = String::from_utf8(document).map_err(|_| {
         DomainError::ExtractionError(format!("Resource '{resource_path}' is not valid UTF-8"))
-    })
+    })?;
+    remove_xml_forbidden_characters(&mut text);
+    Ok(text)
 }
 
 async fn isolated_resource(state: &AppState, request: ResourceRequest<'_>) -> Result<Response, AppError> {
