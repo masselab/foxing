@@ -38,3 +38,7 @@ pub fn container_doctype_epub() -> Vec<u8> {
     let container = r#"<?xml version="1.0"?><!DOCTYPE container [<!ENTITY p "OEBPS/content.opf">]><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="&p;" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
     epub_with_extra(&[("META-INF/container.xml", CompressionMethod::Deflated, container.as_bytes())])
 }
+
+pub fn external_doctype_epub(doctype: &str) -> Vec<u8> {
+    epub_with_package(&package_document(doctype, "", "External Doctype", ""))
+}

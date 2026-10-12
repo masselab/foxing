@@ -11,7 +11,9 @@ use support::reader_fixtures::{
     epub_with_package_body, epub_with_spine_document,
     granted_prefix, oversized_document, replace_stored_book, PACKAGE_CAP_EXCEEDED,
 };
-use support::hostile_packages::{attribute_entity_epub, container_doctype_epub, namespace_epub, text_entity_epub};
+use support::hostile_packages::{
+    attribute_entity_epub, container_doctype_epub, external_doctype_epub, namespace_epub, text_entity_epub,
+};
 use support::{upload_epub, TestApp};
 use tower::ServiceExt;
 use web::reader_limits::{ReaderClient, ReaderQuotas};
@@ -354,11 +356,26 @@ async fn assert_epub_refused(app: &TestApp, epub: Vec<u8>, expected: &str) {
 }
 
 #[tokio::test]
-async fn upload_refuses_package_files_that_declare_a_doctype_with_422() {
+async fn upload_refuses_package_files_whose_doctype_has_an_internal_subset_with_422() {
     let app = TestApp::builder().file_database().build().await;
-    assert_epub_refused(&app, text_entity_epub(16 * 1024, 64), "'OEBPS/content.opf' declares a DOCTYPE").await;
-    assert_epub_refused(&app, attribute_entity_epub(16 * 1024, 64, 2), "'OEBPS/content.opf' declares a DOCTYPE").await;
-    assert_epub_refused(&app, container_doctype_epub(), "'META-INF/container.xml' declares a DOCTYPE").await;
+    assert_epub_refused(&app, text_entity_epub(16 * 1024, 64), "'OEBPS/content.opf' declares a DOCTYPE with an internal subset").await;
+    assert_epub_refused(&app, attribute_entity_epub(16 * 1024, 64, 2), "'OEBPS/content.opf' declares a DOCTYPE with an internal subset").await;
+    assert_epub_refused(&app, container_doctype_epub(), "'META-INF/container.xml' declares a DOCTYPE with an internal subset").await;
+}
+
+#[tokio::test]
+async fn packages_whose_doctype_has_only_an_external_id_upload_and_read() {
+    let app = TestApp::builder().file_database().build().await;
+    let doctypes = [
+        r#"<!DOCTYPE package PUBLIC "+//ISBN 0-9673008-1-9//DTD OEB 1.2 Package//EN" "http://openebook.org/dtds/oeb-1.2/oebpkg12.dtd">"#,
+        r#"<!DOCTYPE package SYSTEM "http://127.0.0.1:9/never-fetched.dtd">"#,
+        r#"<!DOCTYPE package SYSTEM "/nonexistent/never-opened[1].dtd">"#,
+    ];
+    for doctype in doctypes {
+        let file_id = upload_epub(&app, external_doctype_epub(doctype)).await;
+        let response = send(&app, &format!("/api/books/{file_id}/chapter/0")).await;
+        assert_eq!(response.status(), StatusCode::OK, "{doctype}");
+    }
 }
 
 #[tokio::test]
@@ -371,7 +388,7 @@ async fn upload_refuses_a_package_with_more_than_32_namespaces_in_scope_with_422
 }
 
 #[tokio::test]
-async fn both_reader_routes_refuse_a_stored_book_whose_package_declares_a_doctype() {
+async fn both_reader_routes_refuse_a_stored_book_whose_doctype_has_an_internal_subset() {
     let app = TestApp::builder().file_database().build().await;
     let file_id = upload_epub(&app, epub_with_extra(&[])).await;
     replace_stored_book(&app, file_id, &text_entity_epub(16 * 1024, 64)).await;
@@ -380,7 +397,7 @@ async fn both_reader_routes_refuse_a_stored_book_whose_package_declares_a_doctyp
         let response = send(&app, &format!("/api/books/{file_id}/{route}/0")).await;
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{route}");
         let message = String::from_utf8(body_of(response).await).unwrap();
-        assert!(message.contains("declares a DOCTYPE"), "{route}: {message}");
+        assert!(message.contains("declares a DOCTYPE with an internal subset"), "{route}: {message}");
     }
 }
 

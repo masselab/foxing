@@ -187,14 +187,36 @@ async fn malformed_package_xml_is_refused_with_an_xml_error() {
     }
 }
 
+fn with_doctype(doctype: &str) -> String {
+    package("2.0", "<dc:title>Doctype Probe</dc:title><dc:creator>Someone</dc:creator>", "", SPINE)
+        .replacen("<package", &format!("{doctype}<package"), 1)
+}
+
 #[tokio::test]
-async fn package_documents_with_a_doctype_are_refused() {
-    let opf = package("2.0", "<dc:title>Entity &e;</dc:title><dc:creator>Someone</dc:creator>", "", SPINE)
-        .replacen("<package", r#"<!DOCTYPE package [<!ENTITY e "expanded">]><package"#, 1);
+async fn package_documents_whose_doctype_has_an_internal_subset_are_refused() {
+    let doctypes = [
+        r#"<!DOCTYPE package [<!ENTITY e "expanded">]>"#,
+        r#"<!DOCTYPE package PUBLIC "+//ISBN 0-9673008-1-9//DTD OEB 1.2 Package//EN" "oebpkg12.dtd" [<!ENTITY e "x">]>"#,
+        r#"<!DOCTYPE package SYSTEM "a]b.dtd" []>"#,
+    ];
+    for doctype in doctypes {
+        let message = extraction_message(extract(&with_doctype(doctype), &[]).await);
+        assert!(message.contains("'OEBPS/content.opf' declares a DOCTYPE with an internal subset"), "{message}");
+    }
+}
 
-    let message = extraction_message(extract(&opf, &[]).await);
-
-    assert!(message.contains("'OEBPS/content.opf' declares a DOCTYPE"), "{message}");
+#[tokio::test]
+async fn package_documents_whose_doctype_has_only_an_external_id_are_read() {
+    let doctypes = [
+        r#"<!DOCTYPE package PUBLIC "+//ISBN 0-9673008-1-9//DTD OEB 1.2 Package//EN" "http://openebook.org/dtds/oeb-1.2/oebpkg12.dtd">"#,
+        r#"<!DOCTYPE package SYSTEM "http://127.0.0.1:9/never-fetched.dtd">"#,
+        r#"<!DOCTYPE package SYSTEM '/nonexistent/never-opened[1].dtd'>"#,
+        "<!DOCTYPE package>",
+    ];
+    for doctype in doctypes {
+        let metadata = extract(&with_doctype(doctype), &[]).await.unwrap();
+        assert_eq!(metadata.title, "Doctype Probe", "{doctype}");
+    }
 }
 
 #[tokio::test]

@@ -173,6 +173,20 @@ fn package_parser_config() -> ParserConfig {
         .max_data_length(MAX_PACKAGE_DOCUMENT_BYTES as usize)
 }
 
+fn declares_internal_subset(doctype: &str) -> bool {
+    let mut open_quote = None;
+    for character in doctype.chars() {
+        match (open_quote, character) {
+            (Some(quote), _) if character == quote => open_quote = None,
+            (Some(_), _) => {}
+            (None, '"' | '\'') => open_quote = Some(character),
+            (None, '[') => return true,
+            (None, _) => {}
+        }
+    }
+    false
+}
+
 fn package_events<R: Read>(document: R, document_name: &str) -> impl Iterator<Item = Result<PackageEvent, DomainError>> {
     let document_name = document_name.to_string();
     let mut open_elements = 0usize;
@@ -186,9 +200,9 @@ fn package_events<R: Read>(document: R, document_name: &str) -> impl Iterator<It
                 ))
             })?;
             let depth = match &event {
-                XmlEvent::Doctype { .. } => {
+                XmlEvent::Doctype { syntax } if declares_internal_subset(syntax) => {
                     return Err(DomainError::ExtractionError(format!(
-                        "The EPUB package file '{document_name}' declares a DOCTYPE, which EPUB package files must not contain"
+                        "The EPUB package file '{document_name}' declares a DOCTYPE with an internal subset, which EPUB package files must not contain"
                     )));
                 }
                 XmlEvent::StartElement { namespace, .. } if namespace.0.len() > MAX_NAMESPACES_IN_SCOPE => {
