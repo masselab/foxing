@@ -6,7 +6,9 @@ use axum::response::Response;
 use domain::MAX_READER_DOCUMENT_BYTES;
 use http_body_util::BodyExt;
 use std::time::Duration;
-use support::reader_fixtures::{epub_with_extra, granted_prefix, replace_stored_book};
+use support::reader_fixtures::{
+    epub_with_extra, epub_with_spine_document, granted_prefix, oversized_document, replace_stored_book,
+};
 use support::{upload_epub, TestApp};
 use tower::ServiceExt;
 use web::reader_limits::{ReaderClient, ReaderQuotas};
@@ -69,6 +71,27 @@ async fn uploading_an_epub_with_a_document_above_the_reader_cap_is_refused_with_
     )
     .await;
     assert_eq!(accepted.status(), StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn upload_finds_reader_documents_by_media_type_and_spine_not_by_extension() {
+    let app = TestApp::builder().file_database().build().await;
+    let oversized = oversized_document();
+    for (href, media_type) in [("big.xml", "application/xhtml+xml"), ("big.dat", "application/octet-stream")] {
+        let response = upload_response(&app, epub_with_spine_document(href, media_type, &oversized)).await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{href}");
+        let message = String::from_utf8(body_of(response).await).unwrap();
+        assert!(message.contains(&format!("OEBPS/{href}")) && message.contains("16 MiB"), "{message}");
+    }
+    let listed = send(&app, "/api/books").await;
+    assert_eq!(body_of(listed).await, b"[]");
+
+    let media_outside_the_spine = upload_response(
+        &app,
+        epub_with_extra(&[("OEBPS/big.bin", CompressionMethod::Deflated, &oversized)]),
+    )
+    .await;
+    assert_eq!(media_outside_the_spine.status(), StatusCode::CREATED);
 }
 
 #[tokio::test]

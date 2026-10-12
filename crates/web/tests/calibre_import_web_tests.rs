@@ -6,7 +6,8 @@ use http_body_util::BodyExt;
 use serde_json::Value;
 use sqlx::sqlite::SqlitePoolOptions;
 use std::io::Write;
-use support::TestApp;
+use support::reader_fixtures::{epub_with_spine_document, oversized_document};
+use support::{minimal_epub, TestApp};
 use web::security::SecurityConfig;
 use tempfile::tempdir;
 use tower::ServiceExt;
@@ -423,4 +424,88 @@ async fn empty_import_forms_are_bad_requests_for_browsers() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
+
+async fn library_with_an_unreadable_and_a_readable_book(dir: &std::path::Path) {
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect(&format!("sqlite://{}?mode=rwc", dir.join("metadata.db").display()))
+        .await
+        .unwrap();
+    for statement in [
+        "CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT NOT NULL, path TEXT NOT NULL, has_cover BOOL DEFAULT 0)",
+        "CREATE TABLE authors (id INTEGER PRIMARY KEY, name TEXT NOT NULL)",
+        "CREATE TABLE books_authors_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, author INTEGER NOT NULL)",
+        "CREATE TABLE comments (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, text TEXT NOT NULL)",
+        "CREATE TABLE data (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, format TEXT NOT NULL, uncompressed_size INTEGER NOT NULL, name TEXT NOT NULL)",
+        "INSERT INTO authors (id, name) VALUES (1, 'Spine Author')",
+        "INSERT INTO books (id, title, path) VALUES (1, 'Oversized Spine', 'Spine Author/Oversized Spine (1)'), (2, 'Readable Book', 'Spine Author/Readable Book (2)')",
+        "INSERT INTO books_authors_link (book, author) VALUES (1, 1), (2, 1)",
+        "INSERT INTO data (book, format, uncompressed_size, name) VALUES (1, 'EPUB', 1, 'Oversized Spine'), (2, 'EPUB', 1, 'Readable Book')",
+    ] {
+        sqlx::query(statement).execute(&pool).await.unwrap();
+    }
+    pool.close().await;
+    let oversized_dir = dir.join("Spine Author/Oversized Spine (1)");
+    std::fs::create_dir_all(&oversized_dir).unwrap();
+    std::fs::write(
+        oversized_dir.join("Oversized Spine.epub"),
+        epub_with_spine_document("big.xml", "application/xhtml+xml", &oversized_document()),
+    )
+    .unwrap();
+    let readable_dir = dir.join("Spine Author/Readable Book (2)");
+    std::fs::create_dir_all(&readable_dir).unwrap();
+    std::fs::write(
+        readable_dir.join("Readable Book.epub"),
+        minimal_epub("Readable Book", "Spine Author", "<html><body><p>fine</p></body></html>"),
+    )
+    .unwrap();
+}
+
+fn stored_epubs(dir: &std::path::Path) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(current) = pending.pop() {
+        for entry in std::fs::read_dir(current).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path.extension().is_some_and(|extension| extension == "epub") {
+                found.push(path.file_name().unwrap().to_string_lossy().into_owned());
+            }
+        }
+    }
+    found
+}
+
+#[tokio::test]
+async fn calibre_import_skips_a_book_whose_spine_document_is_above_the_reader_cap() {
+    let calibre_tmp = tempdir().unwrap();
+    library_with_an_unreadable_and_a_readable_book(calibre_tmp.path()).await;
+    let app = TestApp::builder()
+        .file_database()
+        .security(SecurityConfig {
+            import_root: Some(calibre_tmp.path().to_path_buf()),
+            ..SecurityConfig::default()
+        })
+        .build()
+        .await;
+
+    let response = app
+        .router
+        .clone()
+        .oneshot(path_import_request(calibre_tmp.path().to_str().unwrap()))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let report: Value = serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(report["books_imported"], 1, "{report}");
+    assert_eq!(report["books_skipped"], 1, "{report}");
+    let reason = report["errors"][0].as_str().unwrap();
+    assert!(
+        reason.contains("Oversized Spine") && reason.contains("OEBPS/big.xml") && reason.contains("16 MiB"),
+        "{reason}"
+    );
+    assert!(!reason.contains(calibre_tmp.path().to_str().unwrap()), "{reason}");
+    assert_eq!(stored_epubs(&app.dir.path().join("library")), vec!["Readable Book.epub".to_string()]);
 }
