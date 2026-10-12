@@ -21,6 +21,7 @@ use axum::routing::{delete, get, patch, post};
 use axum::Router;
 
 const DEFAULT_BODY_LIMIT_BYTES: usize = 64 * 1024;
+const METADATA_EDIT_BODY_LIMIT_BYTES: usize = 512 * 1024;
 const UPLOAD_BODY_LIMIT_BYTES: usize = 1024 * 1024 * 1024;
 pub const PLUGIN_UPLOAD_BODY_LIMIT_BYTES: usize = 51 * 1024 * 1024;
 
@@ -63,7 +64,10 @@ pub fn app_router(state: AppState) -> Router {
         .route("/api/auth/me", get(auth::current_user))
         .route("/api/auth/register", post(auth::register))
         .route("/api/books", get(books::list_or_search_books))
-        .route("/api/books/:id", patch(books::update_book_metadata))
+        .route(
+            "/api/books/:id",
+            patch(books::update_book_metadata).layer(DefaultBodyLimit::max(METADATA_EDIT_BODY_LIMIT_BYTES)),
+        )
         .route(
             "/api/books/upload",
             post(books::upload_book).layer(DefaultBodyLimit::max(UPLOAD_BODY_LIMIT_BYTES)),
