@@ -43,6 +43,14 @@ pub fn ensure_reader_document_fits(document_name: &str, size_bytes: u64) -> Resu
     Ok(())
 }
 
+pub fn remove_xml_forbidden_characters(text: &mut String) {
+    text.retain(|character| !is_xml_forbidden_character(character));
+}
+
+fn is_xml_forbidden_character(character: char) -> bool {
+    matches!(character, '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}')
+}
+
 pub fn is_reader_document_name(entry_name: &str) -> bool {
     std::path::Path::new(entry_name)
         .extension()

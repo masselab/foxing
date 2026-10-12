@@ -2,7 +2,7 @@ use crate::archive::{open_bounded_file, open_verified_file, ArchiveLimits, Decom
 use async_trait::async_trait;
 use bytes::Bytes;
 use domain::{
-    ensure_reader_document_fits, BookContentReader, BookResource, ChapterLocation, DomainError, EpubChapter,
+    ensure_reader_document_fits, remove_xml_forbidden_characters, BookContentReader, BookResource, ChapterLocation, DomainError, EpubChapter,
     StaticByteStream, StoredFile, MAX_READER_DOCUMENT_BYTES,
 };
 use epub::doc::EpubDoc;
@@ -135,8 +135,10 @@ fn read_located_document(local_path: &Path, location: &ChapterLocation) -> Resul
         ..DOCUMENT_LIMITS
     };
     let bytes = DecompressionBudget::new(reserved).read_entry(&mut entry)?;
-    String::from_utf8(bytes)
-        .map_err(|_| DomainError::ExtractionError(format!("Chapter '{entry_name}' is not valid UTF-8")))
+    let mut text = String::from_utf8(bytes)
+        .map_err(|_| DomainError::ExtractionError(format!("Chapter '{entry_name}' is not valid UTF-8")))?;
+    remove_xml_forbidden_characters(&mut text);
+    Ok(text)
 }
 
 async fn run_blocking<T: Send + 'static>(

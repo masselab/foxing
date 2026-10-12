@@ -177,21 +177,42 @@ pub async fn stream_book_file(
     book_file_response(&state, file_id, Disposition::Inline, &headers).await
 }
 
+#[derive(Default)]
+struct ByteCounter(u64);
+
+impl std::io::Write for ByteCounter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0 += buf.len() as u64;
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn chapter_serialization_failed(page: usize, error: serde_json::Error) -> DomainError {
+    DomainError::Internal(format!("Cannot serialize chapter {page}: {error}"))
+}
+
 pub async fn read_book_chapter(
     State(state): State<AppState>,
     Extension(client): Extension<ReaderClient>,
     Checked(Path((file_id, page))): Checked<Path<(Uuid, usize)>>,
 ) -> Result<Response, AppError> {
+    let documents = &state.reader_gates.documents;
     let located = state.read_book_chapter_use_case.locate(file_id, page).await?;
-    let reservation = state
-        .reader_gates
-        .documents
-        .reserve(&client, located.declared_bytes())
-        .await?;
+    let mut reservation = documents.reserve(&client, located.declared_bytes()).await?;
     let chapter = state.read_book_chapter_use_case.read(located).await?;
-    let json = serde_json::to_vec(&chapter)
-        .map_err(|e| DomainError::Internal(format!("Cannot serialize chapter {page}: {e}")))?;
+    let mut counter = ByteCounter::default();
+    serde_json::to_writer(&mut counter, &chapter).map_err(|e| chapter_serialization_failed(page, e))?;
+    documents
+        .cover(&client, &mut reservation, chapter.html_content.len() as u64 + counter.0)
+        .await?;
+    let mut json = Vec::with_capacity(counter.0 as usize);
+    serde_json::to_writer(&mut json, &chapter).map_err(|e| chapter_serialization_failed(page, e))?;
     drop(chapter);
+    reservation.shrink_to(json.len() as u64);
     Ok((
         [(CONTENT_TYPE, "application/json")],
         deadline_body(

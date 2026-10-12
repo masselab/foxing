@@ -180,3 +180,38 @@ async fn chapters_reserve_their_render_budget_before_reading_and_redirects_never
     let chapter = send(&app, &format!("/api/books/{file_id}/chapter/0")).await;
     assert_eq!(chapter.status(), StatusCode::UNPROCESSABLE_ENTITY);
 }
+
+fn chapter_filled_with(filler: u8, filler_bytes: usize) -> Vec<u8> {
+    let mut chapter = br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>"#.to_vec();
+    chapter.resize(chapter.len() + filler_bytes, filler);
+    chapter.extend_from_slice(b"</p></body></html>");
+    chapter
+}
+
+#[tokio::test]
+async fn chapter_json_stays_within_the_render_reservation_whatever_the_chapter_holds() {
+    let app = TestApp::builder().file_database().build().await;
+    for filler in [0x01u8, b'"', b'\\'] {
+        let chapter = chapter_filled_with(filler, 15 * 1024 * 1024);
+        let file_id = upload_epub(
+            &app,
+            epub_with_extra(&[("OEBPS/ch1.xhtml", CompressionMethod::Deflated, &chapter)]),
+        )
+        .await;
+        let declared = chapter.len();
+        drop(chapter);
+
+        let response = send(&app, &format!("/api/books/{file_id}/chapter/0")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let json = body_of(response).await;
+        assert!(
+            json.len() <= 2 * declared + 1024,
+            "filler {filler:#x}: {} bytes of JSON for a {declared} byte chapter reserved at 3 copies",
+            json.len()
+        );
+        let parsed: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        let html = parsed["html_content"].as_str().unwrap();
+        assert!(html.chars().all(|c| c >= ' ' || matches!(c, '\t' | '\n' | '\r')));
+        assert!(html.ends_with("</p></body></html>"));
+    }
+}

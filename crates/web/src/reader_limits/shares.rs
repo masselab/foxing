@@ -42,8 +42,26 @@ fn closed(error: AcquireError) -> DomainError {
 }
 
 pub struct RenderReservation {
-    _client_share: OwnedSemaphorePermit,
-    _server_budget: OwnedSemaphorePermit,
+    client_share: OwnedSemaphorePermit,
+    server_budget: OwnedSemaphorePermit,
+}
+
+impl RenderReservation {
+    pub fn bytes(&self) -> u64 {
+        self.client_share.num_permits() as u64 * RENDER_UNIT_BYTES
+    }
+
+    pub fn shrink_to(&mut self, bytes: u64) {
+        let kept = bytes.div_ceil(RENDER_UNIT_BYTES).max(1) as usize;
+        let released = self.client_share.num_permits().saturating_sub(kept);
+        drop(self.client_share.split(released));
+        drop(self.server_budget.split(released));
+    }
+
+    fn merge(&mut self, extra: RenderReservation) {
+        self.client_share.merge(extra.client_share);
+        self.server_budget.merge(extra.server_budget);
+    }
 }
 
 #[derive(Clone)]
@@ -71,14 +89,38 @@ impl DocumentRenderGate {
             .saturating_mul(RENDER_COPIES)
             .div_ceil(RENDER_UNIT_BYTES)
             .clamp(1, u64::from(self.share_units)) as u32;
+        self.acquire(client, wanted).await
+    }
+
+    pub async fn cover(
+        &self,
+        client: &ReaderClient,
+        reservation: &mut RenderReservation,
+        bytes: u64,
+    ) -> Result<(), DomainError> {
+        let needed = bytes.div_ceil(RENDER_UNIT_BYTES);
+        if needed > u64::from(self.share_units) {
+            return Err(DomainError::TooLarge(format!(
+                "Rendering this document needs {bytes} bytes, above the {} bytes one reader may hold",
+                u64::from(self.share_units) * RENDER_UNIT_BYTES
+            )));
+        }
+        let held = reservation.client_share.num_permits() as u64;
+        if needed > held {
+            reservation.merge(self.acquire(client, (needed - held) as u32).await?);
+        }
+        Ok(())
+    }
+
+    async fn acquire(&self, client: &ReaderClient, units: u32) -> Result<RenderReservation, DomainError> {
         let client_share = self.client_shares.semaphore_for(client);
         let server_budget = self.server_budget.clone();
         tokio::time::timeout(self.queue_timeout, async move {
-            let client_share = client_share.acquire_many_owned(wanted).await.map_err(closed)?;
-            let server_budget = server_budget.acquire_many_owned(wanted).await.map_err(closed)?;
+            let client_share = client_share.acquire_many_owned(units).await.map_err(closed)?;
+            let server_budget = server_budget.acquire_many_owned(units).await.map_err(closed)?;
             Ok(RenderReservation {
-                _client_share: client_share,
-                _server_budget: server_budget,
+                client_share,
+                server_budget,
             })
         })
         .await
