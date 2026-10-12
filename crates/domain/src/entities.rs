@@ -13,7 +13,20 @@ fn reject_control_characters(field: &str, value: &str) -> Result<(), DomainError
     Ok(())
 }
 
-fn normalized_description(description: Option<String>) -> Result<Option<String>, DomainError> {
+pub const MAX_BOOK_TITLE_CHARS: usize = 512;
+pub const MAX_AUTHOR_NAME_CHARS: usize = 256;
+pub const MAX_BOOK_DESCRIPTION_CHARS: usize = 64 * 1024;
+
+fn reject_longer_than(field: &str, value: &str, max_chars: usize) -> Result<(), DomainError> {
+    if value.chars().nth(max_chars).is_some() {
+        return Err(DomainError::ValidationError(format!(
+            "{field} is longer than {max_chars} characters"
+        )));
+    }
+    Ok(())
+}
+
+pub fn normalized_description(description: Option<String>) -> Result<Option<String>, DomainError> {
     let description = description.map(|d| d.trim().to_string()).filter(|d| !d.is_empty());
     let has_forbidden_control = description.as_deref().is_some_and(|text| {
         text.chars()
@@ -25,10 +38,13 @@ fn normalized_description(description: Option<String>) -> Result<Option<String>,
                 .to_string(),
         ));
     }
+    if let Some(text) = description.as_deref() {
+        reject_longer_than("Book description", text, MAX_BOOK_DESCRIPTION_CHARS)?;
+    }
     Ok(description)
 }
 
-fn validated_title(title: &str) -> Result<String, DomainError> {
+pub fn validated_title(title: &str) -> Result<String, DomainError> {
     let trimmed_title = title.trim();
     if trimmed_title.is_empty() {
         return Err(DomainError::ValidationError(
@@ -36,7 +52,20 @@ fn validated_title(title: &str) -> Result<String, DomainError> {
         ));
     }
     reject_control_characters("Book title", trimmed_title)?;
+    reject_longer_than("Book title", trimmed_title, MAX_BOOK_TITLE_CHARS)?;
     Ok(trimmed_title.to_string())
+}
+
+pub fn validated_author_name(name: &str) -> Result<String, DomainError> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return Err(DomainError::ValidationError(
+            "Author name cannot be empty or whitespace".to_string(),
+        ));
+    }
+    reject_control_characters("Author name", trimmed)?;
+    reject_longer_than("Author name", trimmed, MAX_AUTHOR_NAME_CHARS)?;
+    Ok(trimmed.to_string())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,18 +76,9 @@ pub struct Author {
 
 impl Author {
     pub fn new(name: impl Into<String>) -> Result<Self, DomainError> {
-        let name = name.into();
-        let trimmed = name.trim();
-        if trimmed.is_empty() {
-            return Err(DomainError::ValidationError(
-                "Author name cannot be empty or whitespace".to_string(),
-            ));
-        }
-        reject_control_characters("Author name", trimmed)?;
-
         Ok(Self {
             id: Uuid::new_v4(),
-            name: trimmed.to_string(),
+            name: validated_author_name(&name.into())?,
         })
     }
 }

@@ -7,6 +7,7 @@ use domain::{
     AuthorRepository, BookFileRepository, BookFormat, BookRegistration, ByteStream,
     FileFingerprint, LibraryUnitOfWork, NewBookFile, BookRepository, CalibreImportReport,
     CalibreLibraryImporter, DomainError, FileStorage, MAX_COVER_BYTES, MAX_READER_DOCUMENT_BYTES,
+    validated_title,
 };
 use futures_util::{StreamExt, TryStreamExt};
 use sqlx::Row;
@@ -526,6 +527,11 @@ impl SqliteCalibreImporter {
             let trimmed_title = title.trim().to_string();
             if trimmed_title.is_empty() {
                 report.errors.push(format!("Book ID {calibre_id}: empty title"));
+                report.books_skipped += 1;
+                continue;
+            }
+            if let Err(error) = validated_title(&trimmed_title) {
+                report.errors.push(format!("Book ID {calibre_id}: {error}"));
                 report.books_skipped += 1;
                 continue;
             }
