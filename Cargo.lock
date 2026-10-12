@@ -1286,6 +1286,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "uuid",
+ "xml-rs",
  "zip 2.4.2",
 ]
 

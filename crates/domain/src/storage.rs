@@ -43,6 +43,18 @@ pub fn ensure_reader_document_fits(document_name: &str, size_bytes: u64) -> Resu
     Ok(())
 }
 
+pub const MAX_PACKAGE_DOCUMENT_BYTES: u64 = 4 * 1024 * 1024;
+
+pub fn ensure_package_document_fits(document_name: &str, size_bytes: u64) -> Result<(), DomainError> {
+    if size_bytes > MAX_PACKAGE_DOCUMENT_BYTES {
+        return Err(DomainError::ExtractionError(format!(
+            "The EPUB package file '{document_name}' holds {size_bytes} bytes; package files are limited to {} MiB",
+            MAX_PACKAGE_DOCUMENT_BYTES / (1024 * 1024)
+        )));
+    }
+    Ok(())
+}
+
 pub fn remove_xml_forbidden_characters(text: &mut String) {
     text.retain(|character| !is_xml_forbidden_character(character));
 }

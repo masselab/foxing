@@ -1,4 +1,5 @@
 pub mod archive;
+pub mod epub_package;
 pub mod extractors;
 pub mod plugins;
 pub mod sqlite;
