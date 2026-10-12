@@ -763,7 +763,7 @@ async fn books_with_text_above_the_length_limits_are_skipped_without_echoing_the
     )
     .await;
     let long_title = "T".repeat(513);
-    let long_author = "A".repeat(257);
+    let long_author = "A".repeat(1025);
     let calibre_pool = SqlitePoolOptions::new()
         .max_connections(1)
         .connect(&format!("sqlite://{}", calibre_dir.path().join("metadata.db").display()))
@@ -792,7 +792,7 @@ async fn books_with_text_above_the_length_limits_are_skipped_without_echoing_the
     for expected in [
         "Book ID 2: Validation error: Book title is longer than 512 characters",
         "Book description is longer than 65536 characters",
-        "Author name is longer than 256 characters",
+        "Author byline is longer than 1024 characters",
     ] {
         assert!(report.errors.iter().any(|reason| reason.contains(expected)), "{expected}: {report:?}");
     }

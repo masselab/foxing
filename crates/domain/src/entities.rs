@@ -14,7 +14,7 @@ fn reject_control_characters(field: &str, value: &str) -> Result<(), DomainError
 }
 
 pub const MAX_BOOK_TITLE_CHARS: usize = 512;
-pub const MAX_AUTHOR_NAME_CHARS: usize = 256;
+pub const MAX_AUTHOR_BYLINE_CHARS: usize = 1024;
 pub const MAX_BOOK_DESCRIPTION_CHARS: usize = 64 * 1024;
 
 fn reject_longer_than(field: &str, value: &str, max_chars: usize) -> Result<(), DomainError> {
@@ -64,7 +64,7 @@ pub fn validated_author_name(name: &str) -> Result<String, DomainError> {
         ));
     }
     reject_control_characters("Author name", trimmed)?;
-    reject_longer_than("Author name", trimmed, MAX_AUTHOR_NAME_CHARS)?;
+    reject_longer_than("Author byline", trimmed, MAX_AUTHOR_BYLINE_CHARS)?;
     Ok(trimmed.to_string())
 }
 

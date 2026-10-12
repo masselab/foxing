@@ -407,7 +407,7 @@ async fn stored_text_above_the_length_limits_is_listed_by_id_and_left_unchanged(
         .unwrap();
     let rows = [
         ("a-ok", "Short Author".to_string(), "b-ok", "\u{e9}".repeat(512), Some("d".repeat(65_536))),
-        ("a-long", "A".repeat(257), "b-long-title", "T".repeat(513), None),
+        ("a-long", "A".repeat(1025), "b-long-title", "T".repeat(513), None),
         ("a-ok2", "Other Author".to_string(), "b-long-desc", "Fine".to_string(), Some("d".repeat(65_537))),
     ];
     for (author_id, author_name, book_id, title, description) in &rows {
@@ -438,7 +438,7 @@ async fn stored_text_above_the_length_limits_is_listed_by_id_and_left_unchanged(
         vec![
             ("book title", "books", 512, vec!["b-long-title".to_string()]),
             ("book description", "books", 65_536, vec!["b-long-desc".to_string()]),
-            ("author name", "authors", 256, vec!["a-long".to_string()]),
+            ("author byline", "authors", 1024, vec!["a-long".to_string()]),
         ]
     );
     let title_chars: i64 = sqlx::query_scalar("SELECT length(title) FROM books WHERE id = 'b-long-title'")

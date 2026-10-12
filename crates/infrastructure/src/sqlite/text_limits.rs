@@ -1,5 +1,5 @@
 use super::repository_error;
-use domain::{DomainError, MAX_AUTHOR_NAME_CHARS, MAX_BOOK_DESCRIPTION_CHARS, MAX_BOOK_TITLE_CHARS};
+use domain::{DomainError, MAX_AUTHOR_BYLINE_CHARS, MAX_BOOK_DESCRIPTION_CHARS, MAX_BOOK_TITLE_CHARS};
 use sqlx::SqlitePool;
 
 pub struct StoredTextAboveLimit {
@@ -17,7 +17,7 @@ const STORED_TEXT_FIELDS: [(&str, &str, &str, usize); 3] = [
         "SELECT id FROM books WHERE length(description) > ? ORDER BY id",
         MAX_BOOK_DESCRIPTION_CHARS,
     ),
-    ("author name", "authors", "SELECT id FROM authors WHERE length(name) > ? ORDER BY id", MAX_AUTHOR_NAME_CHARS),
+    ("author byline", "authors", "SELECT id FROM authors WHERE length(name) > ? ORDER BY id", MAX_AUTHOR_BYLINE_CHARS),
 ];
 
 pub async fn stored_text_above_limits(pool: &SqlitePool) -> Result<Vec<StoredTextAboveLimit>, DomainError> {
