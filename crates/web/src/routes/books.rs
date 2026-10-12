@@ -2,11 +2,12 @@ use crate::extract::Checked;
 use crate::error::AppError;
 use crate::security::prefers_html;
 use crate::routes::file_response::{book_file_response, Disposition};
-use crate::routes::reader_content::body_holding_permit;
+use crate::reader_limits::{deadline_body, detached_chunks, ReaderClient};
 use crate::state::AppState;
 use infrastructure::text::html_to_plain_text;
 use axum::body::Body;
 use axum::extract::{Multipart, Path, Query, State};
+use axum::Extension;
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -178,12 +179,14 @@ pub async fn stream_book_file(
 
 pub async fn read_book_chapter(
     State(state): State<AppState>,
+    Extension(client): Extension<ReaderClient>,
     Checked(Path((file_id, page))): Checked<Path<(Uuid, usize)>>,
 ) -> Result<Response, AppError> {
     let located = state.read_book_chapter_use_case.locate(file_id, page).await?;
-    let render_permit = state
-        .document_render_gate
-        .reserve(located.declared_bytes())
+    let reservation = state
+        .reader_gates
+        .documents
+        .reserve(&client, located.declared_bytes())
         .await?;
     let chapter = state.read_book_chapter_use_case.read(located).await?;
     let json = serde_json::to_vec(&chapter)
@@ -191,7 +194,11 @@ pub async fn read_book_chapter(
     drop(chapter);
     Ok((
         [(CONTENT_TYPE, "application/json")],
-        body_holding_permit(bytes::Bytes::from(json), render_permit),
+        deadline_body(
+            detached_chunks(bytes::Bytes::from(json)),
+            reservation,
+            state.reader_gates.send_idle_timeout,
+        ),
     )
         .into_response())
 }

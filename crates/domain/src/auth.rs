@@ -42,6 +42,21 @@ impl SessionToken {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SessionId(String);
+
+impl SessionId {
+    pub fn from_token_digest(token_digest: impl Into<String>) -> Result<Self, DomainError> {
+        let token_digest = token_digest.into();
+        if token_digest.trim().is_empty() {
+            return Err(DomainError::ValidationError(
+                "Session token digest cannot be empty".to_string(),
+            ));
+        }
+        Ok(Self(token_digest))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Session {
     pub token_hash: String,

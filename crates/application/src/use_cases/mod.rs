@@ -39,7 +39,7 @@ pub use login_attempts::{LoginAttemptLimiter, LoginAttemptPolicy};
 pub use create_user::CreateUserUseCase;
 pub use manage_sessions::{
     AccountDirectoryUseCase, AdminBootstrapOutcome, BootstrapAdminUseCase, IssuedSession, LoginUseCase, LogoutUseCase,
-    ResolveSessionUseCase,
+    ResolveSessionUseCase, ResolvedSession,
 };
 pub use send_book_to_device::SendBookToDeviceUseCase;
 pub use manage_devices::{CreateDeviceUseCase, DeleteDeviceUseCase, ListDevicesUseCase};

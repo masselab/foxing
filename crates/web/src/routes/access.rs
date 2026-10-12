@@ -1,5 +1,6 @@
 use crate::assets::{APP_CSS_PATH, FAVICON_PATH, ISLANDS_ROUTE, THEME_INIT_PATH};
 use crate::error::AppError;
+use crate::reader_limits::ReaderClient;
 use crate::security::{
     basic_credentials_from, percent_encode_path, prefers_html, session_token_from, CurrentUser,
 };
@@ -130,8 +131,9 @@ pub async fn access_guard(
     } else {
         CredentialSources::SessionOrBasic
     };
-    let user = match resolve_user(&state, request.headers(), credentials).await {
-        Ok(user) => user,
+    let (user, reader_client) = match resolve_caller(&state, request.headers(), credentials).await {
+        Ok(Some((user, reader_client))) => (Some(user), reader_client),
+        Ok(None) => (None, ReaderClient::Anonymous),
         Err(DomainError::AuthenticationError(_)) => {
             return deny(&request, Denial::Unauthenticated);
         }
@@ -147,6 +149,7 @@ pub async fn access_guard(
     }
 
     request.extensions_mut().insert(CurrentUser(user));
+    request.extensions_mut().insert(reader_client);
     next.run(request).await
 }
 
@@ -172,25 +175,28 @@ enum CredentialSources {
     SessionOrBasic,
 }
 
-async fn resolve_user(
+async fn resolve_caller(
     state: &AppState,
     headers: &HeaderMap,
     sources: CredentialSources,
-) -> Result<Option<User>, DomainError> {
+) -> Result<Option<(User, ReaderClient)>, DomainError> {
     if let Some(token) = session_token_from(headers) {
-        if let Some(user) = state.resolve_session_use_case.execute(&token).await? {
-            return Ok(Some(user));
+        if let Some(resolved) = state.resolve_session_use_case.execute(&token).await? {
+            return Ok(Some((resolved.user, ReaderClient::Session(resolved.session_id))));
         }
     }
     if sources == CredentialSources::SessionOnly {
         return Ok(None);
     }
     match basic_credentials_from(headers) {
-        Some(credentials) => state
-            .authenticate_user_use_case
-            .execute(&credentials.username, &credentials.password)
-            .await
-            .map(Some),
+        Some(credentials) => {
+            let user = state
+                .authenticate_user_use_case
+                .execute(&credentials.username, &credentials.password)
+                .await?;
+            let reader_client = ReaderClient::Account(user.id);
+            Ok(Some((user, reader_client)))
+        }
         None => Ok(None),
     }
 }

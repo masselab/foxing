@@ -1,3 +1,4 @@
+use crate::reader_limits::{ReaderGates, ReaderQuotas};
 use crate::security::SecurityConfig;
 use crate::state::AppState;
 use application::{
@@ -51,6 +52,7 @@ pub struct AppConfig {
     pub delivery: DeliveryBackend,
     pub security: SecurityConfig,
     pub app_secret: AppSecret,
+    pub reader_quotas: ReaderQuotas,
 }
 
 pub fn build_app_state(
@@ -97,7 +99,7 @@ pub fn build_app_state(
         .with_plugins(plugin_registry.clone(), plugin_config_repo.clone()),
     );
 
-    let reader = Arc::new(EpubContentReader::new());
+    let reader = Arc::new(EpubContentReader::with_limits(config.reader_quotas.archive));
     let compressor = Arc::new(EpubCompressor::new());
     let password_hasher = Arc::new(Argon2PasswordHasher::new());
 
@@ -200,7 +202,7 @@ pub fn build_app_state(
         security: Arc::new(config.security.clone()),
         islands_dir: Arc::new(config.islands_dir.clone()),
         reader_grant_signer: Arc::new(HmacSigner::new(&config.app_secret, "reader-grant")),
-        document_render_gate: crate::routes::reader_content::DocumentRenderGate::new(),
+        reader_gates: ReaderGates::new(&config.reader_quotas),
         send_book_to_device_use_case: Arc::new(SendBookToDeviceUseCase::new(
             book_repo.clone(),
             file_repo.clone(),

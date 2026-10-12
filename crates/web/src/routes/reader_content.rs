@@ -1,10 +1,11 @@
 use crate::extract::Checked;
+use crate::reader_limits::{deadline_body, detached_chunks, ReaderClient};
 use crate::error::{AppError, ErrorResponse};
 use crate::routes::file_response::{content_range, parse_range, unsatisfiable_range, RangeRequest};
 use crate::security::percent_encode_path;
 use crate::state::AppState;
-use axum::body::Body;
 use axum::extract::{Path, Query, State};
+use axum::Extension;
 use axum::http::header::{
     ACCEPT_RANGES, ACCESS_CONTROL_ALLOW_ORIGIN, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_RANGE,
     CONTENT_SECURITY_POLICY, CONTENT_TYPE, RANGE, REFERRER_POLICY, RETRY_AFTER, WWW_AUTHENTICATE,
@@ -21,65 +22,10 @@ use domain::{
 use futures_util::TryStreamExt;
 use regex::Regex;
 use serde::Deserialize;
-use std::sync::{Arc, LazyLock};
-use std::time::Duration;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use std::sync::LazyLock;
 use uuid::Uuid;
 
 pub const READER_GRANT_TTL_SECONDS: i64 = 12 * 60 * 60;
-const DOCUMENT_RENDER_BUDGET_BYTES: u64 = 192 * 1024 * 1024;
-const DOCUMENT_RENDER_UNIT_BYTES: u64 = 1024 * 1024;
-const DOCUMENT_RENDER_COPIES: u64 = 3;
-const DOCUMENT_RENDER_QUEUE_TIMEOUT: Duration = Duration::from_secs(5);
-
-#[derive(Clone)]
-pub struct DocumentRenderGate {
-    units: Arc<Semaphore>,
-    total_units: u32,
-    queue_timeout: Duration,
-}
-
-impl DocumentRenderGate {
-    pub fn new() -> Self {
-        Self::with_budget(DOCUMENT_RENDER_BUDGET_BYTES, DOCUMENT_RENDER_QUEUE_TIMEOUT)
-    }
-
-    pub fn with_budget(budget_bytes: u64, queue_timeout: Duration) -> Self {
-        let total_units = u32::try_from((budget_bytes / DOCUMENT_RENDER_UNIT_BYTES).max(1)).unwrap_or(u32::MAX);
-        Self {
-            units: Arc::new(Semaphore::new(total_units as usize)),
-            total_units,
-            queue_timeout,
-        }
-    }
-
-    pub async fn reserve(&self, document_bytes: u64) -> Result<OwnedSemaphorePermit, DomainError> {
-        let wanted = document_bytes
-            .saturating_mul(DOCUMENT_RENDER_COPIES)
-            .div_ceil(DOCUMENT_RENDER_UNIT_BYTES)
-            .clamp(1, u64::from(self.total_units)) as u32;
-        let busy = DomainError::ServiceBusy {
-            retry_after_seconds: self.queue_timeout.as_secs().max(1),
-        };
-        tokio::time::timeout(self.queue_timeout, self.units.clone().acquire_many_owned(wanted))
-            .await
-            .map_err(|_| busy)?
-            .map_err(|e| DomainError::Internal(format!("Document render permits are closed: {e}")))
-    }
-}
-
-pub fn body_holding_permit(content: Bytes, permit: OwnedSemaphorePermit) -> Body {
-    let frames = futures_util::stream::unfold((Some(content), permit), |(content, permit)| async move {
-        content.map(|bytes| (Ok::<Bytes, std::convert::Infallible>(bytes), (None, permit)))
-    });
-    Body::from_stream(frames)
-}
-
-impl Default for DocumentRenderGate {
-    fn default() -> Self {
-        Self::new()
-    }
-}
 
 const CONTENT_POLICY: &str = "sandbox; default-src 'none'; img-src 'self' data:; \
 style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self'; \
@@ -177,7 +123,13 @@ pub fn issue_grant(signer: &dyn MessageSigner, file_id: Uuid, now_unix: i64) -> 
     format!("{payload}.{}", signer.sign(&payload))
 }
 
-pub fn verify_grant(signer: &dyn MessageSigner, grant: &str, now_unix: i64) -> Result<Uuid, DomainError> {
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ReaderGrant {
+    pub file_id: Uuid,
+    pub expires_at: i64,
+}
+
+pub fn verify_grant(signer: &dyn MessageSigner, grant: &str, now_unix: i64) -> Result<ReaderGrant, DomainError> {
     let rejected =
         || DomainError::AuthorizationError("Invalid or expired reader grant".to_string());
     let (payload, signature) = grant.rsplit_once('.').ok_or_else(rejected)?;
@@ -189,7 +141,10 @@ pub fn verify_grant(signer: &dyn MessageSigner, grant: &str, now_unix: i64) -> R
     if expires_at <= now_unix {
         return Err(rejected());
     }
-    Uuid::parse_str(file_id).map_err(|_| rejected())
+    Ok(ReaderGrant {
+        file_id: Uuid::parse_str(file_id).map_err(|_| rejected())?,
+        expires_at,
+    })
 }
 
 static SCRIPT_BLOCK: LazyLock<Regex> = LazyLock::new(|| {
@@ -306,6 +261,7 @@ pub async fn harden_error_response(response: Response) -> Response {
 }
 
 struct ResourceRequest<'a> {
+    client: &'a ReaderClient,
     file_id: Uuid,
     resource_path: &'a str,
     prefs: ReaderPrefs,
@@ -341,37 +297,36 @@ async fn isolated_resource(state: &AppState, request: ResourceRequest<'_>) -> Re
     let total = resource.content.size_bytes();
     if is_html_mime(&resource.mime) {
         ensure_reader_document_fits(request.resource_path, total)?;
-        let render_permit = state.document_render_gate.reserve(total).await?;
+        let reservation = state.reader_gates.documents.reserve(request.client, total).await?;
         let stream = resource.content.into_stream(0, total).await?;
         let text = collect_document(stream, total, request.resource_path).await?;
         let body = Bytes::from(render_isolated_chapter(&text, request.prefs));
         drop(text);
         headers.insert(CONTENT_LENGTH, HeaderValue::from(body.len()));
-        return Ok((headers, body_holding_permit(body, render_permit)).into_response());
+        let body = deadline_body(detached_chunks(body), reservation, state.reader_gates.send_idle_timeout);
+        return Ok((headers, body).into_response());
     }
     headers.insert(ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     let range_header = request
         .request_headers
         .get(RANGE)
         .and_then(|value| value.to_str().ok());
-    match parse_range(range_header, total) {
-        RangeRequest::Full => {
-            let stream = resource.content.into_stream(0, total).await?;
-            headers.insert(CONTENT_LENGTH, HeaderValue::from(total));
-            Ok((headers, Body::from_stream(stream)).into_response())
-        }
+    let (status, start, length) = match parse_range(range_header, total) {
+        RangeRequest::Full => (StatusCode::OK, 0, total),
         RangeRequest::Partial {
             start,
             end_inclusive,
         } => {
-            let length = end_inclusive - start + 1;
-            let stream = resource.content.into_stream(start, length).await?;
-            headers.insert(CONTENT_LENGTH, HeaderValue::from(length));
             headers.insert(CONTENT_RANGE, content_range(start, end_inclusive, total)?);
-            Ok((StatusCode::PARTIAL_CONTENT, headers, Body::from_stream(stream)).into_response())
+            (StatusCode::PARTIAL_CONTENT, start, end_inclusive - start + 1)
         }
-        RangeRequest::Unsatisfiable => unsatisfiable_range(total),
-    }
+        RangeRequest::Unsatisfiable => return unsatisfiable_range(total),
+    };
+    let share = state.reader_gates.streams.admit(request.client).await?;
+    let stream = resource.content.into_stream(start, length).await?;
+    headers.insert(CONTENT_LENGTH, HeaderValue::from(length));
+    let body = deadline_body(stream, share, state.reader_gates.send_idle_timeout);
+    Ok((status, headers, body).into_response())
 }
 
 #[derive(Deserialize, Default)]
@@ -416,11 +371,14 @@ pub async fn serve_granted_content(
     Checked(Path((grant, prefs, resource_path))): Checked<Path<(String, String, String)>>,
     request_headers: HeaderMap,
 ) -> Result<Response, AppError> {
-    let file_id = verify_grant(state.reader_grant_signer.as_ref(), &grant, Utc::now().timestamp())?;
+    let grant = verify_grant(state.reader_grant_signer.as_ref(), &grant, Utc::now().timestamp())?;
     let prefs = ReaderPrefs::parse_segment(&prefs)?;
+    let file_id = grant.file_id;
+    let client = ReaderClient::Grant(grant);
     isolated_resource(
         &state,
         ResourceRequest {
+            client: &client,
             file_id,
             resource_path: &resource_path,
             prefs,
@@ -433,12 +391,14 @@ pub async fn serve_granted_content(
 
 pub async fn serve_authenticated_content(
     State(state): State<AppState>,
+    Extension(client): Extension<ReaderClient>,
     Checked(Path((file_id, resource_path))): Checked<Path<(Uuid, String)>>,
     request_headers: HeaderMap,
 ) -> Result<Response, AppError> {
     isolated_resource(
         &state,
         ResourceRequest {
+            client: &client,
             file_id,
             resource_path: &resource_path,
             prefs: ReaderPrefs::default(),

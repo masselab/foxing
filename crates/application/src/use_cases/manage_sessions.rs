@@ -1,7 +1,7 @@
 use crate::use_cases::{AuthenticateUserUseCase, CreateUserUseCase};
 use chrono::{DateTime, Duration, Utc};
 use domain::{
-    DomainError, Session, SessionRepository, SessionToken, SessionTokenService, User,
+    DomainError, Session, SessionId, SessionRepository, SessionToken, SessionTokenService, User,
     UserRepository,
 };
 use std::sync::Arc;
@@ -52,6 +52,11 @@ impl LoginUseCase {
     }
 }
 
+pub struct ResolvedSession {
+    pub user: User,
+    pub session_id: SessionId,
+}
+
 pub struct ResolveSessionUseCase {
     sessions: Arc<dyn SessionRepository>,
     tokens: Arc<dyn SessionTokenService>,
@@ -62,13 +67,18 @@ impl ResolveSessionUseCase {
         Self { sessions, tokens }
     }
 
-    pub async fn execute(&self, raw_token: &str) -> Result<Option<User>, DomainError> {
+    pub async fn execute(&self, raw_token: &str) -> Result<Option<ResolvedSession>, DomainError> {
         let Ok(token) = SessionToken::new(raw_token) else {
             return Ok(None);
         };
-        self.sessions
-            .find_active_user(&self.tokens.digest(&token), Utc::now())
-            .await
+        let digest = self.tokens.digest(&token);
+        let Some(user) = self.sessions.find_active_user(&digest, Utc::now()).await? else {
+            return Ok(None);
+        };
+        Ok(Some(ResolvedSession {
+            user,
+            session_id: SessionId::from_token_digest(digest)?,
+        }))
     }
 }
 

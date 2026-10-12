@@ -3,14 +3,13 @@ mod support;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use axum::response::Response;
-use bytes::Bytes;
-use domain::{DomainError, MAX_READER_DOCUMENT_BYTES};
+use domain::MAX_READER_DOCUMENT_BYTES;
 use http_body_util::BodyExt;
 use std::time::Duration;
 use support::reader_fixtures::{epub_with_extra, granted_prefix, replace_stored_book};
 use support::{upload_epub, TestApp};
 use tower::ServiceExt;
-use web::routes::reader_content::{body_holding_permit, DocumentRenderGate};
+use web::reader_limits::{ReaderClient, ReaderQuotas};
 use zip::CompressionMethod;
 
 const IDLE_RESOURCE_REQUESTS: usize = 6;
@@ -146,29 +145,18 @@ fn idle_resource_responses_leave_downloads_responsive() {
 }
 
 #[tokio::test]
-async fn document_render_budget_is_held_until_the_response_body_is_gone() {
-    let gate = DocumentRenderGate::with_budget(4 * 1024 * 1024, Duration::from_millis(100));
-
-    let large = gate.reserve(1024 * 1024).await.unwrap();
-    let small = gate.reserve(10).await.unwrap();
-    assert!(matches!(gate.reserve(10).await, Err(DomainError::ServiceBusy { retry_after_seconds: 1 })));
-
-    drop(small);
-    let body = body_holding_permit(Bytes::from_static(b"<html></html>"), gate.reserve(10).await.unwrap());
-    assert!(gate.reserve(10).await.is_err(), "an unsent body must keep its share of the budget");
-    assert_eq!(body.collect().await.unwrap().to_bytes(), Bytes::from_static(b"<html></html>"));
-    let after_send = gate.reserve(10).await.unwrap();
-
-    drop((large, after_send));
-    let everything = gate.reserve(u64::MAX).await.unwrap();
-    assert!(gate.reserve(1).await.is_err());
-    drop(everything);
-    assert!(gate.reserve(3 * 1024 * 1024).await.is_ok());
-}
-
-#[tokio::test]
 async fn chapters_reserve_their_render_budget_before_reading_and_redirects_never_read() {
-    let app = TestApp::builder().file_database().build().await;
+    let app = TestApp::builder()
+        .file_database()
+        .reader_quotas(ReaderQuotas {
+            archive: infrastructure::reader::ReaderLimits {
+                queue_timeout: Duration::from_millis(200),
+                ..ReaderQuotas::DEFAULT.archive
+            },
+            ..ReaderQuotas::DEFAULT
+        })
+        .build()
+        .await;
     let file_id = upload_epub(&app, epub_with_extra(&[])).await;
     replace_stored_book(
         &app,
@@ -180,7 +168,11 @@ async fn chapters_reserve_their_render_budget_before_reading_and_redirects_never
     let redirect = send(&app, &format!("/api/books/{file_id}/chapter-html/0")).await;
     assert_eq!(redirect.status(), StatusCode::TEMPORARY_REDIRECT);
 
-    let whole_budget = app.state.document_render_gate.reserve(u64::MAX).await.unwrap();
+    let mut whole_budget = Vec::new();
+    for owner in 0..4u128 {
+        let client = ReaderClient::Account(uuid::Uuid::from_u128(owner));
+        whole_budget.push(app.state.reader_gates.documents.reserve(&client, u64::MAX).await.unwrap());
+    }
     let chapter = send(&app, &format!("/api/books/{file_id}/chapter/0")).await;
     assert_eq!(chapter.status(), StatusCode::SERVICE_UNAVAILABLE);
 
