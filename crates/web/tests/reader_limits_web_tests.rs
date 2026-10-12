@@ -12,7 +12,7 @@ use support::reader_fixtures::{
     granted_prefix, oversized_document, replace_stored_book, PACKAGE_CAP_EXCEEDED, SMALL_CHAPTER,
 };
 use support::hostile_packages::{
-    attribute_entity_epub, container_doctype_epub, external_doctype_epub, namespace_epub, parameter_entity_epub, text_entity_epub, utf16_package_epub,
+    attribute_entity_epub, container_doctype_epub, described_epub, external_doctype_epub, namespace_epub, parameter_entity_epub, text_entity_epub, utf16_package_epub,
 };
 use support::{upload_epub, TestApp};
 use tower::ServiceExt;
@@ -376,6 +376,21 @@ async fn packages_whose_doctype_has_only_an_external_id_upload_and_read() {
         let response = send(&app, &format!("/api/books/{file_id}/chapter/0")).await;
         assert_eq!(response.status(), StatusCode::OK, "{doctype}");
     }
+}
+
+#[tokio::test]
+async fn html_character_entities_in_a_package_upload_and_read_with_their_characters() {
+    let app = TestApp::builder().file_database().build().await;
+    let file_id = upload_epub(&app, described_epub("Caf&eacute;&nbsp;&copy;&mdash;Tales", "Une &laquo;histoire&raquo;&hellip; &copy; 2024&nbsp;&mdash; fin")).await;
+
+    let listed: serde_json::Value = serde_json::from_slice(&body_of(send(&app, "/api/books").await).await).unwrap();
+    assert_eq!(listed[0]["title"], "Caf\u{e9}\u{a0}\u{a9}\u{2014}Tales");
+    assert_eq!(listed[0]["description"], "Une \u{ab}histoire\u{bb}\u{2026} \u{a9} 2024 \u{2014} fin");
+    let response = send(&app, &format!("/api/books/{file_id}/chapter/0")).await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let empty_library = TestApp::builder().file_database().build().await;
+    assert_epub_refused(&empty_library, described_epub("Unknown", "A &hearts; B"), "is not well-formed XML").await;
 }
 
 #[tokio::test]

@@ -185,6 +185,42 @@ fn utf16_text(bytes: &[u8], code_unit: fn([u8; 2]) -> u16) -> Option<String> {
         .ok()
 }
 
+const HTML_CHARACTER_ENTITIES: [(&str, &str); 24] = [
+    ("nbsp", "\u{a0}"),
+    ("copy", "\u{a9}"),
+    ("reg", "\u{ae}"),
+    ("trade", "\u{2122}"),
+    ("mdash", "\u{2014}"),
+    ("ndash", "\u{2013}"),
+    ("hellip", "\u{2026}"),
+    ("laquo", "\u{ab}"),
+    ("raquo", "\u{bb}"),
+    ("lsquo", "\u{2018}"),
+    ("rsquo", "\u{2019}"),
+    ("ldquo", "\u{201c}"),
+    ("rdquo", "\u{201d}"),
+    ("bull", "\u{2022}"),
+    ("middot", "\u{b7}"),
+    ("deg", "\u{b0}"),
+    ("eacute", "\u{e9}"),
+    ("egrave", "\u{e8}"),
+    ("agrave", "\u{e0}"),
+    ("ccedil", "\u{e7}"),
+    ("uuml", "\u{fc}"),
+    ("ouml", "\u{f6}"),
+    ("auml", "\u{e4}"),
+    ("szlig", "\u{df}"),
+];
+
+fn named_entity(name: &str) -> Option<&'static str> {
+    resolve_xml_entity(name).or_else(|| {
+        HTML_CHARACTER_ENTITIES
+            .iter()
+            .find(|(entity, _)| *entity == name)
+            .map(|(_, character)| *character)
+    })
+}
+
 fn declares_internal_subset(doctype: &str) -> bool {
     let mut open_quote = None;
     for character in doctype.chars() {
@@ -338,12 +374,12 @@ impl<'a> PackageReader<'a> {
     fn referenced_text(&self, reference: &BytesRef<'_>) -> Result<String, DomainError> {
         let text = match reference.resolve_char_ref() {
             Ok(Some(character)) => Some(character.to_string()),
-            Ok(None) => resolve_xml_entity(reference).map(str::to_string),
+            Ok(None) => named_entity(reference).map(str::to_string),
             Err(error) => return Err(self.limit_refusal(error)),
         };
         text.ok_or_else(|| {
             self.limit_refusal(format_args!(
-                "the entity '&{};' is neither a character reference nor one of the five predefined XML entities",
+                "the entity '&{};' is neither a character reference, a predefined XML entity nor a supported HTML character entity",
                 &**reference
             ))
         })
@@ -380,7 +416,7 @@ impl<'a> PackageReader<'a> {
                 )));
             }
             let value = attribute
-                .normalized_value_with(XmlVersion::Implicit1_0, 1, resolve_xml_entity)
+                .normalized_value_with(XmlVersion::Implicit1_0, 1, named_entity)
                 .map_err(|error| self.limit_refusal(error))?;
             if attribute.key.as_namespace_binding().is_none() {
                 attributes.push(PackageAttribute {
