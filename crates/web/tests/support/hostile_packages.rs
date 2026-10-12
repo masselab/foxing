@@ -42,3 +42,18 @@ pub fn container_doctype_epub() -> Vec<u8> {
 pub fn external_doctype_epub(doctype: &str) -> Vec<u8> {
     epub_with_package(&package_document(doctype, "", "External Doctype", ""))
 }
+
+pub fn parameter_entity_epub(depth: usize) -> Vec<u8> {
+    let mut declarations = format!(r#"<!ENTITY % a0 "{}">"#, "A".repeat(64));
+    for level in 1..=depth {
+        declarations.push_str(&format!(r#"<!ENTITY % a{level} "{}">"#, format!("%a{};", level - 1).repeat(10)));
+    }
+    let doctype = format!("<!DOCTYPE package [{declarations}]>");
+    epub_with_package(&package_document(&doctype, "", "Parameter Entity", ""))
+}
+
+pub fn utf16_package_epub(title: &str) -> Vec<u8> {
+    let opf = package_document("", "", title, "").replacen(r#"<?xml version="1.0"?>"#, r#"<?xml version="1.0" encoding="UTF-16"?>"#, 1);
+    let encoded: Vec<u8> = [0xFF, 0xFE].into_iter().chain(opf.encode_utf16().flat_map(u16::to_le_bytes)).collect();
+    epub_with_extra(&[("OEBPS/content.opf", CompressionMethod::Deflated, &encoded)])
+}

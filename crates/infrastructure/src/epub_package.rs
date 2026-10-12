@@ -2,20 +2,22 @@ use crate::archive::{open_verified_file, ArchiveLimits};
 use domain::{ensure_package_document_fits, DomainError, MAX_PACKAGE_DOCUMENT_BYTES};
 use std::collections::{BTreeSet, HashMap};
 use std::fs::File;
-use std::io::{BufReader, Read, Seek};
+use std::io::{Read, Seek};
 use std::path::Path;
-use xml::reader::{ParserConfig, XmlEvent};
+use quick_xml::escape::resolve_xml_entity;
+use quick_xml::events::{BytesRef, BytesStart, Event};
+use quick_xml::name::{NamespaceError, ResolveResult};
+use quick_xml::{NsReader, XmlVersion};
 use zip::ZipArchive;
 
 const CONTAINER_PATH: &str = "META-INF/container.xml";
 const DUBLIN_CORE_NAMESPACE: &str = "http://purl.org/dc/elements/1.1/";
 const MAX_PACKAGE_ELEMENT_DEPTH: usize = 64;
 const MAX_NAMESPACES_IN_SCOPE: usize = 32;
+const RESERVED_XML_NAMESPACE_BINDINGS: usize = 2;
 const MAX_ATTRIBUTES_PER_ELEMENT: usize = 256;
 const MAX_ATTRIBUTE_VALUE_BYTES: usize = 64 * 1024;
 const MAX_XML_NAME_BYTES: usize = 1024;
-const MAX_ENTITY_EXPANSION_CHARS: usize = 1024;
-const MAX_ENTITY_EXPANSION_DEPTH: u8 = 1;
 
 struct ManifestItem {
     path: String,
@@ -98,7 +100,7 @@ pub fn open_epub_package(path: &Path) -> Result<(ZipArchive<File>, EpubPackage),
 }
 
 fn read_package<R: Read + Seek>(archive: &mut ZipArchive<R>) -> Result<EpubPackage, DomainError> {
-    let root_file = read_package_document(archive, CONTAINER_PATH, |container| root_file_path(container))??;
+    let root_file = read_package_document(archive, CONTAINER_PATH, root_file_path)??;
     let root_base = Path::new(&root_file).parent().unwrap_or(Path::new(""));
     read_package_document(archive, &root_file, |document| parse_opf(document, root_base, &root_file))?
 }
@@ -143,7 +145,7 @@ fn percent_decoded(raw: &str) -> Option<String> {
 fn read_package_document<R: Read + Seek, T>(
     archive: &mut ZipArchive<R>,
     name: &str,
-    parse: impl FnOnce(BufReader<&mut dyn Read>) -> T,
+    parse: impl FnOnce(PackageReader<'_>) -> T,
 ) -> Result<T, DomainError> {
     let entry_name = package_entry_name(archive, name)
         .ok_or_else(|| DomainError::ExtractionError(format!("The EPUB package file '{name}' is missing")))?;
@@ -151,26 +153,36 @@ fn read_package_document<R: Read + Seek, T>(
         .by_name(&entry_name)
         .map_err(|e| DomainError::ExtractionError(format!("Cannot read EPUB package file '{entry_name}': {e}")))?;
     ensure_package_document_fits(&entry_name, entry.size())?;
-    let mut bounded = (&mut entry).take(MAX_PACKAGE_DOCUMENT_BYTES);
-    Ok(parse(BufReader::new(&mut bounded)))
+    let mut bytes = Vec::new();
+    (&mut entry)
+        .take(MAX_PACKAGE_DOCUMENT_BYTES)
+        .read_to_end(&mut bytes)
+        .map_err(|e| DomainError::ExtractionError(format!("Cannot read EPUB package file '{entry_name}': {e}")))?;
+    let text = package_text(bytes).ok_or_else(|| {
+        DomainError::ExtractionError(format!(
+            "The EPUB package file '{entry_name}' is neither UTF-8 nor UTF-16 with a byte order mark"
+        ))
+    })?;
+    Ok(parse(PackageReader::new(&text, &entry_name)))
 }
 
-struct PackageEvent {
-    depth: usize,
-    event: XmlEvent,
+fn package_text(bytes: Vec<u8>) -> Option<String> {
+    match bytes.as_slice() {
+        [0xEF, 0xBB, 0xBF, rest @ ..] => String::from_utf8(rest.to_vec()).ok(),
+        [0xFF, 0xFE, rest @ ..] => utf16_text(rest, u16::from_le_bytes),
+        [0xFE, 0xFF, rest @ ..] => utf16_text(rest, u16::from_be_bytes),
+        _ => String::from_utf8(bytes).ok(),
+    }
 }
 
-fn package_parser_config() -> ParserConfig {
-    ParserConfig::new()
-        .add_entity("nbsp", "\u{a0}")
-        .add_entity("copy", "\u{a9}")
-        .add_entity("reg", "\u{ae}")
-        .max_entity_expansion_length(MAX_ENTITY_EXPANSION_CHARS)
-        .max_entity_expansion_depth(MAX_ENTITY_EXPANSION_DEPTH)
-        .max_name_length(MAX_XML_NAME_BYTES)
-        .max_attributes(MAX_ATTRIBUTES_PER_ELEMENT)
-        .max_attribute_length(MAX_ATTRIBUTE_VALUE_BYTES)
-        .max_data_length(MAX_PACKAGE_DOCUMENT_BYTES as usize)
+fn utf16_text(bytes: &[u8], code_unit: fn([u8; 2]) -> u16) -> Option<String> {
+    let (pairs, remainder) = bytes.as_chunks::<2>();
+    if !remainder.is_empty() {
+        return None;
+    }
+    char::decode_utf16(pairs.iter().map(|pair| code_unit(*pair)))
+        .collect::<Result<String, _>>()
+        .ok()
 }
 
 fn declares_internal_subset(doctype: &str) -> bool {
@@ -187,53 +199,209 @@ fn declares_internal_subset(doctype: &str) -> bool {
     false
 }
 
-fn package_events<R: Read>(document: R, document_name: &str) -> impl Iterator<Item = Result<PackageEvent, DomainError>> {
-    let document_name = document_name.to_string();
-    let mut open_elements = 0usize;
-    package_parser_config()
-        .create_reader(document)
-        .into_iter()
-        .map(move |parsed| {
-            let event = parsed.map_err(|error| {
-                DomainError::ExtractionError(format!(
-                    "The EPUB package file '{document_name}' is not well-formed XML or exceeds the package parser limits: {error}"
-                ))
-            })?;
-            let depth = match &event {
-                XmlEvent::Doctype { syntax } if declares_internal_subset(syntax) => {
-                    return Err(DomainError::ExtractionError(format!(
-                        "The EPUB package file '{document_name}' declares a DOCTYPE with an internal subset, which EPUB package files must not contain"
-                    )));
-                }
-                XmlEvent::StartElement { namespace, .. } if namespace.0.len() > MAX_NAMESPACES_IN_SCOPE => {
-                    return Err(DomainError::ExtractionError(format!(
-                        "The EPUB package file '{document_name}' has more than {MAX_NAMESPACES_IN_SCOPE} XML namespaces in scope"
-                    )));
-                }
-                XmlEvent::StartElement { .. } => {
-                    open_elements += 1;
-                    open_elements
-                }
-                XmlEvent::EndElement { .. } => {
-                    let closed_depth = open_elements;
-                    open_elements = open_elements.saturating_sub(1);
-                    closed_depth
-                }
-                _ => open_elements,
-            };
-            if depth > MAX_PACKAGE_ELEMENT_DEPTH {
-                return Err(DomainError::ExtractionError(format!(
-                    "The EPUB package file '{document_name}' nests elements deeper than {MAX_PACKAGE_ELEMENT_DEPTH} levels"
-                )));
-            }
-            Ok(PackageEvent { depth, event })
-        })
+struct PackageAttribute {
+    local_name: String,
+    value: String,
 }
 
-fn root_file_path<R: Read>(container: R) -> Result<String, DomainError> {
-    for package_event in package_events(container, CONTAINER_PATH) {
-        if let XmlEvent::StartElement { name, attributes, .. } = package_event?.event {
-            let full_path = (name.local_name == "rootfile").then(|| attribute(&attributes, "full-path")).flatten();
+enum PackageEvent {
+    Start {
+        depth: usize,
+        local_name: String,
+        namespace: Option<String>,
+        attributes: Vec<PackageAttribute>,
+    },
+    Text(String),
+    End {
+        depth: usize,
+        local_name: String,
+    },
+}
+
+struct PackageReader<'a> {
+    reader: NsReader<&'a [u8]>,
+    document_name: &'a str,
+    open_elements: usize,
+    root_closed: bool,
+    doctype_seen: bool,
+}
+
+impl<'a> PackageReader<'a> {
+    fn new(text: &'a str, document_name: &'a str) -> Self {
+        let mut reader = NsReader::from_str(text);
+        let config = reader.config_mut();
+        config.expand_empty_elements = true;
+        config.check_comments = true;
+        reader
+            .resolver_mut()
+            .set_max_namespace_bindings(MAX_NAMESPACES_IN_SCOPE - RESERVED_XML_NAMESPACE_BINDINGS);
+        Self {
+            reader,
+            document_name,
+            open_elements: 0,
+            root_closed: false,
+            doctype_seen: false,
+        }
+    }
+
+    fn refusal(&self, detail: impl std::fmt::Display, position: u64) -> DomainError {
+        DomainError::ExtractionError(format!(
+            "The EPUB package file '{}' is not well-formed XML or exceeds the package parser limits: {detail} at byte {position}",
+            self.document_name
+        ))
+    }
+
+    fn parser_refusal(&self, error: quick_xml::Error) -> DomainError {
+        match error {
+            quick_xml::Error::Namespace(NamespaceError::TooManyBindings(_)) => DomainError::ExtractionError(format!(
+                "The EPUB package file '{}' has more than {MAX_NAMESPACES_IN_SCOPE} XML namespaces in scope",
+                self.document_name
+            )),
+            other => self.refusal(other, self.reader.error_position()),
+        }
+    }
+
+    fn limit_refusal(&self, detail: impl std::fmt::Display) -> DomainError {
+        self.refusal(detail, self.reader.buffer_position())
+    }
+
+    fn next_event(&mut self) -> Result<Option<PackageEvent>, DomainError> {
+        loop {
+            let (namespace, event) = match self.reader.read_resolved_event() {
+                Ok((ResolveResult::Bound(namespace), event)) => (Some(namespace.as_ref().to_string()), event),
+                Ok((ResolveResult::Unbound, event)) => (None, event),
+                Ok((ResolveResult::Unknown(prefix), _)) => {
+                    return Err(self.limit_refusal(format_args!("the namespace prefix '{prefix}' is not declared")));
+                }
+                Err(error) => return Err(self.parser_refusal(error)),
+            };
+            match event {
+                Event::Start(start) => return self.start(namespace, &start).map(Some),
+                Event::End(end) => {
+                    let depth = self.open_elements;
+                    self.open_elements = depth.saturating_sub(1);
+                    self.root_closed = self.open_elements == 0;
+                    return Ok(Some(PackageEvent::End {
+                        depth,
+                        local_name: end.local_name().as_ref().to_string(),
+                    }));
+                }
+                Event::Text(text) => {
+                    let content = text.xml_content(XmlVersion::Implicit1_0);
+                    if self.open_elements > 0 {
+                        return Ok(Some(PackageEvent::Text(content.into_owned())));
+                    }
+                    if !content.trim().is_empty() {
+                        return Err(self.limit_refusal("text appears outside the root element"));
+                    }
+                }
+                Event::CData(data) => {
+                    self.ensure_inside_root("character data")?;
+                    return Ok(Some(PackageEvent::Text(data.xml_content(XmlVersion::Implicit1_0).into_owned())));
+                }
+                Event::GeneralRef(reference) => {
+                    self.ensure_inside_root("an entity reference")?;
+                    return self.referenced_text(&reference).map(|text| Some(PackageEvent::Text(text)));
+                }
+                Event::DocType(doctype) => self.check_doctype(&doctype.into_inner())?,
+                Event::Eof if self.open_elements > 0 => {
+                    return Err(self.limit_refusal("the document ends inside an open element"));
+                }
+                Event::Eof if !self.root_closed => return Err(self.limit_refusal("the document has no root element")),
+                Event::Eof => return Ok(None),
+                Event::Empty(_) | Event::Decl(_) | Event::PI(_) | Event::Comment(_) => {}
+            }
+        }
+    }
+
+    fn ensure_inside_root(&self, what: &str) -> Result<(), DomainError> {
+        if self.open_elements == 0 {
+            return Err(self.limit_refusal(format_args!("{what} appears outside the root element")));
+        }
+        Ok(())
+    }
+
+    fn check_doctype(&mut self, doctype: &str) -> Result<(), DomainError> {
+        if self.doctype_seen || self.open_elements > 0 || self.root_closed {
+            return Err(self.limit_refusal("a DOCTYPE appears after the start of the document"));
+        }
+        self.doctype_seen = true;
+        if declares_internal_subset(doctype) {
+            return Err(DomainError::ExtractionError(format!(
+                "The EPUB package file '{}' declares a DOCTYPE with an internal subset, which EPUB package files must not contain",
+                self.document_name
+            )));
+        }
+        Ok(())
+    }
+
+    fn referenced_text(&self, reference: &BytesRef<'_>) -> Result<String, DomainError> {
+        let text = match reference.resolve_char_ref() {
+            Ok(Some(character)) => Some(character.to_string()),
+            Ok(None) => resolve_xml_entity(reference).map(str::to_string),
+            Err(error) => return Err(self.limit_refusal(error)),
+        };
+        text.ok_or_else(|| {
+            self.limit_refusal(format_args!(
+                "the entity '&{};' is neither a character reference nor one of the five predefined XML entities",
+                &**reference
+            ))
+        })
+    }
+
+    fn start(&mut self, namespace: Option<String>, start: &BytesStart<'_>) -> Result<PackageEvent, DomainError> {
+        if self.root_closed {
+            return Err(self.limit_refusal("the document has more than one root element"));
+        }
+        self.open_elements += 1;
+        if self.open_elements > MAX_PACKAGE_ELEMENT_DEPTH {
+            return Err(DomainError::ExtractionError(format!(
+                "The EPUB package file '{}' nests elements deeper than {MAX_PACKAGE_ELEMENT_DEPTH} levels",
+                self.document_name
+            )));
+        }
+        if start.name().as_ref().len() > MAX_XML_NAME_BYTES {
+            return Err(self.limit_refusal(format_args!("an element name is longer than {MAX_XML_NAME_BYTES} bytes")));
+        }
+        let mut attributes = Vec::new();
+        for (index, attribute) in start.attributes().enumerate() {
+            if index == MAX_ATTRIBUTES_PER_ELEMENT {
+                return Err(self.limit_refusal(format_args!(
+                    "an element has more than {MAX_ATTRIBUTES_PER_ELEMENT} attributes"
+                )));
+            }
+            let attribute = attribute.map_err(|error| self.limit_refusal(error))?;
+            if attribute.key.as_ref().len() > MAX_XML_NAME_BYTES {
+                return Err(self.limit_refusal(format_args!("an attribute name is longer than {MAX_XML_NAME_BYTES} bytes")));
+            }
+            if attribute.value.len() > MAX_ATTRIBUTE_VALUE_BYTES {
+                return Err(self.limit_refusal(format_args!(
+                    "an attribute value is longer than {MAX_ATTRIBUTE_VALUE_BYTES} bytes"
+                )));
+            }
+            let value = attribute
+                .normalized_value_with(XmlVersion::Implicit1_0, 1, resolve_xml_entity)
+                .map_err(|error| self.limit_refusal(error))?;
+            if attribute.key.as_namespace_binding().is_none() {
+                attributes.push(PackageAttribute {
+                    local_name: attribute.key.local_name().as_ref().to_string(),
+                    value: value.into_owned(),
+                });
+            }
+        }
+        Ok(PackageEvent::Start {
+            depth: self.open_elements,
+            local_name: start.local_name().as_ref().to_string(),
+            namespace,
+            attributes,
+        })
+    }
+}
+
+fn root_file_path(mut container: PackageReader<'_>) -> Result<String, DomainError> {
+    while let Some(event) = container.next_event()? {
+        if let PackageEvent::Start { local_name, attributes, .. } = event {
+            let full_path = (local_name == "rootfile").then(|| attribute(&attributes, "full-path")).flatten();
             if let Some(full_path) = full_path {
                 return Ok(full_path);
             }
@@ -310,10 +478,10 @@ impl StructuralElementsSeen {
     }
 }
 
-fn attribute(attributes: &[xml::attribute::OwnedAttribute], local_name: &str) -> Option<String> {
+fn attribute(attributes: &[PackageAttribute], local_name: &str) -> Option<String> {
     attributes
         .iter()
-        .find(|attribute| attribute.name.local_name == local_name)
+        .find(|attribute| attribute.local_name == local_name)
         .map(|attribute| attribute.value.clone())
 }
 
@@ -327,7 +495,7 @@ fn is_cover_image(properties: Option<&str>) -> bool {
 
 fn insert_manifest_item(
     package: &mut EpubPackage,
-    attributes: &[xml::attribute::OwnedAttribute],
+    attributes: &[PackageAttribute],
     root_base: &Path,
     root_file: &str,
 ) -> Result<(), DomainError> {
@@ -350,7 +518,7 @@ fn insert_manifest_item(
     Ok(())
 }
 
-fn parse_opf<R: Read>(opf: R, root_base: &Path, root_file: &str) -> Result<EpubPackage, DomainError> {
+fn parse_opf(mut opf: PackageReader<'_>, root_base: &Path, root_file: &str) -> Result<EpubPackage, DomainError> {
     let mut package = EpubPackage {
         metadata: PackageMetadata::default(),
         manifest: HashMap::new(),
@@ -360,12 +528,16 @@ fn parse_opf<R: Read>(opf: R, root_base: &Path, root_file: &str) -> Result<EpubP
     let mut section = OpfSection::Other;
     let mut seen = StructuralElementsSeen::default();
     let mut capture: Option<FieldCapture> = None;
-    for package_event in package_events(opf, root_file) {
-        let PackageEvent { depth, event } = package_event?;
+    while let Some(event) = opf.next_event()? {
         match event {
-            XmlEvent::StartElement { name, attributes, .. } => {
-                seen.record(&name.local_name, root_file)?;
-                match (section, name.local_name.as_str()) {
+            PackageEvent::Start {
+                depth,
+                local_name,
+                namespace,
+                attributes,
+            } => {
+                seen.record(&local_name, root_file)?;
+                match (section, local_name.as_str()) {
                     (_, "metadata") => section = OpfSection::Metadata,
                     (_, "manifest") => section = OpfSection::Manifest,
                     (_, "spine") => section = OpfSection::Spine,
@@ -384,7 +556,7 @@ fn parse_opf<R: Read>(opf: R, root_base: &Path, root_file: &str) -> Result<EpubP
                         package.metadata.cover_id = attribute(&attributes, "content");
                     }
                     (OpfSection::Metadata, local_name)
-                        if capture.is_none() && name.namespace.as_deref() == Some(DUBLIN_CORE_NAMESPACE) =>
+                        if capture.is_none() && namespace.as_deref() == Some(DUBLIN_CORE_NAMESPACE) =>
                     {
                         capture = MetadataField::from_dublin_core(local_name)
                             .filter(|field| field.slot(&mut package.metadata).is_none())
@@ -397,20 +569,19 @@ fn parse_opf<R: Read>(opf: R, root_base: &Path, root_file: &str) -> Result<EpubP
                     _ => {}
                 }
             }
-            XmlEvent::Characters(text) | XmlEvent::CData(text) => {
+            PackageEvent::Text(text) => {
                 if let Some(capture) = capture.as_mut() {
                     capture.text.push_str(&text);
                 }
             }
-            XmlEvent::EndElement { name } => {
+            PackageEvent::End { depth, local_name } => {
                 if let Some(finished) = capture.take_if(|capture| capture.depth == depth) {
                     *finished.field.slot(&mut package.metadata) = Some(finished.text);
                 }
-                if matches!(name.local_name.as_str(), "metadata" | "manifest" | "spine") {
+                if matches!(local_name.as_str(), "metadata" | "manifest" | "spine") {
                     section = OpfSection::Other;
                 }
             }
-            _ => {}
         }
     }
     if !seen.has("manifest") || !seen.has("spine") {

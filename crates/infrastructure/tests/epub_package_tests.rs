@@ -180,6 +180,9 @@ async fn malformed_package_xml_is_refused_with_an_xml_error() {
         package("2.0", metadata, "", &format!("{SPINE}<guide>Tom &mdash; Jerry</guide>")),
         package("2.0", &format!("{metadata}<dc:description>Tom &mdash; Jerry</dc:description>"), "", SPINE),
         package("2.0", metadata, "", SPINE).replace("</package>", r#"<guide><reference type="x" href="ch1.xhtml">"#),
+        package("2.0", metadata, "", &format!(r#"{SPINE}<x a="1" a="2"/>"#)),
+        package("2.0", metadata, "", &format!("{SPINE}<a></b>")),
+        package("2.0", metadata, "", &format!("{SPINE}<q:x/>")),
     ];
     for opf in cases {
         let message = extraction_message(extract(&opf, &[("OEBPS/ch2.xhtml", CHAPTER.as_bytes())]).await);
@@ -240,5 +243,94 @@ async fn oversized_attributes_and_attribute_counts_are_refused() {
     for opf in [long_value, many_attributes] {
         let message = extraction_message(extract(&opf, &[]).await);
         assert!(message.contains("exceeds the package parser limits"), "{message}");
+    }
+}
+
+fn parameter_entity_doctype(depth: usize) -> String {
+    let mut declarations = format!(r#"<!ENTITY % a0 "{}">"#, "A".repeat(64));
+    for level in 1..=depth {
+        declarations.push_str(&format!(r#"<!ENTITY % a{level} "{}">"#, format!("%a{};", level - 1).repeat(10)));
+    }
+    format!("<!DOCTYPE package [{declarations}]>")
+}
+
+#[tokio::test]
+async fn parameter_entity_bombs_are_refused_without_expanding_the_internal_subset() {
+    for depth in [8, 10, 11] {
+        let message = extraction_message(extract(&with_doctype(&parameter_entity_doctype(depth)), &[]).await);
+        assert!(message.contains("'OEBPS/content.opf' declares a DOCTYPE with an internal subset"), "{depth}: {message}");
+    }
+}
+
+fn utf16_with_bom(text: &str, big_endian: bool) -> Vec<u8> {
+    let bom: [u8; 2] = if big_endian { [0xFE, 0xFF] } else { [0xFF, 0xFE] };
+    let units = text.encode_utf16().flat_map(|unit| if big_endian { unit.to_be_bytes() } else { unit.to_le_bytes() });
+    bom.into_iter().chain(units).collect()
+}
+
+async fn extract_encoded(opf: &[u8]) -> Result<ExtractedMetadata, DomainError> {
+    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+    let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    writer.start_file("mimetype", SimpleFileOptions::default().compression_method(CompressionMethod::Stored)).unwrap();
+    writer.write_all(b"application/epub+zip").unwrap();
+    for (name, content) in [("META-INF/container.xml", CONTAINER.as_bytes()), ("OEBPS/content.opf", opf), ("OEBPS/ch1.xhtml", CHAPTER.as_bytes())] {
+        writer.start_file(name, deflated).unwrap();
+        writer.write_all(content).unwrap();
+    }
+    let mut file = tempfile::NamedTempFile::new().unwrap();
+    file.write_all(&writer.finish().unwrap().into_inner()).unwrap();
+    EpubExtractor::new().extract_from_path(file.path()).await
+}
+
+#[tokio::test]
+async fn utf8_and_utf16_package_documents_with_a_byte_order_mark_are_read() {
+    let opf = package("2.0", "<dc:title>Encod\u{e9} \u{1d11e}</dc:title><dc:creator>\u{c9}crivain</dc:creator>", "", SPINE)
+        .replacen(r#"<?xml version="1.0"?>"#, r#"<?xml version="1.0" encoding="UTF-16"?>"#, 1);
+    let utf8_with_bom = [b"\xEF\xBB\xBF".as_slice(), opf.replacen("UTF-16", "UTF-8", 1).as_bytes()].concat();
+    for encoded in [utf16_with_bom(&opf, false), utf16_with_bom(&opf, true), utf8_with_bom] {
+        let metadata = extract_encoded(&encoded).await.unwrap();
+        assert_eq!(metadata.title, "Encod\u{e9} \u{1d11e}");
+        assert_eq!(metadata.author, "\u{c9}crivain");
+    }
+}
+
+#[tokio::test]
+async fn utf16_package_documents_with_an_internal_subset_or_broken_text_are_refused() {
+    let bomb = with_doctype(&parameter_entity_doctype(11));
+    let message = extraction_message(extract_encoded(&utf16_with_bom(&bomb, false)).await);
+    assert!(message.contains("declares a DOCTYPE with an internal subset"), "{message}");
+
+    let odd_length = [utf16_with_bom(&bomb, true), vec![0x00]].concat();
+    let unpaired_surrogate = [utf16_with_bom("<package>", false), vec![0x00, 0xD8, 0x3C, 0x00]].concat();
+    let latin1 = with_doctype("").replace("Doctype Probe", "Caf\u{e9}").replace('\u{e9}', "\u{ff}");
+    let latin1_bytes: Vec<u8> = latin1.chars().map(|character| character as u8).collect();
+    for encoded in [odd_length, unpaired_surrogate, latin1_bytes] {
+        let message = extraction_message(extract_encoded(&encoded).await);
+        assert!(message.contains("is neither UTF-8 nor UTF-16 with a byte order mark"), "{message}");
+    }
+}
+
+#[tokio::test]
+async fn only_the_predefined_entities_and_character_references_are_resolved() {
+    let opf = package(
+        "2.0",
+        r#"<dc:title>Tom &amp; Jerry &#x2014; &lt;&#233;&gt; &quot;&apos;</dc:title><dc:creator>Someone</dc:creator>"#,
+        r#"<item id="x" href="a&amp;b&#46;png" media-type="image/png" properties="cover-image"/>"#,
+        SPINE,
+    );
+    let metadata = extract(&opf, &[("OEBPS/a&b.png", PNG_COVER)]).await.unwrap();
+    assert_eq!(metadata.title, "Tom & Jerry \u{2014} <\u{e9}> \"'");
+    assert_eq!(metadata.cover_image.expect("the escaped href names the cover").data, PNG_COVER);
+
+    let metadata_fields = "<dc:title>Entities</dc:title><dc:creator>Someone</dc:creator>";
+    let cases = [
+        package("2.0", "<dc:title>A&nbsp;B</dc:title><dc:creator>Someone</dc:creator>", "", SPINE),
+        package("2.0", metadata_fields, "", &format!(r#"{SPINE}<guide><reference type="x" title="&copy;" href="ch1.xhtml"/></guide>"#)),
+        package("2.0", metadata_fields, "", &format!("{SPINE}<x>&#0;</x>")),
+    ];
+    for opf in cases {
+        let message = extraction_message(extract(&opf, &[]).await);
+        assert!(message.contains("'OEBPS/content.opf' is not well-formed XML"), "{message}");
+        assert!(message.contains(" at byte "), "{message}");
     }
 }
