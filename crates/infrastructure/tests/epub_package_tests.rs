@@ -337,3 +337,44 @@ async fn predefined_html_character_entities_and_character_references_are_resolve
         assert!(message.contains(" at byte "), "{message}");
     }
 }
+
+fn single_byte_encoded(text: &str) -> Vec<u8> {
+    text.chars()
+        .map(|character| match character {
+            '\u{20ac}' => 0x80,
+            '\u{2019}' => 0x92,
+            '\u{153}' => 0x9C,
+            other => u8::try_from(u32::from(other)).expect("the fixture uses only single-byte characters"),
+        })
+        .collect()
+}
+
+fn declared_package(encoding: &str, title: &str) -> String {
+    package("2.0", &format!("<dc:title>{title}</dc:title><dc:creator>Fran\u{e7}ois</dc:creator>"), "", SPINE)
+        .replacen(r#"<?xml version="1.0"?>"#, &format!(r#"<?xml version="1.0" encoding="{encoding}"?>"#), 1)
+}
+
+#[tokio::test]
+async fn latin1_and_windows_1252_package_documents_are_decoded() {
+    let cases = [
+        ("ISO-8859-1", "Caf\u{e9} No\u{eb}l \u{e0} \u{c5}"),
+        ("latin1", "\u{c9}t\u{e9} \u{f1}and\u{fa}"),
+        ("windows-1252", "L\u{2019}\u{153}uvre \u{e0} 5\u{20ac}"),
+        ("Windows-1252", "Cr\u{e8}me br\u{fb}l\u{e9}e"),
+    ];
+    for (encoding, title) in cases {
+        let metadata = extract_encoded(&single_byte_encoded(&declared_package(encoding, title))).await.unwrap();
+        assert_eq!(metadata.title, title, "{encoding}");
+        assert_eq!(metadata.author, "Fran\u{e7}ois", "{encoding}");
+    }
+}
+
+#[tokio::test]
+async fn other_declared_encodings_are_refused_with_their_name() {
+    for encoding in ["Shift_JIS", "UTF-16", "EBCDIC-US"] {
+        let message = extraction_message(extract_encoded(declared_package(encoding, "Plain").as_bytes()).await);
+        assert!(message.contains(&format!("declares the encoding '{encoding}', which is not supported")), "{message}");
+    }
+    let utf8_declared = extract_encoded(declared_package("UTF-8", "D\u{e9}j\u{e0}").as_bytes()).await.unwrap();
+    assert_eq!(utf8_declared.title, "D\u{e9}j\u{e0}");
+}

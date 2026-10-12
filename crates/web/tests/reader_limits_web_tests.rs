@@ -12,7 +12,7 @@ use support::reader_fixtures::{
     granted_prefix, oversized_document, replace_stored_book, PACKAGE_CAP_EXCEEDED, SMALL_CHAPTER,
 };
 use support::hostile_packages::{
-    attribute_entity_epub, container_doctype_epub, described_epub, external_doctype_epub, namespace_epub, parameter_entity_epub, text_entity_epub, utf16_package_epub,
+    attribute_entity_epub, container_doctype_epub, described_epub, external_doctype_epub, namespace_epub, parameter_entity_epub, single_byte_package_epub, text_entity_epub, utf16_package_epub,
 };
 use support::{upload_epub, TestApp};
 use tower::ServiceExt;
@@ -391,6 +391,21 @@ async fn html_character_entities_in_a_package_upload_and_read_with_their_charact
 
     let empty_library = TestApp::builder().file_database().build().await;
     assert_epub_refused(&empty_library, described_epub("Unknown", "A &hearts; B"), "is not well-formed XML").await;
+}
+
+#[tokio::test]
+async fn latin1_and_windows_1252_package_documents_upload_with_their_accented_titles() {
+    let app = TestApp::builder().file_database().build().await;
+    let cases = [("ISO-8859-1", "Caf\u{e9} No\u{eb}l"), ("windows-1252", "L\u{2019}\u{153}uvre \u{e0} 5\u{20ac}")];
+    for (encoding, title) in cases {
+        let file_id = upload_epub(&app, single_byte_package_epub(encoding, title)).await;
+        let response = send(&app, &format!("/api/books/{file_id}/chapter/0")).await;
+        assert_eq!(response.status(), StatusCode::OK, "{encoding}");
+    }
+    let listed: serde_json::Value = serde_json::from_slice(&body_of(send(&app, "/api/books").await).await).unwrap();
+    let mut titles: Vec<&str> = listed.as_array().unwrap().iter().map(|book| book["title"].as_str().unwrap()).collect();
+    titles.sort_unstable();
+    assert_eq!(titles, vec!["Caf\u{e9} No\u{eb}l", "L\u{2019}\u{153}uvre \u{e0} 5\u{20ac}"]);
 }
 
 #[tokio::test]

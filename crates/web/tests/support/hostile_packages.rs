@@ -72,3 +72,21 @@ pub fn entity_filled_epub(document_bytes: usize) -> Vec<u8> {
     let references = (document_bytes - empty.len() - "<dc:description></dc:description>".len()) / "&nbsp;x".len();
     described_epub("Entity Filled", &"&nbsp;x".repeat(references))
 }
+
+pub fn single_byte_package_epub(encoding: &str, title: &str) -> Vec<u8> {
+    let opf = package_document("", "", title, "").replacen(
+        r#"<?xml version="1.0"?>"#,
+        &format!(r#"<?xml version="1.0" encoding="{encoding}"?>"#),
+        1,
+    );
+    let encoded: Vec<u8> = opf
+        .chars()
+        .map(|character| match character {
+            '\u{20ac}' => 0x80,
+            '\u{2019}' => 0x92,
+            '\u{153}' => 0x9C,
+            other => u8::try_from(u32::from(other)).expect("the fixture uses only single-byte characters"),
+        })
+        .collect();
+    epub_with_extra(&[("OEBPS/content.opf", CompressionMethod::Deflated, &encoded)])
+}
