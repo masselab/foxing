@@ -22,6 +22,7 @@ use domain::{
 use futures_util::TryStreamExt;
 use regex::Regex;
 use serde::Deserialize;
+use std::borrow::Cow;
 use std::sync::LazyLock;
 use uuid::Uuid;
 
@@ -183,12 +184,22 @@ static SCRIPT_URL: LazyLock<Regex> = LazyLock::new(|| {
         .expect("valid script url pattern")
 });
 
+fn without_matches(text: String, pattern: &Regex, replacement: &str) -> String {
+    let changed = match pattern.replace_all(&text, replacement) {
+        Cow::Owned(changed) => Some(changed),
+        Cow::Borrowed(_) => None,
+    };
+    changed.unwrap_or(text)
+}
+
+fn sanitized_chapter(html: String) -> String {
+    let without_scripts = without_matches(html, &SCRIPT_BLOCK, "");
+    let without_handlers = without_matches(without_scripts, &EVENT_HANDLER, "");
+    without_matches(without_handlers, &SCRIPT_URL, "$1=$2#$3")
+}
+
 pub fn sanitize_chapter_html(html: &str) -> String {
-    let without_scripts = SCRIPT_BLOCK.replace_all(html, "");
-    let without_handlers = EVENT_HANDLER.replace_all(&without_scripts, "");
-    SCRIPT_URL
-        .replace_all(&without_handlers, "$1=$2#$3")
-        .into_owned()
+    sanitized_chapter(html.to_string())
 }
 
 fn reader_stylesheet(prefs: ReaderPrefs) -> String {
@@ -205,19 +216,15 @@ a {{ color: {link} !important; }}
     )
 }
 
-pub fn render_isolated_chapter(html: &str, prefs: ReaderPrefs) -> String {
-    let sanitized = sanitize_chapter_html(html);
+pub fn render_isolated_chapter(html: String, prefs: ReaderPrefs) -> String {
+    let mut sanitized = sanitized_chapter(html);
     let stylesheet = reader_stylesheet(prefs);
-    match sanitized
+    let index = sanitized
         .find("</head>")
         .or_else(|| sanitized.find("<body"))
-    {
-        Some(index) => {
-            let (before, after) = sanitized.split_at(index);
-            format!("{before}{stylesheet}{after}")
-        }
-        None => format!("{stylesheet}{sanitized}"),
-    }
+        .unwrap_or(0);
+    sanitized.insert_str(index, &stylesheet);
+    sanitized
 }
 
 fn is_html_mime(mime: &str) -> bool {
@@ -323,11 +330,11 @@ async fn isolated_resource(state: &AppState, request: ResourceRequest<'_>) -> Re
     let total = resource.content.size_bytes();
     if is_html_mime(&resource.mime) {
         ensure_reader_document_fits(request.resource_path, total)?;
-        let reservation = state.reader_gates.documents.reserve(request.client, total).await?;
+        let mut reservation = state.reader_gates.documents.reserve(request.client, total).await?;
         let stream = resource.content.into_stream(0, total).await?;
         let text = collect_document(stream, total, request.resource_path).await?;
-        let body = Bytes::from(render_isolated_chapter(&text, request.prefs));
-        drop(text);
+        let body = Bytes::from(render_isolated_chapter(text, request.prefs));
+        reservation.shrink_to(body.len() as u64);
         headers.insert(CONTENT_LENGTH, HeaderValue::from(body.len()));
         let body = deadline_body(detached_chunks(body), reservation, state.reader_gates.send_pace);
         return Ok((headers, body).into_response());

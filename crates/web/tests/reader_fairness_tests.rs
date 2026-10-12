@@ -16,7 +16,7 @@ use support::{session_cookie, upload_epub, TestApp, TEST_ADMIN_PASSWORD, TEST_AD
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tower::ServiceExt;
-use web::reader_limits::{ReaderQuotas, SendPace};
+use web::reader_limits::{ReaderQuotas, SendPace, RENDER_UNIT_BYTES};
 use zip::CompressionMethod;
 
 const MIB: u64 = 1024 * 1024;
@@ -35,8 +35,8 @@ fn tiny_quotas(idle_timeout: Duration) -> ReaderQuotas {
             concurrent_streams: 64,
             queue_timeout: QUEUE_TIMEOUT,
         },
-        render_budget_bytes: 8 * MIB,
-        render_share_bytes: SHARE_DOCUMENTS as u64 * MIB,
+        render_budget_bytes: 64 * RENDER_UNIT_BYTES,
+        render_share_bytes: SHARE_DOCUMENTS as u64 * RENDER_UNIT_BYTES,
         streams_per_client: SHARE_STREAMS,
         send_pace: SendPace {
             idle_timeout,
@@ -51,11 +51,17 @@ fn media() -> Vec<u8> {
 }
 
 fn reader_book(edition: &str) -> Vec<u8> {
-    epub_with_extra(&[
+    reader_book_with(&[("OEBPS/edition.txt", CompressionMethod::Stored, edition.as_bytes())])
+}
+
+fn reader_book_with(extra: &[(&str, CompressionMethod, &[u8])]) -> Vec<u8> {
+    let picture = media();
+    let mut entries = vec![
         ("OEBPS/c2.xhtml", CompressionMethod::Deflated, SMALL_CHAPTER.as_bytes()),
-        ("OEBPS/pic.png", CompressionMethod::Stored, &media()),
-        ("OEBPS/edition.txt", CompressionMethod::Stored, edition.as_bytes()),
-    ])
+        ("OEBPS/pic.png", CompressionMethod::Stored, picture.as_slice()),
+    ];
+    entries.extend_from_slice(extra);
+    epub_with_extra(&entries)
 }
 
 async fn reader_app(idle_timeout: Duration) -> TestApp {
@@ -415,4 +421,54 @@ async fn a_client_reading_a_document_below_the_minimum_rate_loses_its_share() {
 async fn a_client_reading_a_stream_below_the_minimum_rate_loses_its_share() {
     let zeros = vec![0u8; 64 * MIB as usize];
     slow_reader_loses_its_share(paced_quotas(), ("OEBPS/zeros.bin", &zeros)).await;
+}
+
+#[tokio::test]
+async fn held_streams_and_rendered_documents_are_charged_to_the_memory_budget() {
+    let app = TestApp::builder()
+        .file_database()
+        .reader_quotas(ReaderQuotas {
+            render_budget_bytes: 64 * MIB,
+            render_share_bytes: 16 * MIB,
+            streams_per_client: 4,
+            ..tiny_quotas(Duration::from_secs(60))
+        })
+        .build()
+        .await;
+    let mut document = b"<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>".to_vec();
+    document.resize(4 * MIB as usize, b'x');
+    document.extend_from_slice(b"</p></body></html>");
+    let file_id = upload_epub(
+        &app,
+        reader_book_with(&[("OEBPS/big.xhtml", CompressionMethod::Deflated, &document)]),
+    )
+    .await;
+    let memory = app.state.reader_gates.memory.clone();
+    let idle = memory.available_bytes();
+    assert_eq!(idle, 64 * MIB);
+
+    let picture = format!("/api/books/{file_id}/content/OEBPS/pic.png");
+    let streams = join_all((0..4).map(|_| send(&app.router, &picture))).await;
+    assert!(streams.iter().all(|r| r.status() == StatusCode::OK));
+    let per_stream = (idle - memory.available_bytes()) / 4;
+    assert!(per_stream >= 128 * 1024, "a held stream is charged {per_stream} bytes");
+    drop(streams);
+    assert_eq!(memory.available_bytes(), idle);
+
+    let rendered = send(&app.router, &format!("/api/books/{file_id}/content/OEBPS/big.xhtml")).await;
+    assert_eq!(rendered.status(), StatusCode::OK);
+    let body_bytes: u64 = rendered.headers()["content-length"].to_str().unwrap().parse().unwrap();
+    let held = idle - memory.available_bytes();
+    assert!(
+        held >= body_bytes && held < body_bytes + RENDER_UNIT_BYTES,
+        "a rendered body of {body_bytes} bytes holds {held} bytes of budget"
+    );
+    assert_eq!(body_of(rendered).await.len() as u64, body_bytes);
+    assert_eq!(memory.available_bytes(), idle);
+
+    let chapter = send(&app.router, &format!("/api/books/{file_id}/chapter/0")).await;
+    assert_eq!(chapter.status(), StatusCode::OK);
+    assert!(idle - memory.available_bytes() >= RENDER_UNIT_BYTES);
+    drop(chapter);
+    assert_eq!(memory.available_bytes(), idle);
 }

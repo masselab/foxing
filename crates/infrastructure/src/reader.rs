@@ -134,7 +134,8 @@ fn read_located_document(local_path: &Path, location: &ChapterLocation) -> Resul
         max_entry_bytes: location.declared_bytes,
         ..DOCUMENT_LIMITS
     };
-    let bytes = DecompressionBudget::new(reserved).read_entry(&mut entry)?;
+    let mut bytes = Vec::with_capacity(location.declared_bytes as usize);
+    DecompressionBudget::new(reserved).copy_entry(&mut entry, &mut bytes)?;
     let mut text = String::from_utf8(bytes)
         .map_err(|_| DomainError::ExtractionError(format!("Chapter '{entry_name}' is not valid UTF-8")))?;
     remove_xml_forbidden_characters(&mut text);

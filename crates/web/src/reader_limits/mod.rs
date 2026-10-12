@@ -2,7 +2,9 @@ mod send_deadline;
 mod shares;
 
 pub use send_deadline::{deadline_body, detached_chunks, SendPace};
-pub use shares::{DocumentRenderGate, RenderReservation, StreamShare, StreamShareGate};
+pub use shares::{
+    DocumentRenderGate, MemoryBudget, RenderReservation, StreamShare, StreamShareGate, RENDER_UNIT_BYTES,
+};
 
 use infrastructure::reader::ReaderLimits;
 use uuid::Uuid;
@@ -42,6 +44,7 @@ impl Default for ReaderQuotas {
 
 #[derive(Clone)]
 pub struct ReaderGates {
+    pub memory: MemoryBudget,
     pub documents: DocumentRenderGate,
     pub streams: StreamShareGate,
     pub send_pace: SendPace,
@@ -49,13 +52,11 @@ pub struct ReaderGates {
 
 impl ReaderGates {
     pub fn new(quotas: &ReaderQuotas) -> Self {
+        let memory = MemoryBudget::new(quotas.render_budget_bytes);
         Self {
-            documents: DocumentRenderGate::new(
-                quotas.render_budget_bytes,
-                quotas.render_share_bytes,
-                quotas.archive.queue_timeout,
-            ),
-            streams: StreamShareGate::new(quotas.streams_per_client, quotas.archive.queue_timeout),
+            documents: DocumentRenderGate::new(&memory, quotas.render_share_bytes, quotas.archive.queue_timeout),
+            streams: StreamShareGate::new(&memory, quotas.streams_per_client, quotas.archive.queue_timeout),
+            memory,
             send_pace: quotas.send_pace,
         }
     }
