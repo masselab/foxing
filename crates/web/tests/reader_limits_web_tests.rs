@@ -243,18 +243,12 @@ async fn chapter_json_stays_within_the_render_reservation_whatever_the_chapter_h
 }
 
 #[tokio::test]
-async fn upload_refuses_package_and_toc_files_above_the_package_cap_with_422() {
+async fn upload_refuses_package_files_above_the_package_cap_with_422() {
     let app = TestApp::builder().file_database().build().await;
-    let oversized_package_files = [
-        ("OEBPS/content.opf", epub_with_large_package(PACKAGE_CAP_EXCEEDED)),
-        ("OEBPS/toc.ncx", epub_with_large_toc(PACKAGE_CAP_EXCEEDED)),
-    ];
-    for (entry_name, epub) in oversized_package_files {
-        let response = upload_response(&app, epub).await;
-        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{entry_name}");
-        let message = String::from_utf8(body_of(response).await).unwrap();
-        assert!(message.contains(entry_name) && message.contains("4 MiB"), "{message}");
-    }
+    let response = upload_response(&app, epub_with_large_package(PACKAGE_CAP_EXCEEDED)).await;
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let message = String::from_utf8(body_of(response).await).unwrap();
+    assert!(message.contains("OEBPS/content.opf") && message.contains("4 MiB"), "{message}");
     let lying = upload_response(&app, epub_with_lying_package()).await;
     assert!(lying.status().is_client_error(), "{}", lying.status());
     let listed = send(&app, "/api/books").await;
@@ -262,6 +256,18 @@ async fn upload_refuses_package_and_toc_files_above_the_package_cap_with_422() {
 
     let within_cap = upload_response(&app, epub_with_large_package(1024 * 1024)).await;
     assert_eq!(within_cap.status(), StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn a_book_whose_unread_ncx_is_above_the_package_cap_uploads_and_reads() {
+    let app = TestApp::builder().file_database().build().await;
+
+    let file_id = upload_epub(&app, epub_with_large_toc(PACKAGE_CAP_EXCEEDED)).await;
+
+    let response = send(&app, &format!("/api/books/{file_id}/chapter/0")).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let chapter: serde_json::Value = serde_json::from_slice(&body_of(response).await).unwrap();
+    assert!(chapter["html_content"].as_str().unwrap().contains("small"), "{chapter}");
 }
 
 #[tokio::test]
