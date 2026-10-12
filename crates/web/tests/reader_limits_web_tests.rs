@@ -60,13 +60,70 @@ async fn granted_prefix(app: &TestApp, file_id: uuid::Uuid) -> String {
     location.trim_end_matches("ch1.xhtml").to_string()
 }
 
+async fn upload_response(app: &TestApp, epub: Vec<u8>) -> Response {
+    let boundary = "oversized-boundary";
+    let mut body = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"big.epub\"\r\nContent-Type: application/epub+zip\r\n\r\n").into_bytes();
+    body.extend_from_slice(&epub);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    app.router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/books/upload")
+                .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
+                .header("Accept", "application/json")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+}
+
+async fn replace_stored_book(app: &TestApp, file_id: uuid::Uuid, epub: &[u8]) {
+    let stored = app.state.file_repo.get_by_id(file_id).await.unwrap().unwrap();
+    let local_path = app.state.file_storage.get_local_path(&stored.file_path).unwrap();
+    std::fs::write(local_path, epub).unwrap();
+}
+
 #[tokio::test]
-async fn oversized_documents_are_refused_with_413_on_both_reader_routes() {
-    let app = TestApp::new().await;
-    let oversized = vec![b'x'; MAX_READER_DOCUMENT_BYTES as usize + 1];
-    let file_id = upload_epub(
+async fn uploading_an_epub_with_a_document_above_the_reader_cap_is_refused_with_422() {
+    let app = TestApp::builder().file_database().build().await;
+    let oversized = vec![b'x'; 17 * 1024 * 1024];
+    let response = upload_response(
         &app,
         epub_with_extra(&[("OEBPS/big.xhtml", CompressionMethod::Deflated, &oversized)]),
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let message = String::from_utf8(body_of(response).await).unwrap();
+    assert!(message.contains("OEBPS/big.xhtml") && message.contains("16 MiB"), "{message}");
+    let listed = send(&app, "/api/books").await;
+    assert_eq!(body_of(listed).await, b"[]");
+
+    let at_cap = vec![b'y'; MAX_READER_DOCUMENT_BYTES as usize];
+    let accepted = upload_response(
+        &app,
+        epub_with_extra(&[("OEBPS/big.xhtml", CompressionMethod::Deflated, &at_cap)]),
+    )
+    .await;
+    assert_eq!(accepted.status(), StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn oversized_documents_already_in_the_library_are_refused_with_413_on_both_reader_routes() {
+    let app = TestApp::builder().file_database().build().await;
+    let file_id = upload_epub(
+        &app,
+        epub_with_extra(&[("OEBPS/big.xhtml", CompressionMethod::Deflated, b"<p>small</p>")]),
+    )
+    .await;
+    let oversized = vec![b'x'; MAX_READER_DOCUMENT_BYTES as usize + 1];
+    replace_stored_book(
+        &app,
+        file_id,
+        &epub_with_extra(&[("OEBPS/big.xhtml", CompressionMethod::Deflated, &oversized)]),
     )
     .await;
     let granted = format!("{}big.xhtml", granted_prefix(&app, file_id).await);
