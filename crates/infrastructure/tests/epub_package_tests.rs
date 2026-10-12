@@ -170,3 +170,19 @@ async fn deeply_nested_package_documents_are_refused() {
 
     assert!(message.contains("nests elements deeper than"), "{message}");
 }
+
+#[tokio::test]
+async fn malformed_package_xml_is_refused_with_an_xml_error() {
+    let metadata = "<dc:title>Broken</dc:title><dc:creator>Someone</dc:creator>";
+    let two_chapters = r#"<item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml"/>"#;
+    let cases = [
+        package("2.0", metadata, two_chapters, r#"<spine><itemref idref="ch1"/><itemref idref="ch2" linear="no&"/></spine>"#),
+        package("2.0", metadata, "", &format!("{SPINE}<guide>Tom &mdash; Jerry</guide>")),
+        package("2.0", &format!("{metadata}<dc:description>Tom &mdash; Jerry</dc:description>"), "", SPINE),
+        package("2.0", metadata, "", SPINE).replace("</package>", r#"<guide><reference type="x" href="ch1.xhtml">"#),
+    ];
+    for opf in cases {
+        let message = extraction_message(extract(&opf, &[("OEBPS/ch2.xhtml", CHAPTER.as_bytes())]).await);
+        assert!(message.contains("'OEBPS/content.opf' is not well-formed XML"), "{message}");
+    }
+}

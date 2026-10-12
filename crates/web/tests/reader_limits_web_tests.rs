@@ -331,6 +331,13 @@ async fn upload_refuses_a_package_with_two_spines_with_422() {
 }
 
 #[tokio::test]
+async fn upload_refuses_a_package_with_malformed_xml_in_its_spine_with_422() {
+    let app = TestApp::builder().file_database().build().await;
+    let package_body = format!(r#"{PROBE_MANIFEST}<spine><itemref idref="ch1"/><itemref idref="ncx" linear="no&"/></spine>"#);
+    assert_upload_refused(&app, &package_body, "'OEBPS/content.opf' is not well-formed XML").await;
+}
+
+#[tokio::test]
 async fn upload_refuses_a_deeply_nested_package_with_422() {
     let app = TestApp::builder().file_database().build().await;
     let nested = format!("{}{}", "<a>".repeat(10_000), "</a>".repeat(10_000));

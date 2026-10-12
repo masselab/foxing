@@ -177,8 +177,12 @@ fn package_events<R: Read>(document: R, document_name: &str) -> impl Iterator<It
         .add_entity("reg", "\u{ae}")
         .create_reader(document)
         .into_iter()
-        .map_while(Result::ok)
-        .map(move |event| {
+        .map(move |parsed| {
+            let event = parsed.map_err(|error| {
+                DomainError::ExtractionError(format!(
+                    "The EPUB package file '{document_name}' is not well-formed XML: {error}"
+                ))
+            })?;
             let depth = match event {
                 XmlEvent::StartElement { .. } => {
                     open_elements += 1;
