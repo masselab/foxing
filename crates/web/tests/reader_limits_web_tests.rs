@@ -324,6 +324,13 @@ async fn assert_upload_refused(app: &TestApp, package_body: &str, expected: &str
 }
 
 #[tokio::test]
+async fn upload_refuses_a_package_with_two_spines_with_422() {
+    let app = TestApp::builder().file_database().build().await;
+    let package_body = format!(r#"{PROBE_MANIFEST}<spine toc="ncx"><itemref idref="ch1"/></spine><spine></spine>"#);
+    assert_upload_refused(&app, &package_body, "more than one <spine>").await;
+}
+
+#[tokio::test]
 async fn upload_refuses_a_deeply_nested_package_with_422() {
     let app = TestApp::builder().file_database().build().await;
     let nested = format!("{}{}", "<a>".repeat(10_000), "</a>".repeat(10_000));
