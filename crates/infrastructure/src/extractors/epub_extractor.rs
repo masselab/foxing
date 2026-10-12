@@ -8,13 +8,21 @@ use domain::{
 };
 use std::io::{Read, Seek};
 use std::path::Path;
+use std::sync::Arc;
+use tokio::sync::Semaphore;
 use zip::ZipArchive;
 
-pub struct EpubExtractor;
+const CONCURRENT_PACKAGE_READS: usize = 4;
+
+pub struct EpubExtractor {
+    package_reads: Arc<Semaphore>,
+}
 
 impl EpubExtractor {
     pub fn new() -> Self {
-        Self
+        Self {
+            package_reads: Arc::new(Semaphore::new(CONCURRENT_PACKAGE_READS)),
+        }
     }
 }
 
@@ -32,7 +40,16 @@ impl FormatExtractor for EpubExtractor {
 
     async fn extract_from_path(&self, file_path: &Path) -> Result<ExtractedMetadata, DomainError> {
         let path = file_path.to_path_buf();
-        tokio::task::spawn_blocking(move || extract_epub_metadata(&path))
+        let package_read = self
+            .package_reads
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|e| DomainError::Internal(format!("EPUB package read permits are closed: {e}")))?;
+        tokio::task::spawn_blocking(move || {
+            let _package_read = package_read;
+            extract_epub_metadata(&path)
+        })
             .await
             .map_err(|e| DomainError::ExtractionError(format!("Metadata extraction task failed: {e}")))?
     }
