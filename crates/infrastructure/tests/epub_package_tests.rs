@@ -389,3 +389,24 @@ async fn other_declared_encodings_are_refused_with_their_name() {
     let utf8_declared = extract_encoded(declared_package("UTF-8", "D\u{e9}j\u{e0}").as_bytes()).await.unwrap();
     assert_eq!(utf8_declared.title, "D\u{e9}j\u{e0}");
 }
+
+#[tokio::test]
+async fn metadata_padded_with_whitespace_or_markup_beyond_its_limit_is_kept() {
+    let padded_title = format!("{}Padded Title{}", " ".repeat(1_000), "\n".repeat(1_000));
+    let padded_creator = format!("{}Padded Author{}", "\t".repeat(2_000), " ".repeat(2_000));
+    let marked_up_description = format!(
+        "&lt;div&gt;{}&lt;/div&gt;",
+        "&lt;p class=&quot;description&quot; style=&quot;margin:0&quot;&gt;Short note.&lt;/p&gt;   ".repeat(2_500)
+    );
+    let metadata = format!(
+        "<dc:title>{padded_title}</dc:title><dc:creator>{padded_creator}</dc:creator><dc:description>{marked_up_description}</dc:description>"
+    );
+
+    let extracted = extract(&package("2.0", &metadata, "", SPINE), &[]).await.unwrap();
+
+    assert_eq!(extracted.title, "Padded Title");
+    assert_eq!(extracted.author, "Padded Author");
+    let description = extracted.description.unwrap();
+    assert!(description.starts_with("Short note."), "{description}");
+    assert!(description.chars().count() <= 65_536);
+}

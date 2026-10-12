@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use support::calibre_library::{calibre_library_zip, calibre_upload_request, CalibreBook};
 use support::hostile_packages::{
     attribute_entity_epub, calibre_custom_column_epub, entity_filled_epub, namespace_epub, parameter_entity_epub, text_entity_epub,
+    windows_1252_overlong_field_then_broken_epub,
 };
 use support::reader_fixtures::replace_stored_book;
 use support::{minimal_epub, upload_epub, TestApp};
@@ -112,4 +113,24 @@ async fn a_calibre_custom_column_is_measured_after_unescaping_its_attribute() {
 
     let response = app.router.clone().oneshot(Request::builder().uri("/api/books").header("Accept", "application/json").body(Body::empty()).unwrap()).await.unwrap();
     assert!(body_text(response).await.contains("Long Custom Column"));
+}
+
+#[tokio::test]
+async fn an_overlong_metadata_field_is_refused_before_the_rest_of_the_package_is_read() {
+    let app = TestApp::builder().file_database().build().await;
+    let fields = [
+        ("title", 4 * 512 + 1, "Book title is longer than 512 characters"),
+        ("creator", 4 * 1024 + 1, "Author byline is longer than 1024 characters"),
+        ("description", 4 * 65_536 + 1, "Book description is longer than 65536 characters"),
+    ];
+    for (element, euro_signs, refusal) in fields {
+        let request = upload_request(&windows_1252_overlong_field_then_broken_epub(element, euro_signs));
+
+        let response = within_budget(element, async { app.router.clone().oneshot(request).await.unwrap() }).await;
+
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{element}");
+        let body = body_text(response).await;
+        assert!(body.contains(refusal), "{element}: {body}");
+        assert!(!body.contains("undeclared"), "{element}: {body}");
+    }
 }

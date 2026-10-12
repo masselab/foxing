@@ -17,11 +17,13 @@ pub const MAX_BOOK_TITLE_CHARS: usize = 512;
 pub const MAX_AUTHOR_BYLINE_CHARS: usize = 1024;
 pub const MAX_BOOK_DESCRIPTION_CHARS: usize = 64 * 1024;
 
+pub fn longer_than_limit(field: &str, max_chars: usize) -> DomainError {
+    DomainError::ValidationError(format!("{field} is longer than {max_chars} characters"))
+}
+
 fn reject_longer_than(field: &str, value: &str, max_chars: usize) -> Result<(), DomainError> {
     if value.chars().nth(max_chars).is_some() {
-        return Err(DomainError::ValidationError(format!(
-            "{field} is longer than {max_chars} characters"
-        )));
+        return Err(longer_than_limit(field, max_chars));
     }
     Ok(())
 }

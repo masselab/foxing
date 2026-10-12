@@ -79,16 +79,26 @@ pub fn single_byte_package_epub(encoding: &str, title: &str) -> Vec<u8> {
         &format!(r#"<?xml version="1.0" encoding="{encoding}"?>"#),
         1,
     );
-    let encoded: Vec<u8> = opf
-        .chars()
+    epub_with_extra(&[("OEBPS/content.opf", CompressionMethod::Deflated, &windows_1252_bytes(&opf))])
+}
+
+fn windows_1252_bytes(text: &str) -> Vec<u8> {
+    text.chars()
         .map(|character| match character {
             '\u{20ac}' => 0x80,
             '\u{2019}' => 0x92,
             '\u{153}' => 0x9C,
             other => u8::try_from(u32::from(other)).expect("the fixture uses only single-byte characters"),
         })
-        .collect();
-    epub_with_extra(&[("OEBPS/content.opf", CompressionMethod::Deflated, &encoded)])
+        .collect()
+}
+
+pub fn windows_1252_overlong_field_then_broken_epub(element: &str, euro_signs: usize) -> Vec<u8> {
+    let overlong = format!("<dc:{element}>{}&undeclared;</dc:{element}>", "\u{20ac}".repeat(euro_signs));
+    let opf = package_document("", "", "Overlong Field", "")
+        .replacen(r#"<?xml version="1.0"?>"#, r#"<?xml version="1.0" encoding="windows-1252"?>"#, 1)
+        .replacen("<dc:title>", &format!("{overlong}<dc:title>"), 1);
+    epub_with_extra(&[("OEBPS/content.opf", CompressionMethod::Deflated, &windows_1252_bytes(&opf))])
 }
 
 pub fn calibre_custom_column_epub(title: &str, note_paragraphs: usize) -> Vec<u8> {

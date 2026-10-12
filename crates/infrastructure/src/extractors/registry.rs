@@ -43,7 +43,7 @@ impl MetadataExtractorService for MetadataExtractorRegistry {
     }
 }
 
-fn unusable_metadata(error: DomainError) -> DomainError {
+pub(crate) fn unusable_metadata(error: DomainError) -> DomainError {
     match error {
         DomainError::ValidationError(reason) => {
             DomainError::ExtractionError(format!("The book's embedded metadata cannot be used: {reason}"))

@@ -1,5 +1,10 @@
 use crate::archive::{open_verified_file, ArchiveLimits};
-use domain::{ensure_package_document_fits, DomainError, MAX_PACKAGE_DOCUMENT_BYTES};
+use crate::extractors::registry::unusable_metadata;
+use domain::{
+    ensure_package_document_fits, longer_than_limit, DomainError, MAX_AUTHOR_BYLINE_CHARS,
+    MAX_BOOK_DESCRIPTION_CHARS, MAX_BOOK_TITLE_CHARS, MAX_PACKAGE_DOCUMENT_BYTES,
+};
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
 use std::fs::File;
 use std::io::{Read, Seek};
@@ -19,6 +24,7 @@ const MAX_ATTRIBUTES_PER_ELEMENT: usize = 256;
 const MAX_ATTRIBUTE_VALUE_BYTES: usize = 64 * 1024;
 const MAX_ESCAPED_ATTRIBUTE_VALUE_BYTES: usize = 4 * MAX_ATTRIBUTE_VALUE_BYTES;
 const MAX_XML_NAME_BYTES: usize = 1024;
+const METADATA_CAPTURE_SLACK: usize = 4;
 
 struct ManifestItem {
     path: String,
@@ -298,14 +304,14 @@ struct PackageAttribute {
     value: String,
 }
 
-enum PackageEvent {
+enum PackageEvent<'a> {
     Start {
         depth: usize,
         local_name: String,
         namespace: Option<String>,
         attributes: Vec<PackageAttribute>,
     },
-    Text(String),
+    Text(Cow<'a, str>),
     End {
         depth: usize,
         local_name: String,
@@ -359,7 +365,7 @@ impl<'a> PackageReader<'a> {
         self.refusal(detail, self.reader.buffer_position())
     }
 
-    fn next_event(&mut self) -> Result<Option<PackageEvent>, DomainError> {
+    fn next_event(&mut self) -> Result<Option<PackageEvent<'a>>, DomainError> {
         loop {
             let (namespace, event) = match self.reader.read_resolved_event() {
                 Ok((ResolveResult::Bound(namespace), event)) => (Some(namespace.as_ref().to_string()), event),
@@ -383,7 +389,7 @@ impl<'a> PackageReader<'a> {
                 Event::Text(text) => {
                     let content = text.xml_content(XmlVersion::Implicit1_0);
                     if self.open_elements > 0 {
-                        return Ok(Some(PackageEvent::Text(content.into_owned())));
+                        return Ok(Some(PackageEvent::Text(content)));
                     }
                     if !content.trim().is_empty() {
                         return Err(self.limit_refusal("text appears outside the root element"));
@@ -391,11 +397,13 @@ impl<'a> PackageReader<'a> {
                 }
                 Event::CData(data) => {
                     self.ensure_inside_root("character data")?;
-                    return Ok(Some(PackageEvent::Text(data.xml_content(XmlVersion::Implicit1_0).into_owned())));
+                    return Ok(Some(PackageEvent::Text(data.xml_content(XmlVersion::Implicit1_0))));
                 }
                 Event::GeneralRef(reference) => {
                     self.ensure_inside_root("an entity reference")?;
-                    return self.referenced_text(&reference).map(|text| Some(PackageEvent::Text(text)));
+                    return self
+                        .referenced_text(&reference)
+                        .map(|text| Some(PackageEvent::Text(Cow::Owned(text))));
                 }
                 Event::DocType(doctype) => self.check_doctype(&doctype.into_inner())?,
                 Event::Eof if self.open_elements > 0 => {
@@ -443,7 +451,7 @@ impl<'a> PackageReader<'a> {
         })
     }
 
-    fn start(&mut self, namespace: Option<String>, start: &BytesStart<'_>) -> Result<PackageEvent, DomainError> {
+    fn start(&mut self, namespace: Option<String>, start: &BytesStart<'_>) -> Result<PackageEvent<'a>, DomainError> {
         if self.root_closed {
             return Err(self.limit_refusal("the document has more than one root element"));
         }
@@ -543,12 +551,43 @@ impl MetadataField {
             Self::Description => &mut metadata.description,
         }
     }
+
+    fn domain_limit(self) -> (&'static str, usize) {
+        match self {
+            Self::Title => ("Book title", MAX_BOOK_TITLE_CHARS),
+            Self::Creator => ("Author byline", MAX_AUTHOR_BYLINE_CHARS),
+            Self::Description => ("Book description", MAX_BOOK_DESCRIPTION_CHARS),
+        }
+    }
 }
 
 struct FieldCapture {
     field: MetadataField,
     depth: usize,
     text: String,
+    chars: usize,
+}
+
+impl FieldCapture {
+    fn new(field: MetadataField, depth: usize) -> Self {
+        Self {
+            field,
+            depth,
+            text: String::new(),
+            chars: 0,
+        }
+    }
+
+    fn append(&mut self, fragment: &str) -> Result<(), DomainError> {
+        let (label, max_chars) = self.field.domain_limit();
+        let remaining_chars = max_chars * METADATA_CAPTURE_SLACK - self.chars;
+        if fragment.chars().nth(remaining_chars).is_some() {
+            return Err(unusable_metadata(longer_than_limit(label, max_chars)));
+        }
+        self.chars += fragment.chars().count();
+        self.text.push_str(fragment);
+        Ok(())
+    }
 }
 
 const STRUCTURAL_ELEMENTS: [&str; 4] = ["package", "metadata", "manifest", "spine"];
@@ -659,18 +698,14 @@ fn parse_opf(mut opf: PackageReader<'_>, root_base: &Path, root_file: &str) -> R
                     {
                         capture = MetadataField::from_dublin_core(local_name)
                             .filter(|field| field.slot(&mut package.metadata).is_none())
-                            .map(|field| FieldCapture {
-                                field,
-                                depth,
-                                text: String::new(),
-                            });
+                            .map(|field| FieldCapture::new(field, depth));
                     }
                     _ => {}
                 }
             }
             PackageEvent::Text(text) => {
                 if let Some(capture) = capture.as_mut() {
-                    capture.text.push_str(&text);
+                    capture.append(&text)?;
                 }
             }
             PackageEvent::End { depth, local_name } => {
