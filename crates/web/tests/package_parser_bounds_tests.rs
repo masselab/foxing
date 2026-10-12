@@ -7,7 +7,7 @@ use http_body_util::BodyExt;
 use std::future::Future;
 use std::time::{Duration, Instant};
 use support::calibre_library::{calibre_library_zip, calibre_upload_request, CalibreBook};
-use support::hostile_packages::{attribute_entity_epub, namespace_epub, parameter_entity_epub, text_entity_epub};
+use support::hostile_packages::{attribute_entity_epub, entity_filled_epub, namespace_epub, parameter_entity_epub, text_entity_epub};
 use support::reader_fixtures::replace_stored_book;
 use support::{minimal_epub, upload_epub, TestApp};
 use tower::ServiceExt;
@@ -64,6 +64,7 @@ async fn hostile_package_files_are_refused_quickly_and_within_a_small_memory_bud
         ("parameter entities, depth 8", parameter_entity_epub(8)),
         ("parameter entities, depth 10", parameter_entity_epub(10)),
         ("parameter entities, depth 11", parameter_entity_epub(11)),
+        ("document full of named entities", entity_filled_epub(4 * mebibyte - 4096)),
     ];
     for (name, epub) in fixtures {
         assert!(epub.len() < 64 * 1024, "{name}: the fixture stays a small upload: {} bytes", epub.len());
@@ -73,6 +74,9 @@ async fn hostile_package_files_are_refused_quickly_and_within_a_small_memory_bud
         let response = within_budget(name, async { app.router.clone().oneshot(request).await.unwrap() }).await;
 
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{name}");
+        if name == "document full of named entities" {
+            assert!(body_text(response).await.contains("Book description is longer than 65536 characters"), "{name}");
+        }
     }
 
     let file_id = upload_epub(&app, minimal_epub("Stored Book", "Stored Author", "<html><body><p>x</p></body></html>")).await;

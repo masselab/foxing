@@ -177,8 +177,8 @@ async fn malformed_package_xml_is_refused_with_an_xml_error() {
     let two_chapters = r#"<item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml"/>"#;
     let cases = [
         package("2.0", metadata, two_chapters, r#"<spine><itemref idref="ch1"/><itemref idref="ch2" linear="no&"/></spine>"#),
-        package("2.0", metadata, "", &format!("{SPINE}<guide>Tom &mdash; Jerry</guide>")),
-        package("2.0", &format!("{metadata}<dc:description>Tom &mdash; Jerry</dc:description>"), "", SPINE),
+        package("2.0", metadata, "", &format!("{SPINE}<guide>Tom &hearts; Jerry</guide>")),
+        package("2.0", &format!("{metadata}<dc:description>Tom &hearts; Jerry</dc:description>"), "", SPINE),
         package("2.0", metadata, "", SPINE).replace("</package>", r#"<guide><reference type="x" href="ch1.xhtml">"#),
         package("2.0", metadata, "", &format!(r#"{SPINE}<x a="1" a="2"/>"#)),
         package("2.0", metadata, "", &format!("{SPINE}<a></b>")),
@@ -311,21 +311,24 @@ async fn utf16_package_documents_with_an_internal_subset_or_broken_text_are_refu
 }
 
 #[tokio::test]
-async fn only_the_predefined_entities_and_character_references_are_resolved() {
+async fn predefined_html_character_entities_and_character_references_are_resolved() {
     let opf = package(
         "2.0",
-        r#"<dc:title>Tom &amp; Jerry &#x2014; &lt;&#233;&gt; &quot;&apos;</dc:title><dc:creator>Someone</dc:creator>"#,
-        r#"<item id="x" href="a&amp;b&#46;png" media-type="image/png" properties="cover-image"/>"#,
+        r#"<dc:title>Tom &amp; Jerry &#x2014; &lt;&#233;&gt; &quot;&apos; A&nbsp;B &copy;&mdash;&eacute;</dc:title><dc:creator>Fran&ccedil;ois M&uuml;ller</dc:creator><dc:description>&laquo;&hellip;&raquo; &ldquo;x&rdquo; 20&deg; &trade;&reg;</dc:description>"#,
+        r#"<item id="x" href="a&amp;b&#46;png" media-type="image/png" properties="cover-image"/><item id="y" href="caf&eacute;.xhtml" media-type="application/xhtml+xml"/>"#,
         SPINE,
     );
     let metadata = extract(&opf, &[("OEBPS/a&b.png", PNG_COVER)]).await.unwrap();
-    assert_eq!(metadata.title, "Tom & Jerry \u{2014} <\u{e9}> \"'");
+    assert_eq!(metadata.title, "Tom & Jerry \u{2014} <\u{e9}> \"' A\u{a0}B \u{a9}\u{2014}\u{e9}");
+    assert_eq!(metadata.author, "Fran\u{e7}ois M\u{fc}ller");
+    assert_eq!(metadata.description.as_deref(), Some("\u{ab}\u{2026}\u{bb} \u{201c}x\u{201d} 20\u{b0} \u{2122}\u{ae}"));
     assert_eq!(metadata.cover_image.expect("the escaped href names the cover").data, PNG_COVER);
 
     let metadata_fields = "<dc:title>Entities</dc:title><dc:creator>Someone</dc:creator>";
     let cases = [
-        package("2.0", "<dc:title>A&nbsp;B</dc:title><dc:creator>Someone</dc:creator>", "", SPINE),
-        package("2.0", metadata_fields, "", &format!(r#"{SPINE}<guide><reference type="x" title="&copy;" href="ch1.xhtml"/></guide>"#)),
+        package("2.0", "<dc:title>A&hearts;B</dc:title><dc:creator>Someone</dc:creator>", "", SPINE),
+        package("2.0", "<dc:title>A&NBSP;B</dc:title><dc:creator>Someone</dc:creator>", "", SPINE),
+        package("2.0", metadata_fields, "", &format!(r#"{SPINE}<guide><reference type="x" title="&euro;" href="ch1.xhtml"/></guide>"#)),
         package("2.0", metadata_fields, "", &format!("{SPINE}<x>&#0;</x>")),
     ];
     for opf in cases {

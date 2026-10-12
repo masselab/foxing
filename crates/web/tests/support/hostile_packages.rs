@@ -57,3 +57,18 @@ pub fn utf16_package_epub(title: &str) -> Vec<u8> {
     let encoded: Vec<u8> = [0xFF, 0xFE].into_iter().chain(opf.encode_utf16().flat_map(u16::to_le_bytes)).collect();
     epub_with_extra(&[("OEBPS/content.opf", CompressionMethod::Deflated, &encoded)])
 }
+
+pub fn described_epub(title: &str, description: &str) -> Vec<u8> {
+    let opf = package_document("", "", title, "").replacen(
+        "<dc:creator>",
+        &format!("<dc:description>{description}</dc:description><dc:creator>"),
+        1,
+    );
+    epub_with_package(&opf)
+}
+
+pub fn entity_filled_epub(document_bytes: usize) -> Vec<u8> {
+    let empty = package_document("", "", "Entity Filled", "");
+    let references = (document_bytes - empty.len() - "<dc:description></dc:description>".len()) / "&nbsp;x".len();
+    described_epub("Entity Filled", &"&nbsp;x".repeat(references))
+}
