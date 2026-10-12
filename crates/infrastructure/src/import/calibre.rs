@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use domain::{
     AuthorRepository, BookFileRepository, BookFormat, BookRegistration, ByteStream,
     FileFingerprint, LibraryUnitOfWork, NewBookFile, BookRepository, CalibreImportReport,
-    CalibreLibraryImporter, DomainError, FileStorage, MAX_READER_DOCUMENT_BYTES,
+    CalibreLibraryImporter, DomainError, FileStorage, MAX_COVER_BYTES, MAX_READER_DOCUMENT_BYTES,
 };
 use futures_util::{StreamExt, TryStreamExt};
 use sqlx::Row;
@@ -19,7 +19,6 @@ use tokio::io::AsyncReadExt;
 use tokio_util::codec::{BytesCodec, FramedRead};
 
 const ZIP_LOCAL_HEADER_MAGIC: &[u8; 4] = b"PK\x03\x04";
-const MAX_COVER_BYTES: u64 = 20 * 1024 * 1024;
 
 fn find_calibre_root(dir: &Path) -> Option<PathBuf> {
     if dir.join("metadata.db").exists() {

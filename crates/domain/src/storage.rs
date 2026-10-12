@@ -43,6 +43,8 @@ pub fn ensure_reader_document_fits(document_name: &str, size_bytes: u64) -> Resu
     Ok(())
 }
 
+pub const MAX_COVER_BYTES: u64 = 20 * 1024 * 1024;
+
 pub const MAX_PACKAGE_DOCUMENT_BYTES: u64 = 4 * 1024 * 1024;
 
 pub fn ensure_package_document_fits(document_name: &str, size_bytes: u64) -> Result<(), DomainError> {

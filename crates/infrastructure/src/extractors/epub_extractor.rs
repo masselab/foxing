@@ -1,13 +1,15 @@
-use crate::epub_package::open_epub_package;
+use crate::epub_package::{open_epub_package, package_entry_name};
 use crate::reader::oversized_document_in;
 use crate::text::html_to_plain_text;
 use async_trait::async_trait;
 use domain::{
     BookFormat, DomainError, ExtractedCover, ExtractedMetadata,
-    FormatExtractor, MAX_READER_DOCUMENT_BYTES,
+    FormatExtractor, MAX_COVER_BYTES, MAX_READER_DOCUMENT_BYTES,
 };
 use epub::doc::EpubDoc;
+use std::io::{Read, Seek};
 use std::path::Path;
+use zip::ZipArchive;
 
 pub struct EpubExtractor;
 
@@ -48,7 +50,6 @@ fn extract_epub_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainEr
             MAX_READER_DOCUMENT_BYTES / (1024 * 1024)
         )));
     }
-    drop(archive);
     let mut doc = EpubDoc::new(file_path).map_err(|e| {
         DomainError::ExtractionError(format!("Failed to open EPUB archive: {e}"))
     })?;
@@ -74,7 +75,7 @@ fn extract_epub_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainEr
         .map(|d| html_to_plain_text(&d.value))
         .filter(|d| !d.is_empty());
 
-    let cover_image = doc.get_cover().map(|(data, mime)| {
+    let cover_image = cover_within_cap(&mut doc, &mut archive).map(|(data, mime)| {
         let extension = match mime.as_str() {
             "image/png" => "png".to_string(),
             "image/webp" => "webp".to_string(),
@@ -93,4 +94,22 @@ fn extract_epub_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainEr
         description,
         cover_image,
     })
+}
+
+fn cover_within_cap<R: Read + Seek, E: Read + Seek>(
+    doc: &mut EpubDoc<R>,
+    archive: &mut ZipArchive<E>,
+) -> Option<(Vec<u8>, String)> {
+    let cover_id = doc.get_cover_id()?;
+    let cover_path = doc.resources.get(&cover_id)?.path.to_string_lossy().replace('\\', "/");
+    let entry_name = package_entry_name(archive, &cover_path)?;
+    let size_bytes = archive.by_name(&entry_name).ok()?.size();
+    if size_bytes > MAX_COVER_BYTES {
+        tracing::warn!(
+            "EPUB cover '{entry_name}' holds {size_bytes} bytes, above the {} MiB cover limit; the book is added without a cover",
+            MAX_COVER_BYTES / (1024 * 1024)
+        );
+        return None;
+    }
+    doc.get_resource(&cover_id)
 }
