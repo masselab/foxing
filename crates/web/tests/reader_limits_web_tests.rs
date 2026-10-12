@@ -7,8 +7,8 @@ use domain::MAX_READER_DOCUMENT_BYTES;
 use http_body_util::BodyExt;
 use std::time::Duration;
 use support::reader_fixtures::{
-    epub_with_cover, epub_with_extra, epub_with_large_package, epub_with_large_toc, epub_with_lying_package, epub_with_package_body,
-    epub_with_spine_document,
+    epub3_with_cover_image, epub_with_cover, epub_with_extra, epub_with_large_package, epub_with_large_toc, epub_with_lying_package,
+    epub_with_package_body, epub_with_spine_document,
     granted_prefix, oversized_document, replace_stored_book, PACKAGE_CAP_EXCEEDED,
 };
 use support::{upload_epub, TestApp};
@@ -336,4 +336,20 @@ async fn upload_refuses_a_deeply_nested_package_with_422() {
     let nested = format!("{}{}", "<a>".repeat(10_000), "</a>".repeat(10_000));
     let package_body = format!(r#"{PROBE_MANIFEST}<spine><itemref idref="ch1"/></spine>{nested}"#);
     assert_upload_refused(&app, &package_body, "nests elements deeper than").await;
+}
+
+#[tokio::test]
+async fn upload_reads_an_epub3_cover_image_and_its_first_creator() {
+    let app = TestApp::builder().file_database().build().await;
+    let cover = b"\x89PNG\r\n\x1a\nepub3-upload-cover";
+
+    let response = upload_response(&app, epub3_with_cover_image(cover)).await;
+
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let book: serde_json::Value = serde_json::from_slice(&body_of(response).await).unwrap();
+    assert_eq!(book["title"], "Cover Three", "{book}");
+    assert_eq!(book["author_name"], "First Author", "{book}");
+    assert!(book["cover_path"].as_str().is_some_and(|path| path.ends_with(".png")), "{book}");
+    let served = body_of(send(&app, &format!("/api/covers/{}", book["id"].as_str().unwrap())).await).await;
+    assert_eq!(served, cover);
 }

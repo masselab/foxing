@@ -6,6 +6,8 @@ use zip::{CompressionMethod, ZipWriter};
 
 const CONTAINER: &str = r#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
 const CHAPTER: &str = r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body><p>x</p></body></html>"#;
+const PNG_COVER: &[u8] = b"\x89PNG\r\n\x1a\nepub3-cover-bytes";
+const JPEG_COVER: &[u8] = b"\xff\xd8\xffepub2-cover-bytes";
 const CHAPTER_ITEM: &str = r#"<item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>"#;
 const SPINE: &str = r#"<spine><itemref idref="ch1"/></spine>"#;
 
@@ -46,6 +48,82 @@ fn extraction_message(outcome: Result<ExtractedMetadata, DomainError>) -> String
         Err(other) => panic!("expected an extraction error, got {other:?}"),
         Ok(metadata) => panic!("expected an extraction error, got the book '{}'", metadata.title),
     }
+}
+
+#[tokio::test]
+async fn epub3_cover_image_property_names_the_cover_without_a_cover_meta() {
+    let opf = package(
+        "3.0",
+        "<dc:title>Third Edition</dc:title><dc:creator>Ada Lovelace</dc:creator>",
+        r#"<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="art" href="images/art.png" media-type="image/png" properties="svg cover-image"/>"#,
+        SPINE,
+    );
+
+    let metadata = extract(&opf, &[("OEBPS/images/art.png", PNG_COVER)]).await.unwrap();
+
+    assert_eq!(metadata.title, "Third Edition");
+    assert_eq!(metadata.author, "Ada Lovelace");
+    let cover = metadata.cover_image.expect("cover-image item is the cover");
+    assert_eq!(cover.data, PNG_COVER);
+    assert_eq!(cover.mime_type, "image/png");
+    assert_eq!(cover.extension, "png");
+}
+
+#[tokio::test]
+async fn epub3_keeps_the_first_creator_and_cleans_the_description() {
+    let opf = package(
+        "3.0",
+        r##"<dc:title>  Shared Work  </dc:title><dc:creator id="a1">  Grace Hopper </dc:creator><dc:creator id="a2">Second Author</dc:creator><meta refines="#a1" property="role" scheme="marc:relators">aut</meta><dc:description>&lt;p&gt;First &lt;b&gt;line&lt;/b&gt;&lt;/p&gt;&lt;p&gt;Second&amp;amp;line&lt;/p&gt;</dc:description><dc:description>Ignored</dc:description>"##,
+        "",
+        SPINE,
+    );
+
+    let metadata = extract(&opf, &[]).await.unwrap();
+
+    assert_eq!(metadata.title, "Shared Work");
+    assert_eq!(metadata.author, "Grace Hopper");
+    assert_eq!(metadata.description.as_deref(), Some("First line\n\nSecond&line"));
+    assert!(metadata.cover_image.is_none());
+}
+
+#[tokio::test]
+async fn epub2_cover_meta_names_the_manifest_item_holding_the_cover() {
+    let opf = package(
+        "2.0",
+        r#"<dc:title>Second Edition</dc:title><dc:creator opf:role="aut">Mary Shelley</dc:creator><meta name="cover" content="cover-jpg"/><dc:description><![CDATA[Plain words]]></dc:description>"#,
+        r#"<item id="cover-jpg" href="cover.jpeg" media-type="image/jpeg"/>"#,
+        SPINE,
+    );
+
+    let metadata = extract(&opf, &[("OEBPS/cover.jpeg", JPEG_COVER)]).await.unwrap();
+
+    assert_eq!(metadata.author, "Mary Shelley");
+    assert_eq!(metadata.description.as_deref(), Some("Plain words"));
+    let cover = metadata.cover_image.expect("meta cover names the cover");
+    assert_eq!(cover.data, JPEG_COVER);
+    assert_eq!(cover.extension, "jpg");
+}
+
+#[tokio::test]
+async fn a_cover_meta_naming_no_manifest_item_adds_the_book_without_a_cover() {
+    let opf = package(
+        "2.0",
+        r#"<dc:title>Lost Cover</dc:title><dc:creator>Someone</dc:creator><meta name="cover" content="images/cover.jpg"/>"#,
+        "",
+        SPINE,
+    );
+
+    let metadata = extract(&opf, &[("OEBPS/images/cover.jpg", JPEG_COVER)]).await.unwrap();
+
+    assert!(metadata.cover_image.is_none());
+}
+
+#[tokio::test]
+async fn missing_or_blank_title_and_creator_are_refused() {
+    let without_creator = package("3.0", "<dc:title>Lonely</dc:title>", "", SPINE);
+    assert!(extraction_message(extract(&without_creator, &[]).await).contains("'creator'"));
+    let blank_title = package("3.0", "<dc:title>   </dc:title><dc:creator>Someone</dc:creator>", "", SPINE);
+    assert!(extraction_message(extract(&blank_title, &[]).await).contains("'title'"));
 }
 
 #[tokio::test]

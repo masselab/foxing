@@ -142,3 +142,29 @@ pub fn epub_with_package_body(package_body: &str) -> Vec<u8> {
     );
     epub_with_extra(&[("OEBPS/content.opf", CompressionMethod::Deflated, opf.as_bytes())])
 }
+
+pub fn epub3_with_cover_image(cover: &[u8]) -> Vec<u8> {
+    let opf = r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Cover Three</dc:title><dc:creator>First Author</dc:creator><dc:creator>Second Author</dc:creator><dc:identifier id="id">cover-three</dc:identifier></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="art" href="art.png" media-type="image/png" properties="cover-image"/></manifest><spine><itemref idref="ch1"/></spine></package>"#;
+    epub_with_extra(&[
+        ("OEBPS/content.opf", CompressionMethod::Deflated, opf.as_bytes()),
+        ("OEBPS/art.png", CompressionMethod::Deflated, cover),
+    ])
+}
+
+pub fn element_dense_epub() -> Vec<u8> {
+    let budget = 4 * 1024 * 1024 - 4096;
+    let opf_head = r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Dense Probe</dc:title><dc:creator>Dense Author</dc:creator><dc:identifier id="id">dense</dc:identifier></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/></manifest><spine toc="ncx"><itemref idref="ch1"/></spine><x>"#;
+    let opf_tail = "</x></package>";
+    let ncx_head = r#"<?xml version="1.0"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><head></head><docTitle><text>t</text></docTitle><navMap>"#;
+    let ncx_tail = "</navMap></ncx>";
+    let dense = |head: &str, tail: &str| {
+        let elements = (budget - head.len() - tail.len()) / 4;
+        format!("{head}{}{tail}", "<a/>".repeat(elements))
+    };
+    let opf = dense(opf_head, opf_tail);
+    let ncx = dense(ncx_head, ncx_tail);
+    epub_with_extra(&[
+        ("OEBPS/content.opf", CompressionMethod::Deflated, opf.as_bytes()),
+        ("OEBPS/toc.ncx", CompressionMethod::Deflated, ncx.as_bytes()),
+    ])
+}
