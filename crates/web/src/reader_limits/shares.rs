@@ -5,8 +5,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use tokio::sync::{AcquireError, OwnedSemaphorePermit, Semaphore};
 
-const RENDER_UNIT_BYTES: u64 = 1024 * 1024;
+pub const RENDER_UNIT_BYTES: u64 = 64 * 1024;
 const RENDER_COPIES: u64 = 3;
+const STREAM_HOLD_BYTES: u64 = 256 * 1024;
 
 struct ShareTable {
     per_client: usize,
@@ -41,6 +42,26 @@ fn closed(error: AcquireError) -> DomainError {
     DomainError::Internal(format!("Reader permits are closed: {error}"))
 }
 
+#[derive(Clone)]
+pub struct MemoryBudget {
+    permits: Arc<Semaphore>,
+    units: u32,
+}
+
+impl MemoryBudget {
+    pub fn new(bytes: u64) -> Self {
+        let units = units_of(bytes);
+        Self {
+            permits: Arc::new(Semaphore::new(units as usize)),
+            units,
+        }
+    }
+
+    pub fn available_bytes(&self) -> u64 {
+        self.permits.available_permits() as u64 * RENDER_UNIT_BYTES
+    }
+}
+
 pub struct RenderReservation {
     client_share: OwnedSemaphorePermit,
     server_budget: OwnedSemaphorePermit,
@@ -73,11 +94,10 @@ pub struct DocumentRenderGate {
 }
 
 impl DocumentRenderGate {
-    pub fn new(budget_bytes: u64, share_bytes: u64, queue_timeout: Duration) -> Self {
-        let total_units = units_of(budget_bytes);
-        let share_units = units_of(share_bytes).min(total_units);
+    pub fn new(server_budget: &MemoryBudget, share_bytes: u64, queue_timeout: Duration) -> Self {
+        let share_units = units_of(share_bytes).min(server_budget.units);
         Self {
-            server_budget: Arc::new(Semaphore::new(total_units as usize)),
+            server_budget: server_budget.permits.clone(),
             client_shares: ShareTable::new(share_units as usize),
             share_units,
             queue_timeout,
@@ -134,17 +154,20 @@ fn units_of(bytes: u64) -> u32 {
 
 pub struct StreamShare {
     _client_share: OwnedSemaphorePermit,
+    _server_budget: OwnedSemaphorePermit,
 }
 
 #[derive(Clone)]
 pub struct StreamShareGate {
+    server_budget: Arc<Semaphore>,
     client_shares: Arc<ShareTable>,
     queue_timeout: Duration,
 }
 
 impl StreamShareGate {
-    pub fn new(streams_per_client: usize, queue_timeout: Duration) -> Self {
+    pub fn new(server_budget: &MemoryBudget, streams_per_client: usize, queue_timeout: Duration) -> Self {
         Self {
+            server_budget: server_budget.permits.clone(),
             client_shares: ShareTable::new(streams_per_client.max(1)),
             queue_timeout,
         }
@@ -152,12 +175,17 @@ impl StreamShareGate {
 
     pub async fn admit(&self, client: &ReaderClient) -> Result<StreamShare, DomainError> {
         let client_share = self.client_shares.semaphore_for(client);
-        let permit = tokio::time::timeout(self.queue_timeout, client_share.acquire_owned())
-            .await
-            .map_err(|_| busy(self.queue_timeout))?
-            .map_err(closed)?;
-        Ok(StreamShare {
-            _client_share: permit,
+        let server_budget = self.server_budget.clone();
+        let hold_units = STREAM_HOLD_BYTES.div_ceil(RENDER_UNIT_BYTES) as u32;
+        tokio::time::timeout(self.queue_timeout, async move {
+            let client_share = client_share.acquire_owned().await.map_err(closed)?;
+            let server_budget = server_budget.acquire_many_owned(hold_units).await.map_err(closed)?;
+            Ok(StreamShare {
+                _client_share: client_share,
+                _server_budget: server_budget,
+            })
         })
+        .await
+        .map_err(|_| busy(self.queue_timeout))?
     }
 }
