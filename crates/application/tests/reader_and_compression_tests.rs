@@ -2,7 +2,7 @@ use application::use_cases::{CompressBookUseCase, ReadBookChapterUseCase};
 use async_trait::async_trait;
 use domain::{
     BookCompressor, BookContentReader, BookFile, BookResource, BookFileRepository, BookFormat, ByteStream,
-    ContentDigest, DomainError, EpubChapter, FileFingerprint, FileStorage, StaticByteStream,
+    ChapterLocation, ContentDigest, DomainError, EpubChapter, FileFingerprint, FileStorage, StaticByteStream,
     StoredFile,
 };
 use futures_util::StreamExt;
@@ -125,17 +125,27 @@ struct MockContentReader;
 
 #[async_trait]
 impl BookContentReader for MockContentReader {
-    async fn read_chapter(
-        &self,
-        _local_path: &Path,
-        page_index: usize,
-    ) -> Result<EpubChapter, DomainError> {
-        Ok(EpubChapter {
+    async fn locate_chapter(&self, _local_path: &Path, page_index: usize) -> Result<ChapterLocation, DomainError> {
+        Ok(ChapterLocation {
             page_index,
             total_pages: 5,
             title: Some("Chapitre 1".to_string()),
+            chapter_path: "chapter1.xhtml".to_string(),
+            declared_bytes: 21,
+        })
+    }
+
+    async fn read_located_chapter(
+        &self,
+        _local_path: &Path,
+        location: ChapterLocation,
+    ) -> Result<EpubChapter, DomainError> {
+        Ok(EpubChapter {
+            page_index: location.page_index,
+            total_pages: location.total_pages,
+            title: location.title,
             html_content: "<p>Texte du livre</p>".to_string(),
-            chapter_path: Some("chapter1.xhtml".to_string()),
+            chapter_path: Some(location.chapter_path),
         })
     }
 

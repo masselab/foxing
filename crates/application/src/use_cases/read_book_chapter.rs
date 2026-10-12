@@ -1,6 +1,20 @@
-use domain::{BookContentReader, BookFileRepository, BookFormat, DomainError, EpubChapter, FileStorage};
+use domain::{
+    BookContentReader, BookFileRepository, BookFormat, ChapterLocation, DomainError, EpubChapter, FileStorage,
+};
+use std::path::PathBuf;
 use std::sync::Arc;
 use uuid::Uuid;
+
+pub struct LocatedChapter {
+    local_path: PathBuf,
+    pub location: ChapterLocation,
+}
+
+impl LocatedChapter {
+    pub fn declared_bytes(&self) -> u64 {
+        self.location.declared_bytes
+    }
+}
 
 pub struct ReadBookChapterUseCase {
     book_file_repo: Arc<dyn BookFileRepository>,
@@ -22,6 +36,17 @@ impl ReadBookChapterUseCase {
     }
 
     pub async fn execute(&self, file_id: Uuid, page_index: usize) -> Result<EpubChapter, DomainError> {
+        let located = self.locate(file_id, page_index).await?;
+        self.read(located).await
+    }
+
+    pub async fn read(&self, located: LocatedChapter) -> Result<EpubChapter, DomainError> {
+        self.content_reader
+            .read_located_chapter(&located.local_path, located.location)
+            .await
+    }
+
+    pub async fn locate(&self, file_id: Uuid, page_index: usize) -> Result<LocatedChapter, DomainError> {
         let book_file = self
             .book_file_repo
             .get_by_id(file_id)
@@ -35,6 +60,7 @@ impl ReadBookChapterUseCase {
         }
 
         let local_path = self.file_storage.get_local_path(&book_file.file_path)?;
-        self.content_reader.read_chapter(&local_path, page_index).await
+        let location = self.content_reader.locate_chapter(&local_path, page_index).await?;
+        Ok(LocatedChapter { local_path, location })
     }
 }

@@ -59,9 +59,27 @@ pub struct BookResource {
     pub content: Box<dyn StoredFile>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChapterLocation {
+    pub page_index: usize,
+    pub total_pages: usize,
+    pub title: Option<String>,
+    pub chapter_path: String,
+    pub declared_bytes: u64,
+}
+
 #[async_trait]
 pub trait BookContentReader: Send + Sync {
-    async fn read_chapter(&self, local_path: &std::path::Path, page_index: usize) -> Result<crate::entities::EpubChapter, DomainError>;
+    async fn locate_chapter(&self, local_path: &std::path::Path, page_index: usize) -> Result<ChapterLocation, DomainError>;
+    async fn read_located_chapter(
+        &self,
+        local_path: &std::path::Path,
+        location: ChapterLocation,
+    ) -> Result<crate::entities::EpubChapter, DomainError>;
+    async fn read_chapter(&self, local_path: &std::path::Path, page_index: usize) -> Result<crate::entities::EpubChapter, DomainError> {
+        let location = self.locate_chapter(local_path, page_index).await?;
+        self.read_located_chapter(local_path, location).await
+    }
     async fn open_resource(&self, local_path: &std::path::Path, resource_path: &str) -> Result<BookResource, DomainError>;
 }
 
