@@ -100,14 +100,7 @@ pub fn open_epub_package(path: &Path) -> Result<(ZipArchive<File>, EpubPackage),
 fn read_package<R: Read + Seek>(archive: &mut ZipArchive<R>) -> Result<EpubPackage, DomainError> {
     let root_file = read_package_document(archive, CONTAINER_PATH, |container| root_file_path(container))??;
     let root_base = Path::new(&root_file).parent().unwrap_or(Path::new(""));
-    let parsed = read_package_document(archive, &root_file, |document| parse_opf(document, root_base, &root_file))??;
-    if let Some(toc_path) = parsed.toc_id.as_ref().and_then(|id| parsed.package.manifest.get(id)) {
-        if let Some(entry_name) = package_entry_name(archive, &toc_path.path) {
-            let declared = declared_size(archive, &entry_name)?;
-            ensure_package_document_fits(&entry_name, declared)?;
-        }
-    }
-    Ok(parsed.package)
+    read_package_document(archive, &root_file, |document| parse_opf(document, root_base, &root_file))?
 }
 
 fn is_document_media_type(media_type: &str) -> bool {
@@ -145,13 +138,6 @@ fn percent_decoded(raw: &str) -> Option<String> {
         }
     }
     String::from_utf8(decoded).ok()
-}
-
-fn declared_size<R: Read + Seek>(archive: &mut ZipArchive<R>, entry_name: &str) -> Result<u64, DomainError> {
-    archive
-        .by_name(entry_name)
-        .map(|entry| entry.size())
-        .map_err(|e| DomainError::ExtractionError(format!("Cannot read EPUB package file '{entry_name}': {e}")))
 }
 
 fn read_package_document<R: Read + Seek, T>(
@@ -242,11 +228,6 @@ fn root_file_path<R: Read>(container: R) -> Result<String, DomainError> {
     Err(DomainError::ExtractionError(format!(
         "The EPUB file '{CONTAINER_PATH}' names no package document"
     )))
-}
-
-struct ParsedOpf {
-    package: EpubPackage,
-    toc_id: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -355,14 +336,13 @@ fn insert_manifest_item(
     Ok(())
 }
 
-fn parse_opf<R: Read>(opf: R, root_base: &Path, root_file: &str) -> Result<ParsedOpf, DomainError> {
+fn parse_opf<R: Read>(opf: R, root_base: &Path, root_file: &str) -> Result<EpubPackage, DomainError> {
     let mut package = EpubPackage {
         metadata: PackageMetadata::default(),
         manifest: HashMap::new(),
         cover_image_id: None,
         spine: Vec::new(),
     };
-    let mut toc_id = None;
     let mut section = OpfSection::Other;
     let mut seen = StructuralElementsSeen::default();
     let mut capture: Option<FieldCapture> = None;
@@ -374,10 +354,7 @@ fn parse_opf<R: Read>(opf: R, root_base: &Path, root_file: &str) -> Result<Parse
                 match (section, name.local_name.as_str()) {
                     (_, "metadata") => section = OpfSection::Metadata,
                     (_, "manifest") => section = OpfSection::Manifest,
-                    (_, "spine") => {
-                        section = OpfSection::Spine;
-                        toc_id = attribute(&attributes, "toc");
-                    }
+                    (_, "spine") => section = OpfSection::Spine,
                     (OpfSection::Manifest, "item") => {
                         insert_manifest_item(&mut package, &attributes, root_base, root_file)?;
                     }
@@ -427,5 +404,5 @@ fn parse_opf<R: Read>(opf: R, root_base: &Path, root_file: &str) -> Result<Parse
             "The EPUB package document '{root_file}' has no manifest or no spine"
         )));
     }
-    Ok(ParsedOpf { package, toc_id })
+    Ok(package)
 }
