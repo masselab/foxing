@@ -114,6 +114,33 @@ async fn edits_above_the_length_limits_are_refused_and_change_nothing() {
     assert_eq!(edit(&app, &book_id, at_limit).await, StatusCode::OK);
 }
 
+#[tokio::test]
+async fn a_description_at_the_limit_can_be_saved_through_the_edit_route_in_any_script() {
+    let app = TestApp::builder().file_database().build().await;
+    let file_id = upload_epub(&app, minimal_epub("Described", "Describer", CHAPTER)).await;
+    let book_id: String = sqlx::query_scalar("SELECT book_id FROM book_files WHERE id = ?")
+        .bind(file_id.to_string())
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+
+    for unit in ["d", "\u{e9}", "\u{6f22}", "\u{1d11e}"] {
+        let description = unit.repeat(65_536);
+        let payload = serde_json::json!({ "title": "Described", "author_name": "Describer", "description": description });
+        assert_eq!(edit(&app, &book_id, payload).await, StatusCode::OK, "{unit}");
+        let stored: String = sqlx::query_scalar("SELECT description FROM books WHERE id = ?")
+            .bind(&book_id)
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+        assert_eq!(stored, description, "{unit}");
+    }
+    let above = serde_json::json!({ "title": "Described", "author_name": "Describer", "description": "\u{1d11e}".repeat(65_537) });
+    assert_eq!(edit(&app, &book_id, above).await, StatusCode::BAD_REQUEST);
+    let oversized_body = serde_json::json!({ "title": "Described", "author_name": "Describer", "description": "d".repeat(513 * 1024) });
+    assert_eq!(edit(&app, &book_id, oversized_body).await, StatusCode::PAYLOAD_TOO_LARGE);
+}
+
 const ANTHOLOGY_AUTHORS: [&str; 18] = [
     "Isaac Asimov", "Poul Anderson", "Fritz Leiber", "Frank Herbert", "Ursula K. Le Guin", "Larry Niven",
     "Robert Silverberg", "Harlan Ellison", "Roger Zelazny", "Theodore Sturgeon", "Philip Jose Farmer", "Gordon R. Dickson",
