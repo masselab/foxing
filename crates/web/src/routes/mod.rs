@@ -16,7 +16,7 @@ pub mod import;
 use crate::assets::{APP_CSS_PATH, FAVICON_PATH, ISLANDS_ROUTE, THEME_INIT_PATH};
 use crate::state::AppState;
 use axum::extract::DefaultBodyLimit;
-use axum::middleware::from_fn_with_state;
+use axum::middleware::{from_fn_with_state, map_response};
 use axum::routing::{delete, get, patch, post};
 use axum::Router;
 
@@ -72,8 +72,6 @@ pub fn app_router(state: AppState) -> Router {
         .route("/api/books/:file_id/stream", get(books::stream_book_file))
         .route("/api/books/:file_id/chapter/:page", get(books::read_book_chapter))
         .route("/api/books/:file_id/chapter-html/:page", get(reader_content::redirect_to_chapter))
-        .route("/api/books/:file_id/content/*path", get(reader_content::serve_authenticated_content))
-        .route("/reader-content/:grant/:prefs/*path", get(reader_content::serve_granted_content))
         .route("/api/books/:file_id/compress", post(books::compress_book))
         .route("/api/books/:file_id/send-to-device", post(books::send_book_to_device))
         .route("/api/covers/:book_id", get(books::get_book_cover))
@@ -91,6 +89,15 @@ pub fn app_router(state: AppState) -> Router {
                 .post(plugins::save_plugin_config_form),
         )
         .route_layer(from_fn_with_state(state.clone(), access::access_guard))
+        .merge(reader_content_router(state.clone()))
         .layer(DefaultBodyLimit::max(DEFAULT_BODY_LIMIT_BYTES))
         .with_state(state)
+}
+
+fn reader_content_router(state: AppState) -> Router<AppState> {
+    Router::new()
+        .route("/api/books/:file_id/content/*path", get(reader_content::serve_authenticated_content))
+        .route("/reader-content/:grant/:prefs/*path", get(reader_content::serve_granted_content))
+        .route_layer(from_fn_with_state(state, access::access_guard))
+        .route_layer(map_response(reader_content::harden_error_response))
 }
