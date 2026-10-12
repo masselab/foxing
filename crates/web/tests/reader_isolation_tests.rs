@@ -154,7 +154,7 @@ fn grants_expire_and_bind_to_their_file() {
     let grant = issue_grant(&signer, file_id, issued_at);
 
     assert_eq!(
-        verify_grant(&signer, &grant, issued_at + 60).unwrap(),
+        verify_grant(&signer, &grant, issued_at + 60).unwrap().file_id,
         file_id
     );
     assert!(verify_grant(&signer, &grant, issued_at + READER_GRANT_TTL_SECONDS).is_err());

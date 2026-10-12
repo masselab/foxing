@@ -16,6 +16,7 @@ use sqlx::SqlitePool;
 use std::sync::Arc;
 use tempfile::TempDir;
 use web::bootstrap::{build_app_state, AppConfig, DeliveryBackend};
+use web::reader_limits::ReaderQuotas;
 use web::routes::app_router;
 use web::security::{session_token_from, SecurityConfig, SESSION_COOKIE};
 use web::state::AppState;
@@ -69,6 +70,7 @@ pub struct TestAppBuilder {
     without_admin: bool,
     security: Option<SecurityConfig>,
     smtp_delivery: bool,
+    reader_quotas: Option<ReaderQuotas>,
 }
 
 impl TestAppBuilder {
@@ -89,6 +91,11 @@ impl TestAppBuilder {
 
     pub fn smtp_delivery(mut self) -> Self {
         self.smtp_delivery = true;
+        self
+    }
+
+    pub fn reader_quotas(mut self, quotas: ReaderQuotas) -> Self {
+        self.reader_quotas = Some(quotas);
         self
     }
 
@@ -117,6 +124,7 @@ impl TestAppBuilder {
             security: self.security.unwrap_or_default(),
             app_secret: AppSecret::from_passphrase("integration-test-secret-0123456789abcdef")
                 .expect("valid test secret"),
+            reader_quotas: self.reader_quotas.unwrap_or_default(),
         };
         let state = build_app_state(
             pool.clone(),

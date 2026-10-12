@@ -1,4 +1,5 @@
 use crate::bootstrap::{AppConfig, DeliveryBackend};
+use crate::reader_limits::ReaderQuotas;
 use crate::security::SecurityConfig;
 use crate::state::AppState;
 use application::{AdminBootstrapOutcome, BackfillContentDigestsUseCase, PluginRegistry};
@@ -84,6 +85,7 @@ pub fn settings_from_env() -> Result<RuntimeSettings, DomainError> {
             islands_dir: PathBuf::from(env_or("ISLANDS_PATH", "./islands-pkg")),
             delivery: DeliveryBackend::Smtp,
             security,
+            reader_quotas: ReaderQuotas::DEFAULT,
         },
     })
 }
