@@ -92,6 +92,7 @@ pub struct ChapterLocation {
 
 #[async_trait]
 pub trait BookContentReader: Send + Sync {
+    async fn count_chapters(&self, local_path: &std::path::Path) -> Result<usize, DomainError>;
     async fn locate_chapter(&self, local_path: &std::path::Path, page_index: usize) -> Result<ChapterLocation, DomainError>;
     async fn read_located_chapter(
         &self,

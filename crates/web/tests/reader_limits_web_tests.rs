@@ -9,10 +9,10 @@ use std::time::Duration;
 use support::reader_fixtures::{
     epub3_with_cover_image, epub_with_cover, epub_with_extra, epub_with_large_package, epub_with_large_toc, epub_with_lying_package,
     epub_with_package_body, epub_with_spine_document,
-    granted_prefix, oversized_document, replace_stored_book, PACKAGE_CAP_EXCEEDED,
+    granted_prefix, oversized_document, replace_stored_book, PACKAGE_CAP_EXCEEDED, SMALL_CHAPTER,
 };
 use support::hostile_packages::{
-    attribute_entity_epub, container_doctype_epub, external_doctype_epub, namespace_epub, text_entity_epub, utf16_package_epub,
+    attribute_entity_epub, container_doctype_epub, external_doctype_epub, namespace_epub, parameter_entity_epub, text_entity_epub, utf16_package_epub,
 };
 use support::{upload_epub, TestApp};
 use tower::ServiceExt;
@@ -434,4 +434,51 @@ async fn upload_reads_an_epub3_cover_image_and_its_first_creator() {
     assert!(book["cover_path"].as_str().is_some_and(|path| path.ends_with(".png")), "{book}");
     let served = body_of(send(&app, &format!("/api/covers/{}", book["id"].as_str().unwrap())).await).await;
     assert_eq!(served, cover);
+}
+
+fn three_chapter_epub(first_chapter: &[u8]) -> Vec<u8> {
+    let opf = r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Three Chapters</dc:title><dc:creator>Chapter Author</dc:creator><dc:identifier id="id">three</dc:identifier></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml"/><item id="ch3" href="ch3.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch1"/><itemref idref="ch2"/><itemref idref="ch3"/></spine></package>"#;
+    epub_with_extra(&[
+        ("OEBPS/content.opf", CompressionMethod::Deflated, opf.as_bytes()),
+        ("OEBPS/ch1.xhtml", CompressionMethod::Deflated, first_chapter),
+        ("OEBPS/ch2.xhtml", CompressionMethod::Deflated, SMALL_CHAPTER.as_bytes()),
+        ("OEBPS/ch3.xhtml", CompressionMethod::Deflated, SMALL_CHAPTER.as_bytes()),
+    ])
+}
+
+async fn reader_page(app: &TestApp, file_id: uuid::Uuid) -> (StatusCode, String) {
+    let response = send(app, &format!("/reader/{file_id}")).await;
+    let status = response.status();
+    (status, String::from_utf8(body_of(response).await).unwrap())
+}
+
+#[tokio::test]
+async fn the_reader_page_counts_chapters_from_the_spine_when_the_first_chapter_cannot_be_read() {
+    let app = TestApp::builder().file_database().build().await;
+    let file_id = upload_epub(&app, three_chapter_epub(b"<html><body><p>\xff\xfe not text</p></body></html>")).await;
+
+    for first_chapter in [None, Some(oversized_document())] {
+        if let Some(document) = &first_chapter {
+            replace_stored_book(&app, file_id, &three_chapter_epub(document)).await;
+        }
+        let (status, html) = reader_page(&app, file_id).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(html.contains(">1 / 3<") && !html.contains(">1 / 1<"), "{html:.2000}");
+        let second = send(&app, &format!("/api/books/{file_id}/chapter/1")).await;
+        assert_eq!(second.status(), StatusCode::OK);
+        let first = send(&app, &format!("/api/books/{file_id}/chapter/0")).await;
+        assert!(first.status().is_client_error(), "{}", first.status());
+    }
+}
+
+#[tokio::test]
+async fn the_reader_page_reports_a_package_that_cannot_be_read_instead_of_a_single_chapter() {
+    let app = TestApp::builder().file_database().build().await;
+    let file_id = upload_epub(&app, three_chapter_epub(SMALL_CHAPTER.as_bytes())).await;
+    replace_stored_book(&app, file_id, &parameter_entity_epub(11)).await;
+
+    let (status, html) = reader_page(&app, file_id).await;
+
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(!html.contains("chapter-label"), "{html:.2000}");
 }

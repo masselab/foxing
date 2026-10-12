@@ -46,7 +46,18 @@ impl ReadBookChapterUseCase {
             .await
     }
 
+    pub async fn count_chapters(&self, file_id: Uuid) -> Result<usize, DomainError> {
+        let local_path = self.local_epub_path(file_id).await?;
+        self.content_reader.count_chapters(&local_path).await
+    }
+
     pub async fn locate(&self, file_id: Uuid, page_index: usize) -> Result<LocatedChapter, DomainError> {
+        let local_path = self.local_epub_path(file_id).await?;
+        let location = self.content_reader.locate_chapter(&local_path, page_index).await?;
+        Ok(LocatedChapter { local_path, location })
+    }
+
+    async fn local_epub_path(&self, file_id: Uuid) -> Result<PathBuf, DomainError> {
         let book_file = self
             .book_file_repo
             .get_by_id(file_id)
@@ -59,8 +70,6 @@ impl ReadBookChapterUseCase {
             ));
         }
 
-        let local_path = self.file_storage.get_local_path(&book_file.file_path)?;
-        let location = self.content_reader.locate_chapter(&local_path, page_index).await?;
-        Ok(LocatedChapter { local_path, location })
+        self.file_storage.get_local_path(&book_file.file_path)
     }
 }

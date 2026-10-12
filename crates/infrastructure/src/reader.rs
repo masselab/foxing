@@ -174,6 +174,16 @@ async fn run_blocking<T: Send + 'static>(
 
 #[async_trait]
 impl BookContentReader for EpubContentReader {
+    async fn count_chapters(&self, local_path: &Path) -> Result<usize, DomainError> {
+        let _document_permit = self.documents.acquire().await?;
+        let path = local_path.to_path_buf();
+        run_blocking(move || {
+            let (_, package) = open_epub_package(&path)?;
+            readable_chapter_count(&package)
+        })
+        .await
+    }
+
     async fn locate_chapter(&self, local_path: &Path, page_index: usize) -> Result<ChapterLocation, DomainError> {
         let _document_permit = self.documents.acquire().await?;
         let path = local_path.to_path_buf();
@@ -212,14 +222,18 @@ impl BookContentReader for EpubContentReader {
     }
 }
 
+fn readable_chapter_count(package: &EpubPackage) -> Result<usize, DomainError> {
+    match package.chapter_count() {
+        0 => Err(DomainError::ExtractionError(
+            "EPUB has no readable chapters in its spine".to_string(),
+        )),
+        count => Ok(count),
+    }
+}
+
 fn locate_chapter_blocking(local_path: &Path, page_index: usize) -> Result<ChapterLocation, DomainError> {
     let (mut archive, package) = open_epub_package(local_path)?;
-    let total_pages = package.chapter_count();
-    if total_pages == 0 {
-        return Err(DomainError::ExtractionError(
-            "EPUB has no readable chapters in its spine".to_string(),
-        ));
-    }
+    let total_pages = readable_chapter_count(&package)?;
     if page_index >= total_pages {
         return Err(DomainError::NotFound(format!(
             "Chapter {page_index} does not exist (book has {total_pages} chapters)"
