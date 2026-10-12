@@ -110,3 +110,11 @@ pub fn calibre_custom_column_epub(title: &str, note_paragraphs: usize) -> Vec<u8
     let opf = package_document("", "", title, "").replacen("</metadata>", &format!("{custom_column}</metadata>"), 1);
     epub_with_package(&opf)
 }
+
+pub fn windows_1252_title_filled_epub(document_bytes: usize) -> Vec<u8> {
+    let empty = package_document("", "", "", "")
+        .replacen(r#"<?xml version="1.0"?>"#, r#"<?xml version="1.0" encoding="windows-1252"?>"#, 1);
+    let title = "\u{20ac}".repeat(document_bytes - empty.len());
+    let opf = empty.replacen("<dc:title></dc:title>", &format!("<dc:title>{title}</dc:title>"), 1);
+    epub_with_extra(&[("OEBPS/content.opf", CompressionMethod::Deflated, &windows_1252_bytes(&opf))])
+}
