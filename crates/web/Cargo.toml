@@ -26,6 +26,9 @@ regex = "1"
 islands = { path = "../islands", features = ["ssr"] }
 leptos = { version = "0.8", features = ["islands", "ssr"] }
 
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 tempfile = "3.10"
 http-body-util = "0.1"
