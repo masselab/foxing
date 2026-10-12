@@ -327,7 +327,7 @@ async fn isolated_resource(state: &AppState, request: ResourceRequest<'_>) -> Re
         let body = Bytes::from(render_isolated_chapter(&text, request.prefs));
         drop(text);
         headers.insert(CONTENT_LENGTH, HeaderValue::from(body.len()));
-        let body = deadline_body(detached_chunks(body), reservation, state.reader_gates.send_idle_timeout);
+        let body = deadline_body(detached_chunks(body), reservation, state.reader_gates.send_pace);
         return Ok((headers, body).into_response());
     }
     headers.insert(ACCEPT_RANGES, HeaderValue::from_static("bytes"));
@@ -349,7 +349,7 @@ async fn isolated_resource(state: &AppState, request: ResourceRequest<'_>) -> Re
     let share = state.reader_gates.streams.admit(request.client).await?;
     let stream = resource.content.into_stream(start, length).await?;
     headers.insert(CONTENT_LENGTH, HeaderValue::from(length));
-    let body = deadline_body(stream, share, state.reader_gates.send_idle_timeout);
+    let body = deadline_body(stream, share, state.reader_gates.send_pace);
     Ok((status, headers, body).into_response())
 }
 
