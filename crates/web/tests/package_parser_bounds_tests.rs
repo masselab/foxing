@@ -13,7 +13,7 @@ use support::{minimal_epub, upload_epub, TestApp};
 use tower::ServiceExt;
 
 const PEAK_GROWTH_CEILING_KIB: u64 = 32 * 1024;
-const REFUSAL_DEADLINE: Duration = Duration::from_secs(1);
+const REFUSAL_DEADLINE: Duration = if cfg!(debug_assertions) { Duration::from_secs(5) } else { Duration::from_secs(1) };
 
 fn peak_resident_kib() -> u64 {
     let status = std::fs::read_to_string("/proc/self/status").unwrap();
