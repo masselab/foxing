@@ -1,0 +1,40 @@
+use super::reader_fixtures::epub_with_extra;
+use zip::CompressionMethod;
+
+fn package_document(prolog: &str, root_attributes: &str, title: &str, body_extra: &str) -> String {
+    format!(
+        r#"<?xml version="1.0"?>{prolog}<package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"{root_attributes}><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>{title}</dc:title><dc:creator>Hostile Author</dc:creator><dc:identifier id="id">hostile</dc:identifier></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch1"/></spine>{body_extra}</package>"#
+    )
+}
+
+fn epub_with_package(opf: &str) -> Vec<u8> {
+    epub_with_extra(&[("OEBPS/content.opf", CompressionMethod::Deflated, opf.as_bytes())])
+}
+
+fn entity_declaration(entity_chars: usize) -> String {
+    format!(r#"<!DOCTYPE package [<!ENTITY e "{}">]>"#, "A".repeat(entity_chars))
+}
+
+pub fn text_entity_epub(entity_chars: usize, references: usize) -> Vec<u8> {
+    let title = format!("Text Entity{}", "&e;".repeat(references));
+    epub_with_package(&package_document(&entity_declaration(entity_chars), "", &title, ""))
+}
+
+pub fn attribute_entity_epub(entity_chars: usize, references: usize, attributes: usize) -> Vec<u8> {
+    let expanded: String = (0..attributes)
+        .map(|index| format!(r#" a{index}="{}""#, "&e;".repeat(references)))
+        .collect();
+    let body_extra = format!("<x{expanded}/>");
+    epub_with_package(&package_document(&entity_declaration(entity_chars), "", "Attribute Entity", &body_extra))
+}
+
+pub fn namespace_epub(namespaces: usize, elements: usize) -> Vec<u8> {
+    let declarations: String = (0..namespaces).map(|index| format!(r#" xmlns:n{index}="u:{index}""#)).collect();
+    let body_extra = format!("<x>{}</x>", "<a/>".repeat(elements));
+    epub_with_package(&package_document("", &declarations, "Namespace Probe", &body_extra))
+}
+
+pub fn container_doctype_epub() -> Vec<u8> {
+    let container = r#"<?xml version="1.0"?><!DOCTYPE container [<!ENTITY p "OEBPS/content.opf">]><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="&p;" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
+    epub_with_extra(&[("META-INF/container.xml", CompressionMethod::Deflated, container.as_bytes())])
+}

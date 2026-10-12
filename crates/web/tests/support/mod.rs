@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+pub mod hostile_packages;
 pub mod reader_fixtures;
 
 use application::PluginRegistry;

@@ -186,3 +186,37 @@ async fn malformed_package_xml_is_refused_with_an_xml_error() {
         assert!(message.contains("'OEBPS/content.opf' is not well-formed XML"), "{message}");
     }
 }
+
+#[tokio::test]
+async fn package_documents_with_a_doctype_are_refused() {
+    let opf = package("2.0", "<dc:title>Entity &e;</dc:title><dc:creator>Someone</dc:creator>", "", SPINE)
+        .replacen("<package", r#"<!DOCTYPE package [<!ENTITY e "expanded">]><package"#, 1);
+
+    let message = extraction_message(extract(&opf, &[]).await);
+
+    assert!(message.contains("'OEBPS/content.opf' declares a DOCTYPE"), "{message}");
+}
+
+#[tokio::test]
+async fn namespaces_in_scope_are_limited_to_32() {
+    let declarations = |count: usize| -> String { (0..count).map(|index| format!(r#" xmlns:n{index}="u:{index}""#)).collect() };
+    let metadata = "<dc:title>Namespaces</dc:title><dc:creator>Someone</dc:creator>";
+    let with_namespaces = |count: usize| package("2.0", metadata, "", SPINE).replacen("<package", &format!("<package{}", declarations(count)), 1);
+
+    assert!(extract(&with_namespaces(27), &[]).await.is_ok());
+    let message = extraction_message(extract(&with_namespaces(28), &[]).await);
+    assert!(message.contains("more than 32 XML namespaces in scope"), "{message}");
+}
+
+#[tokio::test]
+async fn oversized_attributes_and_attribute_counts_are_refused() {
+    let metadata = "<dc:title>Attributes</dc:title><dc:creator>Someone</dc:creator>";
+    let long_value = package("2.0", metadata, "", &format!(r#"{SPINE}<x v="{}"/>"#, "v".repeat(128 * 1024)));
+    let many: String = (0..257).map(|index| format!(r#" a{index}="1""#)).collect();
+    let many_attributes = package("2.0", metadata, "", &format!("{SPINE}<x{many}/>"));
+
+    for opf in [long_value, many_attributes] {
+        let message = extraction_message(extract(&opf, &[]).await);
+        assert!(message.contains("exceeds the package parser limits"), "{message}");
+    }
+}
