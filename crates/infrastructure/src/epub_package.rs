@@ -17,6 +17,7 @@ const MAX_NAMESPACES_IN_SCOPE: usize = 32;
 const RESERVED_XML_NAMESPACE_BINDINGS: usize = 2;
 const MAX_ATTRIBUTES_PER_ELEMENT: usize = 256;
 const MAX_ATTRIBUTE_VALUE_BYTES: usize = 64 * 1024;
+const MAX_ESCAPED_ATTRIBUTE_VALUE_BYTES: usize = 4 * MAX_ATTRIBUTE_VALUE_BYTES;
 const MAX_XML_NAME_BYTES: usize = 1024;
 
 struct ManifestItem {
@@ -467,14 +468,19 @@ impl<'a> PackageReader<'a> {
             if attribute.key.as_ref().len() > MAX_XML_NAME_BYTES {
                 return Err(self.limit_refusal(format_args!("an attribute name is longer than {MAX_XML_NAME_BYTES} bytes")));
             }
-            if attribute.value.len() > MAX_ATTRIBUTE_VALUE_BYTES {
+            if attribute.value.len() > MAX_ESCAPED_ATTRIBUTE_VALUE_BYTES {
                 return Err(self.limit_refusal(format_args!(
-                    "an attribute value is longer than {MAX_ATTRIBUTE_VALUE_BYTES} bytes"
+                    "an attribute value is longer than {MAX_ESCAPED_ATTRIBUTE_VALUE_BYTES} bytes before unescaping"
                 )));
             }
             let value = attribute
                 .normalized_value_with(XmlVersion::Implicit1_0, 1, named_entity)
                 .map_err(|error| self.limit_refusal(error))?;
+            if value.len() > MAX_ATTRIBUTE_VALUE_BYTES {
+                return Err(self.limit_refusal(format_args!(
+                    "an attribute value is longer than {MAX_ATTRIBUTE_VALUE_BYTES} bytes"
+                )));
+            }
             if attribute.key.as_namespace_binding().is_none() {
                 attributes.push(PackageAttribute {
                     local_name: attribute.key.local_name().as_ref().to_string(),
