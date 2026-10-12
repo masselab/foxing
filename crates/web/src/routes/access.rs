@@ -182,7 +182,8 @@ async fn resolve_caller(
 ) -> Result<Option<(User, ReaderClient)>, DomainError> {
     if let Some(token) = session_token_from(headers) {
         if let Some(resolved) = state.resolve_session_use_case.execute(&token).await? {
-            return Ok(Some((resolved.user, ReaderClient::Session(resolved.session_id))));
+            let reader_client = ReaderClient::Account(resolved.user.id);
+            return Ok(Some((resolved.user, reader_client)));
         }
     }
     if sources == CredentialSources::SessionOnly {

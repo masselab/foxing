@@ -114,18 +114,36 @@ impl ReaderPrefs {
     }
 }
 
-pub fn issue_grant(signer: &dyn MessageSigner, file_id: Uuid, now_unix: i64) -> String {
+const ANONYMOUS_HOLDER: &str = "anonymous";
+
+fn holder_segment(holder: &ReaderClient) -> String {
+    match holder {
+        ReaderClient::Account(user_id) => user_id.simple().to_string(),
+        ReaderClient::Anonymous => ANONYMOUS_HOLDER.to_string(),
+    }
+}
+
+fn parse_holder(segment: &str) -> Option<ReaderClient> {
+    if segment == ANONYMOUS_HOLDER {
+        return Some(ReaderClient::Anonymous);
+    }
+    Uuid::try_parse(segment).ok().map(ReaderClient::Account)
+}
+
+pub fn issue_grant(signer: &dyn MessageSigner, file_id: Uuid, holder: &ReaderClient, now_unix: i64) -> String {
     let payload = format!(
-        "{}.{}",
+        "{}.{}.{}",
         file_id.simple(),
+        holder_segment(holder),
         now_unix + READER_GRANT_TTL_SECONDS
     );
     format!("{payload}.{}", signer.sign(&payload))
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReaderGrant {
     pub file_id: Uuid,
+    pub holder: ReaderClient,
     pub expires_at: i64,
 }
 
@@ -136,13 +154,19 @@ pub fn verify_grant(signer: &dyn MessageSigner, grant: &str, now_unix: i64) -> R
     if !signer.verify(payload, signature) {
         return Err(rejected());
     }
-    let (file_id, expires_at) = payload.split_once('.').ok_or_else(rejected)?;
+    let mut fields = payload.split('.');
+    let (Some(file_id), Some(holder), Some(expires_at), None) =
+        (fields.next(), fields.next(), fields.next(), fields.next())
+    else {
+        return Err(rejected());
+    };
     let expires_at: i64 = expires_at.parse().map_err(|_| rejected())?;
     if expires_at <= now_unix {
         return Err(rejected());
     }
     Ok(ReaderGrant {
         file_id: Uuid::parse_str(file_id).map_err(|_| rejected())?,
+        holder: parse_holder(holder).ok_or_else(rejected)?,
         expires_at,
     })
 }
@@ -347,6 +371,7 @@ impl ReaderPrefsQuery {
 
 pub async fn redirect_to_chapter(
     State(state): State<AppState>,
+    Extension(client): Extension<ReaderClient>,
     Checked(Path((file_id, page))): Checked<Path<(Uuid, usize)>>,
     Checked(Query(query)): Checked<Query<ReaderPrefsQuery>>,
 ) -> Result<Response, AppError> {
@@ -357,7 +382,7 @@ pub async fn redirect_to_chapter(
         .await?
         .location
         .chapter_path;
-    let grant = issue_grant(state.reader_grant_signer.as_ref(), file_id, Utc::now().timestamp());
+    let grant = issue_grant(state.reader_grant_signer.as_ref(), file_id, &client, Utc::now().timestamp());
     let target = format!(
         "/reader-content/{grant}/{}/{}",
         prefs.segment(),
@@ -373,13 +398,11 @@ pub async fn serve_granted_content(
 ) -> Result<Response, AppError> {
     let grant = verify_grant(state.reader_grant_signer.as_ref(), &grant, Utc::now().timestamp())?;
     let prefs = ReaderPrefs::parse_segment(&prefs)?;
-    let file_id = grant.file_id;
-    let client = ReaderClient::Grant(grant);
     isolated_resource(
         &state,
         ResourceRequest {
-            client: &client,
-            file_id,
+            client: &grant.holder,
+            file_id: grant.file_id,
             resource_path: &resource_path,
             prefs,
             allow_anonymous_fetch: true,

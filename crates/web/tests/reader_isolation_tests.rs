@@ -7,6 +7,8 @@ use infrastructure::crypto::{AppSecret, HmacSigner};
 use support::{minimal_epub, upload_epub, TestApp};
 use tower::ServiceExt;
 use uuid::Uuid;
+use domain::MessageSigner;
+use web::reader_limits::ReaderClient;
 use web::routes::reader_content::{
     issue_grant, sanitize_chapter_html, verify_grant, READER_GRANT_TTL_SECONDS,
 };
@@ -104,7 +106,7 @@ async fn tampered_or_foreign_grants_are_refused() {
         &AppSecret::from_passphrase("a-completely-different-app-secret-value").unwrap(),
         "reader-grant",
     );
-    let forged = issue_grant(&foreign_signer, file_id, chrono::Utc::now().timestamp());
+    let forged = issue_grant(&foreign_signer, file_id, &ReaderClient::Anonymous, chrono::Utc::now().timestamp());
 
     let response = app
         .anonymous_router
@@ -151,17 +153,21 @@ fn grants_expire_and_bind_to_their_file() {
     );
     let file_id = Uuid::new_v4();
     let issued_at = 1_800_000_000;
-    let grant = issue_grant(&signer, file_id, issued_at);
+    let holder = ReaderClient::Account(Uuid::new_v4());
+    let grant = issue_grant(&signer, file_id, &holder, issued_at);
 
-    assert_eq!(
-        verify_grant(&signer, &grant, issued_at + 60).unwrap().file_id,
-        file_id
-    );
+    let verified = verify_grant(&signer, &grant, issued_at + 60).unwrap();
+    assert_eq!(verified.file_id, file_id);
+    assert_eq!(verified.holder, holder);
     assert!(verify_grant(&signer, &grant, issued_at + READER_GRANT_TTL_SECONDS).is_err());
 
     let other_file = Uuid::new_v4().simple().to_string();
     let (_, rest) = grant.split_once('.').unwrap();
     assert!(verify_grant(&signer, &format!("{other_file}.{rest}"), issued_at + 60).is_err());
+
+    let unbound_payload = format!("{}.{}", file_id.simple(), issued_at + READER_GRANT_TTL_SECONDS);
+    let unbound = format!("{unbound_payload}.{}", signer.sign(&unbound_payload));
+    assert!(verify_grant(&signer, &unbound, issued_at + 60).is_err());
 }
 
 #[test]
