@@ -127,3 +127,11 @@ pub fn understate_entry_size(mut epub: Vec<u8>, entry_name: &str, declared: u32)
 pub fn epub_with_lying_package() -> Vec<u8> {
     understate_entry_size(epub_with_large_package(8 * 1024 * 1024), "OEBPS/content.opf", 1000)
 }
+
+pub fn epub_with_cover(cover: &[u8]) -> Vec<u8> {
+    let opf = r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Cover Probe</dc:title><dc:creator>Cover Author</dc:creator><dc:identifier id="id">cover-probe</dc:identifier><meta name="cover" content="cover"/></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="cover" href="cover.jpg" media-type="image/jpeg"/></manifest><spine><itemref idref="ch1"/></spine></package>"#;
+    epub_with_extra(&[
+        ("OEBPS/content.opf", CompressionMethod::Deflated, opf.as_bytes()),
+        ("OEBPS/cover.jpg", CompressionMethod::Deflated, cover),
+    ])
+}

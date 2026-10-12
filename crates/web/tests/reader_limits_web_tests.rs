@@ -7,7 +7,7 @@ use domain::MAX_READER_DOCUMENT_BYTES;
 use http_body_util::BodyExt;
 use std::time::Duration;
 use support::reader_fixtures::{
-    epub_with_extra, epub_with_large_package, epub_with_large_toc, epub_with_lying_package, epub_with_spine_document,
+    epub_with_cover, epub_with_extra, epub_with_large_package, epub_with_large_toc, epub_with_lying_package, epub_with_spine_document,
     granted_prefix, oversized_document, replace_stored_book, PACKAGE_CAP_EXCEEDED,
 };
 use support::{upload_epub, TestApp};
@@ -274,4 +274,39 @@ async fn both_reader_routes_refuse_a_stored_book_whose_package_is_above_the_cap(
         let message = String::from_utf8(body_of(response).await).unwrap();
         assert!(message.contains("OEBPS/content.opf") && message.contains("4 MiB"), "{route}: {message}");
     }
+}
+
+fn files_named(root: &std::path::Path, file_name: &str) -> usize {
+    let mut found = 0;
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path.file_name().is_some_and(|name| name.to_string_lossy().starts_with(file_name)) {
+                found += 1;
+            }
+        }
+    }
+    found
+}
+
+#[tokio::test]
+async fn upload_keeps_a_book_whose_cover_is_above_the_cover_cap_without_its_cover() {
+    let app = TestApp::builder().file_database().build().await;
+    let oversized_cover: Vec<u8> = (0..25 * 1024 * 1024).map(|index: usize| (index % 251) as u8).collect();
+
+    let response = upload_response(&app, epub_with_cover(&oversized_cover)).await;
+
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let book: serde_json::Value = serde_json::from_slice(&body_of(response).await).unwrap();
+    assert!(book["cover_path"].is_null(), "{book}");
+    assert_eq!(files_named(app.dir.path(), "cover"), 0);
+
+    let within_cap = upload_response(&app, epub_with_cover(&oversized_cover[..1024 * 1024])).await;
+    assert_eq!(within_cap.status(), StatusCode::CREATED);
+    let book: serde_json::Value = serde_json::from_slice(&body_of(within_cap).await).unwrap();
+    assert!(book["cover_path"].is_string(), "{book}");
+    assert_eq!(files_named(app.dir.path(), "cover"), 1);
 }

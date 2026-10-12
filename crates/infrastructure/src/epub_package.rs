@@ -72,7 +72,7 @@ fn is_document_media_type(media_type: &str) -> bool {
     essence.eq_ignore_ascii_case("application/xhtml+xml") || essence.eq_ignore_ascii_case("text/html")
 }
 
-fn package_entry_name<R: Read + Seek>(archive: &ZipArchive<R>, name: &str) -> Option<String> {
+pub(crate) fn package_entry_name<R: Read + Seek>(archive: &ZipArchive<R>, name: &str) -> Option<String> {
     if archive.index_for_name(name).is_some() {
         return Some(name.to_string());
     }
