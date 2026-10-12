@@ -1,11 +1,11 @@
-use crate::archive::{open_bounded_file, open_verified_file, ArchiveLimits, DecompressionBudget};
+use crate::archive::{open_bounded_file, ArchiveLimits, DecompressionBudget};
+use crate::epub_package::{open_epub_package, EpubPackage};
 use async_trait::async_trait;
 use bytes::Bytes;
 use domain::{
     ensure_reader_document_fits, remove_xml_forbidden_characters, BookContentReader, BookResource, ChapterLocation, DomainError, EpubChapter,
     is_reader_document_name, StaticByteStream, StoredFile, MAX_READER_DOCUMENT_BYTES,
 };
-use epub::doc::EpubDoc;
 use flate2::read::DeflateDecoder;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -14,7 +14,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
-use zip::CompressionMethod;
+use zip::{CompressionMethod, ZipArchive};
 
 const STREAM_CHUNK_BYTES: usize = 64 * 1024;
 
@@ -111,48 +111,28 @@ fn entry_matches(entry_name: &str, requested: &str) -> bool {
     entry_name == requested || entry_name.ends_with(&format!("/{requested}"))
 }
 
-fn declared_document_bytes(local_path: &Path, entry_name: &str) -> Result<u64, DomainError> {
-    let mut archive = open_bounded_file(local_path, ArchiveLimits::EPUB)?;
-    let entry = archive
-        .by_name(entry_name)
-        .map_err(|e| DomainError::NotFound(format!("Chapter '{entry_name}' not found: {e}")))?;
-    ensure_reader_document_fits(entry_name, entry.size())?;
-    Ok(entry.size())
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OversizedReaderDocument {
     pub entry_name: String,
     pub size_bytes: u64,
 }
 
-fn is_document_media_type(media_type: &str) -> bool {
-    let essence = media_type.split_once(';').map_or(media_type, |(essence, _)| essence).trim();
-    essence.eq_ignore_ascii_case("application/xhtml+xml") || essence.eq_ignore_ascii_case("text/html")
+pub fn oversized_reader_document(local_path: &Path) -> Result<Option<OversizedReaderDocument>, DomainError> {
+    let (mut archive, package) = open_epub_package(local_path)?;
+    Ok(oversized_document_in(&mut archive, &package))
 }
 
-fn reader_document_names(local_path: &Path, entry_names: &[String]) -> BTreeSet<String> {
-    let mut documents: BTreeSet<String> = entry_names
-        .iter()
+pub fn oversized_document_in<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
+    package: &EpubPackage,
+) -> Option<OversizedReaderDocument> {
+    let mut documents: BTreeSet<String> = archive
+        .file_names()
         .filter(|name| is_reader_document_name(name))
-        .cloned()
+        .map(str::to_string)
         .collect();
-    if let Ok(doc) = EpubDoc::new(local_path) {
-        let manifest_documents = doc.resources.values().filter(|item| is_document_media_type(&item.mime));
-        let spine_documents = doc.spine.iter().filter_map(|item| doc.resources.get(&item.idref));
-        documents.extend(
-            manifest_documents
-                .chain(spine_documents)
-                .map(|item| item.path.to_string_lossy().replace('\\', "/")),
-        );
-    }
+    documents.extend(package.document_paths());
     documents
-}
-
-pub fn oversized_reader_document(local_path: &Path) -> Option<OversizedReaderDocument> {
-    let mut archive = open_bounded_file(local_path, ArchiveLimits::EPUB).ok()?;
-    let entry_names: Vec<String> = archive.file_names().map(str::to_string).collect();
-    reader_document_names(local_path, &entry_names)
         .into_iter()
         .filter_map(|entry_name| {
             let size_bytes = archive.by_name(&entry_name).ok()?.size();
@@ -233,11 +213,8 @@ impl BookContentReader for EpubContentReader {
 }
 
 fn locate_chapter_blocking(local_path: &Path, page_index: usize) -> Result<ChapterLocation, DomainError> {
-    open_verified_file(local_path, ArchiveLimits::EPUB)?;
-    let mut doc = EpubDoc::new(local_path)
-        .map_err(|e| DomainError::ExtractionError(format!("Failed to open EPUB: {e}")))?;
-
-    let total_pages = doc.get_num_chapters();
+    let (mut archive, package) = open_epub_package(local_path)?;
+    let total_pages = package.chapter_count();
     if total_pages == 0 {
         return Err(DomainError::ExtractionError(
             "EPUB has no readable chapters in its spine".to_string(),
@@ -248,18 +225,20 @@ fn locate_chapter_blocking(local_path: &Path, page_index: usize) -> Result<Chapt
             "Chapter {page_index} does not exist (book has {total_pages} chapters)"
         )));
     }
-    doc.set_current_chapter(page_index);
-
-    let chapter_path = doc
-        .get_current_path()
-        .map(|p| p.to_string_lossy().replace('\\', "/"))
-        .ok_or_else(|| DomainError::ExtractionError(format!("Chapter {page_index} has no archive path")))?;
-    let declared_bytes = declared_document_bytes(local_path, &chapter_path)?;
+    let chapter_path = package
+        .chapter_path(page_index)
+        .ok_or_else(|| DomainError::ExtractionError(format!("Chapter {page_index} has no archive path")))?
+        .to_string();
+    let declared_bytes = archive
+        .by_name(&chapter_path)
+        .map_err(|e| DomainError::NotFound(format!("Chapter '{chapter_path}' not found: {e}")))?
+        .size();
+    ensure_reader_document_fits(&chapter_path, declared_bytes)?;
 
     Ok(ChapterLocation {
         page_index,
         total_pages,
-        title: doc.mdata("title").map(|t| t.value.clone()),
+        title: package.title().map(str::to_string),
         chapter_path,
         declared_bytes,
     })

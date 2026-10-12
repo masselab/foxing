@@ -130,7 +130,10 @@ fn not_a_calibre_database(error: sqlx::Error) -> DomainError {
 
 fn import_failure_reason(calibre_id: i64, title: &str, error: &DomainError) -> String {
     match error {
-        DomainError::ValidationError(message) | DomainError::Conflict(message) | DomainError::TooLarge(message) => {
+        DomainError::ValidationError(message)
+        | DomainError::Conflict(message)
+        | DomainError::TooLarge(message)
+        | DomainError::ExtractionError(message) => {
             format!("Book ID {calibre_id} ('{title}'): {message}")
         }
         other => {
@@ -264,7 +267,7 @@ impl SqliteCalibreImporter {
         let local_path = self.file_storage.get_local_path(stored_epub)?;
         let oversized = tokio::task::spawn_blocking(move || oversized_reader_document(&local_path))
             .await
-            .map_err(|e| DomainError::StorageError(format!("Reader document check failed: {e}")))?;
+            .map_err(|e| DomainError::StorageError(format!("Reader document check failed: {e}")))??;
         match oversized {
             Some(document) => Err(DomainError::TooLarge(format!(
                 "the EPUB document '{}' holds {} bytes of text; the reader opens documents up to {} MiB",

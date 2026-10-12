@@ -74,3 +74,56 @@ pub fn oversized_document() -> Vec<u8> {
     document.extend_from_slice(b"</p></body></html>");
     document
 }
+
+pub const PACKAGE_CAP_EXCEEDED: usize = 5 * 1024 * 1024;
+
+pub fn package_with_padding(padding_bytes: usize, spine_toc: &str) -> Vec<u8> {
+    let mut opf = br#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id">"#.to_vec();
+    opf.resize(opf.len() + padding_bytes, b' ');
+    opf.extend_from_slice(format!(r#"<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Package Probe</dc:title><dc:creator>Package Author</dc:creator><dc:identifier id="id">package-probe</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/></manifest><spine{spine_toc}><itemref idref="ch1"/></spine></package>"#).as_bytes());
+    opf
+}
+
+pub fn epub_with_large_package(padding_bytes: usize) -> Vec<u8> {
+    epub_with_extra(&[(
+        "OEBPS/content.opf",
+        CompressionMethod::Deflated,
+        &package_with_padding(padding_bytes, ""),
+    )])
+}
+
+pub fn epub_with_large_toc(ncx_bytes: usize) -> Vec<u8> {
+    let mut ncx = br#"<?xml version="1.0"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><head/><docTitle><text>t</text></docTitle>"#.to_vec();
+    ncx.resize(ncx.len() + ncx_bytes, b' ');
+    ncx.extend_from_slice(b"<navMap/></ncx>");
+    epub_with_extra(&[
+        ("OEBPS/content.opf", CompressionMethod::Deflated, &package_with_padding(0, r#" toc="ncx""#)),
+        ("OEBPS/toc.ncx", CompressionMethod::Deflated, &ncx),
+    ])
+}
+
+pub fn understate_entry_size(mut epub: Vec<u8>, entry_name: &str, declared: u32) -> Vec<u8> {
+    let headers = [(*b"PK\x03\x04", 26usize, 30usize, 22usize), (*b"PK\x01\x02", 28, 46, 24)];
+    for (signature, name_length_offset, name_offset, size_offset) in headers {
+        let offsets: Vec<usize> = epub
+            .windows(4)
+            .enumerate()
+            .filter(|(_, window)| *window == signature)
+            .map(|(offset, _)| offset)
+            .collect();
+        for offset in offsets {
+            let length_field = offset + name_length_offset;
+            let name_length = u16::from_le_bytes([epub[length_field], epub[length_field + 1]]) as usize;
+            let name_start = offset + name_offset;
+            if epub.get(name_start..name_start + name_length) == Some(entry_name.as_bytes()) {
+                let size_field = offset + size_offset;
+                epub[size_field..size_field + 4].copy_from_slice(&declared.to_le_bytes());
+            }
+        }
+    }
+    epub
+}
+
+pub fn epub_with_lying_package() -> Vec<u8> {
+    understate_entry_size(epub_with_large_package(8 * 1024 * 1024), "OEBPS/content.opf", 1000)
+}

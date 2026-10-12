@@ -7,7 +7,8 @@ use domain::MAX_READER_DOCUMENT_BYTES;
 use http_body_util::BodyExt;
 use std::time::Duration;
 use support::reader_fixtures::{
-    epub_with_extra, epub_with_spine_document, granted_prefix, oversized_document, replace_stored_book,
+    epub_with_extra, epub_with_large_package, epub_with_large_toc, epub_with_lying_package, epub_with_spine_document,
+    granted_prefix, oversized_document, replace_stored_book, PACKAGE_CAP_EXCEEDED,
 };
 use support::{upload_epub, TestApp};
 use tower::ServiceExt;
@@ -236,5 +237,41 @@ async fn chapter_json_stays_within_the_render_reservation_whatever_the_chapter_h
         let html = parsed["html_content"].as_str().unwrap();
         assert!(html.chars().all(|c| c >= ' ' || matches!(c, '\t' | '\n' | '\r')));
         assert!(html.ends_with("</p></body></html>"));
+    }
+}
+
+#[tokio::test]
+async fn upload_refuses_package_and_toc_files_above_the_package_cap_with_422() {
+    let app = TestApp::builder().file_database().build().await;
+    let oversized_package_files = [
+        ("OEBPS/content.opf", epub_with_large_package(PACKAGE_CAP_EXCEEDED)),
+        ("OEBPS/toc.ncx", epub_with_large_toc(PACKAGE_CAP_EXCEEDED)),
+    ];
+    for (entry_name, epub) in oversized_package_files {
+        let response = upload_response(&app, epub).await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{entry_name}");
+        let message = String::from_utf8(body_of(response).await).unwrap();
+        assert!(message.contains(entry_name) && message.contains("4 MiB"), "{message}");
+    }
+    let lying = upload_response(&app, epub_with_lying_package()).await;
+    assert!(lying.status().is_client_error(), "{}", lying.status());
+    let listed = send(&app, "/api/books").await;
+    assert_eq!(body_of(listed).await, b"[]");
+
+    let within_cap = upload_response(&app, epub_with_large_package(1024 * 1024)).await;
+    assert_eq!(within_cap.status(), StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn both_reader_routes_refuse_a_stored_book_whose_package_is_above_the_cap() {
+    let app = TestApp::builder().file_database().build().await;
+    let file_id = upload_epub(&app, epub_with_extra(&[])).await;
+    replace_stored_book(&app, file_id, &epub_with_large_package(PACKAGE_CAP_EXCEEDED)).await;
+
+    for route in ["chapter", "chapter-html"] {
+        let response = send(&app, &format!("/api/books/{file_id}/{route}/0")).await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{route}");
+        let message = String::from_utf8(body_of(response).await).unwrap();
+        assert!(message.contains("OEBPS/content.opf") && message.contains("4 MiB"), "{route}: {message}");
     }
 }

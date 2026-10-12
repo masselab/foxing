@@ -117,7 +117,7 @@ async fn test_calibre_import_from_path_and_idempotency() {
 
     let book1_dir = calibre_dir.path().join("J. R. R. Tolkien/The Hobbit (1)");
     std::fs::create_dir_all(&book1_dir).unwrap();
-    std::fs::write(book1_dir.join("The Hobbit - Tolkien.epub"), b"dummy epub content").unwrap();
+    std::fs::write(book1_dir.join("The Hobbit - Tolkien.epub"), package_epub("The Hobbit", 0)).unwrap();
     std::fs::write(book1_dir.join("cover.jpg"), b"dummy cover content").unwrap();
 
     let book2_dir = calibre_dir.path().join("Robert C. Martin/Clean Code (2)");
@@ -191,7 +191,7 @@ async fn test_calibre_import_from_archive() {
 
     let book_dir = staging_dir.path().join("Mary Shelley/Frankenstein (1)");
     std::fs::create_dir_all(&book_dir).unwrap();
-    std::fs::write(book_dir.join("Frankenstein.epub"), b"frankenstein epub data").unwrap();
+    std::fs::write(book_dir.join("Frankenstein.epub"), package_epub("Frankenstein", 0)).unwrap();
 
     let mut zip_buffer = Vec::new();
     {
@@ -203,7 +203,7 @@ async fn test_calibre_import_from_archive() {
         zip.write_all(&db_bytes).unwrap();
 
         zip.start_file("Mary Shelley/Frankenstein (1)/Frankenstein.epub", options).unwrap();
-        zip.write_all(b"frankenstein epub data").unwrap();
+        zip.write_all(&package_epub("Frankenstein", 0)).unwrap();
 
         zip.finish().unwrap();
     }
@@ -332,13 +332,13 @@ async fn duplicate_format_of_an_imported_book_leaves_no_untracked_file() {
         sqlx::query(statement).execute(&calibre_pool).await.unwrap();
     }
     calibre_pool.close().await;
-    let shared_epub = b"identical epub bytes";
+    let shared_epub = package_epub("Identical", 0);
     let first = calibre_dir.path().join("First Author/First (1)");
     let second = calibre_dir.path().join("Second Author/Second (2)");
     std::fs::create_dir_all(&first).unwrap();
     std::fs::create_dir_all(&second).unwrap();
-    std::fs::write(first.join("First.epub"), shared_epub).unwrap();
-    std::fs::write(second.join("Second.epub"), shared_epub).unwrap();
+    std::fs::write(first.join("First.epub"), &shared_epub).unwrap();
+    std::fs::write(second.join("Second.epub"), &shared_epub).unwrap();
     std::fs::write(second.join("Second.pdf"), b"%PDF-1.4 distinct").unwrap();
 
     let report = importer_for(&app_pool, storage_dir.path())
@@ -521,7 +521,7 @@ async fn calibre_comment_with_a_control_character_imports_with_a_space() {
     calibre_pool.close().await;
     let book_dir = calibre_dir.path().join("Comment Author/Form Feed Comment (1)");
     std::fs::create_dir_all(&book_dir).unwrap();
-    std::fs::write(book_dir.join("Form Feed Comment.epub"), b"form feed epub bytes").unwrap();
+    std::fs::write(book_dir.join("Form Feed Comment.epub"), package_epub("Form Feed Comment", 0)).unwrap();
 
     let report = importer_for(&app_pool, storage_dir.path())
         .import_from_path(calibre_dir.path())
@@ -588,4 +588,125 @@ async fn oversized_cover_skips_its_book_with_a_reason_and_leaves_nothing_behind(
     let cover_path = summaries[0].cover_path.clone().unwrap();
     assert_eq!(std::fs::read(app_storage_dir.path().join(cover_path)).unwrap(), small_cover);
     assert!(!app_storage_dir.path().join("library/Cover Author/Huge Cover").exists());
+}
+
+const PACKAGE_CONTAINER: &str = r#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
+
+fn package_document(title: &str, padding_bytes: usize) -> Vec<u8> {
+    let mut opf = br#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id">"#.to_vec();
+    opf.resize(opf.len() + padding_bytes, b' ');
+    opf.extend_from_slice(format!(r#"<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>{title}</dc:title><dc:creator>Package Author</dc:creator><dc:identifier id="id">{title}</dc:identifier></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch1"/></spine></package>"#).as_bytes());
+    opf
+}
+
+fn epub_entries(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut writer = ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let deflated = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    for (name, content) in entries {
+        writer.start_file(*name, deflated).unwrap();
+        writer.write_all(content).unwrap();
+    }
+    writer.finish().unwrap().into_inner()
+}
+
+fn package_epub(title: &str, padding_bytes: usize) -> Vec<u8> {
+    epub_entries(&[
+        ("mimetype", b"application/epub+zip"),
+        ("META-INF/container.xml", PACKAGE_CONTAINER.as_bytes()),
+        ("OEBPS/content.opf", &package_document(title, padding_bytes)),
+        ("OEBPS/ch1.xhtml", b"<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>x</p></body></html>"),
+    ])
+}
+
+fn understate_entry_size(mut epub: Vec<u8>, entry_name: &str, declared: u32) -> Vec<u8> {
+    let headers = [(*b"PK\x03\x04", 26usize, 30usize, 22usize), (*b"PK\x01\x02", 28, 46, 24)];
+    for (signature, name_length_offset, name_offset, size_offset) in headers {
+        let offsets: Vec<usize> = epub
+            .windows(4)
+            .enumerate()
+            .filter(|(_, window)| *window == signature)
+            .map(|(offset, _)| offset)
+            .collect();
+        for offset in offsets {
+            let length_field = offset + name_length_offset;
+            let name_length = u16::from_le_bytes([epub[length_field], epub[length_field + 1]]) as usize;
+            let name_start = offset + name_offset;
+            if epub.get(name_start..name_start + name_length) == Some(entry_name.as_bytes()) {
+                let size_field = offset + size_offset;
+                epub[size_field..size_field + 4].copy_from_slice(&declared.to_le_bytes());
+            }
+        }
+    }
+    epub
+}
+
+async fn calibre_library_of(dir: &std::path::Path, books: &[(&str, Vec<u8>)]) {
+    let calibre_pool = setup_mock_calibre_db(&dir.join("metadata.db")).await;
+    sqlx::query("INSERT INTO authors (id, name) VALUES (1, 'Package Author')")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+    for (index, (title, epub)) in books.iter().enumerate() {
+        let id = index as i64 + 1;
+        let relative_dir = format!("Package Author/{title} ({id})");
+        for statement in [
+            "INSERT INTO books (id, title, path) VALUES (?, ?, ?)",
+            "INSERT INTO books_authors_link (book, author) VALUES (?, 1)",
+            "INSERT INTO data (book, format, uncompressed_size, name) VALUES (?, 'EPUB', 1, ?)",
+        ] {
+            let query = sqlx::query(statement).bind(id);
+            let query = match statement.matches('?').count() {
+                3 => query.bind(*title).bind(&relative_dir),
+                2 => query.bind(*title),
+                _ => query,
+            };
+            query.execute(&calibre_pool).await.unwrap();
+        }
+        let book_dir = dir.join(&relative_dir);
+        std::fs::create_dir_all(&book_dir).unwrap();
+        std::fs::write(book_dir.join(format!("{title}.epub")), epub).unwrap();
+    }
+    calibre_pool.close().await;
+}
+
+#[tokio::test]
+async fn epubs_with_unreadable_package_files_are_skipped_with_a_reason_and_leave_nothing_behind() {
+    let app_dir = tempdir().unwrap();
+    let app_pool = init_sqlite_pool(&format!("sqlite://{}?mode=rwc", app_dir.path().join("app.db").display()))
+        .await
+        .unwrap();
+    let storage_dir = tempdir().unwrap();
+    let calibre_dir = tempdir().unwrap();
+    let five_mib = 5 * 1024 * 1024;
+    let lying_package = understate_entry_size(package_epub("Lying Package", 8 * 1024 * 1024), "OEBPS/content.opf", 1000);
+    let broken = epub_entries(&[("mimetype", b"application/epub+zip"), ("OEBPS/ch1.xhtml", b"<html/>")]);
+    calibre_library_of(
+        calibre_dir.path(),
+        &[
+            ("Readable Package", package_epub("Readable Package", 0)),
+            ("Lying Package", lying_package),
+            ("Huge Package", package_epub("Huge Package", five_mib)),
+            ("Broken Package", broken),
+        ],
+    )
+    .await;
+
+    let report = importer_for(&app_pool, storage_dir.path())
+        .import_from_path(calibre_dir.path())
+        .await
+        .unwrap();
+
+    assert_eq!(report.books_imported, 1, "{report:?}");
+    assert_eq!(report.books_skipped, 3, "{report:?}");
+    for title in ["Lying Package", "Huge Package", "Broken Package"] {
+        assert!(report.errors.iter().any(|reason| reason.contains(title)), "{title}: {report:?}");
+    }
+    assert!(
+        report.errors.iter().any(|reason| reason.contains("OEBPS/content.opf") && reason.contains("4 MiB")),
+        "{report:?}"
+    );
+    assert_eq!(
+        files_under(&storage_dir.path().join("library")),
+        vec!["Package Author/Readable Package/Readable Package.epub".to_string()]
+    );
 }

@@ -1,0 +1,245 @@
+use crate::archive::{open_verified_file, ArchiveLimits, DecompressionBudget};
+use domain::{ensure_package_document_fits, DomainError, MAX_PACKAGE_DOCUMENT_BYTES};
+use std::collections::{BTreeSet, HashMap};
+use std::fs::File;
+use std::io::{Read, Seek};
+use std::path::Path;
+use xml::reader::{ParserConfig, XmlEvent};
+use zip::ZipArchive;
+
+const CONTAINER_PATH: &str = "META-INF/container.xml";
+const DUBLIN_CORE_NAMESPACE: &str = "http://purl.org/dc/elements/1.1/";
+
+const PACKAGE_LIMITS: ArchiveLimits = ArchiveLimits {
+    max_entry_bytes: MAX_PACKAGE_DOCUMENT_BYTES,
+    ..ArchiveLimits::EPUB
+};
+
+struct ManifestItem {
+    path: String,
+    media_type: String,
+}
+
+pub struct EpubPackage {
+    title: Option<String>,
+    manifest: HashMap<String, ManifestItem>,
+    spine: Vec<String>,
+}
+
+impl EpubPackage {
+    pub fn title(&self) -> Option<&str> {
+        self.title.as_deref()
+    }
+
+    pub fn chapter_count(&self) -> usize {
+        self.spine.len()
+    }
+
+    pub fn chapter_path(&self, index: usize) -> Option<&str> {
+        let idref = self.spine.get(index)?;
+        self.manifest.get(idref).map(|item| item.path.as_str())
+    }
+
+    pub fn document_paths(&self) -> BTreeSet<String> {
+        let manifest_documents = self
+            .manifest
+            .values()
+            .filter(|item| is_document_media_type(&item.media_type));
+        let spine_documents = self.spine.iter().filter_map(|idref| self.manifest.get(idref));
+        manifest_documents
+            .chain(spine_documents)
+            .map(|item| item.path.clone())
+            .collect()
+    }
+}
+
+pub fn open_epub_package(path: &Path) -> Result<(ZipArchive<File>, EpubPackage), DomainError> {
+    let mut archive = open_verified_file(path, ArchiveLimits::EPUB)?;
+    let package = read_package(&mut archive)?;
+    Ok((archive, package))
+}
+
+pub fn read_package<R: Read + Seek>(archive: &mut ZipArchive<R>) -> Result<EpubPackage, DomainError> {
+    let container = read_package_document(archive, CONTAINER_PATH)?;
+    let root_file = root_file_path(&container)?;
+    let opf = read_package_document(archive, &root_file)?;
+    let root_base = Path::new(&root_file).parent().unwrap_or(Path::new(""));
+    let parsed = parse_opf(&opf, root_base, &root_file)?;
+    if let Some(toc_path) = parsed.toc_id.as_ref().and_then(|id| parsed.package.manifest.get(id)) {
+        if let Some(entry_name) = package_entry_name(archive, &toc_path.path) {
+            let declared = declared_size(archive, &entry_name)?;
+            ensure_package_document_fits(&entry_name, declared)?;
+        }
+    }
+    Ok(parsed.package)
+}
+
+pub fn is_document_media_type(media_type: &str) -> bool {
+    let essence = media_type.split_once(';').map_or(media_type, |(essence, _)| essence).trim();
+    essence.eq_ignore_ascii_case("application/xhtml+xml") || essence.eq_ignore_ascii_case("text/html")
+}
+
+fn package_entry_name<R: Read + Seek>(archive: &ZipArchive<R>, name: &str) -> Option<String> {
+    if archive.index_for_name(name).is_some() {
+        return Some(name.to_string());
+    }
+    let decoded = percent_decoded(name)?;
+    archive.index_for_name(&decoded).map(|_| decoded)
+}
+
+fn percent_decoded(raw: &str) -> Option<String> {
+    let bytes = raw.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        let escaped = (bytes[index] == b'%')
+            .then(|| bytes.get(index + 1..index + 3))
+            .flatten()
+            .and_then(|pair| std::str::from_utf8(pair).ok())
+            .and_then(|pair| u8::from_str_radix(pair, 16).ok());
+        match escaped {
+            Some(byte) => {
+                decoded.push(byte);
+                index += 3;
+            }
+            None => {
+                decoded.push(bytes[index]);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8(decoded).ok()
+}
+
+fn declared_size<R: Read + Seek>(archive: &mut ZipArchive<R>, entry_name: &str) -> Result<u64, DomainError> {
+    archive
+        .by_name(entry_name)
+        .map(|entry| entry.size())
+        .map_err(|e| DomainError::ExtractionError(format!("Cannot read EPUB package file '{entry_name}': {e}")))
+}
+
+fn read_package_document<R: Read + Seek>(archive: &mut ZipArchive<R>, name: &str) -> Result<Vec<u8>, DomainError> {
+    let entry_name = package_entry_name(archive, name)
+        .ok_or_else(|| DomainError::ExtractionError(format!("The EPUB package file '{name}' is missing")))?;
+    let mut entry = archive
+        .by_name(&entry_name)
+        .map_err(|e| DomainError::ExtractionError(format!("Cannot read EPUB package file '{entry_name}': {e}")))?;
+    ensure_package_document_fits(&entry_name, entry.size())?;
+    DecompressionBudget::new(PACKAGE_LIMITS).read_entry(&mut entry)
+}
+
+fn package_events(document: &[u8]) -> impl Iterator<Item = XmlEvent> + '_ {
+    ParserConfig::new()
+        .add_entity("nbsp", "\u{a0}")
+        .add_entity("copy", "\u{a9}")
+        .add_entity("reg", "\u{ae}")
+        .create_reader(document)
+        .into_iter()
+        .map_while(Result::ok)
+}
+
+fn root_file_path(container: &[u8]) -> Result<String, DomainError> {
+    package_events(container)
+        .find_map(|event| match event {
+            XmlEvent::StartElement { name, attributes, .. } if name.local_name == "rootfile" => attributes
+                .into_iter()
+                .find(|attribute| attribute.name.local_name == "full-path")
+                .map(|attribute| attribute.value),
+            _ => None,
+        })
+        .ok_or_else(|| {
+            DomainError::ExtractionError(format!("The EPUB file '{CONTAINER_PATH}' names no package document"))
+        })
+}
+
+struct ParsedOpf {
+    package: EpubPackage,
+    toc_id: Option<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OpfSection {
+    Other,
+    Metadata,
+    Manifest,
+    Spine,
+}
+
+fn attribute(attributes: &[xml::attribute::OwnedAttribute], local_name: &str) -> Option<String> {
+    attributes
+        .iter()
+        .find(|attribute| attribute.name.local_name == local_name)
+        .map(|attribute| attribute.value.clone())
+}
+
+fn archive_path(root_base: &Path, href: &str) -> String {
+    root_base.join(href).to_string_lossy().replace('\\', "/")
+}
+
+fn parse_opf(opf: &[u8], root_base: &Path, root_file: &str) -> Result<ParsedOpf, DomainError> {
+    let mut package = EpubPackage {
+        title: None,
+        manifest: HashMap::new(),
+        spine: Vec::new(),
+    };
+    let mut toc_id = None;
+    let mut section = OpfSection::Other;
+    let mut seen_manifest = false;
+    let mut seen_spine = false;
+    let mut title_text: Option<String> = None;
+    for event in package_events(opf) {
+        match event {
+            XmlEvent::StartElement { name, attributes, .. } => match (section, name.local_name.as_str()) {
+                (_, "metadata") => section = OpfSection::Metadata,
+                (_, "manifest") => {
+                    section = OpfSection::Manifest;
+                    seen_manifest = true;
+                }
+                (_, "spine") => {
+                    section = OpfSection::Spine;
+                    seen_spine = true;
+                    toc_id = attribute(&attributes, "toc");
+                }
+                (OpfSection::Manifest, "item") => {
+                    let id = attribute(&attributes, "id");
+                    let href = attribute(&attributes, "href");
+                    let media_type = attribute(&attributes, "media-type");
+                    if let (Some(id), Some(href), Some(media_type)) = (id, href, media_type) {
+                        let path = archive_path(root_base, &href);
+                        package.manifest.insert(id, ManifestItem { path, media_type });
+                    }
+                }
+                (OpfSection::Spine, "itemref") => {
+                    if let Some(idref) = attribute(&attributes, "idref") {
+                        package.spine.push(idref);
+                    }
+                }
+                (OpfSection::Metadata, "title")
+                    if package.title.is_none()
+                        && title_text.is_none()
+                        && name.namespace.as_deref() == Some(DUBLIN_CORE_NAMESPACE) =>
+                {
+                    title_text = Some(String::new());
+                }
+                _ => {}
+            },
+            XmlEvent::Characters(text) | XmlEvent::CData(text) => {
+                if let Some(title) = title_text.as_mut() {
+                    title.push_str(&text);
+                }
+            }
+            XmlEvent::EndElement { name } => match name.local_name.as_str() {
+                "title" if title_text.is_some() => package.title = title_text.take(),
+                "metadata" | "manifest" | "spine" => section = OpfSection::Other,
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+    if !seen_manifest || !seen_spine {
+        return Err(DomainError::ExtractionError(format!(
+            "The EPUB package document '{root_file}' has no manifest or no spine"
+        )));
+    }
+    Ok(ParsedOpf { package, toc_id })
+}

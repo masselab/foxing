@@ -6,7 +6,9 @@ use http_body_util::BodyExt;
 use serde_json::Value;
 use sqlx::sqlite::SqlitePoolOptions;
 use std::io::Write;
-use support::reader_fixtures::{epub_with_spine_document, oversized_document};
+use support::reader_fixtures::{
+    epub_with_large_package, epub_with_lying_package, epub_with_spine_document, oversized_document, PACKAGE_CAP_EXCEEDED,
+};
 use support::{minimal_epub, TestApp};
 use web::security::SecurityConfig;
 use tempfile::tempdir;
@@ -43,7 +45,7 @@ async fn create_mock_calibre_library(dir: &std::path::Path) -> std::path::PathBu
 
     let book_dir = dir.join("Jules Verne/Vingt mille lieues (1)");
     std::fs::create_dir_all(&book_dir).unwrap();
-    std::fs::write(book_dir.join("Vingt mille lieues.epub"), b"mock epub data").unwrap();
+    std::fs::write(book_dir.join("Vingt mille lieues.epub"), minimal_epub("Vingt mille lieues", "Jules Verne", "<html><body><p>Nautilus</p></body></html>")).unwrap();
     std::fs::write(book_dir.join("cover.jpg"), b"mock cover data").unwrap();
 
     db_path
@@ -173,7 +175,7 @@ async fn test_import_from_upload_db_and_zip() {
         zip.write_all(&db_bytes).unwrap();
 
         zip.start_file("Jules Verne/Vingt mille lieues (1)/Vingt mille lieues.epub", options).unwrap();
-        zip.write_all(b"mock epub in zip").unwrap();
+        zip.write_all(&minimal_epub("Vingt mille lieues", "Jules Verne", "<html><body><p>Nautilus</p></body></html>")).unwrap();
 
         zip.finish().unwrap();
     }
@@ -507,5 +509,75 @@ async fn calibre_import_skips_a_book_whose_spine_document_is_above_the_reader_ca
         "{reason}"
     );
     assert!(!reason.contains(calibre_tmp.path().to_str().unwrap()), "{reason}");
+    assert_eq!(stored_epubs(&app.dir.path().join("library")), vec!["Readable Book.epub".to_string()]);
+}
+
+async fn zipped_library_with_package_probes() -> Vec<u8> {
+    let staging = tempdir().unwrap();
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect(&format!("sqlite://{}?mode=rwc", staging.path().join("metadata.db").display()))
+        .await
+        .unwrap();
+    for statement in [
+        "CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT NOT NULL, path TEXT NOT NULL, has_cover BOOL DEFAULT 0)",
+        "CREATE TABLE authors (id INTEGER PRIMARY KEY, name TEXT NOT NULL)",
+        "CREATE TABLE books_authors_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, author INTEGER NOT NULL)",
+        "CREATE TABLE comments (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, text TEXT NOT NULL)",
+        "CREATE TABLE data (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, format TEXT NOT NULL, uncompressed_size INTEGER NOT NULL, name TEXT NOT NULL)",
+        "INSERT INTO authors (id, name) VALUES (1, 'Package Author')",
+        "INSERT INTO books (id, title, path) VALUES (1, 'Lying Package', 'Package Author/Lying Package (1)'), (2, 'Huge Package', 'Package Author/Huge Package (2)'), (3, 'Broken Package', 'Package Author/Broken Package (3)'), (4, 'Readable Book', 'Package Author/Readable Book (4)')",
+        "INSERT INTO books_authors_link (book, author) VALUES (1, 1), (2, 1), (3, 1), (4, 1)",
+        "INSERT INTO data (book, format, uncompressed_size, name) VALUES (1, 'EPUB', 1, 'Lying Package'), (2, 'EPUB', 1, 'Huge Package'), (3, 'EPUB', 1, 'Broken Package'), (4, 'EPUB', 1, 'Readable Book')",
+    ] {
+        sqlx::query(statement).execute(&pool).await.unwrap();
+    }
+    pool.close().await;
+    let books = [
+        ("Lying Package", epub_with_lying_package()),
+        ("Huge Package", epub_with_large_package(PACKAGE_CAP_EXCEEDED)),
+        ("Broken Package", b"PK\x05\x06 not an epub".to_vec()),
+        (
+            "Readable Book",
+            minimal_epub("Readable Book", "Package Author", "<html><body><p>fine</p></body></html>"),
+        ),
+    ];
+    let mut buffer = Vec::new();
+    let mut zip = ZipWriter::new(std::io::Cursor::new(&mut buffer));
+    zip.start_file("metadata.db", SimpleFileOptions::default()).unwrap();
+    zip.write_all(&std::fs::read(staging.path().join("metadata.db")).unwrap()).unwrap();
+    for (index, (title, epub)) in books.iter().enumerate() {
+        zip.start_file(
+            format!("Package Author/{title} ({})/{title}.epub", index + 1),
+            SimpleFileOptions::default(),
+        )
+        .unwrap();
+        zip.write_all(epub).unwrap();
+    }
+    zip.finish().unwrap();
+    buffer
+}
+
+#[tokio::test]
+async fn library_upload_skips_epubs_whose_package_cannot_be_read_within_bounds() {
+    let app = TestApp::builder().file_database().build().await;
+    let library = zipped_library_with_package_probes().await;
+
+    let response = app
+        .router
+        .clone()
+        .oneshot(calibre_upload_request("library.zip", &library, true))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let report: Value = serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(report["books_imported"], 1, "{report}");
+    assert_eq!(report["books_skipped"], 3, "{report}");
+    let reasons = report["errors"].to_string();
+    for title in ["Lying Package", "Huge Package", "Broken Package"] {
+        assert!(reasons.contains(title), "{title}: {reasons}");
+    }
+    assert!(reasons.contains("OEBPS/content.opf") && reasons.contains("4 MiB"), "{reasons}");
     assert_eq!(stored_epubs(&app.dir.path().join("library")), vec!["Readable Book.epub".to_string()]);
 }
