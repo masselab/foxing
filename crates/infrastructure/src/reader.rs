@@ -3,12 +3,13 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use domain::{
     ensure_reader_document_fits, remove_xml_forbidden_characters, BookContentReader, BookResource, ChapterLocation, DomainError, EpubChapter,
-    StaticByteStream, StoredFile, MAX_READER_DOCUMENT_BYTES,
+    is_reader_document_name, StaticByteStream, StoredFile, MAX_READER_DOCUMENT_BYTES,
 };
 use epub::doc::EpubDoc;
 use flate2::read::DeflateDecoder;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -117,6 +118,47 @@ fn declared_document_bytes(local_path: &Path, entry_name: &str) -> Result<u64, D
         .map_err(|e| DomainError::NotFound(format!("Chapter '{entry_name}' not found: {e}")))?;
     ensure_reader_document_fits(entry_name, entry.size())?;
     Ok(entry.size())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OversizedReaderDocument {
+    pub entry_name: String,
+    pub size_bytes: u64,
+}
+
+fn is_document_media_type(media_type: &str) -> bool {
+    let essence = media_type.split_once(';').map_or(media_type, |(essence, _)| essence).trim();
+    essence.eq_ignore_ascii_case("application/xhtml+xml") || essence.eq_ignore_ascii_case("text/html")
+}
+
+fn reader_document_names(local_path: &Path, entry_names: &[String]) -> BTreeSet<String> {
+    let mut documents: BTreeSet<String> = entry_names
+        .iter()
+        .filter(|name| is_reader_document_name(name))
+        .cloned()
+        .collect();
+    if let Ok(doc) = EpubDoc::new(local_path) {
+        let manifest_documents = doc.resources.values().filter(|item| is_document_media_type(&item.mime));
+        let spine_documents = doc.spine.iter().filter_map(|item| doc.resources.get(&item.idref));
+        documents.extend(
+            manifest_documents
+                .chain(spine_documents)
+                .map(|item| item.path.to_string_lossy().replace('\\', "/")),
+        );
+    }
+    documents
+}
+
+pub fn oversized_reader_document(local_path: &Path) -> Option<OversizedReaderDocument> {
+    let mut archive = open_bounded_file(local_path, ArchiveLimits::EPUB).ok()?;
+    let entry_names: Vec<String> = archive.file_names().map(str::to_string).collect();
+    reader_document_names(local_path, &entry_names)
+        .into_iter()
+        .filter_map(|entry_name| {
+            let size_bytes = archive.by_name(&entry_name).ok()?.size();
+            Some(OversizedReaderDocument { entry_name, size_bytes })
+        })
+        .find(|document| document.size_bytes > MAX_READER_DOCUMENT_BYTES)
 }
 
 fn read_located_document(local_path: &Path, location: &ChapterLocation) -> Result<String, DomainError> {

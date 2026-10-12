@@ -1,11 +1,12 @@
 use crate::archive::{extract_bounded, open_bounded_file, ArchiveLimits};
+use crate::reader::oversized_reader_document;
 use crate::storage::local_fs::fingerprint_local_file;
 use crate::text::{html_to_plain_text, spaces_for_control_characters};
 use async_trait::async_trait;
 use domain::{
     AuthorRepository, BookFileRepository, BookFormat, BookRegistration, ByteStream,
     FileFingerprint, LibraryUnitOfWork, NewBookFile, BookRepository, CalibreImportReport,
-    CalibreLibraryImporter, DomainError, FileStorage,
+    CalibreLibraryImporter, DomainError, FileStorage, MAX_READER_DOCUMENT_BYTES,
 };
 use futures_util::{StreamExt, TryStreamExt};
 use sqlx::Row;
@@ -246,6 +247,9 @@ impl SqliteCalibreImporter {
                     source.display()
                 )));
             }
+            if format == BookFormat::Epub {
+                self.ensure_reader_can_open(&target).await?;
+            }
             files.push(NewBookFile {
                 format,
                 file_path: target,
@@ -254,6 +258,22 @@ impl SqliteCalibreImporter {
             });
         }
         Ok(files)
+    }
+
+    async fn ensure_reader_can_open(&self, stored_epub: &str) -> Result<(), DomainError> {
+        let local_path = self.file_storage.get_local_path(stored_epub)?;
+        let oversized = tokio::task::spawn_blocking(move || oversized_reader_document(&local_path))
+            .await
+            .map_err(|e| DomainError::StorageError(format!("Reader document check failed: {e}")))?;
+        match oversized {
+            Some(document) => Err(DomainError::TooLarge(format!(
+                "the EPUB document '{}' holds {} bytes of text; the reader opens documents up to {} MiB",
+                document.entry_name,
+                document.size_bytes,
+                MAX_READER_DOCUMENT_BYTES / (1024 * 1024)
+            ))),
+            None => Ok(()),
+        }
     }
 
     async fn stage_cover(&self, source: &BookSource<'_>, book_dir: &str, staged: &mut Vec<String>) -> Result<Option<String>, DomainError> {

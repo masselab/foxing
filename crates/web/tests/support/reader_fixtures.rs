@@ -57,3 +57,20 @@ pub async fn replace_stored_book(app: &TestApp, file_id: uuid::Uuid, epub: &[u8]
     let local_path = app.state.file_storage.get_local_path(&stored.file_path).unwrap();
     std::fs::write(local_path, epub).unwrap();
 }
+
+pub fn epub_with_spine_document(href: &str, media_type: &str, document: &[u8]) -> Vec<u8> {
+    let opf = format!(
+        r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Spine Probe</dc:title><dc:creator>Spine Author</dc:creator><dc:identifier id="id">spine-probe</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="big" href="{href}" media-type="{media_type}"/></manifest><spine><itemref idref="ch1"/><itemref idref="big"/></spine></package>"#
+    );
+    epub_with_extra(&[
+        ("OEBPS/content.opf", CompressionMethod::Deflated, opf.as_bytes()),
+        (&format!("OEBPS/{href}"), CompressionMethod::Deflated, document),
+    ])
+}
+
+pub fn oversized_document() -> Vec<u8> {
+    let mut document = br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>"#.to_vec();
+    document.resize(17 * 1024 * 1024, b'x');
+    document.extend_from_slice(b"</p></body></html>");
+    document
+}

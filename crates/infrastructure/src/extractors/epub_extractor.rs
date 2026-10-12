@@ -1,12 +1,11 @@
 use crate::archive::{open_verified_file, ArchiveLimits};
 use crate::text::html_to_plain_text;
 use async_trait::async_trait;
+use crate::reader::oversized_reader_document;
 use domain::{
-    is_reader_document_name, BookFormat, DomainError, ExtractedCover, ExtractedMetadata,
+    BookFormat, DomainError, ExtractedCover, ExtractedMetadata,
     FormatExtractor, MAX_READER_DOCUMENT_BYTES,
 };
-use std::fs::File;
-use zip::ZipArchive;
 use epub::doc::EpubDoc;
 use std::path::Path;
 
@@ -39,26 +38,21 @@ impl FormatExtractor for EpubExtractor {
 
 }
 
-fn ensure_documents_fit_reader(archive: &mut ZipArchive<File>) -> Result<(), DomainError> {
-    for index in 0..archive.len() {
-        let entry = archive
-            .by_index(index)
-            .map_err(|e| DomainError::ExtractionError(format!("Cannot read archive entry: {e}")))?;
-        if is_reader_document_name(entry.name()) && entry.size() > MAX_READER_DOCUMENT_BYTES {
-            return Err(DomainError::ExtractionError(format!(
-                "The EPUB document '{}' holds {} bytes of text; the reader opens documents up to {} MiB, so this book cannot be added",
-                entry.name(),
-                entry.size(),
-                MAX_READER_DOCUMENT_BYTES / (1024 * 1024)
-            )));
-        }
+fn ensure_documents_fit_reader(file_path: &Path) -> Result<(), DomainError> {
+    match oversized_reader_document(file_path) {
+        Some(document) => Err(DomainError::ExtractionError(format!(
+            "The EPUB document '{}' holds {} bytes of text; the reader opens documents up to {} MiB, so this book cannot be added",
+            document.entry_name,
+            document.size_bytes,
+            MAX_READER_DOCUMENT_BYTES / (1024 * 1024)
+        ))),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 fn extract_epub_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainError> {
-    let mut archive = open_verified_file(file_path, ArchiveLimits::EPUB)?;
-    ensure_documents_fit_reader(&mut archive)?;
+    open_verified_file(file_path, ArchiveLimits::EPUB)?;
+    ensure_documents_fit_reader(file_path)?;
     let mut doc = EpubDoc::new(file_path).map_err(|e| {
         DomainError::ExtractionError(format!("Failed to open EPUB archive: {e}"))
     })?;
