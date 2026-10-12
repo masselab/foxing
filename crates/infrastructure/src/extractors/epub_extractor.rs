@@ -1,4 +1,4 @@
-use crate::epub_package::{open_epub_package, package_entry_name};
+use crate::epub_package::{open_epub_package, package_entry_name, EpubCover};
 use crate::reader::oversized_document_in;
 use crate::text::html_to_plain_text;
 use async_trait::async_trait;
@@ -6,7 +6,6 @@ use domain::{
     BookFormat, DomainError, ExtractedCover, ExtractedMetadata,
     FormatExtractor, MAX_COVER_BYTES, MAX_READER_DOCUMENT_BYTES,
 };
-use epub::doc::EpubDoc;
 use std::io::{Read, Seek};
 use std::path::Path;
 use zip::ZipArchive;
@@ -50,43 +49,45 @@ fn extract_epub_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainEr
             MAX_READER_DOCUMENT_BYTES / (1024 * 1024)
         )));
     }
-    let mut doc = EpubDoc::new(file_path).map_err(|e| {
-        DomainError::ExtractionError(format!("Failed to open EPUB archive: {e}"))
-    })?;
-
-    let title = doc
-        .mdata("title")
-        .map(|t| t.value.trim().to_string())
-        .filter(|t| !t.is_empty())
+    let title = package
+        .title()
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+        .map(str::to_string)
         .ok_or_else(|| {
             DomainError::ExtractionError("The EPUB is missing its mandatory 'title' metadata".to_string())
         })?;
 
-    let author = doc
-        .mdata("creator")
-        .map(|a| a.value.trim().to_string())
-        .filter(|a| !a.is_empty())
+    let author = package
+        .creator()
+        .map(str::trim)
+        .filter(|author| !author.is_empty())
+        .map(str::to_string)
         .ok_or_else(|| {
             DomainError::ExtractionError("The EPUB is missing its mandatory 'creator' (author) metadata".to_string())
         })?;
 
-    let description = doc
-        .mdata("description")
-        .map(|d| html_to_plain_text(&d.value))
-        .filter(|d| !d.is_empty());
+    let description = package
+        .description()
+        .map(html_to_plain_text)
+        .filter(|description| !description.is_empty());
 
-    let cover_image = cover_within_cap(&mut doc, &mut archive).map(|(data, mime)| {
-        let extension = match mime.as_str() {
-            "image/png" => "png".to_string(),
-            "image/webp" => "webp".to_string(),
-            _ => "jpg".to_string(),
-        };
-        ExtractedCover {
-            data,
-            mime_type: mime,
-            extension,
-        }
-    });
+    let cover_image = package
+        .cover()
+        .and_then(|cover| cover_within_cap(&mut archive, cover))
+        .transpose()?
+        .map(|(data, mime)| {
+            let extension = match mime.as_str() {
+                "image/png" => "png".to_string(),
+                "image/webp" => "webp".to_string(),
+                _ => "jpg".to_string(),
+            };
+            ExtractedCover {
+                data,
+                mime_type: mime,
+                extension,
+            }
+        });
 
     Ok(ExtractedMetadata {
         title,
@@ -96,14 +97,13 @@ fn extract_epub_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainEr
     })
 }
 
-fn cover_within_cap<R: Read + Seek, E: Read + Seek>(
-    doc: &mut EpubDoc<R>,
-    archive: &mut ZipArchive<E>,
-) -> Option<(Vec<u8>, String)> {
-    let cover_id = doc.get_cover_id()?;
-    let cover_path = doc.resources.get(&cover_id)?.path.to_string_lossy().replace('\\', "/");
-    let entry_name = package_entry_name(archive, &cover_path)?;
-    let size_bytes = archive.by_name(&entry_name).ok()?.size();
+fn cover_within_cap<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
+    cover: EpubCover<'_>,
+) -> Option<Result<(Vec<u8>, String), DomainError>> {
+    let entry_name = package_entry_name(archive, cover.path)?;
+    let mut entry = archive.by_name(&entry_name).ok()?;
+    let size_bytes = entry.size();
     if size_bytes > MAX_COVER_BYTES {
         tracing::warn!(
             "EPUB cover '{entry_name}' holds {size_bytes} bytes, above the {} MiB cover limit; the book is added without a cover",
@@ -111,5 +111,10 @@ fn cover_within_cap<R: Read + Seek, E: Read + Seek>(
         );
         return None;
     }
-    doc.get_resource(&cover_id)
+    let mut data = Vec::with_capacity(size_bytes as usize);
+    let read = (&mut entry)
+        .take(MAX_COVER_BYTES)
+        .read_to_end(&mut data)
+        .map_err(|e| DomainError::ExtractionError(format!("Cannot read the EPUB cover '{entry_name}': {e}")));
+    Some(read.map(|_| (data, cover.media_type.to_string())))
 }

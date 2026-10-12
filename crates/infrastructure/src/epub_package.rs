@@ -13,18 +13,54 @@ const MAX_PACKAGE_ELEMENT_DEPTH: usize = 64;
 
 struct ManifestItem {
     path: String,
-    is_document: bool,
+    media_type: String,
+}
+
+impl ManifestItem {
+    fn is_document(&self) -> bool {
+        is_document_media_type(&self.media_type)
+    }
+}
+
+pub struct EpubCover<'a> {
+    pub path: &'a str,
+    pub media_type: &'a str,
+}
+
+#[derive(Default)]
+struct PackageMetadata {
+    title: Option<String>,
+    creator: Option<String>,
+    description: Option<String>,
+    cover_id: Option<String>,
 }
 
 pub struct EpubPackage {
-    title: Option<String>,
+    metadata: PackageMetadata,
     manifest: HashMap<String, ManifestItem>,
+    cover_image_id: Option<String>,
     spine: Vec<String>,
 }
 
 impl EpubPackage {
     pub fn title(&self) -> Option<&str> {
-        self.title.as_deref()
+        self.metadata.title.as_deref()
+    }
+
+    pub fn creator(&self) -> Option<&str> {
+        self.metadata.creator.as_deref()
+    }
+
+    pub fn description(&self) -> Option<&str> {
+        self.metadata.description.as_deref()
+    }
+
+    pub fn cover(&self) -> Option<EpubCover<'_>> {
+        let cover_id = self.cover_image_id.as_ref().or(self.metadata.cover_id.as_ref())?;
+        self.manifest.get(cover_id).map(|item| EpubCover {
+            path: &item.path,
+            media_type: &item.media_type,
+        })
     }
 
     pub fn chapter_count(&self) -> usize {
@@ -40,7 +76,7 @@ impl EpubPackage {
         let manifest_documents = self
             .manifest
             .values()
-            .filter(|item| item.is_document);
+            .filter(|item| item.is_document());
         let spine_documents = self.spine.iter().filter_map(|idref| self.manifest.get(idref));
         manifest_documents
             .chain(spine_documents)
@@ -127,7 +163,12 @@ fn read_package_document<R: Read + Seek, T>(
     Ok(parse(BufReader::new(&mut bounded)))
 }
 
-fn package_events<R: Read>(document: R, document_name: &str) -> impl Iterator<Item = Result<XmlEvent, DomainError>> {
+struct PackageEvent {
+    depth: usize,
+    event: XmlEvent,
+}
+
+fn package_events<R: Read>(document: R, document_name: &str) -> impl Iterator<Item = Result<PackageEvent, DomainError>> {
     let document_name = document_name.to_string();
     let mut open_elements = 0usize;
     ParserConfig::new()
@@ -155,13 +196,13 @@ fn package_events<R: Read>(document: R, document_name: &str) -> impl Iterator<It
                     "The EPUB package file '{document_name}' nests elements deeper than {MAX_PACKAGE_ELEMENT_DEPTH} levels"
                 )));
             }
-            Ok(event)
+            Ok(PackageEvent { depth, event })
         })
 }
 
 fn root_file_path<R: Read>(container: R) -> Result<String, DomainError> {
-    for event in package_events(container, CONTAINER_PATH) {
-        if let XmlEvent::StartElement { name, attributes, .. } = event? {
+    for package_event in package_events(container, CONTAINER_PATH) {
+        if let XmlEvent::StartElement { name, attributes, .. } = package_event?.event {
             let full_path = (name.local_name == "rootfile").then(|| attribute(&attributes, "full-path")).flatten();
             if let Some(full_path) = full_path {
                 return Ok(full_path);
@@ -184,6 +225,38 @@ enum OpfSection {
     Metadata,
     Manifest,
     Spine,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MetadataField {
+    Title,
+    Creator,
+    Description,
+}
+
+impl MetadataField {
+    fn from_dublin_core(local_name: &str) -> Option<Self> {
+        match local_name {
+            "title" => Some(Self::Title),
+            "creator" => Some(Self::Creator),
+            "description" => Some(Self::Description),
+            _ => None,
+        }
+    }
+
+    fn slot(self, metadata: &mut PackageMetadata) -> &mut Option<String> {
+        match self {
+            Self::Title => &mut metadata.title,
+            Self::Creator => &mut metadata.creator,
+            Self::Description => &mut metadata.description,
+        }
+    }
+}
+
+struct FieldCapture {
+    field: MetadataField,
+    depth: usize,
+    text: String,
 }
 
 const STRUCTURAL_ELEMENTS: [&str; 4] = ["package", "metadata", "manifest", "spine"];
@@ -223,18 +296,49 @@ fn archive_path(root_base: &Path, href: &str) -> String {
     root_base.join(href).to_string_lossy().replace('\\', "/")
 }
 
+fn is_cover_image(properties: Option<&str>) -> bool {
+    properties.is_some_and(|properties| properties.split_ascii_whitespace().any(|property| property == "cover-image"))
+}
+
+fn insert_manifest_item(
+    package: &mut EpubPackage,
+    attributes: &[xml::attribute::OwnedAttribute],
+    root_base: &Path,
+    root_file: &str,
+) -> Result<(), DomainError> {
+    let id = attribute(attributes, "id");
+    let href = attribute(attributes, "href");
+    let media_type = attribute(attributes, "media-type");
+    let (Some(id), Some(href), Some(media_type)) = (id, href, media_type) else {
+        return Ok(());
+    };
+    if package.manifest.contains_key(&id) {
+        return Err(DomainError::ExtractionError(format!(
+            "The EPUB package document '{root_file}' declares the manifest id '{id}' more than once"
+        )));
+    }
+    if package.cover_image_id.is_none() && is_cover_image(attribute(attributes, "properties").as_deref()) {
+        package.cover_image_id = Some(id.clone());
+    }
+    let path = archive_path(root_base, &href);
+    package.manifest.insert(id, ManifestItem { path, media_type });
+    Ok(())
+}
+
 fn parse_opf<R: Read>(opf: R, root_base: &Path, root_file: &str) -> Result<ParsedOpf, DomainError> {
     let mut package = EpubPackage {
-        title: None,
+        metadata: PackageMetadata::default(),
         manifest: HashMap::new(),
+        cover_image_id: None,
         spine: Vec::new(),
     };
     let mut toc_id = None;
     let mut section = OpfSection::Other;
     let mut seen = StructuralElementsSeen::default();
-    let mut title_text: Option<String> = None;
-    for event in package_events(opf, root_file) {
-        match event? {
+    let mut capture: Option<FieldCapture> = None;
+    for package_event in package_events(opf, root_file) {
+        let PackageEvent { depth, event } = package_event?;
+        match event {
             XmlEvent::StartElement { name, attributes, .. } => {
                 seen.record(&name.local_name, root_file)?;
                 match (section, name.local_name.as_str()) {
@@ -245,45 +349,46 @@ fn parse_opf<R: Read>(opf: R, root_base: &Path, root_file: &str) -> Result<Parse
                         toc_id = attribute(&attributes, "toc");
                     }
                     (OpfSection::Manifest, "item") => {
-                        let id = attribute(&attributes, "id");
-                        let href = attribute(&attributes, "href");
-                        let media_type = attribute(&attributes, "media-type");
-                        if let (Some(id), Some(href), Some(media_type)) = (id, href, media_type) {
-                            if package.manifest.contains_key(&id) {
-                                return Err(DomainError::ExtractionError(format!(
-                                    "The EPUB package document '{root_file}' declares the manifest id '{id}' more than once"
-                                )));
-                            }
-                            let path = archive_path(root_base, &href);
-                            let is_document = is_document_media_type(&media_type);
-                            package.manifest.insert(id, ManifestItem { path, is_document });
-                        }
+                        insert_manifest_item(&mut package, &attributes, root_base, root_file)?;
                     }
                     (OpfSection::Spine, "itemref") => {
                         if let Some(idref) = attribute(&attributes, "idref") {
                             package.spine.push(idref);
                         }
                     }
-                    (OpfSection::Metadata, "title")
-                        if package.title.is_none()
-                            && title_text.is_none()
-                            && name.namespace.as_deref() == Some(DUBLIN_CORE_NAMESPACE) =>
+                    (OpfSection::Metadata, "meta")
+                        if package.metadata.cover_id.is_none()
+                            && attribute(&attributes, "name").as_deref() == Some("cover") =>
                     {
-                        title_text = Some(String::new());
+                        package.metadata.cover_id = attribute(&attributes, "content");
+                    }
+                    (OpfSection::Metadata, local_name)
+                        if capture.is_none() && name.namespace.as_deref() == Some(DUBLIN_CORE_NAMESPACE) =>
+                    {
+                        capture = MetadataField::from_dublin_core(local_name)
+                            .filter(|field| field.slot(&mut package.metadata).is_none())
+                            .map(|field| FieldCapture {
+                                field,
+                                depth,
+                                text: String::new(),
+                            });
                     }
                     _ => {}
                 }
             }
             XmlEvent::Characters(text) | XmlEvent::CData(text) => {
-                if let Some(title) = title_text.as_mut() {
-                    title.push_str(&text);
+                if let Some(capture) = capture.as_mut() {
+                    capture.text.push_str(&text);
                 }
             }
-            XmlEvent::EndElement { name } => match name.local_name.as_str() {
-                "title" if title_text.is_some() => package.title = title_text.take(),
-                "metadata" | "manifest" | "spine" => section = OpfSection::Other,
-                _ => {}
-            },
+            XmlEvent::EndElement { name } => {
+                if let Some(finished) = capture.take_if(|capture| capture.depth == depth) {
+                    *finished.field.slot(&mut package.metadata) = Some(finished.text);
+                }
+                if matches!(name.local_name.as_str(), "metadata" | "manifest" | "spine") {
+                    section = OpfSection::Other;
+                }
+            }
             _ => {}
         }
     }

@@ -13,7 +13,6 @@ futures-util = { workspace = true }
 bytes = { workspace = true }
 uuid = { workspace = true }
 chrono = { workspace = true }
-epub = { workspace = true }
 tracing = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

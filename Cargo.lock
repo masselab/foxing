@@ -660,19 +660,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "epub"
-version = "2.1.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "95518004c0a638e03a17589d2d336b7c936d92184d81bf1e66d3b1555de89f2d"
-dependencies = [
- "percent-encoding",
- "regex",
- "thiserror 2.0.20",
- "xml-rs",
- "zip 3.0.0",
-]
-
-[[package]]
 name = "equivalent"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1268,7 +1255,6 @@ dependencies = [
  "chacha20poly1305",
  "chrono",
  "domain",
- "epub",
  "flate2",
  "futures-util",
  "hmac",
@@ -1287,7 +1273,7 @@ dependencies = [
  "tracing",
  "uuid",
  "xml-rs",
- "zip 2.4.2",
+ "zip",
 ]
 
 [[package]]
@@ -3496,7 +3482,7 @@ dependencies = [
  "tracing-subscriber",
  "uuid",
  "xml-rs",
- "zip 2.4.2",
+ "zip",
 ]
 
 [[package]]
@@ -3912,20 +3898,6 @@ dependencies = [
  "indexmap",
  "memchr",
  "thiserror 2.0.20",
- "zopfli",
-]
-
-[[package]]
-name = "zip"
-version = "3.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "12598812502ed0105f607f941c386f43d441e00148fce9dec3ca5ffb0bde9308"
-dependencies = [
- "arbitrary",
- "crc32fast",
- "flate2",
- "indexmap",
- "memchr",
  "zopfli",
 ]
 
