@@ -12,7 +12,7 @@ function packageXml(title, author, chapterCount) {
   return `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${title}</dc:title><dc:creator>${author}</dc:creator><dc:identifier id="id">${title}-${author}</dc:identifier><dc:language>en</dc:language></metadata><manifest>${manifest}</manifest><spine>${spine}</spine></package>`;
 }
 
-export function buildEpub(title, author, chapterCount = 1) {
+export function buildEpub(title, author, chapterCount = 1, firstChapter = undefined) {
   const dir = mkdtempSync(join(tmpdir(), "foxing-epub-"));
   try {
     const files = {
@@ -23,6 +23,7 @@ export function buildEpub(title, author, chapterCount = 1) {
     for (let n = 1; n <= chapterCount; n += 1) {
       files[`OEBPS/ch${n}.xhtml`] = `<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>${title} chapter ${n}</h1><p>Fixture chapter ${n} for ${title}.</p></body></html>`;
     }
+    if (firstChapter !== undefined) files["OEBPS/ch1.xhtml"] = firstChapter;
     for (const [name, content] of Object.entries(files)) {
       mkdirSync(dirname(join(dir, name)), { recursive: true });
       writeFileSync(join(dir, name), content);
@@ -36,9 +37,9 @@ export function buildEpub(title, author, chapterCount = 1) {
   }
 }
 
-export async function uploadEpub(baseUrl, sessionCookie, title, author, chapterCount = 1) {
+export async function uploadEpub(baseUrl, sessionCookie, title, author, chapterCount = 1, firstChapter = undefined) {
   const form = new FormData();
-  form.append("file", new Blob([buildEpub(title, author, chapterCount)], { type: "application/epub+zip" }), `${title}.epub`);
+  form.append("file", new Blob([buildEpub(title, author, chapterCount, firstChapter)], { type: "application/epub+zip" }), `${title}.epub`);
   const response = await fetch(`${baseUrl}/api/books/upload`, {
     method: "POST",
     headers: { Cookie: `foxing_session=${sessionCookie}`, Accept: "application/json" },

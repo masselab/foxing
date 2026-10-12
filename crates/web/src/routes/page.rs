@@ -126,17 +126,16 @@ pub async fn render_reader_page(
 
     let summary = state.search_books_use_case.find_by_file_id(file_id).await?;
 
-    let initial_chapter = if book_file.format == BookFormat::Epub {
-        state.read_book_chapter_use_case.execute(file_id, 0).await.ok()
-    } else {
-        None
+    let epub_chapters = match book_file.format {
+        BookFormat::Epub => Some(state.read_book_chapter_use_case.count_chapters(file_id).await?),
+        BookFormat::Pdf => None,
     };
 
     let rendered_html = view! {
         <crate::components::ReaderPage
             book=summary
             file=book_file
-            initial_chapter=initial_chapter
+            epub_chapters=epub_chapters
             lang=lang
             return_to=return_target(&uri)
         />

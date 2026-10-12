@@ -33,6 +33,7 @@ const seededBooks = [
   { title: "Quokka Tales", author: "Bo Marsh" },
   { title: "Editable Tome", author: "Cy Vale" },
   { title: "Serial Saga", author: "Di Ashe", chapters: 3 },
+  { title: "Broken Opening", author: "Ev Rook", chapters: 3, firstChapter: Buffer.from([0x3c, 0x70, 0x3e, 0xff, 0xfe, 0x3c, 0x2f, 0x70, 0x3e]) },
 ];
 const seededFiles = new Map();
 
@@ -392,6 +393,19 @@ const scenarios = [
     },
   },
   {
+    name: "reader counts chapters from the spine and moves past an unreadable first chapter",
+    async run(page) {
+      const fileId = seededFiles.get("Broken Opening");
+      if (!fileId) throw new Error("no file id recorded for the Broken Opening fixture");
+      await openHydrated(page, `${baseUrl}/reader/${fileId}`);
+      const frameSrc = "document.getElementById('epub-frame').getAttribute('src')";
+      const label = textOf("#chapter-label");
+      await waitFor(page, `${label} === '1 / 3'`, "a three-chapter label although chapter 1 cannot be read");
+      await evaluate(page, "document.getElementById('next-btn').click()");
+      await waitFor(page, `${label} === '2 / 3' && ${frameSrc}.includes('/chapter-html/1')`, "Next to reach chapter 2");
+    },
+  },
+  {
     name: "smtp test panel validates input and reports a failed connection",
     async run(page) {
       await openHydrated(page, `${baseUrl}/settings/smtp`);
@@ -538,7 +552,7 @@ process.on("unhandledRejection", (error) => {
 async function main() {
   const sessionCookie = await sessionCookieFor(username, password);
   for (const book of seededBooks) {
-    const created = await uploadEpub(baseUrl, sessionCookie, book.title, book.author, book.chapters ?? 1);
+    const created = await uploadEpub(baseUrl, sessionCookie, book.title, book.author, book.chapters ?? 1, book.firstChapter);
     seededFiles.set(book.title, created.file_ids[0]);
   }
   const failures = [];

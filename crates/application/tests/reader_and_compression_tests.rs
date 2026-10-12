@@ -125,6 +125,10 @@ struct MockContentReader;
 
 #[async_trait]
 impl BookContentReader for MockContentReader {
+    async fn count_chapters(&self, _local_path: &Path) -> Result<usize, DomainError> {
+        Ok(5)
+    }
+
     async fn locate_chapter(&self, _local_path: &Path, page_index: usize) -> Result<ChapterLocation, DomainError> {
         Ok(ChapterLocation {
             page_index,
