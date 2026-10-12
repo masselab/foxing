@@ -186,6 +186,32 @@ enum OpfSection {
     Spine,
 }
 
+const STRUCTURAL_ELEMENTS: [&str; 4] = ["package", "metadata", "manifest", "spine"];
+
+#[derive(Default)]
+struct StructuralElementsSeen([bool; STRUCTURAL_ELEMENTS.len()]);
+
+impl StructuralElementsSeen {
+    fn record(&mut self, local_name: &str, root_file: &str) -> Result<(), DomainError> {
+        let Some(index) = STRUCTURAL_ELEMENTS.iter().position(|element| *element == local_name) else {
+            return Ok(());
+        };
+        if std::mem::replace(&mut self.0[index], true) {
+            return Err(DomainError::ExtractionError(format!(
+                "The EPUB package document '{root_file}' holds more than one <{local_name}> element"
+            )));
+        }
+        Ok(())
+    }
+
+    fn has(&self, local_name: &str) -> bool {
+        STRUCTURAL_ELEMENTS
+            .iter()
+            .position(|element| *element == local_name)
+            .is_some_and(|index| self.0[index])
+    }
+}
+
 fn attribute(attributes: &[xml::attribute::OwnedAttribute], local_name: &str) -> Option<String> {
     attributes
         .iter()
@@ -205,46 +231,49 @@ fn parse_opf<R: Read>(opf: R, root_base: &Path, root_file: &str) -> Result<Parse
     };
     let mut toc_id = None;
     let mut section = OpfSection::Other;
-    let mut seen_manifest = false;
-    let mut seen_spine = false;
+    let mut seen = StructuralElementsSeen::default();
     let mut title_text: Option<String> = None;
     for event in package_events(opf, root_file) {
         match event? {
-            XmlEvent::StartElement { name, attributes, .. } => match (section, name.local_name.as_str()) {
-                (_, "metadata") => section = OpfSection::Metadata,
-                (_, "manifest") => {
-                    section = OpfSection::Manifest;
-                    seen_manifest = true;
-                }
-                (_, "spine") => {
-                    section = OpfSection::Spine;
-                    seen_spine = true;
-                    toc_id = attribute(&attributes, "toc");
-                }
-                (OpfSection::Manifest, "item") => {
-                    let id = attribute(&attributes, "id");
-                    let href = attribute(&attributes, "href");
-                    let media_type = attribute(&attributes, "media-type");
-                    if let (Some(id), Some(href), Some(media_type)) = (id, href, media_type) {
-                        let path = archive_path(root_base, &href);
-                        let is_document = is_document_media_type(&media_type);
-                        package.manifest.insert(id, ManifestItem { path, is_document });
+            XmlEvent::StartElement { name, attributes, .. } => {
+                seen.record(&name.local_name, root_file)?;
+                match (section, name.local_name.as_str()) {
+                    (_, "metadata") => section = OpfSection::Metadata,
+                    (_, "manifest") => section = OpfSection::Manifest,
+                    (_, "spine") => {
+                        section = OpfSection::Spine;
+                        toc_id = attribute(&attributes, "toc");
                     }
-                }
-                (OpfSection::Spine, "itemref") => {
-                    if let Some(idref) = attribute(&attributes, "idref") {
-                        package.spine.push(idref);
+                    (OpfSection::Manifest, "item") => {
+                        let id = attribute(&attributes, "id");
+                        let href = attribute(&attributes, "href");
+                        let media_type = attribute(&attributes, "media-type");
+                        if let (Some(id), Some(href), Some(media_type)) = (id, href, media_type) {
+                            if package.manifest.contains_key(&id) {
+                                return Err(DomainError::ExtractionError(format!(
+                                    "The EPUB package document '{root_file}' declares the manifest id '{id}' more than once"
+                                )));
+                            }
+                            let path = archive_path(root_base, &href);
+                            let is_document = is_document_media_type(&media_type);
+                            package.manifest.insert(id, ManifestItem { path, is_document });
+                        }
                     }
+                    (OpfSection::Spine, "itemref") => {
+                        if let Some(idref) = attribute(&attributes, "idref") {
+                            package.spine.push(idref);
+                        }
+                    }
+                    (OpfSection::Metadata, "title")
+                        if package.title.is_none()
+                            && title_text.is_none()
+                            && name.namespace.as_deref() == Some(DUBLIN_CORE_NAMESPACE) =>
+                    {
+                        title_text = Some(String::new());
+                    }
+                    _ => {}
                 }
-                (OpfSection::Metadata, "title")
-                    if package.title.is_none()
-                        && title_text.is_none()
-                        && name.namespace.as_deref() == Some(DUBLIN_CORE_NAMESPACE) =>
-                {
-                    title_text = Some(String::new());
-                }
-                _ => {}
-            },
+            }
             XmlEvent::Characters(text) | XmlEvent::CData(text) => {
                 if let Some(title) = title_text.as_mut() {
                     title.push_str(&text);
@@ -258,7 +287,7 @@ fn parse_opf<R: Read>(opf: R, root_base: &Path, root_file: &str) -> Result<Parse
             _ => {}
         }
     }
-    if !seen_manifest || !seen_spine {
+    if !seen.has("manifest") || !seen.has("spine") {
         return Err(DomainError::ExtractionError(format!(
             "The EPUB package document '{root_file}' has no manifest or no spine"
         )));
