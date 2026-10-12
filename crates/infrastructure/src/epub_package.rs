@@ -9,6 +9,7 @@ use zip::ZipArchive;
 
 const CONTAINER_PATH: &str = "META-INF/container.xml";
 const DUBLIN_CORE_NAMESPACE: &str = "http://purl.org/dc/elements/1.1/";
+const MAX_PACKAGE_ELEMENT_DEPTH: usize = 64;
 
 struct ManifestItem {
     path: String,
@@ -126,7 +127,9 @@ fn read_package_document<R: Read + Seek, T>(
     Ok(parse(BufReader::new(&mut bounded)))
 }
 
-fn package_events<R: Read>(document: R) -> impl Iterator<Item = XmlEvent> {
+fn package_events<R: Read>(document: R, document_name: &str) -> impl Iterator<Item = Result<XmlEvent, DomainError>> {
+    let document_name = document_name.to_string();
+    let mut open_elements = 0usize;
     ParserConfig::new()
         .add_entity("nbsp", "\u{a0}")
         .add_entity("copy", "\u{a9}")
@@ -134,20 +137,40 @@ fn package_events<R: Read>(document: R) -> impl Iterator<Item = XmlEvent> {
         .create_reader(document)
         .into_iter()
         .map_while(Result::ok)
+        .map(move |event| {
+            let depth = match event {
+                XmlEvent::StartElement { .. } => {
+                    open_elements += 1;
+                    open_elements
+                }
+                XmlEvent::EndElement { .. } => {
+                    let closed_depth = open_elements;
+                    open_elements = open_elements.saturating_sub(1);
+                    closed_depth
+                }
+                _ => open_elements,
+            };
+            if depth > MAX_PACKAGE_ELEMENT_DEPTH {
+                return Err(DomainError::ExtractionError(format!(
+                    "The EPUB package file '{document_name}' nests elements deeper than {MAX_PACKAGE_ELEMENT_DEPTH} levels"
+                )));
+            }
+            Ok(event)
+        })
 }
 
 fn root_file_path<R: Read>(container: R) -> Result<String, DomainError> {
-    package_events(container)
-        .find_map(|event| match event {
-            XmlEvent::StartElement { name, attributes, .. } if name.local_name == "rootfile" => attributes
-                .into_iter()
-                .find(|attribute| attribute.name.local_name == "full-path")
-                .map(|attribute| attribute.value),
-            _ => None,
-        })
-        .ok_or_else(|| {
-            DomainError::ExtractionError(format!("The EPUB file '{CONTAINER_PATH}' names no package document"))
-        })
+    for event in package_events(container, CONTAINER_PATH) {
+        if let XmlEvent::StartElement { name, attributes, .. } = event? {
+            let full_path = (name.local_name == "rootfile").then(|| attribute(&attributes, "full-path")).flatten();
+            if let Some(full_path) = full_path {
+                return Ok(full_path);
+            }
+        }
+    }
+    Err(DomainError::ExtractionError(format!(
+        "The EPUB file '{CONTAINER_PATH}' names no package document"
+    )))
 }
 
 struct ParsedOpf {
@@ -185,8 +208,8 @@ fn parse_opf<R: Read>(opf: R, root_base: &Path, root_file: &str) -> Result<Parse
     let mut seen_manifest = false;
     let mut seen_spine = false;
     let mut title_text: Option<String> = None;
-    for event in package_events(opf) {
-        match event {
+    for event in package_events(opf, root_file) {
+        match event? {
             XmlEvent::StartElement { name, attributes, .. } => match (section, name.local_name.as_str()) {
                 (_, "metadata") => section = OpfSection::Metadata,
                 (_, "manifest") => {
