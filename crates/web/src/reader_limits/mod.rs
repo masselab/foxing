@@ -1,11 +1,10 @@
 mod send_deadline;
 mod shares;
 
-pub use send_deadline::{deadline_body, detached_chunks};
+pub use send_deadline::{deadline_body, detached_chunks, SendPace};
 pub use shares::{DocumentRenderGate, RenderReservation, StreamShare, StreamShareGate};
 
 use infrastructure::reader::ReaderLimits;
-use std::time::Duration;
 use uuid::Uuid;
 
 const MIB: u64 = 1024 * 1024;
@@ -22,7 +21,7 @@ pub struct ReaderQuotas {
     pub render_budget_bytes: u64,
     pub render_share_bytes: u64,
     pub streams_per_client: usize,
-    pub send_idle_timeout: Duration,
+    pub send_pace: SendPace,
 }
 
 impl ReaderQuotas {
@@ -31,7 +30,7 @@ impl ReaderQuotas {
         render_budget_bytes: 192 * MIB,
         render_share_bytes: 48 * MIB,
         streams_per_client: 16,
-        send_idle_timeout: Duration::from_secs(30),
+        send_pace: SendPace::DEFAULT,
     };
 }
 
@@ -45,7 +44,7 @@ impl Default for ReaderQuotas {
 pub struct ReaderGates {
     pub documents: DocumentRenderGate,
     pub streams: StreamShareGate,
-    pub send_idle_timeout: Duration,
+    pub send_pace: SendPace,
 }
 
 impl ReaderGates {
@@ -57,7 +56,7 @@ impl ReaderGates {
                 quotas.archive.queue_timeout,
             ),
             streams: StreamShareGate::new(quotas.streams_per_client, quotas.archive.queue_timeout),
-            send_idle_timeout: quotas.send_idle_timeout,
+            send_pace: quotas.send_pace,
         }
     }
 }

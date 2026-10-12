@@ -197,7 +197,7 @@ pub async fn read_book_chapter(
         deadline_body(
             detached_chunks(bytes::Bytes::from(json)),
             reservation,
-            state.reader_gates.send_idle_timeout,
+            state.reader_gates.send_pace,
         ),
     )
         .into_response())

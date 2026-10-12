@@ -14,9 +14,9 @@ use support::reader_fixtures::{epub_with_extra, granted_prefix, SMALL_CHAPTER};
 use domain::UserRole;
 use support::{session_cookie, upload_epub, TestApp, TEST_ADMIN_PASSWORD, TEST_ADMIN_USERNAME};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tower::ServiceExt;
-use web::reader_limits::ReaderQuotas;
+use web::reader_limits::{ReaderQuotas, SendPace};
 use zip::CompressionMethod;
 
 const MIB: u64 = 1024 * 1024;
@@ -28,7 +28,7 @@ const OTHER_USERNAME: &str = "other_reader";
 const OTHER_PASSWORD: &str = "other-reader-password";
 const QUEUE_TIMEOUT: Duration = Duration::from_millis(200);
 
-fn tiny_quotas(send_idle_timeout: Duration) -> ReaderQuotas {
+fn tiny_quotas(idle_timeout: Duration) -> ReaderQuotas {
     ReaderQuotas {
         archive: ReaderLimits {
             concurrent_documents: 4,
@@ -38,7 +38,11 @@ fn tiny_quotas(send_idle_timeout: Duration) -> ReaderQuotas {
         render_budget_bytes: 8 * MIB,
         render_share_bytes: SHARE_DOCUMENTS as u64 * MIB,
         streams_per_client: SHARE_STREAMS,
-        send_idle_timeout,
+        send_pace: SendPace {
+            idle_timeout,
+            grace: Duration::from_secs(600),
+            min_bytes_per_second: 1,
+        },
     }
 }
 
@@ -54,10 +58,10 @@ fn reader_book(edition: &str) -> Vec<u8> {
     ])
 }
 
-async fn reader_app(send_idle_timeout: Duration) -> TestApp {
+async fn reader_app(idle_timeout: Duration) -> TestApp {
     TestApp::builder()
         .file_database()
-        .reader_quotas(tiny_quotas(send_idle_timeout))
+        .reader_quotas(tiny_quotas(idle_timeout))
         .build()
         .await
 }
@@ -316,4 +320,99 @@ async fn a_client_that_stops_reading_a_tcp_response_releases_its_stream_after_th
 
     drop(stalled_socket);
     server.abort();
+}
+
+const SLOW_READ_BYTES: usize = 16 * 1024;
+const SLOW_READ_INTERVAL: Duration = Duration::from_millis(100);
+
+async fn read_slowly(address: std::net::SocketAddr, uri: String) {
+    let socket = TcpSocket::new_v4().unwrap();
+    socket.set_recv_buffer_size(SLOW_READ_BYTES as u32).unwrap();
+    let mut stream = socket.connect(address).await.unwrap();
+    stream
+        .write_all(format!("GET {uri} HTTP/1.1\r\nHost: localhost\r\n\r\n").as_bytes())
+        .await
+        .unwrap();
+    let mut buffer = vec![0u8; SLOW_READ_BYTES];
+    loop {
+        match stream.read(&mut buffer).await {
+            Ok(0) | Err(_) => return,
+            Ok(_) => tokio::time::sleep(SLOW_READ_INTERVAL).await,
+        }
+    }
+}
+
+async fn slow_reader_loses_its_share(quotas: ReaderQuotas, extra: (&str, &[u8])) {
+    let app = TestApp::builder().file_database().reader_quotas(quotas).build().await;
+    let file_id = upload_epub(
+        &app,
+        epub_with_extra(&[(extra.0, CompressionMethod::Deflated, extra.1)]),
+    )
+    .await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(axum::serve(listener, app.router.clone()).into_future());
+    let uri = format!("/api/books/{file_id}/content/{}", extra.0);
+
+    let slow_reader = tokio::spawn(read_slowly(address, uri.clone()));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let (_, while_held) = request_status(address, &uri).await;
+    assert_eq!(while_held, "HTTP/1.1 503");
+
+    let started = std::time::Instant::now();
+    let mut released_after = None;
+    while started.elapsed() < Duration::from_secs(8) {
+        let (_, status) = request_status(address, &uri).await;
+        if status == "HTTP/1.1 200" {
+            released_after = Some(started.elapsed());
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    assert!(!slow_reader.is_finished(), "the slow reader was still reading its response");
+    assert!(
+        released_after.is_some(),
+        "a client reading below the minimum rate kept its share for 8 s"
+    );
+    slow_reader.abort();
+    server.abort();
+}
+
+fn paced_quotas() -> ReaderQuotas {
+    ReaderQuotas {
+        archive: ReaderLimits {
+            concurrent_documents: 4,
+            concurrent_streams: 64,
+            queue_timeout: QUEUE_TIMEOUT,
+        },
+        render_budget_bytes: 192 * MIB,
+        render_share_bytes: 48 * MIB,
+        streams_per_client: 1,
+        send_pace: SendPace {
+            idle_timeout: Duration::from_secs(60),
+            grace: Duration::from_millis(500),
+            min_bytes_per_second: 4 * MIB,
+        },
+    }
+}
+
+#[tokio::test]
+async fn a_client_reading_a_document_below_the_minimum_rate_loses_its_share() {
+    let mut document = b"<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>".to_vec();
+    document.resize(15 * MIB as usize, b'x');
+    document.extend_from_slice(b"</p></body></html>");
+    slow_reader_loses_its_share(
+        ReaderQuotas {
+            render_budget_bytes: 48 * MIB,
+            ..paced_quotas()
+        },
+        ("OEBPS/big.xhtml", &document),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_client_reading_a_stream_below_the_minimum_rate_loses_its_share() {
+    let zeros = vec![0u8; 64 * MIB as usize];
+    slow_reader_loses_its_share(paced_quotas(), ("OEBPS/zeros.bin", &zeros)).await;
 }
