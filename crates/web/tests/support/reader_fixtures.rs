@@ -135,3 +135,10 @@ pub fn epub_with_cover(cover: &[u8]) -> Vec<u8> {
         ("OEBPS/cover.jpg", CompressionMethod::Deflated, cover),
     ])
 }
+
+pub fn epub_with_package_body(package_body: &str) -> Vec<u8> {
+    let opf = format!(
+        r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Package Probe</dc:title><dc:creator>Package Author</dc:creator><dc:identifier id="id">package-probe</dc:identifier></metadata>{package_body}</package>"#
+    );
+    epub_with_extra(&[("OEBPS/content.opf", CompressionMethod::Deflated, opf.as_bytes())])
+}

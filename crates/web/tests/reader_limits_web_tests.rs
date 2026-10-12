@@ -7,7 +7,8 @@ use domain::MAX_READER_DOCUMENT_BYTES;
 use http_body_util::BodyExt;
 use std::time::Duration;
 use support::reader_fixtures::{
-    epub_with_cover, epub_with_extra, epub_with_large_package, epub_with_large_toc, epub_with_lying_package, epub_with_spine_document,
+    epub_with_cover, epub_with_extra, epub_with_large_package, epub_with_large_toc, epub_with_lying_package, epub_with_package_body,
+    epub_with_spine_document,
     granted_prefix, oversized_document, replace_stored_book, PACKAGE_CAP_EXCEEDED,
 };
 use support::{upload_epub, TestApp};
@@ -309,4 +310,23 @@ async fn upload_keeps_a_book_whose_cover_is_above_the_cover_cap_without_its_cove
     let book: serde_json::Value = serde_json::from_slice(&body_of(within_cap).await).unwrap();
     assert!(book["cover_path"].is_string(), "{book}");
     assert_eq!(files_named(app.dir.path(), "cover"), 1);
+}
+
+const PROBE_MANIFEST: &str = r#"<manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/></manifest>"#;
+
+async fn assert_upload_refused(app: &TestApp, package_body: &str, expected: &str) {
+    let response = upload_response(app, epub_with_package_body(package_body)).await;
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{expected}");
+    let message = String::from_utf8(body_of(response).await).unwrap();
+    assert!(message.contains(expected), "{message}");
+    let listed = send(app, "/api/books").await;
+    assert_eq!(body_of(listed).await, b"[]");
+}
+
+#[tokio::test]
+async fn upload_refuses_a_deeply_nested_package_with_422() {
+    let app = TestApp::builder().file_database().build().await;
+    let nested = format!("{}{}", "<a>".repeat(10_000), "</a>".repeat(10_000));
+    let package_body = format!(r#"{PROBE_MANIFEST}<spine><itemref idref="ch1"/></spine>{nested}"#);
+    assert_upload_refused(&app, &package_body, "nests elements deeper than").await;
 }
