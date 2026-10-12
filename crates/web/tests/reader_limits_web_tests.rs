@@ -165,3 +165,26 @@ async fn document_render_budget_is_held_until_the_response_body_is_gone() {
     drop(everything);
     assert!(gate.reserve(3 * 1024 * 1024).await.is_ok());
 }
+
+#[tokio::test]
+async fn chapters_reserve_their_render_budget_before_reading_and_redirects_never_read() {
+    let app = TestApp::builder().file_database().build().await;
+    let file_id = upload_epub(&app, epub_with_extra(&[])).await;
+    replace_stored_book(
+        &app,
+        file_id,
+        &epub_with_extra(&[("OEBPS/ch1.xhtml", CompressionMethod::Deflated, &[0xff, 0xfe, 0xfd])]),
+    )
+    .await;
+
+    let redirect = send(&app, &format!("/api/books/{file_id}/chapter-html/0")).await;
+    assert_eq!(redirect.status(), StatusCode::TEMPORARY_REDIRECT);
+
+    let whole_budget = app.state.document_render_gate.reserve(u64::MAX).await.unwrap();
+    let chapter = send(&app, &format!("/api/books/{file_id}/chapter/0")).await;
+    assert_eq!(chapter.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+    drop(whole_budget);
+    let chapter = send(&app, &format!("/api/books/{file_id}/chapter/0")).await;
+    assert_eq!(chapter.status(), StatusCode::UNPROCESSABLE_ENTITY);
+}

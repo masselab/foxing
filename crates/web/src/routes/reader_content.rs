@@ -396,13 +396,12 @@ pub async fn redirect_to_chapter(
     Checked(Query(query)): Checked<Query<ReaderPrefsQuery>>,
 ) -> Result<Response, AppError> {
     let prefs = query.resolve()?;
-    let chapter = state
+    let chapter_path = state
         .read_book_chapter_use_case
-        .execute(file_id, page)
-        .await?;
-    let chapter_path = chapter.chapter_path.ok_or_else(|| {
-        DomainError::ExtractionError(format!("Chapter {page} has no archive path"))
-    })?;
+        .locate(file_id, page)
+        .await?
+        .location
+        .chapter_path;
     let grant = issue_grant(state.reader_grant_signer.as_ref(), file_id, Utc::now().timestamp());
     let target = format!(
         "/reader-content/{grant}/{}/{}",

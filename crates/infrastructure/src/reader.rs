@@ -2,8 +2,8 @@ use crate::archive::{open_bounded_file, open_verified_file, ArchiveLimits, Decom
 use async_trait::async_trait;
 use bytes::Bytes;
 use domain::{
-    ensure_reader_document_fits, BookContentReader, BookResource, DomainError, EpubChapter, StaticByteStream,
-    StoredFile, MAX_READER_DOCUMENT_BYTES,
+    ensure_reader_document_fits, BookContentReader, BookResource, ChapterLocation, DomainError, EpubChapter,
+    StaticByteStream, StoredFile, MAX_READER_DOCUMENT_BYTES,
 };
 use epub::doc::EpubDoc;
 use flate2::read::DeflateDecoder;
@@ -110,13 +110,31 @@ fn entry_matches(entry_name: &str, requested: &str) -> bool {
     entry_name == requested || entry_name.ends_with(&format!("/{requested}"))
 }
 
-fn read_bounded_document(local_path: &Path, entry_name: &str) -> Result<String, DomainError> {
+fn declared_document_bytes(local_path: &Path, entry_name: &str) -> Result<u64, DomainError> {
+    let mut archive = open_bounded_file(local_path, ArchiveLimits::EPUB)?;
+    let entry = archive
+        .by_name(entry_name)
+        .map_err(|e| DomainError::NotFound(format!("Chapter '{entry_name}' not found: {e}")))?;
+    ensure_reader_document_fits(entry_name, entry.size())?;
+    Ok(entry.size())
+}
+
+fn read_located_document(local_path: &Path, location: &ChapterLocation) -> Result<String, DomainError> {
+    let entry_name = location.chapter_path.as_str();
     let mut archive = open_bounded_file(local_path, ArchiveLimits::EPUB)?;
     let mut entry = archive
         .by_name(entry_name)
         .map_err(|e| DomainError::NotFound(format!("Chapter '{entry_name}' not found: {e}")))?;
-    ensure_reader_document_fits(entry_name, entry.size())?;
-    let bytes = DecompressionBudget::new(DOCUMENT_LIMITS).read_entry(&mut entry)?;
+    if entry.size() != location.declared_bytes {
+        return Err(DomainError::ExtractionError(format!(
+            "Chapter '{entry_name}' changed while it was being opened"
+        )));
+    }
+    let reserved = ArchiveLimits {
+        max_entry_bytes: location.declared_bytes,
+        ..DOCUMENT_LIMITS
+    };
+    let bytes = DecompressionBudget::new(reserved).read_entry(&mut entry)?;
     String::from_utf8(bytes)
         .map_err(|_| DomainError::ExtractionError(format!("Chapter '{entry_name}' is not valid UTF-8")))
 }
@@ -131,14 +149,30 @@ async fn run_blocking<T: Send + 'static>(
 
 #[async_trait]
 impl BookContentReader for EpubContentReader {
-    async fn read_chapter(
+    async fn locate_chapter(&self, local_path: &Path, page_index: usize) -> Result<ChapterLocation, DomainError> {
+        let _document_permit = self.documents.acquire().await?;
+        let path = local_path.to_path_buf();
+        run_blocking(move || locate_chapter_blocking(&path, page_index)).await
+    }
+
+    async fn read_located_chapter(
         &self,
         local_path: &Path,
-        page_index: usize,
+        location: ChapterLocation,
     ) -> Result<EpubChapter, DomainError> {
         let _document_permit = self.documents.acquire().await?;
         let path = local_path.to_path_buf();
-        run_blocking(move || read_chapter_blocking(&path, page_index)).await
+        run_blocking(move || {
+            let html_content = read_located_document(&path, &location)?;
+            Ok(EpubChapter {
+                page_index: location.page_index,
+                total_pages: location.total_pages,
+                title: location.title,
+                html_content,
+                chapter_path: Some(location.chapter_path),
+            })
+        })
+        .await
     }
 
     async fn open_resource(
@@ -153,7 +187,7 @@ impl BookContentReader for EpubContentReader {
     }
 }
 
-fn read_chapter_blocking(local_path: &Path, page_index: usize) -> Result<EpubChapter, DomainError> {
+fn locate_chapter_blocking(local_path: &Path, page_index: usize) -> Result<ChapterLocation, DomainError> {
     open_verified_file(local_path, ArchiveLimits::EPUB)?;
     let mut doc = EpubDoc::new(local_path)
         .map_err(|e| DomainError::ExtractionError(format!("Failed to open EPUB: {e}")))?;
@@ -175,14 +209,14 @@ fn read_chapter_blocking(local_path: &Path, page_index: usize) -> Result<EpubCha
         .get_current_path()
         .map(|p| p.to_string_lossy().replace('\\', "/"))
         .ok_or_else(|| DomainError::ExtractionError(format!("Chapter {page_index} has no archive path")))?;
-    let html_content = read_bounded_document(local_path, &chapter_path)?;
+    let declared_bytes = declared_document_bytes(local_path, &chapter_path)?;
 
-    Ok(EpubChapter {
+    Ok(ChapterLocation {
         page_index,
         total_pages,
         title: doc.mdata("title").map(|t| t.value.clone()),
-        html_content,
-        chapter_path: Some(chapter_path),
+        chapter_path,
+        declared_bytes,
     })
 }
 

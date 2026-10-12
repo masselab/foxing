@@ -15,6 +15,9 @@ pub fn epub_with_extra(entries: &[(&str, CompressionMethod, &[u8])]) -> Vec<u8> 
     for index in 0..source.len() {
         let mut entry = source.by_index(index).unwrap();
         let name = entry.name().to_string();
+        if entries.iter().any(|(replaced, _, _)| *replaced == name) {
+            continue;
+        }
         let method = entry.compression();
         let mut content = Vec::new();
         entry.read_to_end(&mut content).unwrap();
