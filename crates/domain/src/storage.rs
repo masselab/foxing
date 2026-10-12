@@ -43,6 +43,17 @@ pub fn ensure_reader_document_fits(document_name: &str, size_bytes: u64) -> Resu
     Ok(())
 }
 
+pub fn is_reader_document_name(entry_name: &str) -> bool {
+    std::path::Path::new(entry_name)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            ["html", "xhtml", "htm"]
+                .iter()
+                .any(|document| extension.eq_ignore_ascii_case(document))
+        })
+}
+
 pub struct BookResource {
     pub mime: String,
     pub content: Box<dyn StoredFile>,
