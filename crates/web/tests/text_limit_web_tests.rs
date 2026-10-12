@@ -3,6 +3,7 @@ mod support;
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use http_body_util::BodyExt;
+use support::calibre_library::{calibre_library_zip, calibre_upload_request, CalibreBook};
 use support::reader_fixtures::epub_with_extra;
 use support::{minimal_epub, upload_epub, TestApp};
 use tower::ServiceExt;
@@ -51,7 +52,7 @@ async fn upload_refuses_titles_authors_and_descriptions_above_the_length_limits_
     let cases = [
         (minimal_epub(&"T".repeat(513), "Author", CHAPTER), "Book title is longer than 512 characters"),
         (minimal_epub(&"T".repeat(4 * 1024 * 1024 - 8192), "Author", CHAPTER), "Book title is longer than 512 characters"),
-        (minimal_epub("Title", &"A".repeat(257), CHAPTER), "Author name is longer than 256 characters"),
+        (minimal_epub("Title", &"A".repeat(1025), CHAPTER), "Author byline is longer than 1024 characters"),
         (epub_with_description(&"word ".repeat(13_108)), "Book description is longer than 65536 characters"),
     ];
     for (epub, expected) in cases {
@@ -61,7 +62,7 @@ async fn upload_refuses_titles_authors_and_descriptions_above_the_length_limits_
     }
     assert_eq!(stored_books(&app).await, 0);
 
-    let (status, body) = upload(&app, minimal_epub(&"\u{e9}".repeat(512), &"A".repeat(256), CHAPTER)).await;
+    let (status, body) = upload(&app, minimal_epub(&"\u{e9}".repeat(512), &"A".repeat(1024), CHAPTER)).await;
     assert_eq!(status, StatusCode::CREATED, "{body:.300}");
     let (status, body) = upload(&app, epub_with_description(&"d".repeat(65_536))).await;
     assert_eq!(status, StatusCode::CREATED, "{body:.300}");
@@ -95,7 +96,7 @@ async fn edits_above_the_length_limits_are_refused_and_change_nothing() {
 
     let long_title = serde_json::json!({ "title": "T".repeat(513), "author_name": "Original Author" });
     assert_eq!(edit(&app, &book_id, long_title).await, StatusCode::BAD_REQUEST);
-    let long_author = serde_json::json!({ "title": "Original", "author_name": "A".repeat(257) });
+    let long_author = serde_json::json!({ "title": "Original", "author_name": "A".repeat(1025) });
     assert_eq!(edit(&app, &book_id, long_author).await, StatusCode::BAD_REQUEST);
 
     let stored: (String, String) = sqlx::query_as(
@@ -109,6 +110,64 @@ async fn edits_above_the_length_limits_are_refused_and_change_nothing() {
     let authors: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM authors").fetch_one(&app.pool).await.unwrap();
     assert_eq!(authors, 1);
 
-    let at_limit = serde_json::json!({ "title": "T".repeat(512), "author_name": "A".repeat(256) });
+    let at_limit = serde_json::json!({ "title": "T".repeat(512), "author_name": "A".repeat(1024) });
     assert_eq!(edit(&app, &book_id, at_limit).await, StatusCode::OK);
+}
+
+const ANTHOLOGY_AUTHORS: [&str; 18] = [
+    "Isaac Asimov", "Poul Anderson", "Fritz Leiber", "Frank Herbert", "Ursula K. Le Guin", "Larry Niven",
+    "Robert Silverberg", "Harlan Ellison", "Roger Zelazny", "Theodore Sturgeon", "Philip Jose Farmer", "Gordon R. Dickson",
+    "Anne McCaffrey", "Samuel R. Delany", "Jack Vance", "Clifford D. Simak", "Walter M. Miller Jr.", "Daniel Keyes",
+];
+
+async fn stored_author_names(app: &TestApp) -> Vec<String> {
+    sqlx::query_scalar("SELECT authors.name FROM books JOIN authors ON authors.id = books.author_id ORDER BY books.title")
+        .fetch_all(&app.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_calibre_anthology_with_18_authors_imports_with_its_whole_byline() {
+    let app = TestApp::builder().file_database().build().await;
+    let library = calibre_library_zip(&[CalibreBook {
+        title: "The Hugo Winners Anthology",
+        authors: &ANTHOLOGY_AUTHORS,
+        epub: minimal_epub("The Hugo Winners Anthology", "Isaac Asimov", CHAPTER),
+    }])
+    .await;
+
+    let response = app.router.clone().oneshot(calibre_upload_request(&library)).await.unwrap();
+
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let report = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    assert!(report.contains(r#""books_imported":1"#), "{report}");
+    let byline = ANTHOLOGY_AUTHORS.join(", ");
+    assert!(byline.chars().count() > 256, "{}", byline.chars().count());
+    assert_eq!(stored_author_names(&app).await, vec![byline]);
+}
+
+#[tokio::test]
+async fn a_pdf_whose_author_entry_lists_12_authors_uploads() {
+    let app = TestApp::builder().file_database().build().await;
+    let authors: Vec<String> = (1..=12).map(|index| format!("Researcher Number{index:02} Withalongfamilyname")).collect();
+    let byline = authors.join("; ");
+    assert!(byline.chars().count() > 256, "{}", byline.chars().count());
+    let pdf = format!("%PDF-1.4\n1 0 obj\n<< /Title (A Paper With Many Authors) /Author ({byline}) >>\nendobj\ntrailer\n<< >>\n%%EOF");
+    let boundary = "pdf-boundary";
+    let mut body = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"paper.pdf\"\r\nContent-Type: application/pdf\r\n\r\n").into_bytes();
+    body.extend_from_slice(pdf.as_bytes());
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/books/upload")
+        .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
+        .header("Accept", "application/json")
+        .body(Body::from(body))
+        .unwrap();
+
+    let response = app.router.clone().oneshot(request).await.unwrap();
+
+    assert_eq!(response.status(), StatusCode::CREATED);
+    assert_eq!(stored_author_names(&app).await, vec![byline]);
 }

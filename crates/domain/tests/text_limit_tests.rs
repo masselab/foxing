@@ -20,10 +20,10 @@ fn book_titles_are_limited_to_512_characters() {
 }
 
 #[test]
-fn author_names_are_limited_to_256_characters() {
-    assert!(Author::new("a".repeat(256)).is_ok());
-    assert!(Author::new("\u{e9}".repeat(256)).is_ok());
-    assert!(is_validation_error(Author::new("a".repeat(257)), "Author name is longer than 256 characters"));
+fn author_bylines_are_limited_to_1024_characters() {
+    assert!(Author::new("a".repeat(1024)).is_ok());
+    assert!(Author::new("\u{e9}".repeat(1024)).is_ok());
+    assert!(is_validation_error(Author::new("a".repeat(1025)), "Author byline is longer than 1024 characters"));
 }
 
 #[test]
