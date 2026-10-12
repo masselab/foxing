@@ -1,6 +1,9 @@
 use crate::text::{single_line_text, spaces_for_control_characters};
 use async_trait::async_trait;
-use domain::{BookFormat, DomainError, ExtractedMetadata, FormatExtractor, MetadataExtractorService};
+use domain::{
+    normalized_description, validated_author_name, validated_title, BookFormat, DomainError, ExtractedMetadata,
+    FormatExtractor, MetadataExtractorService,
+};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -28,11 +31,23 @@ impl MetadataExtractorService for MetadataExtractorRegistry {
         })?;
 
         let mut metadata = extractor.extract_from_path(file_path).await?;
-        metadata.title = single_line_text(&metadata.title);
-        metadata.author = single_line_text(&metadata.author);
-        metadata.description = metadata
-            .description
-            .map(|description| spaces_for_control_characters(&description));
+        metadata.title = validated_title(&single_line_text(&metadata.title)).map_err(unusable_metadata)?;
+        metadata.author = validated_author_name(&single_line_text(&metadata.author)).map_err(unusable_metadata)?;
+        metadata.description = normalized_description(
+            metadata
+                .description
+                .map(|description| spaces_for_control_characters(&description)),
+        )
+        .map_err(unusable_metadata)?;
         Ok(metadata)
+    }
+}
+
+fn unusable_metadata(error: DomainError) -> DomainError {
+    match error {
+        DomainError::ValidationError(reason) => {
+            DomainError::ExtractionError(format!("The book's embedded metadata cannot be used: {reason}"))
+        }
+        other => other,
     }
 }

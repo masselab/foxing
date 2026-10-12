@@ -743,3 +743,62 @@ async fn an_epub_with_malformed_package_xml_is_skipped_with_an_xml_reason() {
     );
     assert!(files_under(&storage_dir.path().join("library")).is_empty());
 }
+
+#[tokio::test]
+async fn books_with_text_above_the_length_limits_are_skipped_without_echoing_the_text() {
+    let app_dir = tempdir().unwrap();
+    let app_pool = init_sqlite_pool(&format!("sqlite://{}?mode=rwc", app_dir.path().join("app.db").display()))
+        .await
+        .unwrap();
+    let storage_dir = tempdir().unwrap();
+    let calibre_dir = tempdir().unwrap();
+    calibre_library_of(
+        calibre_dir.path(),
+        &[
+            ("Within Limits", package_epub("Within Limits", 0)),
+            ("Long Title", package_epub("Long Title", 0)),
+            ("Long Comment", package_epub("Long Comment", 0)),
+            ("Long Author", package_epub("Long Author", 0)),
+        ],
+    )
+    .await;
+    let long_title = "T".repeat(513);
+    let long_author = "A".repeat(257);
+    let calibre_pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect(&format!("sqlite://{}", calibre_dir.path().join("metadata.db").display()))
+        .await
+        .unwrap();
+    for (statement, value) in [
+        ("UPDATE books SET title = ? WHERE id = 2", long_title.clone()),
+        ("INSERT INTO comments (book, text) VALUES (3, ?)", "c".repeat(65_537)),
+        ("INSERT INTO authors (id, name) VALUES (2, ?)", long_author.clone()),
+    ] {
+        sqlx::query(statement).bind(value).execute(&calibre_pool).await.unwrap();
+    }
+    sqlx::query("UPDATE books_authors_link SET author = 2 WHERE book = 4")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+    calibre_pool.close().await;
+
+    let report = importer_for(&app_pool, storage_dir.path())
+        .import_from_path(calibre_dir.path())
+        .await
+        .unwrap();
+
+    assert_eq!(report.books_imported, 1, "{report:?}");
+    assert_eq!(report.books_skipped, 3, "{report:?}");
+    for expected in [
+        "Book ID 2: Validation error: Book title is longer than 512 characters",
+        "Book description is longer than 65536 characters",
+        "Author name is longer than 256 characters",
+    ] {
+        assert!(report.errors.iter().any(|reason| reason.contains(expected)), "{expected}: {report:?}");
+    }
+    assert!(report.errors.iter().all(|reason| !reason.contains(&long_title) && !reason.contains(&long_author)));
+    assert_eq!(
+        files_under(&storage_dir.path().join("library")),
+        vec!["Package Author/Within Limits/Within Limits.epub".to_string()]
+    );
+}
