@@ -51,7 +51,7 @@ async fn seeded_library() -> TestApp {
         let book = Book::new(title, author.id, None, None).unwrap();
         app.state.book_repo.insert(&book).await.unwrap();
         let file = BookFile::new(book.id, BookFormat::Epub, format!("books/{index}.epub"), 1024).unwrap();
-        app.state.file_repo.insert(&file).await.unwrap();
+        support::store_book_file(&app, &file).await;
     }
     app
 }
