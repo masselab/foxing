@@ -21,10 +21,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        if: ${{ !env.ACT }}
         with:
           python-version: "3.13"
+      - run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        if: ${{ !env.ACT }}
       - run: ./scripts/lint_no_comments.sh
       - run: cargo check --workspace --all-targets
       - run: cargo clippy --workspace --all-targets -- -D warnings
@@ -37,15 +40,16 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       ISLANDS_TARGET_DIR: ${{ github.workspace }}/target/islands
-      ISLANDS_E2E_CHROME: /usr/bin/google-chrome
-      UI_CHECK_CHROME: /usr/bin/google-chrome
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        if: ${{ !env.ACT }}
         with:
           python-version: "3.13"
+      - run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        if: ${{ !env.ACT }}
       - name: Install the wasm-bindgen CLI pinned by Cargo.lock
         run: |
           version="$(awk '/^name = "wasm-bindgen"$/ {getline; gsub(/[^0-9.]/, ""); print; exit}' Cargo.lock)"
@@ -53,8 +57,17 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
+      - name: Locate Chrome
+        run: |
+          chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          echo "ISLANDS_E2E_CHROME=$chrome" >> "$GITHUB_ENV"
+          echo "UI_CHECK_CHROME=$chrome" >> "$GITHUB_ENV"
       - name: Allow the Chrome sandbox on Ubuntu 24.04
+        if: ${{ !env.ACT }}
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Run Chrome without its sandbox in a local runner
+        if: ${{ env.ACT }}
+        run: echo "CHROME_EXTRA_ARGS=--no-sandbox" >> "$GITHUB_ENV"
       - run: ./scripts/build_islands.sh --clippy
       - run: ./scripts/islands_e2e.sh
       - run: ./scripts/eval_ui_harmony.sh
@@ -65,6 +78,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        if: ${{ !env.ACT }}
         with:
           python-version: "3.13"
       - uses: docker/setup-buildx-action@v3
