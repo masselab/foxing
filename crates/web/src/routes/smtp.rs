@@ -1,6 +1,7 @@
 use crate::extract::Checked;
 use crate::components::form_notice::form_error_message;
 use crate::components::language_switch::return_target;
+use crate::components::smtp_page::SmtpDraft;
 use crate::components::SmtpPage;
 use crate::error::client_error_status;
 use crate::extract::RejectedInput;
@@ -65,16 +66,24 @@ pub async fn handle_save_smtp_form(
         Ok(axum::Form(payload)) => payload,
         Err(_) if wants_page => {
             let message = lang.smtp_port_invalid().to_string();
-            return smtp_page_with_error(&state, lang, message, StatusCode::BAD_REQUEST).await;
+            return smtp_page_with_error(&state, lang, message, None, StatusCode::BAD_REQUEST).await;
         }
         Err(rejection) => return Ok(RejectedInput::from_rejection(rejection).into_response()),
+    };
+    let draft = SmtpDraft {
+        host: payload.host.clone(),
+        port: payload.port.to_string(),
+        username: payload.username.clone(),
+        encryption: payload.encryption.clone(),
+        sender_email: payload.sender_email.clone(),
+        sender_name: payload.sender_name.clone(),
     };
     match save_smtp_form(&state, payload).await {
         Ok(()) => Ok(Redirect::to("/settings/smtp?saved=1").into_response()),
         Err(error) if wants_page => match client_error_status(&error) {
             Some(status) => {
                 let message = form_error_message(lang, &error);
-                smtp_page_with_error(&state, lang, message, status).await
+                smtp_page_with_error(&state, lang, message, Some(draft), status).await
             }
             None => Err(error.into()),
         },
@@ -103,11 +112,12 @@ async fn smtp_page_with_error(
     state: &AppState,
     lang: Language,
     message: String,
+    draft: Option<SmtpDraft>,
     status: StatusCode,
 ) -> Result<Response, AppError> {
     let config = state.get_smtp_config_use_case.execute().await?;
     let html = view! {
-        <SmtpPage config=config saved=false lang=lang error=Some(message) />
+        <SmtpPage config=config saved=false lang=lang error=Some(message) draft=draft />
     }
     .to_html();
     Ok((status, Html(html)).into_response())
