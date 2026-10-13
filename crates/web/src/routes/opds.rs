@@ -3,10 +3,11 @@ use crate::components::language_switch::return_target;
 use crate::components::OpdsPortalPage;
 use crate::error::AppError;
 use crate::state::AppState;
-use application::OpdsFeedType;
+use application::{OpdsFeedType, OPDS_PAGE_SIZE};
 use axum::extract::{Query, State};
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{HeaderMap, StatusCode, Uri};
+use axum::http::{HeaderMap, Uri};
+use domain::{DomainError, PageRequest};
 use axum::response::{Html, IntoResponse, Response};
 use leptos::prelude::*;
 use serde::Deserialize;
@@ -60,9 +61,22 @@ pub fn prefers_html_over_feed(accept: &str) -> bool {
     }
 }
 
+fn feed_response(xml: String) -> Response {
+    ([(CONTENT_TYPE, OPDS_MIME_TYPE)], xml).into_response()
+}
+
+fn opds_page(page: Option<u32>) -> Result<PageRequest, DomainError> {
+    PageRequest::new(page.unwrap_or(1), OPDS_PAGE_SIZE)
+}
+
 #[derive(Debug, Deserialize, Default)]
 pub struct OpdsRootQuery {
     pub format: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct OpdsPageQuery {
+    pub page: Option<u32>,
 }
 
 pub async fn root_opds_catalog(
@@ -87,9 +101,7 @@ pub async fn root_opds_catalog(
         .generate_opds_feed_use_case
         .execute(OpdsFeedType::Root, &lang.opds_feed_labels())
         .await?;
-    let mut resp_headers = HeaderMap::new();
-    resp_headers.insert(CONTENT_TYPE, OPDS_MIME_TYPE.parse().unwrap());
-    Ok((StatusCode::OK, resp_headers, xml).into_response())
+    Ok(feed_response(xml))
 }
 
 pub async fn kindle_portal(
@@ -118,33 +130,32 @@ async fn render_opds_portal(
 
 pub async fn all_books_opds(
     State(state): State<AppState>,
+    Checked(Query(query)): Checked<Query<OpdsPageQuery>>,
     lang: crate::i18n::Language,
 ) -> Result<Response, AppError> {
     let xml = state
         .generate_opds_feed_use_case
-        .execute(OpdsFeedType::AllBooks, &lang.opds_feed_labels())
+        .execute(OpdsFeedType::AllBooks(opds_page(query.page)?), &lang.opds_feed_labels())
         .await?;
-    let mut resp_headers = HeaderMap::new();
-    resp_headers.insert(CONTENT_TYPE, OPDS_MIME_TYPE.parse().unwrap());
-    Ok((StatusCode::OK, resp_headers, xml).into_response())
+    Ok(feed_response(xml))
 }
 
 pub async fn recent_books_opds(
     State(state): State<AppState>,
+    Checked(Query(query)): Checked<Query<OpdsPageQuery>>,
     lang: crate::i18n::Language,
 ) -> Result<Response, AppError> {
     let xml = state
         .generate_opds_feed_use_case
-        .execute(OpdsFeedType::Recent, &lang.opds_feed_labels())
+        .execute(OpdsFeedType::Recent(opds_page(query.page)?), &lang.opds_feed_labels())
         .await?;
-    let mut resp_headers = HeaderMap::new();
-    resp_headers.insert(CONTENT_TYPE, OPDS_MIME_TYPE.parse().unwrap());
-    Ok((StatusCode::OK, resp_headers, xml).into_response())
+    Ok(feed_response(xml))
 }
 
 #[derive(Debug, Deserialize)]
 pub struct OpdsSearchQuery {
     pub q: Option<String>,
+    pub page: Option<u32>,
 }
 
 pub async fn search_books_opds(
@@ -155,9 +166,7 @@ pub async fn search_books_opds(
     let q = query.q.unwrap_or_default();
     let xml = state
         .generate_opds_feed_use_case
-        .execute(OpdsFeedType::Search(q), &lang.opds_feed_labels())
+        .execute(OpdsFeedType::Search(q, opds_page(query.page)?), &lang.opds_feed_labels())
         .await?;
-    let mut resp_headers = HeaderMap::new();
-    resp_headers.insert(CONTENT_TYPE, OPDS_MIME_TYPE.parse().unwrap());
-    Ok((StatusCode::OK, resp_headers, xml).into_response())
+    Ok(feed_response(xml))
 }
