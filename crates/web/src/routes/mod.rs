@@ -12,6 +12,7 @@ pub mod page;
 pub mod paging;
 pub mod plugins;
 pub mod reader_content;
+pub mod reader_frame;
 pub mod smtp;
 pub mod import;
 
@@ -67,8 +68,14 @@ pub fn app_router(state: AppState) -> Router {
         )
         .route("/api/books/:file_id/download", get(books::download_book_file))
         .route("/api/books/:file_id/stream", get(books::stream_book_file))
-        .route("/api/books/:file_id/chapter/:page", get(books::read_book_chapter))
-        .route("/api/books/:file_id/chapter-html/:page", get(reader_content::redirect_to_chapter))
+        .route(
+            "/api/books/:file_id/chapter/:page",
+            get(books::read_book_chapter).layer(from_fn(reader_frame::frame_error_pages)),
+        )
+        .route(
+            "/api/books/:file_id/chapter-html/:page",
+            get(reader_content::redirect_to_chapter).layer(from_fn(reader_frame::frame_error_pages)),
+        )
         .route("/api/books/:file_id/compress", post(books::compress_book))
         .route("/api/books/:file_id/send-to-device", post(books::send_book_to_device))
         .route("/api/covers/:book_id", get(books::get_book_cover))
@@ -114,4 +121,5 @@ fn reader_content_router(state: AppState) -> Router<AppState> {
         .route("/reader-content/:grant/:prefs/*path", get(reader_content::serve_granted_content))
         .route_layer(from_fn_with_state(state, access::access_guard))
         .route_layer(map_response(reader_content::harden_error_response))
+        .route_layer(from_fn(reader_frame::frame_error_pages))
 }

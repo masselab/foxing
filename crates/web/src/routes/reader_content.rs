@@ -28,7 +28,7 @@ use uuid::Uuid;
 
 pub const READER_GRANT_TTL_SECONDS: i64 = 12 * 60 * 60;
 
-const CONTENT_POLICY: &str = "sandbox; default-src 'none'; img-src 'self' data:; \
+pub(crate) const CONTENT_POLICY: &str = "sandbox; default-src 'none'; img-src 'self' data:; \
 style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self'; \
 form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 
@@ -40,7 +40,7 @@ pub enum ReaderTheme {
 }
 
 impl ReaderTheme {
-    fn parse(raw: &str) -> Result<Self, DomainError> {
+    pub(crate) fn parse(raw: &str) -> Result<Self, DomainError> {
         match raw {
             "dark" => Ok(Self::Dark),
             "sepia" => Ok(Self::Sepia),
@@ -59,7 +59,7 @@ impl ReaderTheme {
         }
     }
 
-    fn palette(self) -> (&'static str, &'static str, &'static str) {
+    pub(crate) fn palette(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::Dark => ("#111318", "#e2e2e9", "#a8c7fa"),
             Self::Sepia => ("#f4ecd8", "#5b4636", "#8b5e3c"),

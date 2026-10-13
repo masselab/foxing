@@ -149,6 +149,39 @@ impl Language {
         }
     }
 
+    pub fn reader_frame_error(&self, status: axum::http::StatusCode) -> &'static str {
+        use axum::http::StatusCode;
+        match (self, status) {
+            (Self::Fr, StatusCode::NOT_FOUND | StatusCode::GONE) => "Ce chapitre n'existe pas dans ce livre.",
+            (Self::En, StatusCode::NOT_FOUND | StatusCode::GONE) => "This chapter does not exist in the book.",
+            (Self::Fr, StatusCode::UNPROCESSABLE_ENTITY) => "Ce chapitre ne peut pas être lu dans ce livre.",
+            (Self::En, StatusCode::UNPROCESSABLE_ENTITY) => "This chapter cannot be read from the book.",
+            (Self::Fr, StatusCode::PAYLOAD_TOO_LARGE) => "Ce chapitre est trop volumineux pour la liseuse.",
+            (Self::En, StatusCode::PAYLOAD_TOO_LARGE) => "This chapter is too large for the reader.",
+            (Self::Fr, StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE) => {
+                "La liseuse est occupée : réessayez dans quelques secondes."
+            }
+            (Self::En, StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE) => {
+                "The reader is busy: try again in a few seconds."
+            }
+            (Self::Fr, StatusCode::UNAUTHORIZED) => "Votre session a expiré : reconnectez-vous pour continuer la lecture.",
+            (Self::En, StatusCode::UNAUTHORIZED) => "Your session has expired: sign in again to keep reading.",
+            (Self::Fr, StatusCode::FORBIDDEN) => "Ce lien de lecture a expiré ou n'est pas autorisé : rechargez la page.",
+            (Self::En, StatusCode::FORBIDDEN) => "This reading link has expired or is not allowed: reload the page.",
+            (Self::Fr, status) if status.is_server_error() => "Le serveur a rencontré une erreur en ouvrant ce chapitre.",
+            (Self::En, status) if status.is_server_error() => "The server hit an error while opening this chapter.",
+            (Self::Fr, _) => "Cette adresse de lecture n'est pas valide.",
+            (Self::En, _) => "This reading address is not valid.",
+        }
+    }
+
+    pub fn reader_frame_hint(&self) -> &'static str {
+        match self {
+            Self::Fr => "Utilisez Précédent ou Suivant pour continuer la lecture.",
+            Self::En => "Use Previous or Next to keep reading.",
+        }
+    }
+
     pub fn message_locale(&self) -> domain::MessageLocale {
         match self {
             Self::Fr => domain::MessageLocale::French,
