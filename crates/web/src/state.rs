@@ -8,7 +8,7 @@ use application::{
 };
 use domain::{
     MessageSigner,
-    BookFileRepository, BookRepository, DeviceRepository, FileStorage, SmtpConfigRepository,
+    BookContentReader, BookFileRepository, BookRepository, DeviceRepository, FileStorage, SmtpConfigRepository,
     UserRepository,
 };
 use crate::reader_limits::ReaderGates;
@@ -43,6 +43,7 @@ pub struct AppState {
     pub test_smtp_connection_use_case: Arc<TestSmtpConnectionUseCase>,
     pub import_calibre_use_case: Arc<ImportCalibreUseCase>,
     pub get_book_resource_use_case: Arc<GetBookResourceUseCase>,
+    pub content_reader: Arc<dyn BookContentReader>,
     pub user_repo: Arc<dyn UserRepository>,
     pub file_storage: Arc<dyn FileStorage>,
     pub book_repo: Arc<dyn BookRepository>,

@@ -1,10 +1,11 @@
 use crate::archive::{open_bounded_file, ArchiveLimits, DecompressionBudget};
-use crate::epub_package::{normalised_archive_path, open_epub_package, read_package, EpubPackage};
+use crate::epub_package::{normalised_archive_path, open_epub_package, EpubPackage};
+pub use crate::reader_package_cache::{PackageCache, PackageCacheLimits, ReaderPackage};
 use async_trait::async_trait;
 use bytes::Bytes;
 use domain::{
     ensure_reader_document_fits, remove_xml_forbidden_characters, BookContentReader, BookResource, ChapterLocation, DomainError, EpubChapter,
-    is_reader_document_name, StaticByteStream, StoredFile, MAX_READER_DOCUMENT_BYTES,
+    is_reader_document_name, PackageCacheUsage, StaticByteStream, StoredEpub, StoredFile, MAX_READER_DOCUMENT_BYTES,
 };
 use flate2::read::DeflateDecoder;
 use std::fs::File;
@@ -28,6 +29,7 @@ pub struct ReaderLimits {
     pub concurrent_documents: usize,
     pub concurrent_streams: usize,
     pub queue_timeout: Duration,
+    pub packages: PackageCacheLimits,
 }
 
 impl ReaderLimits {
@@ -35,6 +37,7 @@ impl ReaderLimits {
         concurrent_documents: 4,
         concurrent_streams: 256,
         queue_timeout: Duration::from_secs(5),
+        packages: PackageCacheLimits::DEFAULT,
     };
 }
 
@@ -66,6 +69,7 @@ impl PermitPool {
 pub struct EpubContentReader {
     documents: PermitPool,
     streams: PermitPool,
+    packages: PackageCache,
 }
 
 impl EpubContentReader {
@@ -77,7 +81,22 @@ impl EpubContentReader {
         Self {
             documents: PermitPool::new(limits.concurrent_documents, limits.queue_timeout),
             streams: PermitPool::new(limits.concurrent_streams, limits.queue_timeout),
+            packages: PackageCache::new(limits.packages),
         }
+    }
+
+    async fn package(&self, epub: &StoredEpub) -> Result<Arc<ReaderPackage>, DomainError> {
+        self.packages
+            .package(epub, || async {
+                let _document_permit = self.documents.acquire().await?;
+                let path = epub.local_path.clone();
+                run_blocking(move || {
+                    let (_, package) = open_epub_package(&path)?;
+                    Ok(ReaderPackage::index(&package, served_media_type))
+                })
+                .await
+            })
+            .await
     }
 }
 
@@ -163,20 +182,16 @@ async fn run_blocking<T: Send + 'static>(
 
 #[async_trait]
 impl BookContentReader for EpubContentReader {
-    async fn count_chapters(&self, local_path: &Path) -> Result<usize, DomainError> {
-        let _document_permit = self.documents.acquire().await?;
-        let path = local_path.to_path_buf();
-        run_blocking(move || {
-            let (_, package) = open_epub_package(&path)?;
-            readable_chapter_count(&package)
-        })
-        .await
+    async fn count_chapters(&self, epub: &StoredEpub) -> Result<usize, DomainError> {
+        let package = self.package(epub).await?;
+        readable_chapter_count(&package)
     }
 
-    async fn locate_chapter(&self, local_path: &Path, page_index: usize) -> Result<ChapterLocation, DomainError> {
+    async fn locate_chapter(&self, epub: &StoredEpub, page_index: usize) -> Result<ChapterLocation, DomainError> {
+        let package = self.package(epub).await?;
         let _document_permit = self.documents.acquire().await?;
-        let path = local_path.to_path_buf();
-        run_blocking(move || locate_chapter_blocking(&path, page_index)).await
+        let path = epub.local_path.clone();
+        run_blocking(move || locate_chapter_blocking(&path, &package, page_index)).await
     }
 
     async fn read_located_chapter(
@@ -199,25 +214,26 @@ impl BookContentReader for EpubContentReader {
         .await
     }
 
-    async fn open_resource(
-        &self,
-        local_path: &Path,
-        resource_path: &str,
-    ) -> Result<BookResource, DomainError> {
+    async fn open_resource(&self, epub: &StoredEpub, resource_path: &str) -> Result<BookResource, DomainError> {
+        let entry_name = requested_entry_name(resource_path)?;
+        let package = self.package(epub).await?;
         let document_permit = self.documents.acquire().await?;
-        let path = local_path.to_path_buf();
-        let resource = resource_path.to_string();
+        let path = epub.local_path.clone();
         let streams = self.streams.clone();
         run_blocking(move || {
-            let opened = open_resource_blocking(&path, &resource, streams);
+            let opened = open_resource_blocking(&path, &package, &entry_name, streams);
             drop(document_permit);
             opened
         })
         .await
     }
+
+    fn package_cache_usage(&self) -> PackageCacheUsage {
+        self.packages.usage()
+    }
 }
 
-fn readable_chapter_count(package: &EpubPackage) -> Result<usize, DomainError> {
+fn readable_chapter_count(package: &ReaderPackage) -> Result<usize, DomainError> {
     match package.chapter_count() {
         0 => Err(DomainError::ExtractionError(
             "EPUB has no readable chapters in its spine".to_string(),
@@ -226,9 +242,12 @@ fn readable_chapter_count(package: &EpubPackage) -> Result<usize, DomainError> {
     }
 }
 
-fn locate_chapter_blocking(local_path: &Path, page_index: usize) -> Result<ChapterLocation, DomainError> {
-    let (mut archive, package) = open_epub_package(local_path)?;
-    let total_pages = readable_chapter_count(&package)?;
+fn locate_chapter_blocking(
+    local_path: &Path,
+    package: &ReaderPackage,
+    page_index: usize,
+) -> Result<ChapterLocation, DomainError> {
+    let total_pages = readable_chapter_count(package)?;
     if page_index >= total_pages {
         return Err(DomainError::NotFound(format!(
             "Chapter {page_index} does not exist (book has {total_pages} chapters)"
@@ -238,6 +257,7 @@ fn locate_chapter_blocking(local_path: &Path, page_index: usize) -> Result<Chapt
         .chapter_path(page_index)
         .ok_or_else(|| DomainError::ExtractionError(format!("Chapter {page_index} has no archive path")))?
         .to_string();
+    let mut archive = open_bounded_file(local_path, ArchiveLimits::EPUB)?;
     let declared_bytes = archive
         .by_name(&chapter_path)
         .map_err(|e| DomainError::NotFound(format!("Chapter '{chapter_path}' not found: {e}")))?
@@ -376,18 +396,16 @@ impl StoredFile for ArchivedResource {
 
 fn open_resource_blocking(
     local_path: &Path,
-    resource_path: &str,
+    package: &ReaderPackage,
+    requested_name: &str,
     streams: PermitPool,
 ) -> Result<BookResource, DomainError> {
-    let decoded_path = requested_entry_name(resource_path)?;
-
     let mut archive = open_bounded_file(local_path, ArchiveLimits::EPUB)?;
-    let package = read_package(&mut archive)?;
     let target_name = archive
         .file_names()
-        .find(|name| entry_matches(name, &decoded_path))
+        .find(|name| entry_matches(name, requested_name))
         .map(str::to_string)
-        .ok_or_else(|| DomainError::NotFound(format!("Resource '{decoded_path}' not found in EPUB")))?;
+        .ok_or_else(|| DomainError::NotFound(format!("Resource '{requested_name}' not found in EPUB")))?;
 
     let (size_bytes, layout) = {
         let zip_entry = archive
@@ -419,7 +437,7 @@ fn open_resource_blocking(
 
     let mime = package
         .media_type_of(&target_name)
-        .map_or_else(|| extension_media_type(&target_name), served_media_type);
+        .unwrap_or_else(|| extension_media_type(&target_name));
 
     if is_document_mime(mime) {
         ensure_reader_document_fits(&target_name, size_bytes)?;

@@ -175,7 +175,7 @@ async fn epub_metadata_extraction_refuses_a_lying_size_header() {
 #[tokio::test]
 async fn epub_reader_refuses_a_lying_size_header() {
     let epub = lying_epub("cover.jpg");
-    assert!(security_error(EpubContentReader::new().read_chapter(epub.path(), 0).await));
+    assert!(security_error(EpubContentReader::new().read_chapter(&stored(epub.path()), 0).await));
 }
 
 #[test]
@@ -201,4 +201,12 @@ fn entry_windows_return_exact_slices_and_still_count_skipped_bytes() {
     let mut sink = Vec::new();
     assert!(security_error(budget.copy_entry_window(&mut entry, 600, 10, &mut sink)));
     assert!(sink.is_empty());
+}
+
+fn stored(path: &std::path::Path) -> domain::StoredEpub {
+    domain::StoredEpub {
+        file_id: uuid::Uuid::new_v4(),
+        content_digest: None,
+        local_path: path.to_path_buf(),
+    }
 }

@@ -94,6 +94,12 @@ impl EpubPackage {
             .map(|item| item.media_type.as_str())
     }
 
+    pub fn manifest_media_types(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.manifest
+            .values()
+            .map(|item| (item.path.as_str(), item.media_type.as_str()))
+    }
+
     pub fn document_paths(&self) -> BTreeSet<String> {
         let manifest_documents = self
             .manifest

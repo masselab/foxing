@@ -6,6 +6,7 @@ pub mod sqlite;
 pub mod storage;
 pub mod text;
 pub mod reader;
+pub mod reader_package_cache;
 pub mod compressor;
 pub mod crypto;
 pub mod auth;

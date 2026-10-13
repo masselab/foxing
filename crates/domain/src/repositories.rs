@@ -45,6 +45,7 @@ pub trait BookFileRepository: Send + Sync {
     async fn get_by_id(&self, id: Uuid) -> Result<Option<BookFile>, DomainError>;
     async fn get_by_book_id(&self, book_id: Uuid) -> Result<Vec<BookFile>, DomainError>;
     async fn find_by_digest(&self, digest: &ContentDigest) -> Result<Option<BookFile>, DomainError>;
+    async fn content_digest(&self, id: Uuid) -> Result<Option<ContentDigest>, DomainError>;
     async fn update_content(&self, id: Uuid, content: &FileFingerprint) -> Result<(), DomainError>;
     async fn list_without_digest(&self) -> Result<Vec<BookFile>, DomainError>;
     async fn record_missing_digest(&self, id: Uuid, digest: &ContentDigest) -> Result<(), DomainError>;

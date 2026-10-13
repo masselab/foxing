@@ -108,6 +108,15 @@ impl BookFileRepository for SqliteBookFileRepository {
         }
     }
 
+    async fn content_digest(&self, id: Uuid) -> Result<Option<ContentDigest>, DomainError> {
+        let digest: Option<Option<String>> = sqlx::query_scalar("SELECT content_sha256 FROM book_files WHERE id = ?")
+            .bind(id.to_string())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(repository_error)?;
+        digest.flatten().map(ContentDigest::from_hex).transpose()
+    }
+
     async fn update_content(&self, id: Uuid, content: &FileFingerprint) -> Result<(), DomainError> {
         if content.size_bytes == 0 {
             return Err(DomainError::ValidationError(

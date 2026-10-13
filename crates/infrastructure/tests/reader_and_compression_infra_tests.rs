@@ -68,7 +68,7 @@ async fn test_epub_content_reader_reads_chapter() {
     create_test_epub(&epub_path);
 
     let reader = EpubContentReader::new();
-    let chapter = reader.read_chapter(&epub_path, 0).await.unwrap();
+    let chapter = reader.read_chapter(&stored(&epub_path), 0).await.unwrap();
 
     assert_eq!(chapter.page_index, 0);
     assert_eq!(chapter.total_pages, 1);
@@ -96,6 +96,14 @@ async fn test_epub_compressor_compresses_epub() {
     assert_eq!(std::fs::read(&epub_path).unwrap(), original_bytes, "the source must stay untouched");
 
     let reader = EpubContentReader::new();
-    let chapter = reader.read_chapter(&copy_path, 0).await.unwrap();
+    let chapter = reader.read_chapter(&stored(&copy_path), 0).await.unwrap();
     assert!(chapter.html_content.contains("Premier Chapitre"));
+}
+
+fn stored(path: &std::path::Path) -> domain::StoredEpub {
+    domain::StoredEpub {
+        file_id: uuid::Uuid::new_v4(),
+        content_digest: None,
+        local_path: path.to_path_buf(),
+    }
 }

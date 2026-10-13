@@ -1,4 +1,4 @@
-use domain::{BookContentReader, BookFileRepository, BookFormat, BookResource, DomainError, FileStorage};
+use domain::{BookContentReader, BookFileRepository, BookFormat, BookResource, DomainError, FileStorage, StoredEpub};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -38,7 +38,11 @@ impl GetBookResourceUseCase {
             ));
         }
 
-        let local_path = self.file_storage.get_local_path(&book_file.file_path)?;
-        self.content_reader.open_resource(&local_path, resource_path).await
+        let epub = StoredEpub {
+            file_id,
+            content_digest: self.book_file_repo.content_digest(file_id).await?,
+            local_path: self.file_storage.get_local_path(&book_file.file_path)?,
+        };
+        self.content_reader.open_resource(&epub, resource_path).await
     }
 }
