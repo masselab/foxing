@@ -30,6 +30,7 @@ leptos = { version = "0.8", features = ["islands", "ssr"] }
 libc = "0.2"
 
 [dev-dependencies]
+async-trait = { workspace = true }
 tempfile = "3.10"
 http-body-util = "0.1"
 url = "2.5"

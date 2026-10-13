@@ -5,7 +5,7 @@ edition = "2021"
 
 [dependencies]
 domain = { workspace = true }
-tokio = { workspace = true }
+futures-util = { workspace = true }
 async-trait = { workspace = true }
 uuid = { workspace = true }
 chrono = { workspace = true }
@@ -16,4 +16,4 @@ percent-encoding = "2.3"
 
 [dev-dependencies]
 bytes = { workspace = true }
-futures-util = { workspace = true }
+tokio = { workspace = true }
