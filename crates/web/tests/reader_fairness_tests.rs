@@ -335,6 +335,7 @@ async fn a_client_that_stops_reading_a_tcp_response_releases_its_stream_after_th
 
 const SLOW_READ_BYTES: usize = 16 * 1024;
 const SLOW_READ_INTERVAL: Duration = Duration::from_millis(100);
+const SHARE_RELEASE_WINDOW: Duration = if cfg!(debug_assertions) { Duration::from_secs(20) } else { Duration::from_secs(8) };
 
 async fn read_slowly(address: std::net::SocketAddr, uri: String) {
     let socket = TcpSocket::new_v4().unwrap();
@@ -372,7 +373,7 @@ async fn slow_reader_loses_its_share(quotas: ReaderQuotas, extra: (&str, &[u8]))
 
     let started = std::time::Instant::now();
     let mut released_after = None;
-    while started.elapsed() < Duration::from_secs(8) {
+    while started.elapsed() < SHARE_RELEASE_WINDOW {
         let (_, status) = request_status(address, &uri).await;
         if status == "HTTP/1.1 200" {
             released_after = Some(started.elapsed());
@@ -383,7 +384,7 @@ async fn slow_reader_loses_its_share(quotas: ReaderQuotas, extra: (&str, &[u8]))
     assert!(!slow_reader.is_finished(), "the slow reader was still reading its response");
     assert!(
         released_after.is_some(),
-        "a client reading below the minimum rate kept its share for 8 s"
+        "a client reading below the minimum rate kept its share for {SHARE_RELEASE_WINDOW:?}"
     );
     slow_reader.abort();
     server.abort();

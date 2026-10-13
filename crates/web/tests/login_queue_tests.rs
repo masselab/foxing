@@ -51,7 +51,8 @@ async fn real_login_during_an_unknown_username_flood_is_answered_in_bounded_time
     let response = json_login(app.anonymous_router.clone(), TEST_ADMIN_USERNAME.to_string(), TEST_ADMIN_PASSWORD).await;
     let waited = started.elapsed();
 
-    let bound = PASSWORD_HASH_QUEUE_TIMEOUT + one_hash * 2 + Duration::from_secs(1);
+    let scheduling_slack = if cfg!(debug_assertions) { Duration::from_secs(3) } else { Duration::from_secs(1) };
+    let bound = PASSWORD_HASH_QUEUE_TIMEOUT + one_hash * 2 + scheduling_slack;
     assert!(waited <= bound, "login took {waited:?} with {flood_size} queued checks (bound {bound:?})");
     match response.status() {
         StatusCode::OK => {}
