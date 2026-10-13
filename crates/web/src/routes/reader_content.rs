@@ -231,6 +231,10 @@ fn is_html_mime(mime: &str) -> bool {
     mime.starts_with("application/xhtml+xml") || mime.starts_with("text/html")
 }
 
+fn is_playable_media_mime(mime: &str) -> bool {
+    mime.starts_with("audio/") || mime.starts_with("video/")
+}
+
 pub fn isolation_headers(
     mime: &str,
     allow_anonymous_fetch: bool,
@@ -355,10 +359,15 @@ async fn isolated_resource(state: &AppState, request: ResourceRequest<'_>) -> Re
         }
         RangeRequest::Unsatisfiable => return unsatisfiable_range(total),
     };
+    let pace = if is_playable_media_mime(&resource.mime) {
+        state.reader_gates.media_send_pace
+    } else {
+        state.reader_gates.send_pace
+    };
     let share = state.reader_gates.streams.admit(request.client).await?;
     let stream = resource.content.into_stream(start, length).await?;
     headers.insert(CONTENT_LENGTH, HeaderValue::from(length));
-    let body = deadline_body(stream, share, state.reader_gates.send_pace);
+    let body = deadline_body(stream, share, pace);
     Ok((status, headers, body).into_response())
 }
 
