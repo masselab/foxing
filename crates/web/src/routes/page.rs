@@ -127,7 +127,10 @@ pub async fn render_reader_page(
 
     let epub_chapters = match book_file.format {
         BookFormat::Epub => Some(state.read_book_chapter_use_case.count_chapters(file_id).await?),
-        BookFormat::Pdf => None,
+        BookFormat::Pdf => {
+            state.file_storage.open_file(&book_file.file_path).await?;
+            None
+        }
     };
 
     let rendered_html = view! {

@@ -160,8 +160,11 @@ pub fn open_bounded_file(
     path: &Path,
     limits: ArchiveLimits,
 ) -> Result<ZipArchive<File>, DomainError> {
-    let file = File::open(path).map_err(|e| {
-        DomainError::StorageError(format!("Cannot open archive '{}': {e}", path.display()))
+    let file = File::open(path).map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => {
+            DomainError::NotFound("The stored file is missing from the library".to_string())
+        }
+        _ => DomainError::StorageError(format!("Cannot open archive '{}': {e}", path.display())),
     })?;
     open_bounded(file, limits)
 }
