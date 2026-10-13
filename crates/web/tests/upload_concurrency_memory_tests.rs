@@ -48,7 +48,7 @@ async fn concurrent_uploads_of_an_inflating_windows_1252_package_keep_peak_memor
         uploads.spawn(async move { router.oneshot(request).await.unwrap().status() });
     }
     let statuses = uploads.join_all().await;
-    let growth = peak_resident_kib() - before;
+    let growth = peak_resident_kib().saturating_sub(before);
 
     assert!(statuses.iter().all(|status| *status == StatusCode::UNPROCESSABLE_ENTITY), "{statuses:?}");
     assert!(

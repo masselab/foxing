@@ -37,7 +37,7 @@ async fn uploading_an_element_dense_epub_keeps_peak_memory_growth_under_64_mib()
 
     let before = peak_resident_kib();
     let response = app.router.clone().oneshot(request).await.unwrap();
-    let growth = peak_resident_kib() - before;
+    let growth = peak_resident_kib().saturating_sub(before);
 
     assert!(
         matches!(response.status(), StatusCode::CREATED | StatusCode::UNPROCESSABLE_ENTITY),

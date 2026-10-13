@@ -46,7 +46,7 @@ async fn within_budget(name: &str, request: impl Future<Output = Response>) -> R
     let started = Instant::now();
     let response = request.await;
     let elapsed = started.elapsed();
-    let growth = peak_resident_kib() - before;
+    let growth = peak_resident_kib().saturating_sub(before);
     assert!(elapsed < REFUSAL_DEADLINE, "{name}: answered after {elapsed:?}");
     assert!(growth < PEAK_GROWTH_CEILING_KIB, "{name}: peak resident memory grew by {} MiB", growth / 1024);
     response
