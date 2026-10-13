@@ -47,6 +47,31 @@ pub async fn begin_write_transaction(
     pool.begin_with("BEGIN IMMEDIATE").await
 }
 
+pub(crate) async fn author_of_book(
+    connection: &mut sqlx::SqliteConnection,
+    book_id: uuid::Uuid,
+) -> Result<Option<String>, DomainError> {
+    sqlx::query_scalar("SELECT author_id FROM books WHERE id = ?")
+        .bind(book_id.to_string())
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(repository_error)
+}
+
+pub(crate) async fn remove_author_without_books(
+    connection: &mut sqlx::SqliteConnection,
+    author_id: &str,
+) -> Result<(), DomainError> {
+    sqlx::query(
+        "DELETE FROM authors WHERE id = ? AND NOT EXISTS (SELECT 1 FROM books WHERE books.author_id = authors.id)",
+    )
+    .bind(author_id)
+    .execute(&mut *connection)
+    .await
+    .map_err(repository_error)?;
+    Ok(())
+}
+
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
 
 pub async fn init_sqlite_pool(database_url: &str) -> Result<SqlitePool, DomainError> {

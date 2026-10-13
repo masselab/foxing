@@ -253,3 +253,34 @@ async fn registration_survives_unrelated_writes_committing_meanwhile() {
     background_writer.await.unwrap();
     assert!(failures.is_empty(), "{} failures: {failures:?}", failures.len());
 }
+
+async fn author_names(pool: &sqlx::SqlitePool) -> Vec<String> {
+    sqlx::query_scalar("SELECT name FROM authors ORDER BY name")
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn deleting_the_last_book_of_an_author_removes_that_author() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = init_sqlite_pool(&format!("sqlite://{}?mode=rwc", dir.path().join("catalog.db").display()))
+        .await
+        .unwrap();
+    let catalog = SqliteLibraryUnitOfWork::new(pool.clone());
+    let books = SqliteBookRepository::new(pool.clone());
+    let first = catalog
+        .register_book(registration("The Dispossessed", vec![file("library/a/1.epub", 'a')]))
+        .await
+        .unwrap();
+    let second = catalog
+        .register_book(registration("The Left Hand of Darkness", vec![file("library/a/2.epub", 'b')]))
+        .await
+        .unwrap();
+
+    books.delete(first.book.id).await.unwrap();
+    assert_eq!(author_names(&pool).await, vec!["Ursula K. Le Guin".to_string()]);
+
+    books.delete(second.book.id).await.unwrap();
+    assert!(author_names(&pool).await.is_empty());
+}
