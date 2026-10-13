@@ -1,5 +1,5 @@
-use crate::assets::{APP_CSS_PATH, FAVICON_PATH, ISLANDS_BOOT_PATH, THEME_INIT_PATH};
 use crate::components::catalog_nav::{CatalogPager, PagerState};
+use crate::components::page_shell::PageShell;
 use crate::components::language_switch::LanguageSwitch;
 use crate::i18n::Language;
 use islands::{KindleAddress, OpdsFeedUrl};
@@ -50,18 +50,7 @@ pub fn OpdsPortalPage(
         .collect::<Vec<_>>();
 
     view! {
-        <!DOCTYPE html>
-        <html lang={lang.as_str()}>
-            <head>
-                <meta charset="utf-8" />
-                <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-                <title>{lang.opds_portal_page_title()}</title>
-                <script src=THEME_INIT_PATH></script>
-                <script type="module" src=ISLANDS_BOOT_PATH></script>
-                <link rel="stylesheet" href=APP_CSS_PATH />
-                <link rel="icon" type="image/svg+xml" href=FAVICON_PATH />
-            </head>
-            <body class="portal-page">
+        <PageShell lang=lang title=lang.opds_portal_page_title().to_string() body_class="portal-page">
                 <div class="container">
                     <header>
                         <a href="/" class="brand">
@@ -145,7 +134,6 @@ pub fn OpdsPortalPage(
                         </section>
                     </main>
                 </div>
-            </body>
-        </html>
+        </PageShell>
     }
 }

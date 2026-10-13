@@ -1,4 +1,4 @@
-use crate::assets::{APP_CSS_PATH, FAVICON_PATH, THEME_INIT_PATH};
+use crate::components::page_shell::PageShell;
 use crate::components::language_switch::LanguageSwitch;
 use crate::i18n::Language;
 use crate::security::percent_encode_path;
@@ -29,16 +29,7 @@ pub fn LoginPage(
     };
 
     view! {
-        <html lang=lang.as_str()>
-            <head>
-                <meta charset="utf-8" />
-                <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-                <title>{title}</title>
-                <script src=THEME_INIT_PATH></script>
-                <link rel="stylesheet" href=APP_CSS_PATH />
-                <link rel="icon" type="image/svg+xml" href=FAVICON_PATH />
-            </head>
-            <body class="login-page">
+        <PageShell lang=lang title=title.to_string() body_class="login-page">
                 <main class="login-card">
                     <h1>{title}</h1>
                     <p class="login-hint">{hint}</p>
@@ -53,7 +44,6 @@ pub fn LoginPage(
                     </form>
                     <LanguageSwitch lang=lang return_to=return_to class="btn btn-ghost" />
                 </main>
-            </body>
-        </html>
+        </PageShell>
     }
 }

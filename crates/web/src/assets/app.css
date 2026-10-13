@@ -1703,38 +1703,6 @@ footer {
 .import-page .alert {
     margin-bottom: 0;
 }
-.settings-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 1rem;
-}
-.settings-header h1 {
-    font-size: 1.4rem;
-    font-weight: 700;
-    color: var(--text-primary);
-}
-.btn-back, .btn-lang {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.4rem;
-    min-height: 44px;
-    padding: 0.5rem 1rem;
-    border-radius: var(--radius-full);
-    font-size: 0.9rem;
-    font-weight: 500;
-    text-decoration: none;
-    border: 1px solid var(--border-subtle);
-    background-color: var(--bg-surface-elevated);
-    color: var(--text-primary);
-    transition: all 0.15s ease;
-}
-.btn-back:hover, .btn-lang:hover {
-    border-color: var(--accent);
-    color: var(--accent);
-}
 .import-page .section-desc {
     font-size: 0.9rem;
     color: var(--text-secondary);
@@ -1816,16 +1784,6 @@ footer {
 }
 @keyframes spin {
     to { transform: rotate(360deg); }
-}
-@media (max-width: 600px) {
-    .settings-header {
-        flex-direction: column;
-        align-items: flex-start;
-    }
-    .import-page .header-actions {
-        width: 100%;
-        justify-content: space-between;
-    }
 }
 .plugin-card {
     background: var(--md-sys-color-surface-container-low);

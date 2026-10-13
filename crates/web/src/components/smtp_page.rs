@@ -1,9 +1,9 @@
-use crate::assets::{APP_CSS_PATH, FAVICON_PATH, ISLANDS_BOOT_PATH, THEME_INIT_PATH};
+use crate::components::page_shell::PageShell;
+use crate::components::settings_header::{SettingsHeader, SettingsTab};
 use crate::i18n::Language;
 use domain::{SmtpConfig, SmtpEncryption};
 use islands::SmtpTestPanel;
 use crate::components::form_notice::ErrorNotice;
-use crate::components::language_switch::language_switch_href;
 use leptos::prelude::*;
 
 #[component]
@@ -58,54 +58,9 @@ pub fn SmtpPage(
     };
 
     view! {
-        <html lang={lang.as_str()}>
-            <head>
-                <meta charset="utf-8" />
-                <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-                <title>{format!("{} • {}", lang.tab_smtp(), lang.settings())}</title>
-                <script src=THEME_INIT_PATH></script>
-                <script type="module" src=ISLANDS_BOOT_PATH></script>
-                <link rel="stylesheet" href=APP_CSS_PATH />
-                <link rel="icon" type="image/svg+xml" href=FAVICON_PATH />
-            </head>
-            <body class="smtp-page">
+        <PageShell lang=lang title=format!("{} • {}", lang.tab_smtp(), lang.settings()) body_class="smtp-page">
                 <div class="container">
-                    <header class="header">
-                        <h1 class="brand-title">"⚙️ " {lang.settings()}</h1>
-                        <div class="header-actions">
-                            <a
-                                href={language_switch_href(lang, &return_to)}
-                                class="btn btn-ghost"
-                                title={if lang == Language::Fr { "Switch to English" } else { "Passer en Français" }}
-                            >
-                                <span aria-hidden="true">"🌐 "</span>
-                                <span>{lang.toggle_label()}</span>
-                            </a>
-                            <a href="/" class="btn btn-ghost">
-                                <span aria-hidden="true">"← "</span>
-                                <span>{lang.reader_back()}</span>
-                            </a>
-                        </div>
-                    </header>
-
-                    <nav class="settings-nav-tabs" aria-label={lang.settings()}>
-                        <a href="/settings/devices" class="tab-item">
-                            <span aria-hidden="true">"📱 "</span>
-                            <span>{lang.tab_devices()}</span>
-                        </a>
-                        <a href="/settings/smtp" class="tab-item active">
-                            <span aria-hidden="true">"✉️ "</span>
-                            <span>{lang.tab_smtp()}</span>
-                        </a>
-                        <a href="/settings/plugins" class="tab-item">
-                            <span aria-hidden="true">"🔌 "</span>
-                            <span>{lang.tab_plugins()}</span>
-                        </a>
-                        <a href="/settings/import" class="tab-item">
-                            <span aria-hidden="true">"📚 "</span>
-                            <span>{lang.tab_import()}</span>
-                        </a>
-                    </nav>
+                    <SettingsHeader lang=lang heading=lang.settings().to_string() active=SettingsTab::Smtp return_to=return_to />
 
                     {saved_banner}
                     {error.map(|message| view! { <ErrorNotice message=message /> })}
@@ -258,7 +213,6 @@ pub fn SmtpPage(
                     </main>
                 </div>
 
-            </body>
-        </html>
+        </PageShell>
     }
 }

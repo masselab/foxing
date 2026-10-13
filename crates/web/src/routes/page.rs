@@ -70,7 +70,7 @@ pub async fn render_index_page(
         />
     }
     .to_html();
-    Ok(Html(format!("<!DOCTYPE html>\n{rendered_html}")))
+    Ok(Html(rendered_html))
 }
 
 pub async fn render_catalog_fragment(
@@ -108,9 +108,7 @@ pub async fn render_settings_page(
         <SettingsPage plugins=plugins lang=lang status=query.status return_to=return_target(&uri) />
     }
     .to_html();
-    let html = format!("<!DOCTYPE html>\n{rendered_html}");
-
-    Ok(Html(html))
+    Ok(Html(rendered_html))
 }
 
 pub async fn render_reader_page(
@@ -142,7 +140,5 @@ pub async fn render_reader_page(
         />
     }
     .to_html();
-    let html = format!("<!DOCTYPE html>\n{rendered_html}");
-
-    Ok(Html(html))
+    Ok(Html(rendered_html))
 }
