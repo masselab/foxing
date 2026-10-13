@@ -43,6 +43,11 @@ fn tiny_quotas(idle_timeout: Duration) -> ReaderQuotas {
             grace: Duration::from_secs(600),
             min_bytes_per_second: 1,
         },
+        media_send_pace: SendPace {
+            idle_timeout,
+            grace: Duration::from_secs(600),
+            min_bytes_per_second: 1,
+        },
     }
 }
 
@@ -399,6 +404,11 @@ fn paced_quotas() -> ReaderQuotas {
             grace: Duration::from_millis(500),
             min_bytes_per_second: 4 * MIB,
         },
+        media_send_pace: SendPace {
+            idle_timeout: Duration::from_secs(60),
+            grace: Duration::from_millis(500),
+            min_bytes_per_second: 4 * MIB,
+        },
     }
 }
 
@@ -471,4 +481,138 @@ async fn held_streams_and_rendered_documents_are_charged_to_the_memory_budget() 
     assert!(idle - memory.available_bytes() >= RENDER_UNIT_BYTES);
     drop(chapter);
     assert_eq!(memory.available_bytes(), idle);
+}
+
+const LINK_SCALE: u64 = 4;
+const SLOW_LINK_BYTES_PER_SECOND: u64 = 400_000 / 8;
+const SLOW_LINK_TICK: Duration = Duration::from_millis(50);
+const SERVER_SEND_BUFFER_BYTES: u32 = 16 * 1024;
+
+fn scaled(pace: SendPace) -> SendPace {
+    SendPace {
+        idle_timeout: Duration::from_secs(60),
+        grace: Duration::from_millis(500),
+        min_bytes_per_second: pace.min_bytes_per_second * LINK_SCALE,
+    }
+}
+
+fn slow_link_quotas() -> ReaderQuotas {
+    ReaderQuotas {
+        send_pace: scaled(SendPace::DEFAULT),
+        media_send_pace: scaled(SendPace::MEDIA),
+        ..paced_quotas()
+    }
+}
+
+fn spawn_with_small_send_buffer(router: Router) -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
+    let socket = TcpSocket::new_v4().unwrap();
+    socket.set_send_buffer_size(SERVER_SEND_BUFFER_BYTES).unwrap();
+    socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let listener = socket.listen(64).unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        axum::serve(listener, router).await.unwrap();
+    });
+    (address, server)
+}
+
+struct SlowRead {
+    head: String,
+    declared_bytes: usize,
+    received_bytes: usize,
+}
+
+async fn read_over_slow_link(address: std::net::SocketAddr, uri: String, range: Option<&'static str>) -> SlowRead {
+    let tick_bytes = (SLOW_LINK_BYTES_PER_SECOND * LINK_SCALE * SLOW_LINK_TICK.as_millis() as u64 / 1000) as usize;
+    let socket = TcpSocket::new_v4().unwrap();
+    socket.set_recv_buffer_size(tick_bytes as u32).unwrap();
+    let mut stream = socket.connect(address).await.unwrap();
+    let range_line = range.map(|range| format!("Range: {range}\r\n")).unwrap_or_default();
+    stream
+        .write_all(format!("GET {uri} HTTP/1.1\r\nHost: localhost\r\nAccept: */*\r\n{range_line}\r\n").as_bytes())
+        .await
+        .unwrap();
+    let mut received = Vec::new();
+    let mut buffer = vec![0u8; tick_bytes];
+    let mut body_start = None;
+    let mut declared_bytes = usize::MAX;
+    let started = tokio::time::Instant::now();
+    let mut ticks = 0u32;
+    while body_start.is_none_or(|start| received.len() - start < declared_bytes) {
+        let read = match stream.read(&mut buffer).await {
+            Ok(0) | Err(_) => break,
+            Ok(read) => read,
+        };
+        received.extend_from_slice(&buffer[..read]);
+        if body_start.is_none() {
+            if let Some(end) = received.windows(4).position(|window| window == b"\r\n\r\n") {
+                let head = String::from_utf8_lossy(&received[..end]).to_ascii_lowercase();
+                declared_bytes = head
+                    .lines()
+                    .find_map(|line| line.strip_prefix("content-length:"))
+                    .map(|value| value.trim().parse().unwrap())
+                    .unwrap();
+                body_start = Some(end + 4);
+            }
+        }
+        ticks += 1;
+        tokio::time::sleep_until(started + SLOW_LINK_TICK * ticks).await;
+    }
+    let start = body_start.expect("the response head arrived");
+    SlowRead {
+        head: String::from_utf8_lossy(&received[..start]).to_string(),
+        declared_bytes,
+        received_bytes: received.len() - start,
+    }
+}
+
+#[tokio::test]
+async fn a_media_range_read_over_a_400_kbit_link_completes() {
+    let app = TestApp::builder().file_database().reader_quotas(slow_link_quotas()).build().await;
+    let track = media().repeat(3);
+    let opf = r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Audio Probe</dc:title><dc:creator>Audio Author</dc:creator><dc:identifier id="id">audio-probe</dc:identifier></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="track" href="track.mp3" media-type="audio/mpeg"/></manifest><spine><itemref idref="ch1"/></spine></package>"#;
+    let file_id = upload_epub(
+        &app,
+        epub_with_extra(&[
+            ("OEBPS/content.opf", CompressionMethod::Deflated, opf.as_bytes()),
+            ("OEBPS/track.mp3", CompressionMethod::Stored, &track),
+        ]),
+    )
+    .await;
+    let (address, server) = spawn_with_small_send_buffer(app.router.clone());
+
+    let read = read_over_slow_link(address, format!("/api/books/{file_id}/content/OEBPS/track.mp3"), Some("bytes=0-")).await;
+
+    assert!(read.head.starts_with("HTTP/1.1 206"), "{}", read.head);
+    assert!(read.head.to_ascii_lowercase().contains("content-type: audio/mpeg"), "{}", read.head);
+    assert_eq!(read.declared_bytes, track.len());
+    assert_eq!(read.received_bytes, track.len(), "the media read was cut before its end");
+    server.abort();
+}
+
+#[tokio::test]
+async fn a_document_read_over_a_400_kbit_link_still_releases_its_share() {
+    let app = TestApp::builder().file_database().reader_quotas(slow_link_quotas()).build().await;
+    let mut document = b"<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>".to_vec();
+    document.resize(MIB as usize, b'x');
+    document.extend_from_slice(b"</p></body></html>");
+    let file_id = upload_epub(
+        &app,
+        epub_with_extra(&[("OEBPS/slow.xhtml", CompressionMethod::Deflated, &document)]),
+    )
+    .await;
+    let memory = app.state.reader_gates.memory.clone();
+    let idle = memory.available_bytes();
+    let (address, server) = spawn_with_small_send_buffer(app.router.clone());
+
+    let read = read_over_slow_link(address, format!("/api/books/{file_id}/content/OEBPS/slow.xhtml"), None).await;
+
+    assert!(read.head.starts_with("HTTP/1.1 200"), "{}", read.head);
+    assert!(
+        read.received_bytes < read.declared_bytes,
+        "a document read below the minimum rate was sent in full ({} bytes)",
+        read.received_bytes
+    );
+    assert_eq!(memory.available_bytes(), idle, "the slow document kept its share");
+    server.abort();
 }

@@ -42,6 +42,11 @@ impl SendPace {
         min_bytes_per_second: 128 * 1024,
     };
 
+    pub const MEDIA: Self = Self {
+        min_bytes_per_second: 16 * 1024,
+        ..Self::DEFAULT
+    };
+
     fn time_to_send(&self, bytes: u64) -> Duration {
         let millis = u128::from(bytes) * 1000 / u128::from(self.min_bytes_per_second.max(1));
         Duration::from_millis(u64::try_from(millis).unwrap_or(u64::MAX))

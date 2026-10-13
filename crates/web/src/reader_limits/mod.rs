@@ -24,6 +24,7 @@ pub struct ReaderQuotas {
     pub render_share_bytes: u64,
     pub streams_per_client: usize,
     pub send_pace: SendPace,
+    pub media_send_pace: SendPace,
 }
 
 impl ReaderQuotas {
@@ -33,6 +34,7 @@ impl ReaderQuotas {
         render_share_bytes: 48 * MIB,
         streams_per_client: 16,
         send_pace: SendPace::DEFAULT,
+        media_send_pace: SendPace::MEDIA,
     };
 }
 
@@ -48,6 +50,7 @@ pub struct ReaderGates {
     pub documents: DocumentRenderGate,
     pub streams: StreamShareGate,
     pub send_pace: SendPace,
+    pub media_send_pace: SendPace,
 }
 
 impl ReaderGates {
@@ -58,6 +61,7 @@ impl ReaderGates {
             streams: StreamShareGate::new(&memory, quotas.streams_per_client, quotas.archive.queue_timeout),
             memory,
             send_pace: quotas.send_pace,
+            media_send_pace: quotas.media_send_pace,
         }
     }
 }
