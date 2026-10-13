@@ -349,3 +349,36 @@ async fn cross_site_fetch_metadata_rejects_writes() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn login_form_with_a_missing_field_keeps_the_next_target() {
+    let test_app = TestApp::new().await;
+    for body in [
+        format!("password={TEST_ADMIN_PASSWORD}&next=%2Fsettings%2Fsmtp"),
+        format!("username={TEST_ADMIN_USERNAME}&next=%2Fsettings%2Fsmtp"),
+        "next=%2Fsettings%2Fsmtp".to_string(),
+    ] {
+        let response = test_app
+            .anonymous_router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/login")
+                    .header("Content-Type", "application/x-www-form-urlencoded")
+                    .header("Accept", "text/html")
+                    .header("Cookie", "foxing_lang=en")
+                    .body(Body::from(body.clone()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{body}");
+        let html = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+        assert!(html.contains("Enter both the username and the password."), "{body}: {html}");
+        assert!(
+            html.contains("name=\"next\" value=\"/settings/smtp\""),
+            "{body} lost the next target: {html}"
+        );
+    }
+}

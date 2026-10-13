@@ -23,8 +23,8 @@ pub struct LoginPayload {
 
 #[derive(Deserialize)]
 pub struct LoginFormPayload {
-    pub username: String,
-    pub password: String,
+    pub username: Option<String>,
+    pub password: Option<String>,
     pub next: Option<String>,
 }
 
@@ -96,9 +96,13 @@ pub async fn login_form(
         return Ok((StatusCode::BAD_REQUEST, render_login(lang, "/", Some(message))).into_response());
     };
     let next = safe_next(payload.next);
+    let (Some(username), Some(password)) = (payload.username, payload.password) else {
+        let message = lang.login_form_incomplete().to_string();
+        return Ok((StatusCode::BAD_REQUEST, render_login(lang, &next, Some(message))).into_response());
+    };
     match state
         .login_use_case
-        .execute(&payload.username, &payload.password)
+        .execute(&username, &password)
         .await
     {
         Ok(issued) => with_cookie(
