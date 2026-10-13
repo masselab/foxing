@@ -3,6 +3,7 @@ use crate::components::language_switch::return_target;
 use crate::components::catalog_nav::PagerState;
 use crate::components::OpdsPortalPage;
 use crate::error::AppError;
+use crate::public_origin::PublicOrigin;
 use crate::state::AppState;
 use application::{OpdsFeedType, OPDS_PAGE_SIZE};
 use axum::extract::{Query, State};
@@ -106,7 +107,7 @@ pub async fn root_opds_catalog(
     let wants_html = query.format.as_deref() != Some("xml") && prefers_html_over_feed(accept);
 
     if wants_html {
-        return render_opds_portal(state, lang, &uri, query.page).await;
+        return render_opds_portal(state, lang, &uri, &headers, query.page).await;
     }
 
     let xml = state
@@ -120,17 +121,20 @@ pub async fn kindle_portal(
     State(state): State<AppState>,
     uri: Uri,
     Checked(Query(query)): Checked<Query<OpdsPageQuery>>,
+    headers: HeaderMap,
     lang: crate::i18n::Language,
 ) -> Result<Response, AppError> {
-    render_opds_portal(state, lang, &uri, query.page).await
+    render_opds_portal(state, lang, &uri, &headers, query.page).await
 }
 
 async fn render_opds_portal(
     state: AppState,
     lang: crate::i18n::Language,
     uri: &Uri,
+    headers: &HeaderMap,
     page: Option<u32>,
 ) -> Result<Response, AppError> {
+    let origin = PublicOrigin::of_request(uri, headers, state.security.secure_cookies)?;
     let result = state
         .search_books_use_case
         .execute_page(None, None, None, opds_page(page)?)
@@ -153,7 +157,7 @@ async fn render_opds_portal(
         .into());
     }
     let html = view! {
-        <OpdsPortalPage books=result.items pager=Some(pager) lang=lang return_to=return_target(uri) />
+        <OpdsPortalPage books=result.items pager=Some(pager) lang=lang return_to=return_target(uri) kindle_address=origin.url_of("/kindle") />
     }
     .to_html();
     Ok(with_opds_cache_headers(Html(html).into_response()))
