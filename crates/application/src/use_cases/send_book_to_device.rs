@@ -2,7 +2,7 @@ use crate::stored_bytes::read_whole;
 use domain::{
     EmailAddress,
     BookFileRepository, BookRepository, DeviceDeliveryService, DeviceDeliverySummary, DomainError,
-    FileStorage, MAX_DEVICE_DELIVERY_BYTES,
+    FileStorage, MessageLocale, MAX_DEVICE_DELIVERY_BYTES,
 };
 use std::sync::Arc;
 use uuid::Uuid;
@@ -33,6 +33,7 @@ impl SendBookToDeviceUseCase {
         &self,
         file_id: Uuid,
         recipient_email: &str,
+        locale: MessageLocale,
     ) -> Result<DeviceDeliverySummary, DomainError> {
         let recipient = EmailAddress::parse(recipient_email)?;
 
@@ -67,6 +68,7 @@ impl SendBookToDeviceUseCase {
                 &book.title,
                 book_file.format,
                 &file_bytes,
+                locale,
             )
             .await
     }

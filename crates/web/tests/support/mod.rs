@@ -3,6 +3,7 @@
 pub mod calibre_library;
 pub mod hostile_packages;
 pub mod reader_fixtures;
+pub mod smtp_sink;
 
 use application::PluginRegistry;
 use axum::body::Body;

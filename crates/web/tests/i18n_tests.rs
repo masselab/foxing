@@ -240,3 +240,84 @@ fn test_opds_portal_renders_fully_in_english() {
         assert!(!html.contains(french), "leftover French text: {french}");
     }
 }
+
+fn soft_breaks_removed(message: &str) -> String {
+    message.replace("=\n", "")
+}
+
+async fn post_as(app: &TestApp, uri: &str, language: &str, content_type: &str, body: String) -> StatusCode {
+    let request = Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header(header::COOKIE, format!("foxing_lang={language}"))
+        .header(header::CONTENT_TYPE, content_type)
+        .header(header::ACCEPT, "application/json")
+        .body(Body::from(body))
+        .unwrap();
+    app.router.clone().oneshot(request).await.unwrap().status()
+}
+
+fn sink_config(sink: &support::smtp_sink::SmtpSink) -> serde_json::Value {
+    serde_json::json!({
+        "host": "127.0.0.1",
+        "port": sink.port,
+        "username": "sink-user",
+        "password": "sink-pass",
+        "encryption": "none",
+        "sender_email": "library@example.com",
+        "sender_name": "Foxing"
+    })
+}
+
+async fn smtp_test_email_in(language: &str) -> String {
+    let sink = support::smtp_sink::SmtpSink::start().await;
+    let app = TestApp::builder().smtp_delivery().build().await;
+    let payload = serde_json::json!({ "test_recipient": "reader@example.com", "override_config": sink_config(&sink) });
+    let status = post_as(&app, "/api/settings/smtp/test", language, "application/json", payload.to_string()).await;
+    assert_eq!(status, StatusCode::OK);
+    let messages = sink.messages();
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    soft_breaks_removed(&messages[0])
+}
+
+async fn delivery_email_in(language: &str) -> String {
+    let sink = support::smtp_sink::SmtpSink::start().await;
+    let app = TestApp::builder().smtp_delivery().file_database().build().await;
+    let form = format!(
+        "host=127.0.0.1&port={}&username=sink-user&password=sink-pass&encryption=None&sender_email=library%40example.com&sender_name=Foxing",
+        sink.port
+    );
+    let saved = post_as(&app, "/settings/smtp", language, "application/x-www-form-urlencoded", form).await;
+    assert_eq!(saved, StatusCode::SEE_OTHER);
+    let file_id = support::upload_epub(&app, support::minimal_epub("Harbour Lights", "Ida Bell", "<p>chapter</p>")).await;
+    let payload = serde_json::json!({ "recipient_email": "reader@kindle.com" });
+    let status = post_as(&app, &format!("/api/books/{file_id}/send-to-device"), language, "application/json", payload.to_string()).await;
+    assert_eq!(status, StatusCode::OK);
+    let messages = sink.messages();
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    soft_breaks_removed(&messages[0])
+}
+
+#[tokio::test]
+async fn the_smtp_test_email_is_written_in_the_language_of_the_user_who_sends_it() {
+    let english = smtp_test_email_in("en").await;
+    assert!(english.contains("Subject: SMTP configuration test - Foxing"), "{english}");
+    assert!(english.contains("Congratulations! The SMTP connection"), "{english}");
+    assert!(!english.contains("Félicitations") && !english.contains("F=C3=A9licitations"), "{english}");
+
+    let french = smtp_test_email_in("fr").await;
+    assert!(french.contains("Subject: Test de configuration SMTP - Foxing"), "{french}");
+    assert!(!french.contains("Congratulations"), "{french}");
+}
+
+#[tokio::test]
+async fn the_book_delivery_email_is_written_in_the_language_of_the_user_who_sends_it() {
+    let english = delivery_email_in("en").await;
+    assert!(english.contains("Subject: Ebook: Harbour Lights"), "{english}");
+    assert!(english.contains("Please find attached the ebook 'Harbour Lights' sent from Foxing."), "{english}");
+    assert!(!english.contains("Veuillez"), "{english}");
+
+    let french = delivery_email_in("fr").await;
+    assert!(french.contains("Veuillez trouver ci-joint"), "{french}");
+    assert!(!french.contains("Please find attached"), "{french}");
+}

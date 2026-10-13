@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use domain::{
-    BookFormat, DeviceDeliveryService, DeviceDeliverySummary, DomainError, SmtpConfig,
+    BookFormat, DeviceDeliveryService, DeviceDeliverySummary, DomainError, MessageLocale, SmtpConfig,
     SmtpConfigRepository, SmtpEncryption, SmtpTester, MAX_DEVICE_DELIVERY_BYTES,
 };
 use lettre::message::header::ContentType;
@@ -34,6 +34,7 @@ impl DeviceDeliveryService for LocalDeviceDeliveryService {
         book_title: &str,
         format: BookFormat,
         file_bytes: &[u8],
+        _locale: MessageLocale,
     ) -> Result<DeviceDeliverySummary, DomainError> {
         if file_bytes.is_empty() {
             return Err(DomainError::ValidationError(
@@ -96,6 +97,7 @@ impl SmtpTester for LocalDeviceDeliveryService {
         &self,
         _config: &SmtpConfig,
         _test_recipient: &str,
+        _locale: MessageLocale,
     ) -> Result<(), DomainError> {
         Ok(())
     }
@@ -132,13 +134,54 @@ pub fn build_smtp_transport(
     Ok(transport)
 }
 
-pub fn build_email_message(
-    config: &SmtpConfig,
-    recipient_email: &str,
-    book_title: &str,
-    format: BookFormat,
-    file_bytes: &[u8],
-) -> Result<Message, DomainError> {
+fn delivery_subject(locale: MessageLocale, book_title: &str) -> String {
+    match locale {
+        MessageLocale::French => format!("Ebook : {book_title}"),
+        MessageLocale::English => format!("Ebook: {book_title}"),
+    }
+}
+
+fn delivery_body(locale: MessageLocale, book_title: &str) -> String {
+    match locale {
+        MessageLocale::French => format!("Veuillez trouver ci-joint l'ebook '{book_title}' envoyé depuis Foxing."),
+        MessageLocale::English => format!("Please find attached the ebook '{book_title}' sent from Foxing."),
+    }
+}
+
+fn smtp_test_subject(locale: MessageLocale) -> &'static str {
+    match locale {
+        MessageLocale::French => "Test de configuration SMTP - Foxing",
+        MessageLocale::English => "SMTP configuration test - Foxing",
+    }
+}
+
+fn smtp_test_body(locale: MessageLocale) -> &'static str {
+    match locale {
+        MessageLocale::French => {
+            "Félicitations ! La connexion SMTP et l'envoi d'e-mails depuis votre serveur Foxing fonctionnent avec succès."
+        }
+        MessageLocale::English => {
+            "Congratulations! The SMTP connection and email sending from your Foxing server work."
+        }
+    }
+}
+
+pub struct OutgoingBook<'a> {
+    pub recipient_email: &'a str,
+    pub book_title: &'a str,
+    pub format: BookFormat,
+    pub file_bytes: &'a [u8],
+    pub locale: MessageLocale,
+}
+
+pub fn build_email_message(config: &SmtpConfig, book: OutgoingBook<'_>) -> Result<Message, DomainError> {
+    let OutgoingBook {
+        recipient_email,
+        book_title,
+        format,
+        file_bytes,
+        locale,
+    } = book;
     let sender_str = if let Some(name) = &config.sender_name {
         format!("{name} <{}>", config.sender_email)
     } else {
@@ -178,12 +221,10 @@ pub fn build_email_message(
     let message = Message::builder()
         .from(from_mailbox)
         .to(to_mailbox)
-        .subject(format!("Ebook: {book_title}"))
+        .subject(delivery_subject(locale, book_title))
         .multipart(
             MultiPart::mixed()
-                .singlepart(SinglePart::plain(format!(
-                    "Veuillez trouver ci-joint l'ebook '{book_title}' envoyé depuis Foxing."
-                )))
+                .singlepart(SinglePart::plain(delivery_body(locale, book_title)))
                 .singlepart(attachment),
         )
         .map_err(|e| DomainError::DeliveryError(format!("Failed to build email message: {e}")))?;
@@ -194,6 +235,7 @@ pub fn build_email_message(
 pub async fn test_smtp_connection(
     config: &SmtpConfig,
     test_recipient: &str,
+    locale: MessageLocale,
 ) -> Result<(), DomainError> {
     let transport = build_smtp_transport(config)?;
 
@@ -214,10 +256,8 @@ pub async fn test_smtp_connection(
     let message = Message::builder()
         .from(from_mailbox)
         .to(to_mailbox)
-        .subject("Test de configuration SMTP - Foxing")
-        .singlepart(SinglePart::plain(
-            "Félicitations ! La connexion SMTP et l'envoi d'e-mails depuis votre serveur Foxing fonctionnent avec succès.".to_string(),
-        ))
+        .subject(smtp_test_subject(locale))
+        .singlepart(SinglePart::plain(smtp_test_body(locale).to_string()))
         .map_err(|e| DomainError::DeliveryError(format!("Failed to build test email message: {e}")))?;
 
     transport
@@ -248,6 +288,7 @@ impl DeviceDeliveryService for SmtpDeviceDeliveryService {
         book_title: &str,
         format: BookFormat,
         file_bytes: &[u8],
+        locale: MessageLocale,
     ) -> Result<DeviceDeliverySummary, DomainError> {
         if file_bytes.is_empty() {
             return Err(DomainError::ValidationError(
@@ -268,8 +309,16 @@ impl DeviceDeliveryService for SmtpDeviceDeliveryService {
         }
 
         let transport = build_smtp_transport(&config)?;
-        let message =
-            build_email_message(&config, recipient_email, book_title, format, file_bytes)?;
+        let message = build_email_message(
+            &config,
+            OutgoingBook {
+                recipient_email,
+                book_title,
+                format,
+                file_bytes,
+                locale,
+            },
+        )?;
 
         transport
             .send(message)
@@ -292,7 +341,8 @@ impl SmtpTester for SmtpDeviceDeliveryService {
         &self,
         config: &SmtpConfig,
         test_recipient: &str,
+        locale: MessageLocale,
     ) -> Result<(), DomainError> {
-        test_smtp_connection(config, test_recipient).await
+        test_smtp_connection(config, test_recipient, locale).await
     }
 }
