@@ -1,4 +1,6 @@
 use crate::i18n::Language;
+use domain::PageAnchor;
+use uuid::Uuid;
 use leptos::prelude::*;
 
 pub const CATALOG_PAGE_SIZE: u32 = 48;
@@ -35,6 +37,18 @@ pub fn catalog_url_with_page_size(
     page: u32,
     per_page: Option<u32>,
 ) -> String {
+    anchored_catalog_url(base, query, format, sort, page, None, per_page)
+}
+
+fn anchored_catalog_url(
+    base: &str,
+    query: Option<&str>,
+    format: Option<&str>,
+    sort: Option<&str>,
+    page: u32,
+    anchor: Option<PageAnchor>,
+    per_page: Option<u32>,
+) -> String {
     let mut params = Vec::new();
     if let Some(q) = query.map(str::trim).filter(|q| !q.is_empty()) {
         params.push(format!("q={}", encode_query_value(q)));
@@ -47,6 +61,7 @@ pub fn catalog_url_with_page_size(
     }
     if page > 1 {
         params.push(format!("page={page}"));
+        params.extend(anchor.map(anchor_param));
     }
     if let Some(size) = per_page.filter(|size| *size != CATALOG_PAGE_SIZE) {
         params.push(format!("per_page={size}"));
@@ -55,6 +70,13 @@ pub fn catalog_url_with_page_size(
         base.to_string()
     } else {
         format!("{base}?{}", params.join("&"))
+    }
+}
+
+pub fn anchor_param(anchor: PageAnchor) -> String {
+    match anchor {
+        PageAnchor::After(id) => format!("after={id}"),
+        PageAnchor::Before(id) => format!("before={id}"),
     }
 }
 
@@ -68,6 +90,8 @@ pub struct PagerState {
     pub format: Option<String>,
     pub sort: Option<String>,
     pub per_page: Option<u32>,
+    pub first_id: Option<Uuid>,
+    pub last_id: Option<Uuid>,
 }
 
 impl PagerState {
@@ -80,6 +104,29 @@ impl PagerState {
             page,
             self.per_page,
         )
+    }
+
+    fn anchored_link(&self, page: u32, anchor: Option<PageAnchor>) -> String {
+        anchored_catalog_url(
+            &self.base,
+            self.query.as_deref(),
+            self.format.as_deref(),
+            self.sort.as_deref(),
+            page,
+            anchor,
+            self.per_page,
+        )
+    }
+
+    pub fn previous_link(&self) -> Option<String> {
+        let previous = self.page.checked_sub(1).filter(|page| *page >= 1)?;
+        let anchor = self.first_id.filter(|_| previous > 1).map(PageAnchor::Before);
+        Some(self.anchored_link(previous, anchor))
+    }
+
+    pub fn next_link(&self) -> Option<String> {
+        let last_id = self.last_id.filter(|_| self.page < self.page_count)?;
+        Some(self.anchored_link(self.page + 1, Some(PageAnchor::After(last_id))))
     }
 
     pub fn is_past_the_end(&self) -> bool {
@@ -113,12 +160,10 @@ pub fn CatalogPager(
             ),
         ),
     };
-    let previous = (state.page > 1).then(|| {
-        let href = state.link(state.page - 1);
+    let previous = state.previous_link().map(|href| {
         view! { <a class="btn btn-ghost pager-link" rel="prev" href=href>{format!("← {previous_label}")}</a> }
     });
-    let next = (state.page < state.page_count).then(|| {
-        let href = state.link(state.page + 1);
+    let next = state.next_link().map(|href| {
         view! { <a class="btn btn-ghost pager-link" rel="next" href=href>{format!("{next_label} →")}</a> }
     });
     view! {

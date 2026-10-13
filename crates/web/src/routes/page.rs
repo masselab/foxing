@@ -11,21 +11,31 @@ use axum::Extension;
 use crate::security::CurrentUser;
 use islands::SignedInUser;
 use crate::components::form_notice::UploadProblem;
-use axum::response::Html;
+use axum::response::{Html, IntoResponse, Response};
+use crate::routes::paging::stale_anchor_redirect;
 use crate::components::language_switch::return_target;
 use domain::{BookFormat, BookSummary};
 use leptos::prelude::*;
 
-async fn catalog_page(state: &AppState, params: &SearchQuery) -> Result<(Vec<BookSummary>, PagerState), AppError> {
-    let result = state
+enum CatalogPage {
+    Listed(Vec<BookSummary>, PagerState),
+    Moved(Response),
+}
+
+async fn catalog_page(state: &AppState, params: &SearchQuery, uri: &Uri) -> Result<CatalogPage, AppError> {
+    let page = params.page_request(CATALOG_PAGE_SIZE)?;
+    let result = match state
         .search_books_use_case
-        .execute_page(
-            params.q.clone(),
-            params.format_filter()?,
-            params.sort_order()?,
-            params.page_request(CATALOG_PAGE_SIZE)?,
-        )
-        .await?;
+        .execute_page(params.q.clone(), params.format_filter()?, params.sort_order()?, page)
+        .await
+    {
+        Err(error) => {
+            return stale_anchor_redirect(&error, page, uri)
+                .map(CatalogPage::Moved)
+                .ok_or(error.into())
+        }
+        Ok(result) => result,
+    };
     let pager = PagerState {
         base: "/".to_string(),
         page: result.page,
@@ -35,8 +45,10 @@ async fn catalog_page(state: &AppState, params: &SearchQuery) -> Result<(Vec<Boo
         format: params.format.clone(),
         sort: params.sort.clone(),
         per_page: params.per_page,
+        first_id: result.items.first().map(|book| book.id),
+        last_id: result.items.last().map(|book| book.id),
     };
-    Ok((result.items, pager))
+    Ok(CatalogPage::Listed(result.items, pager))
 }
 
 #[derive(serde::Deserialize, Default)]
@@ -51,8 +63,11 @@ pub async fn render_index_page(
     uri: Uri,
     Checked(Query(params)): Checked<Query<SearchQuery>>,
     lang: Language,
-) -> Result<Html<String>, AppError> {
-    let (books, pager) = catalog_page(&state, &params).await?;
+) -> Result<Response, AppError> {
+    let (books, pager) = match catalog_page(&state, &params, &uri).await? {
+        CatalogPage::Listed(books, pager) => (books, pager),
+        CatalogPage::Moved(redirect) => return Ok(redirect),
+    };
     let rendered_html = view! {
         <AppLayout
             books=books
@@ -70,15 +85,19 @@ pub async fn render_index_page(
         />
     }
     .to_html();
-    Ok(Html(rendered_html))
+    Ok(Html(rendered_html).into_response())
 }
 
 pub async fn render_catalog_fragment(
     State(state): State<AppState>,
+    uri: Uri,
     Checked(Query(params)): Checked<Query<SearchQuery>>,
     lang: Language,
-) -> Result<Html<String>, AppError> {
-    let (books, pager) = catalog_page(&state, &params).await?;
+) -> Result<Response, AppError> {
+    let (books, pager) = match catalog_page(&state, &params, &uri).await? {
+        CatalogPage::Listed(books, pager) => (books, pager),
+        CatalogPage::Moved(redirect) => return Ok(redirect),
+    };
     let fragment = view! {
         <BookGrid
             books=books
@@ -89,7 +108,7 @@ pub async fn render_catalog_fragment(
         />
     }
     .to_html();
-    Ok(Html(fragment))
+    Ok(Html(fragment).into_response())
 }
 
 #[derive(serde::Deserialize, Default)]
