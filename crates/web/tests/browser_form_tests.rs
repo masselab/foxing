@@ -114,7 +114,7 @@ async fn failed_device_form_rerenders_the_page_with_the_error_and_the_input() {
     assert_eq!(answer.status, StatusCode::BAD_REQUEST);
     assert!(answer.content_type.starts_with("text/html"));
     assert!(answer.body.contains("role=\"alert\""));
-    assert!(answer.body.contains("Could not save. Fix the form and try again."), "{}", answer.body);
+    assert!(answer.body.contains("Could not save: the email address is not valid."), "{}", answer.body);
     assert!(answer.body.contains("value=\"My Reader\""));
     assert!(answer.body.contains("<option value=\"kobo\" selected"));
 
@@ -136,7 +136,7 @@ async fn failed_smtp_form_rerenders_the_settings_page_with_the_error() {
 
     let answer = send(&app, browser_form("/settings/smtp", &format!("{base}&port=587&sender_email=nope"), "fr")).await;
     assert_eq!(answer.status, StatusCode::BAD_REQUEST);
-    assert!(answer.body.contains("Enregistrement impossible. Corrigez le formulaire"), "{}", answer.body);
+    assert!(answer.body.contains("Enregistrement impossible : l'adresse e-mail d'expédition n'est pas valide."), "{}", answer.body);
     assert!(app.state.get_smtp_config_use_case.execute().await.unwrap().is_none());
 
     let answer = send(&app, browser_form("/settings/smtp", &format!("{base}&port=587&sender_email=s%40example.com"), "en")).await;

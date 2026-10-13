@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 fn is_validation_error<T: std::fmt::Debug>(outcome: Result<T, DomainError>, expected: &str) -> bool {
     match outcome {
-        Err(DomainError::ValidationError(message)) => message.contains(expected),
+        Err(DomainError::InvalidInput(problem)) => problem.to_string().contains(expected),
         other => panic!("expected a validation error, got {other:?}"),
     }
 }

@@ -133,9 +133,11 @@ fn import_failure_reason(calibre_id: i64, title: &str, error: &DomainError) -> S
         DomainError::ValidationError(message)
         | DomainError::Conflict(message)
         | DomainError::TooLarge(message)
+        | DomainError::UnusableMetadata(message)
         | DomainError::ExtractionError(message) => {
             format!("Book ID {calibre_id} ('{title}'): {message}")
         }
+        DomainError::InvalidInput(problem) => format!("Book ID {calibre_id} ('{title}'): {problem}"),
         other => {
             tracing::warn!("Calibre import of book {calibre_id} failed: {other}");
             format!("Book ID {calibre_id} ('{title}'): its files could not be read or stored")
@@ -533,6 +535,7 @@ impl SqliteCalibreImporter {
             if let Err(error) = validated_title(&trimmed_title) {
                 let reason = match error {
                     DomainError::ValidationError(reason) => reason,
+                    DomainError::InvalidInput(problem) => problem.to_string(),
                     other => other.to_string(),
                 };
                 report.errors.push(format!("Book ID {calibre_id}: {reason}"));

@@ -1,14 +1,17 @@
 use crate::email::EmailAddress;
 use crate::errors::DomainError;
+use crate::invalid_input::{InputField, InputProblem, InvalidInput};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-fn reject_control_characters(field: &str, value: &str) -> Result<(), DomainError> {
+fn invalid(field: InputField, problem: InputProblem) -> DomainError {
+    DomainError::InvalidInput(InvalidInput::new(field, problem))
+}
+
+fn reject_control_characters(field: InputField, value: &str) -> Result<(), DomainError> {
     if value.chars().any(char::is_control) {
-        return Err(DomainError::ValidationError(format!(
-            "{field} cannot contain control characters"
-        )));
+        return Err(invalid(field, InputProblem::ControlCharacters));
     }
     Ok(())
 }
@@ -16,14 +19,15 @@ fn reject_control_characters(field: &str, value: &str) -> Result<(), DomainError
 pub const MAX_BOOK_TITLE_CHARS: usize = 512;
 pub const MAX_AUTHOR_BYLINE_CHARS: usize = 1024;
 pub const MAX_BOOK_DESCRIPTION_CHARS: usize = 64 * 1024;
+pub const MAX_DEVICE_NAME_CHARS: usize = 100;
 
 pub fn longer_than_limit(field: &str, max_chars: usize) -> DomainError {
     DomainError::ValidationError(format!("{field} is longer than {max_chars} characters"))
 }
 
-fn reject_longer_than(field: &str, value: &str, max_chars: usize) -> Result<(), DomainError> {
+fn reject_longer_than(field: InputField, value: &str, max_chars: usize) -> Result<(), DomainError> {
     if value.chars().nth(max_chars).is_some() {
-        return Err(longer_than_limit(field, max_chars));
+        return Err(invalid(field, InputProblem::TooLong { max_chars }));
     }
     Ok(())
 }
@@ -35,13 +39,10 @@ pub fn normalized_description(description: Option<String>) -> Result<Option<Stri
             .any(|c| c.is_control() && !matches!(c, '\t' | '\n' | '\r'))
     });
     if has_forbidden_control {
-        return Err(DomainError::ValidationError(
-            "Book description cannot contain control characters other than tabs and line breaks"
-                .to_string(),
-        ));
+        return Err(invalid(InputField::BookDescription, InputProblem::ControlCharacters));
     }
     if let Some(text) = description.as_deref() {
-        reject_longer_than("Book description", text, MAX_BOOK_DESCRIPTION_CHARS)?;
+        reject_longer_than(InputField::BookDescription, text, MAX_BOOK_DESCRIPTION_CHARS)?;
     }
     Ok(description)
 }
@@ -49,24 +50,20 @@ pub fn normalized_description(description: Option<String>) -> Result<Option<Stri
 pub fn validated_title(title: &str) -> Result<String, DomainError> {
     let trimmed_title = title.trim();
     if trimmed_title.is_empty() {
-        return Err(DomainError::ValidationError(
-            "Book title cannot be empty or whitespace".to_string(),
-        ));
+        return Err(invalid(InputField::BookTitle, InputProblem::Empty));
     }
-    reject_control_characters("Book title", trimmed_title)?;
-    reject_longer_than("Book title", trimmed_title, MAX_BOOK_TITLE_CHARS)?;
+    reject_control_characters(InputField::BookTitle, trimmed_title)?;
+    reject_longer_than(InputField::BookTitle, trimmed_title, MAX_BOOK_TITLE_CHARS)?;
     Ok(trimmed_title.to_string())
 }
 
 pub fn validated_author_name(name: &str) -> Result<String, DomainError> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
-        return Err(DomainError::ValidationError(
-            "Author name cannot be empty or whitespace".to_string(),
-        ));
+        return Err(invalid(InputField::Author, InputProblem::Empty));
     }
-    reject_control_characters("Author name", trimmed)?;
-    reject_longer_than("Author byline", trimmed, MAX_AUTHOR_BYLINE_CHARS)?;
+    reject_control_characters(InputField::Author, trimmed)?;
+    reject_longer_than(InputField::Author, trimmed, MAX_AUTHOR_BYLINE_CHARS)?;
     Ok(trimmed.to_string())
 }
 
@@ -482,15 +479,9 @@ impl Device {
     ) -> Result<Self, DomainError> {
         let name = name.into().trim().to_string();
         if name.is_empty() {
-            return Err(DomainError::ValidationError(
-                "Device name cannot be empty".to_string(),
-            ));
+            return Err(invalid(InputField::DeviceName, InputProblem::Empty));
         }
-        if name.len() > 100 {
-            return Err(DomainError::ValidationError(
-                "Device name exceeds 100 characters".to_string(),
-            ));
-        }
+        reject_longer_than(InputField::DeviceName, &name, MAX_DEVICE_NAME_CHARS)?;
 
         let email = EmailAddress::parse(&email.into())?;
 
@@ -563,32 +554,27 @@ impl SmtpConfig {
     ) -> Result<Self, DomainError> {
         let host = host.into().trim().to_string();
         if host.is_empty() {
-            return Err(DomainError::ValidationError(
-                "SMTP host cannot be empty".to_string(),
-            ));
+            return Err(invalid(InputField::SmtpHost, InputProblem::Empty));
         }
 
         if port == 0 {
-            return Err(DomainError::ValidationError(
-                "SMTP port cannot be 0".to_string(),
-            ));
+            return Err(invalid(InputField::SmtpPort, InputProblem::Malformed { reason: "the port cannot be 0" }));
         }
 
         let username = username.into().trim().to_string();
         if username.is_empty() {
-            return Err(DomainError::ValidationError(
-                "SMTP username cannot be empty".to_string(),
-            ));
+            return Err(invalid(InputField::SmtpUsername, InputProblem::Empty));
         }
 
         let password = password.into().trim().to_string();
         if password.is_empty() {
-            return Err(DomainError::ValidationError(
-                "SMTP password cannot be empty".to_string(),
-            ));
+            return Err(invalid(InputField::SmtpPassword, InputProblem::Empty));
         }
 
-        let sender_email = EmailAddress::parse(&sender_email.into())?;
+        let sender_email = EmailAddress::parse(&sender_email.into()).map_err(|error| match error {
+            DomainError::InvalidInput(problem) => DomainError::InvalidInput(problem.for_field(InputField::SenderEmail)),
+            other => other,
+        })?;
 
         let sender_name = sender_name
             .map(|n| n.trim().to_string())

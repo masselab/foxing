@@ -119,7 +119,7 @@ pub fn AppLayout(
                         </div>
                     </header>
                     <main>
-                        {upload_problem.map(|problem| view! { <ErrorNotice message=lang.upload_problem(problem).to_string() /> })}
+                        {upload_problem.map(|problem| view! { <ErrorNotice message=lang.upload_problem(problem) /> })}
                         <div class="catalog-controls">
                             <div class="filter-group" role="group" aria-label={lang.filter_format()}>
                                 <span class="filter-label">{lang.filter_format_label()}</span>

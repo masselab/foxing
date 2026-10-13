@@ -10,6 +10,7 @@ pub mod opds;
 pub mod auth;
 pub mod delivery;
 pub mod import;
+pub mod invalid_input;
 
 pub use catalog::*;
 pub use email::EmailAddress;
@@ -23,3 +24,4 @@ pub use opds::*;
 pub use auth::*;
 pub use delivery::*;
 pub use import::*;
+pub use invalid_input::{InputField, InputProblem, InvalidInput};

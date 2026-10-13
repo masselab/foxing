@@ -2,16 +2,20 @@ use axum::http::header::RETRY_AFTER;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use domain::DomainError;
+use domain::{DomainError, InputField, InputProblem, InvalidInput};
 use serde::Serialize;
 
 pub const SMTP_NOT_CONFIGURED_CODE: &str = "smtp_not_configured";
+pub const INVALID_INPUT_CODE: &str = "invalid_input";
+pub const UNUSABLE_METADATA_CODE: &str = "unusable_metadata";
 
 #[derive(Serialize)]
 pub struct ErrorResponse {
     pub error: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub invalid_input: Option<islands::InvalidInput>,
 }
 
 impl ErrorResponse {
@@ -19,20 +23,50 @@ impl ErrorResponse {
         Self {
             error: error.into(),
             code: None,
+            invalid_input: None,
         }
     }
+
+    fn coded(error: impl Into<String>, code: &'static str) -> Self {
+        Self {
+            code: Some(code),
+            ..Self::new(error)
+        }
+    }
+}
+
+pub fn input_problem(invalid: InvalidInput) -> islands::InvalidInput {
+    let field = match invalid.field {
+        InputField::BookTitle => islands::InputField::BookTitle,
+        InputField::Author => islands::InputField::Author,
+        InputField::BookDescription => islands::InputField::BookDescription,
+        InputField::DeviceName => islands::InputField::DeviceName,
+        InputField::EmailAddress => islands::InputField::EmailAddress,
+        InputField::SenderEmail => islands::InputField::SenderEmail,
+        InputField::SmtpHost => islands::InputField::SmtpHost,
+        InputField::SmtpPort => islands::InputField::SmtpPort,
+        InputField::SmtpUsername => islands::InputField::SmtpUsername,
+        InputField::SmtpPassword => islands::InputField::SmtpPassword,
+    };
+    let problem = match invalid.problem {
+        InputProblem::Empty => islands::InputProblem::Empty,
+        InputProblem::TooLong { max_chars } => islands::InputProblem::TooLong { limit: max_chars },
+        InputProblem::ControlCharacters => islands::InputProblem::ControlCharacters,
+        InputProblem::Malformed { .. } => islands::InputProblem::Malformed,
+    };
+    islands::InvalidInput { field, problem }
 }
 
 pub struct AppError(pub DomainError);
 
 pub fn client_error_status(error: &DomainError) -> Option<StatusCode> {
     match error {
-        DomainError::ValidationError(_) | DomainError::UnsupportedFormat(_) => {
+        DomainError::ValidationError(_) | DomainError::InvalidInput(_) | DomainError::UnsupportedFormat(_) => {
             Some(StatusCode::BAD_REQUEST)
         }
         DomainError::Conflict(_) => Some(StatusCode::CONFLICT),
         DomainError::TooLarge(_) => Some(StatusCode::PAYLOAD_TOO_LARGE),
-        DomainError::ExtractionError(_) | DomainError::DrmError(_) => {
+        DomainError::ExtractionError(_) | DomainError::UnusableMetadata(_) | DomainError::DrmError(_) => {
             Some(StatusCode::UNPROCESSABLE_ENTITY)
         }
         DomainError::NotFound(_) => Some(StatusCode::NOT_FOUND),
@@ -51,6 +85,17 @@ impl IntoResponse for AppError {
         let (status, message) = match self.0 {
             DomainError::NotFound(msg) => (StatusCode::NOT_FOUND, msg),
             DomainError::ValidationError(msg) => (StatusCode::BAD_REQUEST, msg),
+            DomainError::InvalidInput(invalid) => {
+                let body = ErrorResponse {
+                    invalid_input: Some(input_problem(invalid)),
+                    ..ErrorResponse::coded(invalid.to_string(), INVALID_INPUT_CODE)
+                };
+                return (StatusCode::BAD_REQUEST, Json(body)).into_response();
+            }
+            DomainError::UnusableMetadata(msg) => {
+                let body = ErrorResponse::coded(msg, UNUSABLE_METADATA_CODE);
+                return (StatusCode::UNPROCESSABLE_ENTITY, Json(body)).into_response();
+            }
             DomainError::UnsupportedFormat(msg) => (
                 StatusCode::BAD_REQUEST,
                 format!("Unsupported book format: {msg}"),
@@ -68,10 +113,10 @@ impl IntoResponse for AppError {
                 (StatusCode::BAD_REQUEST, msg)
             }
             not_configured @ DomainError::SmtpNotConfigured => {
-                let body = ErrorResponse {
-                    error: format!("{not_configured}. Configure one under Settings > Email (SMTP): /settings/smtp"),
-                    code: Some(SMTP_NOT_CONFIGURED_CODE),
-                };
+                let body = ErrorResponse::coded(
+                    format!("{not_configured}. Configure one under Settings > Email (SMTP): /settings/smtp"),
+                    SMTP_NOT_CONFIGURED_CODE,
+                );
                 return (StatusCode::CONFLICT, Json(body)).into_response();
             }
             throttled @ DomainError::TooManyAttempts {

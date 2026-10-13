@@ -1,5 +1,5 @@
 use crate::browser::{alert, field_value, focus_element};
-use crate::http::post_json;
+use crate::http::{post_json_explaining_failure, Failure};
 use crate::lang::Lang;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -78,7 +78,7 @@ pub fn SmtpTestPanel(lang: Lang, subtitle: String, recipient_label: String, butt
         outcome.set(Some(TestOutcome::Running));
         spawn_local(async move {
             let failure = lang.pick("Erreur lors du test SMTP", "SMTP test failed");
-            match post_json::<_, SmtpTestResponse>("/api/settings/smtp/test", &request, failure).await {
+            match post_json_explaining_failure::<_, SmtpTestResponse>("/api/settings/smtp/test", &request, failure).await {
                 Ok(response) => {
                     let message = response
                         .message
@@ -86,7 +86,7 @@ pub fn SmtpTestPanel(lang: Lang, subtitle: String, recipient_label: String, butt
                         .unwrap_or_else(|| lang.pick("Connexion SMTP réussie.", "SMTP connection successful.").to_string());
                     outcome.set(Some(TestOutcome::Success(message)));
                 }
-                Err(message) => outcome.set(Some(TestOutcome::Failure(message))),
+                Err(refused) => outcome.set(Some(TestOutcome::Failure(smtp_failure_text(lang, &refused, failure)))),
             }
         });
     };
@@ -151,5 +151,16 @@ pub fn SmtpTestPanel(lang: Lang, subtitle: String, recipient_label: String, butt
                 {status_body}
             </div>
         </div>
+    }
+}
+
+const BAD_GATEWAY: u16 = 502;
+
+fn smtp_failure_text(lang: Lang, refused: &Failure, fallback: &str) -> String {
+    let reason = refused.reason(lang).unwrap_or_else(|| format!("{fallback}."));
+    if refused.status == Some(BAD_GATEWAY) {
+        format!("{reason} {} {}", lang.pick("Réponse du serveur :", "Server reply:"), refused.message)
+    } else {
+        reason
     }
 }
