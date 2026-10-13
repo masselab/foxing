@@ -178,12 +178,14 @@ struct MockBookFileRepo {
     digests: Mutex<HashMap<String, Uuid>>,
 }
 
+impl MockBookFileRepo {
+    fn store(&self, file: &BookFile) {
+        self.files.lock().unwrap().insert(file.id, file.clone());
+    }
+}
+
 #[async_trait]
 impl BookFileRepository for MockBookFileRepo {
-    async fn insert(&self, file: &BookFile) -> Result<(), DomainError> {
-        self.files.lock().unwrap().insert(file.id, file.clone());
-        Ok(())
-    }
 
     async fn get_by_id(&self, id: Uuid) -> Result<Option<BookFile>, DomainError> {
         Ok(self.files.lock().unwrap().get(&id).cloned())
@@ -417,7 +419,7 @@ impl LibraryUnitOfWork for MockCatalog {
         let mut files = Vec::new();
         for new_file in registration.files {
             let file = BookFile::new(book.id, new_file.format, new_file.file_path, new_file.size_bytes)?;
-            self.files.insert(&file).await?;
+            self.files.store(&file);
             self.files
                 .digests
                 .lock()
@@ -626,7 +628,7 @@ async fn test_download_file_missing_from_storage_returns_not_found() {
         100,
     )
     .unwrap();
-    book_file_repo.insert(&book_file).await.unwrap();
+    book_file_repo.store(&book_file);
 
     let result = download_uc.open(book_file.id).await;
 

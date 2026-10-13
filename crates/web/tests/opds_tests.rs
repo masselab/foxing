@@ -68,7 +68,7 @@ async fn test_opds_books_and_recent_and_search_feeds() {
         1024,
     )
     .unwrap();
-    test_app.state.file_repo.insert(&book_file).await.unwrap();
+    support::store_book_file(&test_app, &book_file).await;
 
     let res_books = app
         .clone()

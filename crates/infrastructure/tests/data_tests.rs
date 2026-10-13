@@ -16,6 +16,18 @@ use sqlx::Row;
 use tempfile::tempdir;
 use uuid::Uuid;
 
+async fn store_book_file(pool: &sqlx::SqlitePool, file: &BookFile) {
+    sqlx::query("INSERT INTO book_files (id, book_id, format, file_path, size_bytes) VALUES (?, ?, ?, ?, ?)")
+        .bind(file.id.to_string())
+        .bind(file.book_id.to_string())
+        .bind(file.format.extension())
+        .bind(&file.file_path)
+        .bind(i64::try_from(file.size_bytes).unwrap())
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 async fn test_sqlite_repositories_full_flow() {
     let pool = init_sqlite_pool("sqlite::memory:").await.expect("Failed to init in-memory sqlite");
@@ -39,7 +51,7 @@ async fn test_sqlite_repositories_full_flow() {
 
     let book_file = BookFile::new(book.id, BookFormat::Epub, "Victor Hugo/Les Miserables/book.epub", 1024)
         .expect("Valid book file creation");
-    file_repo.insert(&book_file).await.expect("Insert file");
+    store_book_file(&pool, &book_file).await;
 
     let files = file_repo.get_by_book_id(book.id).await.expect("Get files by book id");
     assert_eq!(files.len(), 1);
@@ -147,7 +159,6 @@ async fn test_sqlite_search_with_filter() {
     let pool = init_sqlite_pool("sqlite::memory:").await.expect("Failed to init in-memory sqlite");
     let author_repo = SqliteAuthorRepository::new(pool.clone());
     let book_repo = SqliteBookRepository::new(pool.clone());
-    let file_repo = SqliteBookFileRepository::new(pool.clone());
 
     let author_a = author_repo.get_or_create("Albert Camus").await.unwrap();
     let author_z = author_repo.get_or_create("Stefan Zweig").await.unwrap();
@@ -164,9 +175,9 @@ async fn test_sqlite_search_with_filter() {
     let file2 = BookFile::new(book2.id, BookFormat::Pdf, "a/etranger.pdf", 200).unwrap();
     let file3 = BookFile::new(book3.id, BookFormat::Epub, "z/echecs.epub", 300).unwrap();
 
-    file_repo.insert(&file1).await.unwrap();
-    file_repo.insert(&file2).await.unwrap();
-    file_repo.insert(&file3).await.unwrap();
+    store_book_file(&pool, &file1).await;
+    store_book_file(&pool, &file2).await;
+    store_book_file(&pool, &file3).await;
 
     let epubs = book_repo
         .search_with_filter(None, Some(BookFormat::Epub), BookSortOrder::Recent)

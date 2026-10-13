@@ -38,7 +38,7 @@ async fn test_api_books_list_and_download_flow() {
     test_app.state.file_storage.save_bytes(file_rel_path, book_content).await.unwrap();
 
     let book_file = BookFile::new(book.id, BookFormat::Epub, file_rel_path, book_content.len() as u64).unwrap();
-    test_app.state.file_repo.insert(&book_file).await.unwrap();
+    support::store_book_file(&test_app, &book_file).await;
 
     let response = app
         .clone()
@@ -100,8 +100,8 @@ async fn test_api_books_filtering_and_sorting() {
 
     let file1 = BookFile::new(book1.id, BookFormat::Epub, "path1.epub", 500).unwrap();
     let file2 = BookFile::new(book2.id, BookFormat::Pdf, "path2.pdf", 600).unwrap();
-    test_app.state.file_repo.insert(&file1).await.unwrap();
-    test_app.state.file_repo.insert(&file2).await.unwrap();
+    support::store_book_file(&test_app, &file1).await;
+    support::store_book_file(&test_app, &file2).await;
 
     let res_epub = app
         .clone()

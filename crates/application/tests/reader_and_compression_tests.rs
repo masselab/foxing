@@ -17,13 +17,14 @@ struct MockBookFileRepo {
     contents: Mutex<HashMap<Uuid, FileFingerprint>>,
 }
 
+impl MockBookFileRepo {
+    fn store(&self, file: &BookFile) {
+        self.files.lock().unwrap().insert(file.id, file.clone());
+    }
+}
+
 #[async_trait]
 impl BookFileRepository for MockBookFileRepo {
-    async fn insert(&self, file: &BookFile) -> Result<(), DomainError> {
-        let mut files = self.files.lock().unwrap();
-        files.insert(file.id, file.clone());
-        Ok(())
-    }
 
     async fn update_content(&self, id: Uuid, content: &FileFingerprint) -> Result<(), DomainError> {
         let mut files = self.files.lock().unwrap();
@@ -282,7 +283,7 @@ async fn test_read_book_chapter_pdf_fails_validation() {
         file_path: "doc.pdf".to_string(),
         size_bytes: 500,
     };
-    repo.insert(&pdf_file).await.unwrap();
+    repo.store(&pdf_file);
 
     let uc = ReadBookChapterUseCase::new(repo, storage, reader);
     let err = uc.execute(file_id, 0).await.unwrap_err();
@@ -303,7 +304,7 @@ async fn test_read_book_chapter_epub_success() {
         file_path: "book.epub".to_string(),
         size_bytes: 1000,
     };
-    repo.insert(&epub_file).await.unwrap();
+    repo.store(&epub_file);
 
     let uc = ReadBookChapterUseCase::new(repo, storage, reader);
     let chapter = uc.execute(file_id, 2).await.unwrap();
@@ -315,15 +316,13 @@ async fn test_read_book_chapter_epub_success() {
 
 async fn stored_epub(repo: &MockBookFileRepo) -> Uuid {
     let file_id = Uuid::new_v4();
-    repo.insert(&BookFile {
+    repo.store(&BookFile {
         id: file_id,
         book_id: Uuid::new_v4(),
         format: BookFormat::Epub,
         file_path: "library/a/b/book.epub".to_string(),
         size_bytes: 1000,
-    })
-    .await
-    .unwrap();
+    });
     file_id
 }
 

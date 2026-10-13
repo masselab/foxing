@@ -231,3 +231,15 @@ pub async fn upload_epub(app: &TestApp, epub: Vec<u8>) -> uuid::Uuid {
         serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
     uuid::Uuid::parse_str(json["file_ids"][0].as_str().unwrap()).unwrap()
 }
+
+pub async fn store_book_file(app: &TestApp, file: &domain::BookFile) {
+    sqlx::query("INSERT INTO book_files (id, book_id, format, file_path, size_bytes) VALUES (?, ?, ?, ?, ?)")
+        .bind(file.id.to_string())
+        .bind(file.book_id.to_string())
+        .bind(file.format.extension())
+        .bind(&file.file_path)
+        .bind(i64::try_from(file.size_bytes).unwrap())
+        .execute(&app.pool)
+        .await
+        .unwrap();
+}
