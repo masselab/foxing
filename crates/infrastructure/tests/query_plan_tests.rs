@@ -1,5 +1,6 @@
 use infrastructure::sqlite::book_file_repo::FILES_OF_BOOK_QUERY;
-use infrastructure::sqlite::book_repo::FORMAT_FILTER_CLAUSE;
+use domain::{BookFormat, BookSortOrder};
+use infrastructure::sqlite::book_repo::{catalog_page_query, PageWindow, ScanDirection, FORMAT_FILTER_CLAUSE};
 use infrastructure::sqlite::init_sqlite_pool;
 use sqlx::Row;
 
@@ -79,5 +80,113 @@ async fn files_of_a_book_are_found_through_the_composite_index_alone() {
     assert!(
         !details.iter().any(|detail| detail.contains("SCAN book_files")),
         "files of a book must never scan the table, plan was {details:?}"
+    );
+}
+
+async fn plan_database() -> (tempfile::TempDir, sqlx::SqlitePool) {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = init_sqlite_pool(&format!("sqlite://{}?mode=rwc", dir.path().join("plan.db").display()))
+        .await
+        .unwrap();
+    (dir, pool)
+}
+
+async fn page_selection_plan(pool: &sqlx::SqlitePool, sql: &str) -> Vec<String> {
+    let rows = sqlx::query(&format!("EXPLAIN QUERY PLAN {sql}"))
+        .fetch_all(pool)
+        .await
+        .unwrap();
+    let steps: Vec<(i64, i64, String)> = rows
+        .iter()
+        .map(|row| (row.get("id"), row.get("parent"), row.get("detail")))
+        .collect();
+    let mut selection: Vec<i64> = steps
+        .iter()
+        .filter(|(_, _, detail)| detail.starts_with("MATERIALIZE page"))
+        .map(|(id, _, _)| *id)
+        .collect();
+    assert_eq!(selection.len(), 1, "the page of ids must be materialized once: {steps:?}");
+    let mut details = Vec::new();
+    let mut cursor = 0;
+    while cursor < selection.len() {
+        for (id, parent, detail) in &steps {
+            if *parent == selection[cursor] {
+                selection.push(*id);
+                details.push(detail.clone());
+            }
+        }
+        cursor += 1;
+    }
+    details
+}
+
+fn sort_key_index(sort: BookSortOrder) -> &'static str {
+    match sort {
+        BookSortOrder::Recent => "idx_books_created_at_id",
+        BookSortOrder::TitleAsc | BookSortOrder::TitleDesc => "idx_books_title_nocase_id",
+        BookSortOrder::AuthorAsc => "idx_authors_name_nocase_id",
+    }
+}
+
+#[tokio::test]
+async fn every_catalog_page_walks_its_sort_key_index_without_sorting_the_library() {
+    let (_dir, pool) = plan_database().await;
+    let sorts = [BookSortOrder::Recent, BookSortOrder::TitleAsc, BookSortOrder::TitleDesc, BookSortOrder::AuthorAsc];
+    let filters = [(None, None), (None, Some(BookFormat::Epub)), (Some("tales"), None), (Some("tales"), Some(BookFormat::Pdf))];
+    let directions = [ScanDirection::Forward, ScanDirection::Backward];
+    for sort in sorts {
+        for (query, format) in filters {
+            for direction in directions {
+                for window in [PageWindow::Offset(direction), PageWindow::Seek(direction)] {
+                    let sql = catalog_page_query(sort, query, format, window);
+                    let details = page_selection_plan(&pool, &sql).await;
+                    let index = sort_key_index(sort);
+                    let walk = details
+                        .iter()
+                        .find(|detail| detail.contains(index))
+                        .unwrap_or_else(|| panic!("{sort:?} {window:?} must walk {index}, plan was {details:?}"));
+                    if matches!(window, PageWindow::Seek(_)) {
+                        assert!(walk.starts_with("SEARCH"), "{sort:?} {window:?} must seek into {index}, plan was {details:?}");
+                    }
+                    assert!(
+                        !details.iter().any(|detail| detail == "USE TEMP B-TREE FOR ORDER BY"),
+                        "{sort:?} {window:?} must not sort the whole library, plan was {details:?}"
+                    );
+                    if sort == BookSortOrder::AuthorAsc {
+                        assert!(
+                            details.iter().any(|detail| detail.contains("idx_books_author_id_id (author_id=?)")),
+                            "books of each author must come from the composite index, plan was {details:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn sort_key_indexes_replace_the_case_sensitive_title_index() {
+    let (_dir, pool) = plan_database().await;
+    let indexes: Vec<String> = sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'index'")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    for wanted in ["idx_books_title_nocase_id", "idx_books_created_at_id", "idx_books_author_id_id", "idx_authors_name_nocase_id"] {
+        assert!(indexes.contains(&wanted.to_string()), "{wanted} missing from {indexes:?}");
+    }
+    for dropped in ["idx_books_title", "idx_books_author_id"] {
+        assert!(!indexes.contains(&dropped.to_string()), "{dropped} still in {indexes:?}");
+    }
+
+    let plan = sqlx::query(
+        "EXPLAIN QUERY PLAN SELECT b.id FROM books b JOIN authors a ON b.author_id = a.id ORDER BY b.title COLLATE NOCASE, b.id LIMIT 48",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let details: Vec<String> = plan.iter().map(|row| row.get("detail")).collect();
+    assert!(
+        !details.iter().any(|detail| detail.contains("TEMP B-TREE")),
+        "the first title page must not sort the library, plan was {details:?}"
     );
 }
