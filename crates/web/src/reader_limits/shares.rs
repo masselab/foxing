@@ -118,13 +118,7 @@ impl DocumentRenderGate {
         reservation: &mut RenderReservation,
         bytes: u64,
     ) -> Result<(), DomainError> {
-        let needed = bytes.div_ceil(RENDER_UNIT_BYTES);
-        if needed > u64::from(self.share_units) {
-            return Err(DomainError::TooLarge(format!(
-                "Rendering this document needs {bytes} bytes, above the {} bytes one reader may hold",
-                u64::from(self.share_units) * RENDER_UNIT_BYTES
-            )));
-        }
+        let needed = bytes.div_ceil(RENDER_UNIT_BYTES).min(u64::from(self.share_units));
         let held = reservation.client_share.num_permits() as u64;
         if needed > held {
             reservation.merge(self.acquire(client, (needed - held) as u32).await?);

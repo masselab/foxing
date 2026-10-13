@@ -512,3 +512,39 @@ async fn the_reader_page_reports_a_package_that_cannot_be_read_instead_of_a_sing
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(!html.contains("chapter-label"), "{html:.2000}");
 }
+
+fn document_of_exactly_the_reader_cap(filler: u8, wrapped: bool) -> Vec<u8> {
+    if !wrapped {
+        return vec![filler; MAX_READER_DOCUMENT_BYTES as usize];
+    }
+    let mut chapter = br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>"#.to_vec();
+    let tail = b"</p></body></html>";
+    chapter.resize(MAX_READER_DOCUMENT_BYTES as usize - tail.len(), filler);
+    chapter.extend_from_slice(tail);
+    chapter
+}
+
+#[tokio::test]
+async fn a_chapter_at_the_reader_cap_is_served_by_the_chapter_route_whatever_it_escapes_to() {
+    let app = TestApp::builder().file_database().build().await;
+    for (filler, wrapped) in [(b'"', false), (b'\n', false), (b'"', true), (b'\\', true)] {
+        let chapter = document_of_exactly_the_reader_cap(filler, wrapped);
+        let file_id = upload_epub(
+            &app,
+            epub_with_extra(&[("OEBPS/ch1.xhtml", CompressionMethod::Deflated, &chapter)]),
+        )
+        .await;
+        drop(chapter);
+
+        let resource = send(&app, &format!("/api/books/{file_id}/content/OEBPS/ch1.xhtml")).await;
+        assert_eq!(resource.status(), StatusCode::OK, "filler {filler:#x}: resource route");
+        drop(body_of(resource).await);
+
+        let response = send(&app, &format!("/api/books/{file_id}/chapter/0")).await;
+        assert_eq!(response.status(), StatusCode::OK, "filler {filler:#x}: chapter route");
+        let parsed: serde_json::Value = serde_json::from_slice(&body_of(response).await).unwrap();
+        let html = parsed["html_content"].as_str().unwrap();
+        assert_eq!(html.len(), MAX_READER_DOCUMENT_BYTES as usize, "filler {filler:#x}");
+        assert_eq!(app.state.reader_gates.memory.available_bytes(), ReaderQuotas::DEFAULT.render_budget_bytes);
+    }
+}
