@@ -6,7 +6,7 @@ pub mod reader_fixtures;
 
 use application::PluginRegistry;
 use axum::body::Body;
-use axum::http::header::COOKIE;
+use axum::http::header::{COOKIE, HOST};
 use axum::http::{HeaderValue, Request};
 use axum::middleware::map_request;
 use axum::Router;
@@ -59,6 +59,17 @@ fn with_session_cookie(router: Router, token: &str) -> Router {
             );
             request
         }
+    }))
+}
+
+pub const TEST_HOST: &str = "localhost";
+
+fn with_default_host(router: Router) -> Router {
+    router.layer(map_request(|mut request: Request<Body>| async move {
+        if !request.headers().contains_key(HOST) {
+            request.headers_mut().insert(HOST, HeaderValue::from_static(TEST_HOST));
+        }
+        request
     }))
 }
 
@@ -133,7 +144,7 @@ impl TestAppBuilder {
             &config,
             self.plugin_registry.unwrap_or_default(),
         );
-        let anonymous_router = app_router(state.clone());
+        let anonymous_router = with_default_host(app_router(state.clone()));
         let admin_session = if self.without_admin {
             None
         } else {

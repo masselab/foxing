@@ -80,5 +80,5 @@ async fn header_ereader_link_opens_the_portal_and_kindle_guide_names_the_kindle_
 
     let (_, _, portal) = content_type_for(&app, "/opds/portal?lang=en", Some(CHROME_ACCEPT)).await;
     assert!(portal.contains("In the Kindle browser, type this address: "));
-    assert!(portal.contains("http://.../kindle"));
+    assert!(portal.contains("http://localhost/kindle"));
 }

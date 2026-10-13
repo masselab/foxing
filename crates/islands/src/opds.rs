@@ -81,8 +81,8 @@ pub fn OpdsFeedUrl(
 }
 
 #[island]
-pub fn KindleAddress() -> impl IntoView {
-    let address = RwSignal::new("http://.../kindle".to_string());
+pub fn KindleAddress(address: String) -> impl IntoView {
+    let address = RwSignal::new(address);
     Effect::new(move |_| {
         if let Some(origin) = origin() {
             address.set(format!("{origin}{CATALOG_PATH}"));

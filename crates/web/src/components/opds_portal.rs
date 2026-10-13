@@ -12,6 +12,7 @@ pub fn OpdsPortalPage(
     #[prop(default = None)] pager: Option<PagerState>,
     #[prop(default = Language::Fr)] lang: Language,
     #[prop(default = "/kindle".to_string())] return_to: String,
+    kindle_address: String,
 ) -> impl IntoView {
     let book_items = books
         .into_iter()
@@ -84,7 +85,7 @@ pub fn OpdsPortalPage(
                                     </li>
                                     <li class="step-item">
                                         <span class="step-num">"2"</span>
-                                        <span>{lang.opds_step_type_address()}<KindleAddress /></span>
+                                        <span>{lang.opds_step_type_address()}<KindleAddress address=kindle_address /></span>
                                     </li>
                                     <li class="step-item">
                                         <span class="step-num">"3"</span>

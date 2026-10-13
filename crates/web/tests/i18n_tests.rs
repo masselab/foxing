@@ -125,7 +125,7 @@ fn test_standalone_pages_apply_the_saved_theme() {
         view! { <SmtpPage config=None saved=false lang=Language::En /> }.to_html(),
         view! { <LoginPage lang=Language::En next="/".to_string() error=None /> }.to_html(),
         view! { <ImportPage lang=Language::En status=None error_msg=None report=None /> }.to_html(),
-        view! { <OpdsPortalPage books=vec![] lang=Language::En /> }.to_html(),
+        view! { <OpdsPortalPage books=vec![] lang=Language::En kindle_address="http://localhost/kindle".to_string() /> }.to_html(),
     ];
     for html in pages {
         assert!(html.contains("<script src=\"/assets/theme-init.js\"></script>"));
@@ -192,7 +192,7 @@ fn test_opds_portal_renders_fully_in_english() {
     };
 
     let html = view! {
-        <OpdsPortalPage books=vec![book] lang=Language::En />
+        <OpdsPortalPage books=vec![book] lang=Language::En kindle_address="http://localhost/kindle".to_string() />
     }
     .to_html();
 
