@@ -75,8 +75,11 @@ async fn reader_content_errors_carry_the_sandbox_headers_and_never_echo_the_requ
             (format!("{prefix}{MARKER}-missing.xhtml"), StatusCode::NOT_FOUND),
             (format!("{prefix}{MARKER}-big.xhtml"), StatusCode::PAYLOAD_TOO_LARGE),
             (format!("{prefix}{MARKER}-bad.xhtml"), StatusCode::UNPROCESSABLE_ENTITY),
-            (format!("{prefix}../{MARKER}.css"), StatusCode::FORBIDDEN),
-            (format!("{prefix}{MARKER}%zz.css"), StatusCode::BAD_REQUEST),
+            (format!("{prefix}../{MARKER}.css"), StatusCode::NOT_FOUND),
+            (format!("{prefix}../../{MARKER}.css"), StatusCode::FORBIDDEN),
+            (format!("{prefix}%2E%2E/%2E%2E/{MARKER}.css"), StatusCode::FORBIDDEN),
+            (format!("{prefix}{MARKER}%zz.css"), StatusCode::NOT_FOUND),
+            (format!("{prefix}{MARKER}%ff.css"), StatusCode::BAD_REQUEST),
         ];
         for (uri, expected) in cases {
             assert_hardened_error(&app.router, &uri, expected).await;

@@ -149,8 +149,22 @@ fn resolve_archive_href(base_directory: &str, href: &str, referrer: &str) -> Res
         ))
     };
     let decoded = percent_decoded(href).ok_or_else(|| refused("is not UTF-8 once percent-decoded"))?;
+    match normalised_archive_path(base_directory, &decoded) {
+        Ok(entry) => Ok(ArchiveHref::Entry(entry)),
+        Err(ArchivePathRefusal::ForbiddenCharacter) => Err(refused("holds a NUL character or a backslash")),
+        Err(ArchivePathRefusal::OutsideArchive) => Err(refused("points outside the archive")),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ArchivePathRefusal {
+    ForbiddenCharacter,
+    OutsideArchive,
+}
+
+pub(crate) fn normalised_archive_path(base_directory: &str, decoded: &str) -> Result<String, ArchivePathRefusal> {
     if decoded.contains(['\0', '\\']) {
-        return Err(refused("holds a NUL character or a backslash"));
+        return Err(ArchivePathRefusal::ForbiddenCharacter);
     }
     let mut segments: Vec<&str> = if decoded.starts_with('/') {
         Vec::new()
@@ -161,12 +175,12 @@ fn resolve_archive_href(base_directory: &str, href: &str, referrer: &str) -> Res
         match segment {
             "" | "." => {}
             ".." => {
-                segments.pop().ok_or_else(|| refused("points outside the archive"))?;
+                segments.pop().ok_or(ArchivePathRefusal::OutsideArchive)?;
             }
             name => segments.push(name),
         }
     }
-    Ok(ArchiveHref::Entry(segments.join("/")))
+    Ok(segments.join("/"))
 }
 
 fn is_document_media_type(media_type: &str) -> bool {

@@ -1,5 +1,5 @@
 use crate::archive::{open_bounded_file, ArchiveLimits, DecompressionBudget};
-use crate::epub_package::{open_epub_package, read_package, EpubPackage};
+use crate::epub_package::{normalised_archive_path, open_epub_package, read_package, EpubPackage};
 use async_trait::async_trait;
 use bytes::Bytes;
 use domain::{
@@ -87,24 +87,13 @@ impl Default for EpubContentReader {
     }
 }
 
-fn percent_decode(raw: &str) -> Result<String, DomainError> {
-    let malformed = || DomainError::ValidationError(format!("Malformed percent-encoding in '{raw}'"));
-    let bytes = raw.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%' {
-            let pair = bytes.get(index + 1..index + 3).ok_or_else(malformed)?;
-            let high = char::from(pair[0]).to_digit(16).ok_or_else(malformed)?;
-            let low = char::from(pair[1]).to_digit(16).ok_or_else(malformed)?;
-            decoded.push((high * 16 + low) as u8);
-            index += 3;
-        } else {
-            decoded.push(bytes[index]);
-            index += 1;
-        }
+fn requested_entry_name(resource_path: &str) -> Result<String, DomainError> {
+    let entry_name = normalised_archive_path("", resource_path)
+        .map_err(|_| DomainError::SecurityError(format!("Invalid resource path: '{resource_path}'")))?;
+    if entry_name.is_empty() {
+        return Err(DomainError::ValidationError("Resource path cannot be empty".to_string()));
     }
-    String::from_utf8(decoded).map_err(|_| malformed())
+    Ok(entry_name)
 }
 
 fn entry_matches(entry_name: &str, requested: &str) -> bool {
@@ -390,18 +379,7 @@ fn open_resource_blocking(
     resource_path: &str,
     streams: PermitPool,
 ) -> Result<BookResource, DomainError> {
-    let decoded_path = percent_decode(resource_path.trim_start_matches('/'))?;
-    if decoded_path.is_empty() {
-        return Err(DomainError::ValidationError("Resource path cannot be empty".to_string()));
-    }
-    let has_traversal = decoded_path.split('/').any(|segment| segment == "..")
-        || decoded_path.contains('\0')
-        || decoded_path.contains('\\');
-    if has_traversal {
-        return Err(DomainError::SecurityError(format!(
-            "Invalid resource path: '{resource_path}'"
-        )));
-    }
+    let decoded_path = requested_entry_name(resource_path)?;
 
     let mut archive = open_bounded_file(local_path, ArchiveLimits::EPUB)?;
     let package = read_package(&mut archive)?;
