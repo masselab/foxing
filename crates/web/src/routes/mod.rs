@@ -4,6 +4,7 @@ pub mod auth;
 pub mod health;
 pub mod books;
 pub mod devices;
+pub mod error_pages;
 pub mod file_response;
 pub mod language;
 pub mod opds;
@@ -16,7 +17,7 @@ pub mod import;
 use crate::assets::{APP_CSS_PATH, FAVICON_PATH, ISLANDS_ROUTE, THEME_INIT_PATH};
 use crate::state::AppState;
 use axum::extract::DefaultBodyLimit;
-use axum::middleware::{from_fn_with_state, map_response};
+use axum::middleware::{from_fn, from_fn_with_state, map_response};
 use axum::routing::{delete, get, patch, post};
 use axum::Router;
 
@@ -33,15 +34,8 @@ pub fn app_router(state: AppState) -> Router {
         .route(FAVICON_PATH, get(assets::serve_favicon))
         .route(ISLANDS_ROUTE, get(assets::serve_islands_asset))
         .route("/login", get(auth::render_login_page).post(auth::login_form))
-        .route("/", get(page::render_index_page))
         .route("/fragments/books", get(page::render_catalog_fragment))
         .route("/set-language", get(language::handle_set_language))
-        .route("/reader/:file_id", get(page::render_reader_page))
-        .route("/settings", get(devices::render_devices_settings_page))
-        .route("/settings/devices", get(devices::render_devices_settings_page))
-        .route("/settings/smtp", get(smtp::render_smtp_settings).post(smtp::handle_save_smtp_form))
-        .route("/settings/plugins", get(page::render_settings_page))
-        .route("/settings/import", get(import::render_import_page))
         .route("/api/import/calibre/path", post(import::import_from_path))
         .route(
             "/api/import/calibre/upload",
@@ -54,8 +48,6 @@ pub fn app_router(state: AppState) -> Router {
         .route("/api/devices/:id", delete(devices::delete_device))
         .route("/api/devices/:id/delete", post(devices::delete_device_form))
         .route("/opds", get(opds::root_opds_catalog))
-        .route("/opds/portal", get(opds::kindle_portal))
-        .route("/kindle", get(opds::kindle_portal))
         .route("/opds/books", get(opds::all_books_opds))
         .route("/opds/recent", get(opds::recent_books_opds))
         .route("/opds/search", get(opds::search_books_opds))
@@ -93,9 +85,26 @@ pub fn app_router(state: AppState) -> Router {
                 .post(plugins::save_plugin_config_form),
         )
         .route_layer(from_fn_with_state(state.clone(), access::access_guard))
+        .merge(page_router(state.clone()))
         .merge(reader_content_router(state.clone()))
+        .fallback(error_pages::unknown_route)
         .layer(DefaultBodyLimit::max(DEFAULT_BODY_LIMIT_BYTES))
         .with_state(state)
+}
+
+fn page_router(state: AppState) -> Router<AppState> {
+    Router::new()
+        .route("/", get(page::render_index_page))
+        .route("/reader/:file_id", get(page::render_reader_page))
+        .route("/settings", get(devices::render_devices_settings_page))
+        .route("/settings/devices", get(devices::render_devices_settings_page))
+        .route("/settings/smtp", get(smtp::render_smtp_settings).post(smtp::handle_save_smtp_form))
+        .route("/settings/plugins", get(page::render_settings_page))
+        .route("/settings/import", get(import::render_import_page))
+        .route("/opds/portal", get(opds::kindle_portal))
+        .route("/kindle", get(opds::kindle_portal))
+        .route_layer(from_fn_with_state(state, access::access_guard))
+        .route_layer(from_fn(error_pages::html_error_pages))
 }
 
 fn reader_content_router(state: AppState) -> Router<AppState> {
