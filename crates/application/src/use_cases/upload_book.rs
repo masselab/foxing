@@ -1,14 +1,14 @@
 use crate::plugins::PluginRegistry;
+use crate::stored_bytes::read_prefix;
 use domain::{
     BookFileRepository, BookFormat, BookPreprocessorResult, BookRegistration, BookSummary,
     ByteStream, DomainError, FileStorage, LibraryUnitOfWork, MetadataExtractorService, NewBookFile,
     PluginConfig, PluginConfigRepository,
 };
 use std::sync::Arc;
-use tokio::io::AsyncReadExt;
 use uuid::Uuid;
 
-const HEADER_SAMPLE_BYTES: usize = 1024;
+const HEADER_SAMPLE_BYTES: u64 = 1024;
 
 enum StagedPath {
     File(String),
@@ -165,7 +165,7 @@ impl UploadBookUseCase {
             return Ok(());
         };
         let local_temp_path = self.file_storage.get_local_path(temp_path)?;
-        let header_sample = read_header_sample(&local_temp_path).await?;
+        let header_sample = read_prefix(self.file_storage.as_ref(), temp_path, HEADER_SAMPLE_BYTES).await?;
 
         for preprocessor in registry.preprocessors() {
             let (enabled, config) = config_repo
@@ -211,17 +211,4 @@ impl UploadBookUseCase {
             }
         }
     }
-}
-
-async fn read_header_sample(path: &std::path::Path) -> Result<Vec<u8>, DomainError> {
-    let mut file = tokio::fs::File::open(path).await.map_err(|e| {
-        DomainError::StorageError(format!("Cannot reopen upload for inspection: {e}"))
-    })?;
-    let mut sample = vec![0u8; HEADER_SAMPLE_BYTES];
-    let read = file
-        .read(&mut sample)
-        .await
-        .map_err(|e| DomainError::StorageError(format!("Cannot read upload header: {e}")))?;
-    sample.truncate(read);
-    Ok(sample)
 }

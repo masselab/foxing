@@ -1,3 +1,4 @@
+use crate::stored_bytes::read_whole;
 use domain::{
     EmailAddress,
     BookFileRepository, BookRepository, DeviceDeliveryService, DeviceDeliverySummary, DomainError,
@@ -42,10 +43,7 @@ impl SendBookToDeviceUseCase {
             .ok_or_else(|| DomainError::NotFound(format!("Book file with ID '{file_id}' not found")))?;
 
         if book_file.size_bytes > MAX_DEVICE_DELIVERY_BYTES {
-            return Err(DomainError::ValidationError(format!(
-                "Ebook file exceeds maximum email size limit of 50MB (actual: {} MB)",
-                book_file.size_bytes / (1024 * 1024)
-            )));
+            return Err(exceeds_delivery_limit(book_file.size_bytes));
         }
 
         let book = self
@@ -54,10 +52,13 @@ impl SendBookToDeviceUseCase {
             .await?
             .ok_or_else(|| DomainError::NotFound(format!("Book with ID '{}' not found", book_file.book_id)))?;
 
-        let local_path = self.file_storage.get_local_path(&book_file.file_path)?;
-        let file_bytes = tokio::fs::read(&local_path)
-            .await
-            .map_err(|e| DomainError::StorageError(format!("Failed to read book file from disk: {e}")))?;
+        let file_bytes = read_whole(
+            self.file_storage.as_ref(),
+            &book_file.file_path,
+            MAX_DEVICE_DELIVERY_BYTES,
+            exceeds_delivery_limit,
+        )
+        .await?;
 
         self.delivery_service
             .send_book(
@@ -69,4 +70,11 @@ impl SendBookToDeviceUseCase {
             )
             .await
     }
+}
+
+fn exceeds_delivery_limit(size_bytes: u64) -> DomainError {
+    DomainError::ValidationError(format!(
+        "Ebook file exceeds maximum email size limit of 50MB (actual: {} MB)",
+        size_bytes / (1024 * 1024)
+    ))
 }

@@ -4,8 +4,8 @@ use application::plugins::PluginRegistry;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use std::sync::Arc;
-use support::TestApp;
+use std::sync::{Arc, Mutex};
+use support::{minimal_epub, upload_epub, TestApp};
 use web::security::SecurityConfig;
 use tower::ServiceExt;
 
@@ -226,4 +226,66 @@ async fn plugin_upload_stops_reading_past_its_own_size_limit() {
         !message.contains("Plugin archive exceeds"),
         "the route must stop reading before the installer sees the archive: {message}"
     );
+}
+
+#[derive(Default)]
+struct HeaderRecordingPreprocessor {
+    header_samples: Mutex<Vec<Vec<u8>>>,
+}
+
+impl domain::Plugin for HeaderRecordingPreprocessor {
+    fn id(&self) -> &str {
+        "header-recorder"
+    }
+
+    fn metadata(&self) -> domain::PluginMetadata {
+        domain::PluginMetadata {
+            id: "header-recorder".to_string(),
+            name: "Header Recorder".to_string(),
+            version: "1.0.0".to_string(),
+            description: "Records the upload header it is shown".to_string(),
+            author: "Tester".to_string(),
+        }
+    }
+
+    fn config_schema(&self) -> domain::PluginConfigSchema {
+        domain::PluginConfigSchema::new()
+    }
+
+    fn validate_config(&self, _config: &domain::PluginConfig) -> Result<(), domain::DomainError> {
+        Ok(())
+    }
+}
+
+#[async_trait::async_trait]
+impl domain::BookPreprocessorPlugin for HeaderRecordingPreprocessor {
+    fn can_handle(&self, _format: domain::BookFormat, header_sample: &[u8]) -> bool {
+        self.header_samples.lock().unwrap().push(header_sample.to_vec());
+        false
+    }
+
+    async fn process(
+        &self,
+        _format: domain::BookFormat,
+        _input_path: &std::path::Path,
+        _output_path: &std::path::Path,
+        _config: &domain::PluginConfig,
+    ) -> Result<domain::BookPreprocessorResult, domain::DomainError> {
+        Ok(domain::BookPreprocessorResult::Untouched)
+    }
+}
+
+#[tokio::test]
+async fn preprocessors_see_the_first_kilobyte_of_the_stored_upload() {
+    let recorder = Arc::new(HeaderRecordingPreprocessor::default());
+    let plugin_registry = PluginRegistry::new();
+    plugin_registry.register_preprocessor(recorder.clone());
+    let app = TestApp::builder().plugin_registry(plugin_registry).file_database().build().await;
+    let varied_text: Vec<String> = (0..2_000u64).map(|index| (index * 7_919 % 10_007).to_string()).collect();
+    let epub = minimal_epub("Header Sample", "Sample Author", &format!("<p>{}</p>", varied_text.join(" ")));
+    assert!(epub.len() > 1024);
+
+    upload_epub(&app, epub.clone()).await;
+
+    assert_eq!(*recorder.header_samples.lock().unwrap(), vec![epub[..1024].to_vec()]);
 }

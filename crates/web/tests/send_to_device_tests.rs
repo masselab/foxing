@@ -71,12 +71,37 @@ async fn test_send_book_to_device_success_flow() {
     assert_eq!(res_json["recipient_email"], "mon_kindle@kindle.com");
     assert_eq!(res_json["book_title"], "Les Miserables");
     assert_eq!(res_json["format"], "Epub");
-    assert!(res_json["bytes_sent"].as_u64().unwrap() > 0);
+    let stored_size = std::fs::metadata(test_app.dir.path().join(&book_file.file_path)).unwrap().len();
+    assert_eq!(res_json["bytes_sent"].as_u64().unwrap(), stored_size);
 
     let outgoing_dir = test_app.dir.path().join("outgoing");
     assert!(outgoing_dir.exists());
     let entries: Vec<_> = std::fs::read_dir(outgoing_dir).unwrap().collect();
     assert!(!entries.is_empty());
+}
+
+#[tokio::test]
+async fn a_stored_file_larger_than_the_delivery_limit_is_refused_even_when_its_record_says_small() {
+    let (test_app, book_file) = setup_app().await;
+    let stored_path = test_app.dir.path().join(&book_file.file_path);
+    File::options()
+        .write(true)
+        .open(&stored_path)
+        .unwrap()
+        .set_len(domain::MAX_DEVICE_DELIVERY_BYTES + 1)
+        .unwrap();
+
+    let (status, body) = post_json(
+        &test_app,
+        format!("/api/books/{}/send-to-device", book_file.id),
+        serde_json::json!({ "recipient_email": "mon_kindle@kindle.com" }),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body["error"].as_str().unwrap().contains("maximum email size"), "{body}");
+    let outgoing_dir = test_app.dir.path().join("outgoing");
+    assert!(!outgoing_dir.exists() || std::fs::read_dir(outgoing_dir).unwrap().next().is_none());
 }
 
 #[tokio::test]
