@@ -24,7 +24,7 @@ impl ListPluginsUseCase {
 
     pub async fn execute(&self) -> Result<Vec<PluginSummary>, DomainError> {
         let mut summaries = Vec::new();
-        for plugin in self.registry.list() {
+        for plugin in self.registry.list()? {
             let id = plugin.id();
             let stored = self.repo.get_config(id).await?;
             let (enabled, is_configured) = match stored {

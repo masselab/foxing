@@ -67,7 +67,7 @@ impl PluginConfigRepository for InMemoryPluginConfigRepo {
 #[tokio::test]
 async fn test_plugin_use_cases_lifecycle() {
     let registry = PluginRegistry::new();
-    registry.register(Arc::new(DummyTestPlugin));
+    registry.register(Arc::new(DummyTestPlugin)).unwrap();
     let registry = Arc::new(registry);
     let repo = Arc::new(InMemoryPluginConfigRepo::default());
 
@@ -218,8 +218,8 @@ async fn test_install_and_delete_plugin_use_cases() {
 
     let installed_meta = install_use_case.execute(b"valid_zip_payload".to_vec()).await.unwrap();
     assert_eq!(installed_meta.id, "custom_dynamic");
-    assert_eq!(registry.list().len(), 1);
-    assert_eq!(registry.preprocessors().len(), 1);
+    assert_eq!(registry.list().unwrap().len(), 1);
+    assert_eq!(registry.preprocessors().unwrap().len(), 1);
 
     let list = list_use_case.execute().await.unwrap();
     assert_eq!(list.len(), 1);
@@ -230,9 +230,98 @@ async fn test_install_and_delete_plugin_use_cases() {
     assert!(delete_builtin_err.is_err());
 
     delete_use_case.execute("custom_dynamic").await.unwrap();
-    assert_eq!(registry.list().len(), 0);
-    assert_eq!(registry.preprocessors().len(), 0);
+    assert_eq!(registry.list().unwrap().len(), 0);
+    assert_eq!(registry.preprocessors().unwrap().len(), 0);
 
     let list_after = list_use_case.execute().await.unwrap();
     assert_eq!(list_after.len(), 0);
+}
+
+struct PanickingIdPlugin;
+
+impl Plugin for PanickingIdPlugin {
+    fn id(&self) -> &str {
+        panic!("plugin id lookup failed")
+    }
+
+    fn metadata(&self) -> PluginMetadata {
+        PluginMetadata {
+            id: "panicking".to_string(),
+            name: "Panicking".to_string(),
+            version: "1.0.0".to_string(),
+            description: "Panics when asked for its id".to_string(),
+            author: "Tester".to_string(),
+        }
+    }
+
+    fn config_schema(&self) -> PluginConfigSchema {
+        PluginConfigSchema::new()
+    }
+
+    fn validate_config(&self, _config: &PluginConfig) -> Result<(), DomainError> {
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl domain::BookPreprocessorPlugin for PanickingIdPlugin {
+    fn can_handle(&self, _format: domain::BookFormat, _header_sample: &[u8]) -> bool {
+        true
+    }
+
+    async fn process(
+        &self,
+        _format: domain::BookFormat,
+        _input_path: &std::path::Path,
+        _output_path: &std::path::Path,
+        _config: &PluginConfig,
+    ) -> Result<domain::BookPreprocessorResult, DomainError> {
+        Ok(domain::BookPreprocessorResult::Untouched)
+    }
+}
+
+fn registry_poisoned_by_a_panicking_preprocessor() -> PluginRegistry {
+    let registry = PluginRegistry::new();
+    registry
+        .register_preprocessor(Arc::new(MockInstalledPlugin { id: "kept".to_string() }))
+        .unwrap();
+    let poisoning = registry.clone();
+    let registration = std::thread::spawn(move || poisoning.register_preprocessor(Arc::new(PanickingIdPlugin)));
+    assert!(registration.join().is_err());
+    registry
+}
+
+#[test]
+fn a_poisoned_registry_reports_an_error_instead_of_an_empty_plugin_list() {
+    let registry = registry_poisoned_by_a_panicking_preprocessor();
+
+    assert!(matches!(registry.preprocessors(), Err(DomainError::Internal(_))));
+    assert!(matches!(
+        registry.register_preprocessor(Arc::new(MockInstalledPlugin { id: "later".to_string() })),
+        Err(DomainError::Internal(_))
+    ));
+}
+
+#[test]
+fn a_registry_poisoned_while_listing_plugins_fails_every_lookup() {
+    let registry = PluginRegistry::new();
+    registry.register(Arc::new(DummyTestPlugin)).unwrap();
+    let poisoning = registry.clone();
+    let registration = std::thread::spawn(move || poisoning.register(Arc::new(PanickingIdPlugin)));
+    assert!(registration.join().is_err());
+
+    assert!(matches!(registry.list(), Err(DomainError::Internal(_))));
+    assert!(matches!(registry.get("test_plugin"), Err(DomainError::Internal(_))));
+    assert!(matches!(registry.unregister("test_plugin"), Err(DomainError::Internal(_))));
+}
+
+#[tokio::test]
+async fn listing_plugins_from_a_poisoned_registry_fails_instead_of_showing_none() {
+    let registry = PluginRegistry::new();
+    registry.register(Arc::new(DummyTestPlugin)).unwrap();
+    let poisoning = registry.clone();
+    assert!(std::thread::spawn(move || poisoning.register(Arc::new(PanickingIdPlugin))).join().is_err());
+    let list_use_case = ListPluginsUseCase::new(Arc::new(registry), Arc::new(InMemoryPluginConfigRepo::default()));
+
+    assert!(matches!(list_use_case.execute().await, Err(DomainError::Internal(_))));
 }

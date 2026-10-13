@@ -29,7 +29,7 @@ impl DeletePluginUseCase {
         }
 
         self.installer.uninstall_plugin(plugin_id).await?;
-        self.registry.unregister(plugin_id);
+        self.registry.unregister(plugin_id)?;
         self.repo.delete_config(plugin_id).await?;
 
         Ok(())

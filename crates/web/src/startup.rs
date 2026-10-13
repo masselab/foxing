@@ -102,7 +102,7 @@ pub fn discover_plugins(config: &AppConfig) -> Result<PluginRegistry, DomainErro
             plugin.id(),
             plugin.metadata().name
         );
-        registry.register_preprocessor(plugin);
+        registry.register_preprocessor(plugin)?;
     }
     Ok(registry)
 }

@@ -279,7 +279,7 @@ impl domain::BookPreprocessorPlugin for HeaderRecordingPreprocessor {
 async fn preprocessors_see_the_first_kilobyte_of_the_stored_upload() {
     let recorder = Arc::new(HeaderRecordingPreprocessor::default());
     let plugin_registry = PluginRegistry::new();
-    plugin_registry.register_preprocessor(recorder.clone());
+    plugin_registry.register_preprocessor(recorder.clone()).unwrap();
     let app = TestApp::builder().plugin_registry(plugin_registry).file_database().build().await;
     let varied_text: Vec<String> = (0..2_000u64).map(|index| (index * 7_919 % 10_007).to_string()).collect();
     let epub = minimal_epub("Header Sample", "Sample Author", &format!("<p>{}</p>", varied_text.join(" ")));
@@ -288,4 +288,111 @@ async fn preprocessors_see_the_first_kilobyte_of_the_stored_upload() {
     upload_epub(&app, epub.clone()).await;
 
     assert_eq!(*recorder.header_samples.lock().unwrap(), vec![epub[..1024].to_vec()]);
+}
+
+struct PanickingIdPreprocessor;
+
+impl domain::Plugin for PanickingIdPreprocessor {
+    fn id(&self) -> &str {
+        panic!("plugin id lookup failed")
+    }
+
+    fn metadata(&self) -> domain::PluginMetadata {
+        domain::PluginMetadata {
+            id: "panicking".to_string(),
+            name: "Panicking".to_string(),
+            version: "1.0.0".to_string(),
+            description: "Panics when asked for its id".to_string(),
+            author: "Tester".to_string(),
+        }
+    }
+
+    fn config_schema(&self) -> domain::PluginConfigSchema {
+        domain::PluginConfigSchema::new()
+    }
+
+    fn validate_config(&self, _config: &domain::PluginConfig) -> Result<(), domain::DomainError> {
+        Ok(())
+    }
+}
+
+#[async_trait::async_trait]
+impl domain::BookPreprocessorPlugin for PanickingIdPreprocessor {
+    fn can_handle(&self, _format: domain::BookFormat, _header_sample: &[u8]) -> bool {
+        true
+    }
+
+    async fn process(
+        &self,
+        _format: domain::BookFormat,
+        _input_path: &std::path::Path,
+        _output_path: &std::path::Path,
+        _config: &domain::PluginConfig,
+    ) -> Result<domain::BookPreprocessorResult, domain::DomainError> {
+        Ok(domain::BookPreprocessorResult::Untouched)
+    }
+}
+
+async fn app_with_a_poisoned_plugin_registry() -> TestApp {
+    let plugin_registry = PluginRegistry::new();
+    let poisoning = plugin_registry.clone();
+    let preprocessor_registration = std::thread::spawn(move || {
+        let _ = poisoning.register_preprocessor(Arc::new(PanickingIdPreprocessor));
+    });
+    assert!(preprocessor_registration.join().is_err());
+    let poisoning = plugin_registry.clone();
+    let plugin_registration = std::thread::spawn(move || {
+        let _ = poisoning.register(Arc::new(PanickingIdPreprocessor));
+    });
+    assert!(plugin_registration.join().is_err());
+    TestApp::builder().plugin_registry(plugin_registry).file_database().build().await
+}
+
+#[tokio::test]
+async fn a_poisoned_plugin_registry_refuses_uploads_instead_of_skipping_its_preprocessors() {
+    let app = app_with_a_poisoned_plugin_registry().await;
+    let epub = minimal_epub("Unprocessed", "Sample Author", "<p>Body</p>");
+    let boundary = "poisoned-boundary";
+    let mut body = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"book.epub\"\r\nContent-Type: application/epub+zip\r\n\r\n").into_bytes();
+    body.extend_from_slice(&epub);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+
+    let response = app
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/books/upload")
+                .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
+                .header("Accept", "application/json")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let listing = app
+        .router
+        .clone()
+        .oneshot(Request::builder().uri("/api/books").header("Accept", "application/json").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let listing = String::from_utf8(listing.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    assert!(!listing.contains("Unprocessed"), "{listing}");
+}
+
+#[tokio::test]
+async fn a_poisoned_plugin_registry_fails_the_plugin_list_instead_of_showing_none() {
+    let app = app_with_a_poisoned_plugin_registry().await;
+
+    let response = app
+        .router
+        .clone()
+        .oneshot(Request::builder().uri("/api/plugins").header("Accept", "application/json").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
 }
