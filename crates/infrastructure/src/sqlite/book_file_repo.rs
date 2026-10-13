@@ -4,6 +4,9 @@ use domain::{BookFile, BookFileRepository, BookFormat, ContentDigest, DomainErro
 use sqlx::{Row, SqlitePool};
 use uuid::Uuid;
 
+pub const FILES_OF_BOOK_QUERY: &str =
+    "SELECT id, book_id, format, file_path, size_bytes FROM book_files WHERE book_id = ? ORDER BY format ASC";
+
 #[derive(Clone)]
 pub struct SqliteBookFileRepository {
     pool: SqlitePool,
@@ -54,9 +57,7 @@ impl BookFileRepository for SqliteBookFileRepository {
     }
 
     async fn get_by_book_id(&self, book_id: Uuid) -> Result<Vec<BookFile>, DomainError> {
-        let rows = sqlx::query(
-            "SELECT id, book_id, format, file_path, size_bytes FROM book_files WHERE book_id = ? ORDER BY format ASC"
-        )
+        let rows = sqlx::query(FILES_OF_BOOK_QUERY)
         .bind(book_id.to_string())
         .fetch_all(&self.pool)
         .await
