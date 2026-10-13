@@ -3,7 +3,7 @@ mod support;
 use std::collections::HashSet;
 
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::{HeaderMap, Request, StatusCode};
 use domain::{Book, BookFile, BookFormat};
 use http_body_util::BodyExt;
 use support::TestApp;
@@ -18,6 +18,7 @@ const OTHER_BOOKS: usize = 3;
 
 struct Fetched {
     status: StatusCode,
+    headers: HeaderMap,
     body: String,
 }
 
@@ -35,8 +36,9 @@ async fn fetch(app: &TestApp, uri: &str, accept: &str) -> Fetched {
         .await
         .unwrap();
     let status = response.status();
+    let headers = response.headers().clone();
     let body = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
-    Fetched { status, body }
+    Fetched { status, headers, body }
 }
 
 async fn seeded_library() -> TestApp {
@@ -206,6 +208,36 @@ async fn invalid_or_past_the_end_pages_are_rejected() {
     assert_eq!(fetch(&app, "/opds/books?page=two", OPDS_CLIENT_ACCEPT).await.status, StatusCode::BAD_REQUEST);
     assert_eq!(fetch(&app, "/opds/recent?page=4", OPDS_CLIENT_ACCEPT).await.status, StatusCode::NOT_FOUND);
     assert_eq!(fetch(&app, "/opds/search?q=Paged&page=4", OPDS_CLIENT_ACCEPT).await.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn every_opds_response_varies_on_accept_and_is_privately_cacheable() {
+    let app = seeded_library().await;
+    for (uri, accept) in [
+        ("/opds", OPDS_CLIENT_ACCEPT),
+        ("/opds", CHROME_ACCEPT),
+        ("/opds/books", OPDS_CLIENT_ACCEPT),
+        ("/opds/books?page=2", OPDS_CLIENT_ACCEPT),
+        ("/opds/recent", OPDS_CLIENT_ACCEPT),
+        ("/opds/search?q=Paged", OPDS_CLIENT_ACCEPT),
+        ("/opds/portal", CHROME_ACCEPT),
+        ("/kindle", CHROME_ACCEPT),
+    ] {
+        let fetched = fetch(&app, uri, accept).await;
+        assert_eq!(fetched.status, StatusCode::OK, "{uri}");
+        let vary = fetched.headers.get("vary").map(|value| value.to_str().unwrap().to_ascii_lowercase());
+        let vary_fields = vary.as_deref().unwrap_or_default().split(',').map(str::trim).collect::<Vec<_>>();
+        for field in ["accept", "accept-language", "cookie"] {
+            assert!(vary_fields.contains(&field), "{uri} with {accept}: Vary {vary:?} lacks {field}");
+        }
+        let cache_control = fetched
+            .headers
+            .get("cache-control")
+            .map(|value| value.to_str().unwrap().to_string())
+            .unwrap_or_default();
+        assert!(cache_control.contains("private"), "{uri}: Cache-Control {cache_control:?}");
+        assert!(cache_control.contains("max-age="), "{uri}: Cache-Control {cache_control:?}");
+    }
 }
 
 #[tokio::test]

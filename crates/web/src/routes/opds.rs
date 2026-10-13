@@ -6,8 +6,8 @@ use crate::error::AppError;
 use crate::state::AppState;
 use application::{OpdsFeedType, OPDS_PAGE_SIZE};
 use axum::extract::{Query, State};
-use axum::http::header::CONTENT_TYPE;
-use axum::http::{HeaderMap, Uri};
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, VARY};
+use axum::http::{HeaderMap, HeaderValue, Uri};
 use domain::{DomainError, PageRequest};
 use axum::response::{Html, IntoResponse, Response};
 use leptos::prelude::*;
@@ -62,8 +62,18 @@ pub fn prefers_html_over_feed(accept: &str) -> bool {
     }
 }
 
+const OPDS_VARY: &str = "Accept, Accept-Language, Cookie";
+const OPDS_CACHE_CONTROL: &str = "private, max-age=60";
+
+fn with_opds_cache_headers(mut response: Response) -> Response {
+    let headers = response.headers_mut();
+    headers.insert(VARY, HeaderValue::from_static(OPDS_VARY));
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static(OPDS_CACHE_CONTROL));
+    response
+}
+
 fn feed_response(xml: String) -> Response {
-    ([(CONTENT_TYPE, OPDS_MIME_TYPE)], xml).into_response()
+    with_opds_cache_headers(([(CONTENT_TYPE, OPDS_MIME_TYPE)], xml).into_response())
 }
 
 fn opds_page(page: Option<u32>) -> Result<PageRequest, DomainError> {
@@ -146,7 +156,7 @@ async fn render_opds_portal(
         <OpdsPortalPage books=result.items pager=Some(pager) lang=lang return_to=return_target(uri) />
     }
     .to_html();
-    Ok(Html(html).into_response())
+    Ok(with_opds_cache_headers(Html(html).into_response()))
 }
 
 pub async fn all_books_opds(
