@@ -1050,6 +1050,60 @@ impl Language {
             Self::En => format!("Download {title} in {format} format"),
         }
     }
+
+    pub fn error_page_heading(&self, problem: crate::components::error_page::PageProblem) -> &'static str {
+        use crate::components::error_page::PageProblem;
+        match (self, problem) {
+            (Self::Fr, PageProblem::InvalidAddress) => "Adresse non valide",
+            (Self::En, PageProblem::InvalidAddress) => "This address is not valid",
+            (Self::Fr, PageProblem::Forbidden) => "Accès refusé",
+            (Self::En, PageProblem::Forbidden) => "Access denied",
+            (Self::Fr, PageProblem::NotFound) => "Page introuvable",
+            (Self::En, PageProblem::NotFound) => "Page not found",
+            (Self::Fr, PageProblem::TooLarge) => "Livre trop volumineux",
+            (Self::En, PageProblem::TooLarge) => "This book is too large to open",
+            (Self::Fr, PageProblem::Unreadable) => "Ce livre ne peut pas être ouvert",
+            (Self::En, PageProblem::Unreadable) => "This book cannot be opened",
+            (Self::Fr, PageProblem::Busy) => "Serveur occupé",
+            (Self::En, PageProblem::Busy) => "The server is busy",
+            (Self::Fr, PageProblem::ServerFault) => "Une erreur est survenue",
+            (Self::En, PageProblem::ServerFault) => "Something went wrong",
+        }
+    }
+
+    pub fn error_page_detail(&self, problem: crate::components::error_page::PageProblem) -> &'static str {
+        use crate::components::error_page::PageProblem;
+        match (self, problem) {
+            (Self::Fr, PageProblem::InvalidAddress) => "Le lien ou une valeur de l’adresse est incorrect. Vérifiez-le ou revenez à la bibliothèque.",
+            (Self::En, PageProblem::InvalidAddress) => "The link or a value in the address is not right. Check it or go back to the library.",
+            (Self::Fr, PageProblem::Forbidden) => "Votre compte ne permet pas d’ouvrir cette page.",
+            (Self::En, PageProblem::Forbidden) => "Your account cannot open this page.",
+            (Self::Fr, PageProblem::NotFound) => "Cette page ou ce livre n’existe pas, ou son fichier n’est plus dans la bibliothèque.",
+            (Self::En, PageProblem::NotFound) => "This page or book does not exist, or its file is no longer in the library.",
+            (Self::Fr, PageProblem::TooLarge) => "Ce livre dépasse la taille que le lecteur peut ouvrir. Vous pouvez toujours le télécharger.",
+            (Self::En, PageProblem::TooLarge) => "This book is larger than the reader can open. You can still download it.",
+            (Self::Fr, PageProblem::Unreadable) => "Son fichier est endommagé ou dans un format que le lecteur ne prend pas en charge.",
+            (Self::En, PageProblem::Unreadable) => "Its file is damaged or in a format the reader does not support.",
+            (Self::Fr, PageProblem::Busy) => "Trop de demandes en ce moment. Patientez un instant puis réessayez.",
+            (Self::En, PageProblem::Busy) => "Too many requests right now. Wait a moment, then try again.",
+            (Self::Fr, PageProblem::ServerFault) => "Le serveur n’a pas pu afficher cette page. Réessayez plus tard.",
+            (Self::En, PageProblem::ServerFault) => "The server could not show this page. Try again later.",
+        }
+    }
+
+    pub fn error_page_status(&self, code: u16) -> String {
+        match self {
+            Self::Fr => format!("Erreur {code}"),
+            Self::En => format!("Error {code}"),
+        }
+    }
+
+    pub fn error_page_home(&self) -> &'static str {
+        match self {
+            Self::Fr => "Retour à la bibliothèque",
+            Self::En => "Back to the library",
+        }
+    }
 }
 
 #[axum::async_trait]
