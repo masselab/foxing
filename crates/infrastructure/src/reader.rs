@@ -1,5 +1,5 @@
 use crate::archive::{open_bounded_file, ArchiveLimits, DecompressionBudget};
-use crate::epub_package::{open_epub_package, EpubPackage};
+use crate::epub_package::{open_epub_package, read_package, EpubPackage};
 use async_trait::async_trait;
 use bytes::Bytes;
 use domain::{
@@ -215,10 +215,16 @@ impl BookContentReader for EpubContentReader {
         local_path: &Path,
         resource_path: &str,
     ) -> Result<BookResource, DomainError> {
+        let document_permit = self.documents.acquire().await?;
         let path = local_path.to_path_buf();
         let resource = resource_path.to_string();
         let streams = self.streams.clone();
-        run_blocking(move || open_resource_blocking(&path, &resource, streams)).await
+        run_blocking(move || {
+            let opened = open_resource_blocking(&path, &resource, streams);
+            drop(document_permit);
+            opened
+        })
+        .await
     }
 }
 
@@ -398,6 +404,7 @@ fn open_resource_blocking(
     }
 
     let mut archive = open_bounded_file(local_path, ArchiveLimits::EPUB)?;
+    let package = read_package(&mut archive)?;
     let target_name = archive
         .file_names()
         .find(|name| entry_matches(name, &decoded_path))
@@ -432,26 +439,9 @@ fn open_resource_blocking(
         (zip_entry.size(), layout)
     };
 
-    let extension = Path::new(&target_name)
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|e| e.to_ascii_lowercase())
-        .unwrap_or_default();
-
-    let mime = match extension.as_str() {
-        "html" | "xhtml" | "htm" => "application/xhtml+xml; charset=utf-8",
-        "css" => "text/css; charset=utf-8",
-        "jpg" | "jpeg" => "image/jpeg",
-        "png" => "image/png",
-        "webp" => "image/webp",
-        "gif" => "image/gif",
-        "svg" => "image/svg+xml",
-        "woff" => "font/woff",
-        "woff2" => "font/woff2",
-        "ttf" => "font/ttf",
-        "otf" => "font/otf",
-        _ => "application/octet-stream",
-    };
+    let mime = package
+        .media_type_of(&target_name)
+        .map_or_else(|| extension_media_type(&target_name), served_media_type);
 
     if is_document_mime(mime) {
         ensure_reader_document_fits(&target_name, size_bytes)?;
@@ -467,6 +457,84 @@ fn open_resource_blocking(
             streams,
         }),
     })
+}
+
+const OPAQUE_MEDIA_TYPE: &str = "application/octet-stream";
+
+const SERVED_MEDIA_TYPES: [(&str, &str); 31] = [
+    ("application/xhtml+xml", "application/xhtml+xml; charset=utf-8"),
+    ("text/html", "text/html; charset=utf-8"),
+    ("text/css", "text/css; charset=utf-8"),
+    ("image/jpeg", "image/jpeg"),
+    ("image/jpg", "image/jpeg"),
+    ("image/png", "image/png"),
+    ("image/gif", "image/gif"),
+    ("image/webp", "image/webp"),
+    ("image/svg+xml", "image/svg+xml"),
+    ("font/woff", "font/woff"),
+    ("font/woff2", "font/woff2"),
+    ("font/ttf", "font/ttf"),
+    ("font/otf", "font/otf"),
+    ("application/font-woff", "font/woff"),
+    ("application/font-woff2", "font/woff2"),
+    ("application/x-font-ttf", "font/ttf"),
+    ("application/x-font-truetype", "font/ttf"),
+    ("application/vnd.ms-opentype", "font/otf"),
+    ("application/x-font-opentype", "font/otf"),
+    ("audio/mpeg", "audio/mpeg"),
+    ("audio/mp4", "audio/mp4"),
+    ("audio/aac", "audio/aac"),
+    ("audio/ogg", "audio/ogg"),
+    ("audio/opus", "audio/opus"),
+    ("audio/webm", "audio/webm"),
+    ("audio/wav", "audio/wav"),
+    ("audio/flac", "audio/flac"),
+    ("video/mp4", "video/mp4"),
+    ("video/webm", "video/webm"),
+    ("video/ogg", "video/ogg"),
+    ("video/quicktime", "video/quicktime"),
+];
+
+fn served_media_type(declared: &str) -> &'static str {
+    let essence = declared.split_once(';').map_or(declared, |(essence, _)| essence).trim();
+    SERVED_MEDIA_TYPES
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(essence))
+        .map_or(OPAQUE_MEDIA_TYPE, |(_, served)| served)
+}
+
+fn extension_media_type(entry_name: &str) -> &'static str {
+    let extension = Path::new(entry_name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    let essence = match extension.as_str() {
+        "html" | "xhtml" | "htm" => "application/xhtml+xml",
+        "css" => "text/css",
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "svg" => "image/svg+xml",
+        "woff" => "font/woff",
+        "woff2" => "font/woff2",
+        "ttf" => "font/ttf",
+        "otf" => "font/otf",
+        "mp3" => "audio/mpeg",
+        "m4a" => "audio/mp4",
+        "aac" => "audio/aac",
+        "ogg" | "oga" => "audio/ogg",
+        "opus" => "audio/opus",
+        "wav" => "audio/wav",
+        "flac" => "audio/flac",
+        "mp4" | "m4v" => "video/mp4",
+        "webm" => "video/webm",
+        "ogv" => "video/ogg",
+        "mov" => "video/quicktime",
+        _ => OPAQUE_MEDIA_TYPE,
+    };
+    served_media_type(essence)
 }
 
 fn is_document_mime(mime: &str) -> bool {

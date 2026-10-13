@@ -87,6 +87,13 @@ impl EpubPackage {
         self.manifest.get(idref).map(|item| item.path.as_str())
     }
 
+    pub fn media_type_of(&self, entry_name: &str) -> Option<&str> {
+        self.manifest
+            .values()
+            .find(|item| item.path == entry_name)
+            .map(|item| item.media_type.as_str())
+    }
+
     pub fn document_paths(&self) -> BTreeSet<String> {
         let manifest_documents = self
             .manifest
@@ -106,7 +113,7 @@ pub fn open_epub_package(path: &Path) -> Result<(ZipArchive<File>, EpubPackage),
     Ok((archive, package))
 }
 
-fn read_package<R: Read + Seek>(archive: &mut ZipArchive<R>) -> Result<EpubPackage, DomainError> {
+pub(crate) fn read_package<R: Read + Seek>(archive: &mut ZipArchive<R>) -> Result<EpubPackage, DomainError> {
     let declared_root_file = read_package_document(archive, CONTAINER_PATH, root_file_path)??;
     let ArchiveHref::Entry(root_file) = resolve_archive_href("", &declared_root_file, CONTAINER_PATH)? else {
         return Err(DomainError::ExtractionError(format!(
