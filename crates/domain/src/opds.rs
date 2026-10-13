@@ -19,6 +19,13 @@ pub struct OpdsEntry {
     pub links: Vec<OpdsLink>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpdsPaging {
+    pub total_results: u64,
+    pub items_per_page: u32,
+    pub start_index: u64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpdsFeed {
     pub id: String,
@@ -26,6 +33,7 @@ pub struct OpdsFeed {
     pub updated: DateTime<Utc>,
     pub links: Vec<OpdsLink>,
     pub entries: Vec<OpdsEntry>,
+    pub paging: Option<OpdsPaging>,
 }
 
 fn is_xml_char(c: char) -> bool {
@@ -58,16 +66,27 @@ impl OpdsFeed {
             updated: Utc::now(),
             links: Vec::new(),
             entries: Vec::new(),
+            paging: None,
         }
     }
 
     pub fn to_xml(&self) -> String {
         let mut xml = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
-        xml.push_str("<feed xmlns=\"http://www.w3.org/2005/Atom\" xmlns:opds=\"http://opds-spec.org/2010/catalog\">\n");
+        xml.push_str("<feed xmlns=\"http://www.w3.org/2005/Atom\" xmlns:opds=\"http://opds-spec.org/2010/catalog\"");
+        if self.paging.is_some() {
+            xml.push_str(" xmlns:opensearch=\"http://a9.com/-/spec/opensearch/1.1/\"");
+        }
+        xml.push_str(">\n");
         xml.push_str(&format!("  <id>{}</id>\n", escape_xml(&self.id)));
         xml.push_str(&format!("  <title>{}</title>\n", escape_xml(&self.title)));
         xml.push_str(&format!("  <updated>{}</updated>\n", self.updated.to_rfc3339()));
         xml.push_str("  <author><name>Foxing</name></author>\n");
+        if let Some(paging) = &self.paging {
+            xml.push_str(&format!(
+                "  <opensearch:totalResults>{}</opensearch:totalResults>\n  <opensearch:itemsPerPage>{}</opensearch:itemsPerPage>\n  <opensearch:startIndex>{}</opensearch:startIndex>\n",
+                paging.total_results, paging.items_per_page, paging.start_index
+            ));
+        }
 
         for link in &self.links {
             let title_attr = match &link.title {

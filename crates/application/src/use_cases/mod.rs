@@ -33,7 +33,7 @@ pub use upload_book::UploadBookUseCase;
 pub use read_book_chapter::{LocatedChapter, ReadBookChapterUseCase};
 pub use compress_book::CompressBookUseCase;
 pub use update_book_metadata::UpdateBookMetadataUseCase;
-pub use generate_opds_feed::{GenerateOpdsFeedUseCase, OpdsFeedLabels, OpdsFeedType};
+pub use generate_opds_feed::{GenerateOpdsFeedUseCase, OpdsFeedLabels, OpdsFeedType, OPDS_PAGE_SIZE};
 pub use authenticate_user::AuthenticateUserUseCase;
 pub use login_attempts::{LoginAttemptLimiter, LoginAttemptPolicy};
 pub use create_user::CreateUserUseCase;

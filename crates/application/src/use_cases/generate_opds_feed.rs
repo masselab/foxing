@@ -1,5 +1,6 @@
 use domain::{
-    BookFormat, BookRepository, BookSortOrder, DomainError, OpdsEntry, OpdsFeed, OpdsLink,
+    BookFormat, BookPage, BookRepository, BookSortOrder, DomainError, OpdsEntry, OpdsFeed,
+    OpdsLink, OpdsPaging, PageRequest,
 };
 use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use std::sync::Arc;
@@ -10,11 +11,23 @@ const QUERY_VALUE: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'_')
     .remove(b'~');
 
+pub const OPDS_PAGE_SIZE: u32 = 50;
+
+const ACQUISITION_FEED_TYPE: &str = "application/atom+xml;profile=opds-catalog;kind=acquisition";
+
 pub enum OpdsFeedType {
     Root,
-    AllBooks,
-    Recent,
-    Search(String),
+    AllBooks(PageRequest),
+    Recent(PageRequest),
+    Search(String, PageRequest),
+}
+
+fn page_href(base_href: &str, page: u32) -> String {
+    match (page, base_href.contains('?')) {
+        (1, _) => base_href.to_string(),
+        (_, true) => format!("{base_href}&page={page}"),
+        (_, false) => format!("{base_href}?page={page}"),
+    }
 }
 
 pub struct OpdsFeedLabels {
@@ -44,10 +57,10 @@ impl GenerateOpdsFeedUseCase {
     ) -> Result<String, DomainError> {
         let feed = match feed_type {
             OpdsFeedType::Root => self.build_root_feed(labels),
-            OpdsFeedType::AllBooks => {
+            OpdsFeedType::AllBooks(page) => {
                 let books = self
                     .book_repo
-                    .search_with_filter(None, None, BookSortOrder::TitleAsc)
+                    .search_page(None, None, BookSortOrder::TitleAsc, page)
                     .await?;
                 self.build_acquisition_feed(
                     "urn:foxing:catalog:all",
@@ -55,12 +68,12 @@ impl GenerateOpdsFeedUseCase {
                     "/opds/books",
                     books,
                     labels,
-                )
+                )?
             }
-            OpdsFeedType::Recent => {
+            OpdsFeedType::Recent(page) => {
                 let books = self
                     .book_repo
-                    .search_with_filter(None, None, BookSortOrder::Recent)
+                    .search_page(None, None, BookSortOrder::Recent, page)
                     .await?;
                 self.build_acquisition_feed(
                     "urn:foxing:catalog:recent",
@@ -68,12 +81,12 @@ impl GenerateOpdsFeedUseCase {
                     "/opds/recent",
                     books,
                     labels,
-                )
+                )?
             }
-            OpdsFeedType::Search(query) => {
+            OpdsFeedType::Search(query, page) => {
                 let books = self
                     .book_repo
-                    .search_with_filter(Some(&query), None, BookSortOrder::TitleAsc)
+                    .search_page(Some(&query), None, BookSortOrder::TitleAsc, page)
                     .await?;
                 let encoded_query = utf8_percent_encode(&query, QUERY_VALUE).to_string();
                 self.build_acquisition_feed(
@@ -82,7 +95,7 @@ impl GenerateOpdsFeedUseCase {
                     &format!("/opds/search?q={encoded_query}"),
                     books,
                     labels,
-                )
+                )?
             }
         };
 
@@ -146,26 +159,47 @@ impl GenerateOpdsFeedUseCase {
         &self,
         id: &str,
         title: &str,
-        self_href: &str,
-        books: Vec<domain::BookSummary>,
+        base_href: &str,
+        books: BookPage,
         labels: &OpdsFeedLabels,
-    ) -> OpdsFeed {
+    ) -> Result<OpdsFeed, DomainError> {
+        let page_count = books.page_count();
+        if books.page > page_count {
+            return Err(DomainError::NotFound(format!(
+                "Page {} is past the last page ({page_count})",
+                books.page
+            )));
+        }
         let mut feed = OpdsFeed::new(id, title);
-
-        feed.links.push(OpdsLink {
-            href: self_href.to_string(),
-            rel: "self".to_string(),
-            mime_type: "application/atom+xml;profile=opds-catalog;kind=acquisition".to_string(),
-            title: None,
+        feed.paging = Some(OpdsPaging {
+            total_results: books.total,
+            items_per_page: books.per_page,
+            start_index: u64::from(books.page - 1) * u64::from(books.per_page) + 1,
         });
+
+        let page_link = |rel: &str, page: u32| OpdsLink {
+            href: page_href(base_href, page),
+            rel: rel.to_string(),
+            mime_type: ACQUISITION_FEED_TYPE.to_string(),
+            title: None,
+        };
+        feed.links.push(page_link("self", books.page));
         feed.links.push(OpdsLink {
             href: "/opds".to_string(),
             rel: "start".to_string(),
             mime_type: "application/atom+xml;profile=opds-catalog;kind=navigation".to_string(),
             title: Some(labels.home.to_string()),
         });
+        feed.links.push(page_link("first", 1));
+        if books.page > 1 {
+            feed.links.push(page_link("previous", books.page - 1));
+        }
+        if books.page < page_count {
+            feed.links.push(page_link("next", books.page + 1));
+        }
+        feed.links.push(page_link("last", page_count));
 
-        for book in books {
+        for book in books.items {
             let mut links = Vec::new();
 
             if book.cover_path.is_some() {
@@ -207,6 +241,6 @@ impl GenerateOpdsFeedUseCase {
             });
         }
 
-        feed
+        Ok(feed)
     }
 }
