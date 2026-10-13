@@ -203,3 +203,120 @@ async fn a_manifest_href_that_climbs_out_of_the_archive_is_refused() {
         assert!(message.contains("outside the archive"), "{href}: {message}");
     }
 }
+
+fn media_bytes(seed: u32, length: usize) -> Vec<u8> {
+    (0..length as u32).map(|i| (i.wrapping_mul(2_654_435_761) ^ seed) as u8).collect()
+}
+
+fn media_book(entries: &[(&str, &[u8])], manifest: &str) -> Vec<u8> {
+    let mut all = vec![("OEBPS/ch1.xhtml", SMALL_CHAPTER.as_bytes())];
+    all.extend_from_slice(entries);
+    book_with(
+        &format!(r#"<item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>{manifest}"#),
+        r#"<itemref idref="ch1"/>"#,
+        &all,
+    )
+}
+
+const BROWSER_MEDIA_ACCEPT: &str = "*/*";
+
+async fn get_range(app: &TestApp, uri: &str, range: &str) -> Response {
+    app.router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(uri)
+                .header(ACCEPT, BROWSER_MEDIA_ACCEPT)
+                .header("Range", range)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn embedded_audio_and_video_are_served_with_their_manifest_media_type() {
+    let app = TestApp::builder().file_database().build().await;
+    let track = media_bytes(1, 300 * 1024);
+    let clip = media_bytes(2, 200 * 1024);
+    let narration = media_bytes(3, 64 * 1024);
+    let file_id = upload_epub(
+        &app,
+        media_book(
+            &[
+                ("OEBPS/media/track 1.mp3", &track),
+                ("OEBPS/media/clip.mp4", &clip),
+                ("OEBPS/media/narration.bin", &narration),
+            ],
+            r#"<item id="track" href="media/track%201.mp3" media-type="audio/mpeg"/><item id="clip" href="./media/clip.mp4" media-type="video/mp4"/><item id="narration" href="media/narration.bin" media-type="Audio/MP4; codecs=mp4a.40.2"/>"#,
+        ),
+    )
+    .await;
+    let granted = support::reader_fixtures::granted_prefix(&app, file_id).await;
+    let authenticated = format!("/api/books/{file_id}/content/OEBPS/");
+
+    for prefix in [granted.as_str(), authenticated.as_str()] {
+        for (name, mime, bytes) in [
+            ("media/track%201.mp3", "audio/mpeg", &track),
+            ("media/clip.mp4", "video/mp4", &clip),
+            ("media/narration.bin", "audio/mp4", &narration),
+        ] {
+            let uri = format!("{prefix}{name}");
+            let whole = get(&app, &uri, BROWSER_MEDIA_ACCEPT).await;
+            assert_eq!(whole.status(), StatusCode::OK, "{uri}");
+            assert_eq!(content_type(&whole), mime, "{uri}");
+            assert_eq!(whole.headers()["x-content-type-options"], "nosniff", "{uri}");
+            assert_eq!(&body_of(whole).await, bytes, "{uri}");
+
+            let ranged = get_range(&app, &uri, "bytes=1000-").await;
+            assert_eq!(ranged.status(), StatusCode::PARTIAL_CONTENT, "{uri}");
+            assert_eq!(content_type(&ranged), mime, "{uri}");
+            assert_eq!(body_of(ranged).await, bytes[1000..], "{uri}");
+        }
+    }
+}
+
+const SCRIPT_DOCUMENT: &[u8] =
+    br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><script>parent.stolen = 1;</script><p onclick="steal()">declared html</p></body></html>"#;
+
+#[tokio::test]
+async fn a_manifest_type_never_lifts_the_sandbox_from_a_script() {
+    let app = TestApp::builder().file_database().build().await;
+    let file_id = upload_epub(
+        &app,
+        media_book(
+            &[
+                ("OEBPS/js/evil.js", SCRIPT_DOCUMENT),
+                ("OEBPS/js/run.js", b"parent.stolen = 1;"),
+                ("OEBPS/js/plain.js", b"parent.stolen = 1;"),
+            ],
+            r#"<item id="evil" href="js/evil.js" media-type="text/html"/><item id="run" href="js/run.js" media-type="application/javascript"/><item id="plain" href="js/plain.js" media-type="text/plain"/>"#,
+        ),
+    )
+    .await;
+    let granted = support::reader_fixtures::granted_prefix(&app, file_id).await;
+    let authenticated = format!("/api/books/{file_id}/content/OEBPS/");
+
+    for prefix in [granted.as_str(), authenticated.as_str()] {
+        for (name, mime) in [
+            ("js/evil.js", "text/html; charset=utf-8"),
+            ("js/run.js", "application/octet-stream"),
+            ("js/plain.js", "application/octet-stream"),
+        ] {
+            let uri = format!("{prefix}{name}");
+            let response = get(&app, &uri, BROWSER_DOCUMENT_ACCEPT).await;
+            assert_eq!(response.status(), StatusCode::OK, "{uri}");
+            assert_eq!(content_type(&response), mime, "{uri}");
+            let policy = response.headers()["content-security-policy"].to_str().unwrap().to_string();
+            assert!(policy.starts_with("sandbox;") && policy.contains("default-src 'none'"), "{uri}: {policy}");
+            assert!(!policy.contains("allow-scripts") && !policy.contains("script-src"), "{uri}: {policy}");
+            assert_eq!(response.headers()["x-content-type-options"], "nosniff", "{uri}");
+            let body = String::from_utf8(body_of(response).await).unwrap();
+            if mime.starts_with("text/html") {
+                assert!(body.contains("declared html"), "{uri}: {body}");
+                assert!(!body.contains("<script") && !body.contains("onclick"), "{uri}: {body}");
+            }
+        }
+    }
+}
