@@ -1,3 +1,4 @@
+use super::repository_error;
 use async_trait::async_trait;
 use chrono::DateTime;
 use domain::{EmailAddress, Device, DeviceKind, DeviceRepository, DomainError};
@@ -97,7 +98,7 @@ impl DeviceRepository for SqliteDeviceRepository {
         .bind(created_at_str)
         .execute(&self.pool)
         .await
-        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        .map_err(repository_error)?;
 
         Ok(())
     }

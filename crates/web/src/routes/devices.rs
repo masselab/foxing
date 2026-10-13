@@ -64,6 +64,10 @@ pub async fn create_device_form(
     };
     match create_device(&state, payload).await {
         Ok(_) => Ok(Redirect::to("/settings/devices").into_response()),
+        Err(DomainError::Conflict(_)) if wants_page => {
+            let message = lang.device_already_registered().to_string();
+            devices_page_with_error(&state, lang, message, draft, StatusCode::CONFLICT).await
+        }
         Err(error) if wants_page => match client_error_status(&error) {
             Some(status) => {
                 let message = form_error_detail(lang, &error);

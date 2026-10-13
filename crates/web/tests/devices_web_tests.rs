@@ -162,3 +162,81 @@ async fn test_devices_api_and_settings_page_lifecycle() {
         "/settings/devices"
     );
 }
+
+const BROWSER_ACCEPT: &str = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+
+async fn registered_device_count(app: &TestApp) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM devices")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap()
+}
+
+async fn post_device_json(app: &TestApp, email: &str) -> StatusCode {
+    let payload = serde_json::json!({ "name": "Reader", "email": email, "kind": "kindle" });
+    app.router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/devices")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(payload.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+        .status()
+}
+
+async fn post_device_form(app: &TestApp, body: &str, language: &str) -> (StatusCode, String) {
+    let response = app
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/devices/form")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(header::ACCEPT, BROWSER_ACCEPT)
+                .header(header::COOKIE, format!("foxing_lang={language}"))
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    (status, body)
+}
+
+#[tokio::test]
+async fn registering_the_same_address_twice_is_refused_with_conflict() {
+    let app = TestApp::builder().file_database().build().await;
+
+    assert_eq!(post_device_json(&app, "reader@kindle.com").await, StatusCode::CREATED);
+    assert_eq!(post_device_json(&app, "Reader@Kindle.com").await, StatusCode::CONFLICT);
+    assert_eq!(post_device_json(&app, " reader@kindle.com ").await, StatusCode::CONFLICT);
+
+    assert_eq!(registered_device_count(&app).await, 1);
+}
+
+#[tokio::test]
+async fn duplicate_address_form_shows_a_translated_alert_and_keeps_the_input() {
+    let app = TestApp::builder().file_database().build().await;
+    let body = "name=Second+Reader&email=READER%40kobo.com&kind=kobo";
+    assert_eq!(post_device_json(&app, "reader@kobo.com").await, StatusCode::CREATED);
+
+    let (status, english) = post_device_form(&app, body, "en").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(english.contains("role=\"alert\""), "{english}");
+    assert!(english.contains("This e-reader address is already registered"), "{english}");
+    assert!(english.contains("value=\"Second Reader\""), "{english}");
+    assert!(english.contains("<option value=\"kobo\" selected"), "{english}");
+
+    let (status, french) = post_device_form(&app, body, "fr").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(french.contains("Cette adresse de liseuse est déjà enregistrée"), "{french}");
+
+    assert_eq!(registered_device_count(&app).await, 1);
+}
