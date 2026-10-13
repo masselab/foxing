@@ -4,7 +4,8 @@ use super::{
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use domain::{
-    Book, BookFormat, BookPage, BookRepository, BookSortOrder, BookSummary, DomainError, PageRequest,
+    Book, BookFormat, BookPage, BookRepository, BookSortOrder, BookSummary, DomainError, PageAnchor,
+    PageRequest,
 };
 use sqlx::{Row, SqlitePool};
 use uuid::Uuid;
@@ -92,7 +93,12 @@ impl BookRepository for SqliteBookRepository {
         sort: BookSortOrder,
     ) -> Result<Vec<BookSummary>, DomainError> {
         let filter = CatalogFilter::new(query, format);
-        let sql = format!("{SUMMARY_SELECT} {} GROUP BY b.id ORDER BY {}", filter.where_sql(), order_sql(sort));
+        let sql = format!(
+            "{} {} GROUP BY b.id ORDER BY {}",
+            summary_select(),
+            filter.where_sql(),
+            CatalogSortKey::of(sort).order_sql(ScanDirection::Forward)
+        );
         let rows = filter
             .bind_all(sqlx::query(&sql))
             .fetch_all(&self.pool)
@@ -117,28 +123,19 @@ impl BookRepository for SqliteBookRepository {
             .bind_all(sqlx::query(&count_sql))
             .fetch_one(&self.pool)
             .await
-            .map_err(|e| DomainError::RepositoryError(e.to_string()))?
+            .map_err(repository_error)?
             .get("total");
+        let total = u64::try_from(total)
+            .map_err(|_| DomainError::RepositoryError("Negative book count".to_string()))?;
 
-        let page_sql = format!(
-            "{SUMMARY_SELECT} {} GROUP BY b.id ORDER BY {}, b.id LIMIT ? OFFSET ?",
-            filter.where_sql(),
-            order_sql(sort)
-        );
-        let offset = i64::try_from(page.offset())
-            .map_err(|_| DomainError::ValidationError("Page offset is too large".to_string()))?;
-        let rows = filter
-            .bind_all(sqlx::query(&page_sql))
-            .bind(i64::from(page.per_page()))
-            .bind(offset)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        let items = match page.anchor() {
+            None => self.positional_page(&filter, sort, page, total).await?,
+            Some(anchor) => self.anchored_page(&filter, sort, page, anchor, total).await?,
+        };
 
         Ok(BookPage {
-            items: map_summary_rows(rows)?,
-            total: u64::try_from(total)
-                .map_err(|_| DomainError::RepositoryError("Negative book count".to_string()))?,
+            items,
+            total,
             page: page.page(),
             per_page: page.per_page(),
         })
@@ -146,7 +143,8 @@ impl BookRepository for SqliteBookRepository {
 
     async fn find_summary_by_file_id(&self, file_id: Uuid) -> Result<Option<BookSummary>, DomainError> {
         let sql = format!(
-            "{SUMMARY_SELECT} WHERE b.id = (SELECT book_id FROM book_files WHERE id = ?) GROUP BY b.id"
+            "{} WHERE b.id = (SELECT book_id FROM book_files WHERE id = ?) GROUP BY b.id",
+            summary_select()
         );
         let rows = sqlx::query(&sql)
             .bind(file_id.to_string())
@@ -240,7 +238,202 @@ impl BookRepository for SqliteBookRepository {
     }
 }
 
-const SUMMARY_SELECT: &str = "SELECT \
+impl SqliteBookRepository {
+    async fn positional_page(
+        &self,
+        filter: &CatalogFilter,
+        sort: BookSortOrder,
+        page: PageRequest,
+        total: u64,
+    ) -> Result<Vec<BookSummary>, DomainError> {
+        let start = page.offset();
+        if start >= total {
+            return Ok(Vec::new());
+        }
+        let end = total.min(start + u64::from(page.per_page()));
+        let (direction, skipped) = if total - end < start {
+            (ScanDirection::Backward, total - end)
+        } else {
+            (ScanDirection::Forward, start)
+        };
+        let sql = catalog_page_sql(sort, filter, PageWindow::Offset(direction));
+        let rows = filter
+            .bind_all(sqlx::query(&sql))
+            .bind(sql_count(end - start)?)
+            .bind(sql_count(skipped)?)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(repository_error)?;
+        map_summary_rows(rows)
+    }
+
+    async fn anchored_page(
+        &self,
+        filter: &CatalogFilter,
+        sort: BookSortOrder,
+        page: PageRequest,
+        anchor: PageAnchor,
+        total: u64,
+    ) -> Result<Vec<BookSummary>, DomainError> {
+        let (anchor_id, direction) = match anchor {
+            PageAnchor::After(id) => (id, ScanDirection::Forward),
+            PageAnchor::Before(id) => (id, ScanDirection::Backward),
+        };
+        let key = CatalogSortKey::of(sort);
+        let anchor_key = self.anchor_key(&key, anchor_id).await?;
+        let sql = catalog_page_sql(sort, filter, PageWindow::Seek(direction));
+        let mut statement = filter.bind_all(sqlx::query(&sql)).bind(&anchor_key[0]);
+        for value in &anchor_key {
+            statement = statement.bind(value);
+        }
+        let rows = statement
+            .bind(i64::from(page.per_page()))
+            .bind(0_i64)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(repository_error)?;
+        if rows.is_empty() && total > 0 {
+            return Err(DomainError::NotFound(format!(
+                "No books lie past the page anchor '{anchor_id}'"
+            )));
+        }
+        map_summary_rows(rows)
+    }
+
+    async fn anchor_key(&self, key: &CatalogSortKey, anchor_id: Uuid) -> Result<Vec<String>, DomainError> {
+        let sql = format!(
+            "SELECT {} FROM books b JOIN authors a ON b.author_id = a.id WHERE b.id = ?",
+            key.stored_columns.join(", ")
+        );
+        let row = sqlx::query(&sql)
+            .bind(anchor_id.to_string())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(repository_error)?
+            .ok_or_else(|| {
+                DomainError::NotFound(format!("The page anchor book '{anchor_id}' no longer exists"))
+            })?;
+        Ok((0..key.stored_columns.len()).map(|index| row.get(index)).collect())
+    }
+}
+
+fn sql_count(count: u64) -> Result<i64, DomainError> {
+    i64::try_from(count)
+        .map_err(|_| DomainError::ValidationError("Page offset is too large".to_string()))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScanDirection {
+    Forward,
+    Backward,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageWindow {
+    Offset(ScanDirection),
+    Seek(ScanDirection),
+}
+
+struct CatalogSortKey {
+    walked_tables: &'static str,
+    ordered_columns: &'static [&'static str],
+    stored_columns: &'static [&'static str],
+    descending: bool,
+}
+
+impl CatalogSortKey {
+    fn of(sort: BookSortOrder) -> Self {
+        const TITLE: &[&str] = &["b.title COLLATE NOCASE", "b.id"];
+        const TITLE_STORED: &[&str] = &["b.title", "b.id"];
+        const BOOKS_FIRST: &str = "books b CROSS JOIN authors a ON b.author_id = a.id";
+        match sort {
+            BookSortOrder::Recent => Self {
+                walked_tables: BOOKS_FIRST,
+                ordered_columns: &["b.created_at", "b.id"],
+                stored_columns: &["b.created_at", "b.id"],
+                descending: true,
+            },
+            BookSortOrder::TitleAsc => Self {
+                walked_tables: BOOKS_FIRST,
+                ordered_columns: TITLE,
+                stored_columns: TITLE_STORED,
+                descending: false,
+            },
+            BookSortOrder::TitleDesc => Self {
+                walked_tables: BOOKS_FIRST,
+                ordered_columns: TITLE,
+                stored_columns: TITLE_STORED,
+                descending: true,
+            },
+            BookSortOrder::AuthorAsc => Self {
+                walked_tables: "authors a CROSS JOIN books b ON b.author_id = a.id",
+                ordered_columns: &["a.name COLLATE NOCASE", "a.id", "b.id"],
+                stored_columns: &["a.name", "a.id", "b.id"],
+                descending: false,
+            },
+        }
+    }
+
+    fn scans_descending(&self, direction: ScanDirection) -> bool {
+        self.descending == (direction == ScanDirection::Forward)
+    }
+
+    fn order_sql(&self, direction: ScanDirection) -> String {
+        let keyword = if self.scans_descending(direction) { "DESC" } else { "ASC" };
+        self.ordered_columns
+            .iter()
+            .map(|column| format!("{column} {keyword}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    fn seek_sql(&self, direction: ScanDirection) -> String {
+        let (bound, strict) = if self.scans_descending(direction) { ("<=", "<") } else { (">=", ">") };
+        let placeholders = vec!["?"; self.ordered_columns.len()].join(", ");
+        format!(
+            "{} {bound} ? AND ({}) {strict} ({placeholders})",
+            self.ordered_columns[0],
+            self.ordered_columns.join(", ")
+        )
+    }
+}
+
+pub fn catalog_page_query(
+    sort: BookSortOrder,
+    query: Option<&str>,
+    format: Option<BookFormat>,
+    window: PageWindow,
+) -> String {
+    catalog_page_sql(sort, &CatalogFilter::new(query, format), window)
+}
+
+fn catalog_page_sql(sort: BookSortOrder, filter: &CatalogFilter, window: PageWindow) -> String {
+    let key = CatalogSortKey::of(sort);
+    let (direction, seek) = match window {
+        PageWindow::Offset(direction) => (direction, None),
+        PageWindow::Seek(direction) => (direction, Some(key.seek_sql(direction))),
+    };
+    let conditions: Vec<String> = filter
+        .clauses
+        .iter()
+        .map(|clause| clause.to_string())
+        .chain(seek)
+        .collect();
+    let where_sql = if conditions.is_empty() {
+        String::new()
+    } else {
+        format!("WHERE {}", conditions.join(" AND "))
+    };
+    format!(
+        "WITH page AS MATERIALIZED (SELECT b.id AS id FROM {} {where_sql} ORDER BY {} LIMIT ? OFFSET ?) \
+         {SUMMARY_COLUMNS} FROM page p JOIN books b ON b.id = p.id {SUMMARY_JOINS} GROUP BY b.id ORDER BY {}",
+        key.walked_tables,
+        key.order_sql(direction),
+        key.order_sql(ScanDirection::Forward)
+    )
+}
+
+const SUMMARY_COLUMNS: &str = "SELECT \
         b.id AS book_id, \
         b.title AS book_title, \
         b.description AS book_description, \
@@ -248,10 +441,14 @@ const SUMMARY_SELECT: &str = "SELECT \
         b.created_at AS book_created_at, \
         a.name AS author_name, \
         COALESCE(GROUP_CONCAT(f.format, ','), '') AS formats_concat, \
-        COALESCE(GROUP_CONCAT(f.id, ','), '') AS file_ids_concat \
-    FROM books b \
-    JOIN authors a ON b.author_id = a.id \
-    LEFT JOIN book_files f ON b.id = f.book_id";
+        COALESCE(GROUP_CONCAT(f.id, ','), '') AS file_ids_concat";
+
+const SUMMARY_JOINS: &str =
+    "JOIN authors a ON b.author_id = a.id LEFT JOIN book_files f ON b.id = f.book_id";
+
+fn summary_select() -> String {
+    format!("{SUMMARY_COLUMNS} FROM books b {SUMMARY_JOINS}")
+}
 
 pub const FORMAT_FILTER_CLAUSE: &str =
     "EXISTS (SELECT 1 FROM book_files bf WHERE bf.book_id = b.id AND bf.format = ?)";
@@ -294,15 +491,6 @@ impl CatalogFilter {
             query = query.bind(binding);
         }
         query
-    }
-}
-
-fn order_sql(sort: BookSortOrder) -> &'static str {
-    match sort {
-        BookSortOrder::Recent => "b.created_at DESC",
-        BookSortOrder::TitleAsc => "b.title COLLATE NOCASE ASC",
-        BookSortOrder::TitleDesc => "b.title COLLATE NOCASE DESC",
-        BookSortOrder::AuthorAsc => "a.name COLLATE NOCASE ASC",
     }
 }
 

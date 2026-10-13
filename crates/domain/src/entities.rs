@@ -211,9 +211,16 @@ pub struct BookSummary {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageAnchor {
+    After(Uuid),
+    Before(Uuid),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PageRequest {
     page: u32,
     per_page: u32,
+    anchor: Option<PageAnchor>,
 }
 
 impl PageRequest {
@@ -231,7 +238,20 @@ impl PageRequest {
                 Self::MAX_PER_PAGE
             )));
         }
-        Ok(Self { page, per_page })
+        Ok(Self { page, per_page, anchor: None })
+    }
+
+    pub fn anchored(page: u32, per_page: u32, anchor: PageAnchor) -> Result<Self, DomainError> {
+        if page == 1 {
+            return Err(DomainError::ValidationError(
+                "The first page starts at the beginning of the list".to_string(),
+            ));
+        }
+        Ok(Self { anchor: Some(anchor), ..Self::new(page, per_page)? })
+    }
+
+    pub fn anchor(&self) -> Option<PageAnchor> {
+        self.anchor
     }
 
     pub fn page(&self) -> u32 {
