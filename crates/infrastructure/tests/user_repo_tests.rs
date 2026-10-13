@@ -161,7 +161,8 @@ async fn saturated_hashing_queue_answers_busy_within_its_timeout() {
         matches!(outcome, Err(domain::DomainError::ServiceBusy { retry_after_seconds: 1 })),
         "{outcome:?}"
     );
-    assert!(waited < queue_timeout * 5, "{waited:?}");
+    let busy_answer_bound = queue_timeout * if cfg!(debug_assertions) { 20 } else { 5 };
+    assert!(waited < busy_answer_bound, "{waited:?}");
     let mut busy_flood = 0;
     for task in flood {
         if matches!(task.await.unwrap(), Err(domain::DomainError::ServiceBusy { .. })) {

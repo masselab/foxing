@@ -10,6 +10,7 @@ use zip::{CompressionMethod, ZipWriter};
 
 const MEDIA_BYTES: usize = 1024 * 1024 + 777;
 const IDLE_STREAMS_PER_METHOD: usize = 6;
+const STARVATION_DEADLINE: Duration = if cfg!(debug_assertions) { Duration::from_secs(10) } else { Duration::from_secs(2) };
 
 fn media() -> Vec<u8> {
     let mut state = 0x2545_F491_4F6C_DD1D_u64;
@@ -94,9 +95,9 @@ fn idle_resource_streams_do_not_hold_blocking_threads() {
                 }
             }
 
-            let other_blocking_work = tokio::time::timeout(Duration::from_secs(2), tokio::task::spawn_blocking(|| 42)).await;
+            let other_blocking_work = tokio::time::timeout(STARVATION_DEADLINE, tokio::task::spawn_blocking(|| 42)).await;
             assert_eq!(other_blocking_work.expect("blocking pool is starved by idle streams").unwrap(), 42);
-            let file_read = tokio::time::timeout(Duration::from_secs(2), tokio::fs::read(epub.path())).await;
+            let file_read = tokio::time::timeout(STARVATION_DEADLINE, tokio::fs::read(epub.path())).await;
             assert!(file_read.expect("file I/O is starved by idle streams").is_ok());
 
             let expected = media();

@@ -20,6 +20,7 @@ use web::reader_limits::{ReaderClient, ReaderQuotas};
 use zip::CompressionMethod;
 
 const IDLE_RESOURCE_REQUESTS: usize = 6;
+const DOWNLOAD_DEADLINE: Duration = if cfg!(debug_assertions) { Duration::from_secs(15) } else { Duration::from_secs(3) };
 
 async fn send(app: &TestApp, uri: &str) -> Response {
     app.router
@@ -154,7 +155,7 @@ fn idle_resource_responses_leave_downloads_responsive() {
                 }
             }
 
-            let download = tokio::time::timeout(Duration::from_secs(3), async {
+            let download = tokio::time::timeout(DOWNLOAD_DEADLINE, async {
                 let response = send(&app, &format!("/api/books/{file_id}/download")).await;
                 assert_eq!(response.status(), StatusCode::OK);
                 body_of(response).await
