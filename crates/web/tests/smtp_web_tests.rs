@@ -116,3 +116,33 @@ async fn test_smtp_settings_page_and_api_lifecycle() {
     let test_json: Value = serde_json::from_slice(&test_res.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(test_json["success"], true);
 }
+
+#[tokio::test]
+async fn a_failed_smtp_save_keeps_the_submitted_values_except_the_password() {
+    let test_app = TestApp::new().await;
+    let form = "host=mail.example.org&port=2525&username=keeper&password=hunter2-secret&encryption=Tls&sender_email=not-an-address&sender_name=Desk+Library";
+    let request = Request::builder()
+        .method("POST")
+        .uri("/settings/smtp")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header(header::ACCEPT, "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+        .header(header::COOKIE, "foxing_lang=en")
+        .body(Body::from(form))
+        .unwrap();
+    let response = test_app.router.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let page = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+
+    for kept in [
+        "value=\"mail.example.org\"",
+        "value=\"2525\"",
+        "value=\"keeper\"",
+        "value=\"not-an-address\"",
+        "value=\"Desk Library\"",
+        "<option value=\"Tls\" selected",
+    ] {
+        assert!(page.contains(kept), "missing {kept}: {page:.6000}");
+    }
+    assert!(!page.contains("hunter2-secret"), "the password was echoed back");
+    assert!(page.contains("Could not save: the sender email address is not valid."), "{page:.6000}");
+}

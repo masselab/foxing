@@ -5,6 +5,50 @@ use domain::{SmtpConfig, SmtpEncryption};
 use islands::SmtpTestPanel;
 use crate::components::form_notice::ErrorNotice;
 use leptos::prelude::*;
+use std::str::FromStr;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SmtpDraft {
+    pub host: String,
+    pub port: String,
+    pub username: String,
+    pub encryption: String,
+    pub sender_email: String,
+    pub sender_name: Option<String>,
+}
+
+struct SmtpFormValues {
+    host: String,
+    port: String,
+    username: String,
+    encryption: SmtpEncryption,
+    sender_email: String,
+    sender_name: String,
+}
+
+impl SmtpFormValues {
+    fn from_config(config: Option<&SmtpConfig>) -> Self {
+        Self {
+            host: config.map(|c| c.host.clone()).unwrap_or_else(|| "smtp.gmail.com".to_string()),
+            port: config.map(|c| c.port.to_string()).unwrap_or_else(|| "587".to_string()),
+            username: config.map(|c| c.username.clone()).unwrap_or_default(),
+            encryption: config.map(|c| c.encryption).unwrap_or(SmtpEncryption::StartTls),
+            sender_email: config.map(|c| c.sender_email.to_string()).unwrap_or_default(),
+            sender_name: config.and_then(|c| c.sender_name.clone()).unwrap_or_else(|| "Foxing".to_string()),
+        }
+    }
+
+    fn from_draft(draft: SmtpDraft) -> Self {
+        Self {
+            host: draft.host,
+            port: draft.port,
+            username: draft.username,
+            encryption: SmtpEncryption::from_str(&draft.encryption).unwrap_or(SmtpEncryption::StartTls),
+            sender_email: draft.sender_email,
+            sender_name: draft.sender_name.unwrap_or_default(),
+        }
+    }
+}
 
 #[component]
 pub fn SmtpPage(
@@ -13,14 +57,20 @@ pub fn SmtpPage(
     #[prop(default = Language::Fr)] lang: Language,
     #[prop(default = "/settings/smtp".to_string())] return_to: String,
     #[prop(default = None)] error: Option<String>,
+    #[prop(default = None)] draft: Option<SmtpDraft>,
 ) -> impl IntoView {
-    let host_val = config.as_ref().map(|c| c.host.clone()).unwrap_or_else(|| "smtp.gmail.com".to_string());
-    let port_val = config.as_ref().map(|c| c.port.to_string()).unwrap_or_else(|| "587".to_string());
-    let username_val = config.as_ref().map(|c| c.username.clone()).unwrap_or_default();
     let has_stored_password = config.is_some();
-    let encryption_val = config.as_ref().map(|c| c.encryption).unwrap_or(SmtpEncryption::StartTls);
-    let sender_email_val = config.as_ref().map(|c| c.sender_email.to_string()).unwrap_or_default();
-    let sender_name_val = config.as_ref().and_then(|c| c.sender_name.clone()).unwrap_or_else(|| "Foxing".to_string());
+    let SmtpFormValues {
+        host: host_val,
+        port: port_val,
+        username: username_val,
+        encryption: encryption_val,
+        sender_email: sender_email_val,
+        sender_name: sender_name_val,
+    } = match draft {
+        Some(draft) => SmtpFormValues::from_draft(draft),
+        None => SmtpFormValues::from_config(config.as_ref()),
+    };
 
     let saved_banner = if saved {
         view! {
