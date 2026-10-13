@@ -91,7 +91,12 @@ async fn plan_database() -> (tempfile::TempDir, sqlx::SqlitePool) {
     (dir, pool)
 }
 
-async fn page_selection_plan(pool: &sqlx::SqlitePool, sql: &str) -> Vec<String> {
+struct PagePlan {
+    selection: Vec<String>,
+    summaries: Vec<String>,
+}
+
+async fn page_plan(pool: &sqlx::SqlitePool, sql: &str) -> PagePlan {
     let rows = sqlx::query(&format!("EXPLAIN QUERY PLAN {sql}"))
         .fetch_all(pool)
         .await
@@ -117,7 +122,12 @@ async fn page_selection_plan(pool: &sqlx::SqlitePool, sql: &str) -> Vec<String> 
         }
         cursor += 1;
     }
-    details
+    let summaries = steps
+        .iter()
+        .filter(|(id, _, _)| !selection.contains(id))
+        .map(|(_, _, detail)| detail.clone())
+        .collect();
+    PagePlan { selection: details, summaries }
 }
 
 fn sort_key_index(sort: BookSortOrder) -> &'static str {
@@ -139,7 +149,14 @@ async fn every_catalog_page_walks_its_sort_key_index_without_sorting_the_library
             for direction in directions {
                 for window in [PageWindow::Offset(direction), PageWindow::Seek(direction)] {
                     let sql = catalog_page_query(sort, query, format, window);
-                    let details = page_selection_plan(&pool, &sql).await;
+                    let plan = page_plan(&pool, &sql).await;
+                    assert_eq!(
+                        plan.summaries.iter().filter(|detail| detail.starts_with("SCAN")).collect::<Vec<_>>(),
+                        ["SCAN p"],
+                        "{sort:?} {window:?} must load summaries for the page ids only, plan was {:?}",
+                        plan.summaries
+                    );
+                    let details = plan.selection;
                     let index = sort_key_index(sort);
                     let walk = details
                         .iter()
