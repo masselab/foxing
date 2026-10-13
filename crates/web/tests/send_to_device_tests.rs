@@ -37,7 +37,7 @@ async fn setup_app() -> (TestApp, BookFile) {
         100,
     )
     .unwrap();
-    app.state.file_repo.insert(&book_file).await.unwrap();
+    support::store_book_file(&app, &book_file).await;
 
     (app, book_file)
 }
@@ -157,7 +157,7 @@ async fn send_without_smtp_reports_a_typed_not_configured_error_and_spools_nothi
     std::fs::create_dir_all(disk_path.parent().unwrap()).unwrap();
     create_sample_epub(&disk_path);
     let book_file = BookFile::new(book.id, BookFormat::Epub, "books/miserables.epub".to_string(), 100).unwrap();
-    test_app.state.file_repo.insert(&book_file).await.unwrap();
+    support::store_book_file(&test_app, &book_file).await;
 
     let (status, body) = post_json(
         &test_app,

@@ -17,22 +17,6 @@ impl SqliteBookFileRepository {
 
 #[async_trait]
 impl BookFileRepository for SqliteBookFileRepository {
-    async fn insert(&self, file: &BookFile) -> Result<(), DomainError> {
-        sqlx::query(
-            "INSERT INTO book_files (id, book_id, format, file_path, size_bytes) VALUES (?, ?, ?, ?, ?)"
-        )
-        .bind(file.id.to_string())
-        .bind(file.book_id.to_string())
-        .bind(file.format.extension())
-        .bind(&file.file_path)
-        .bind(file.size_bytes as i64)
-        .execute(&self.pool)
-        .await
-        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
-
-        Ok(())
-    }
-
     async fn get_by_id(&self, id: Uuid) -> Result<Option<BookFile>, DomainError> {
         let row = sqlx::query("SELECT id, book_id, format, file_path, size_bytes FROM book_files WHERE id = ?")
             .bind(id.to_string())

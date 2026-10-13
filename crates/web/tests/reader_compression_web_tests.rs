@@ -78,7 +78,7 @@ async fn setup_app() -> (TestApp, BookFile, uuid::Uuid) {
     let size = std::fs::metadata(&full_path).unwrap().len();
 
     let book_file = BookFile::new(book.id, BookFormat::Epub, storage_rel_path, size).unwrap();
-    app.state.file_repo.insert(&book_file).await.unwrap();
+    support::store_book_file(&app, &book_file).await;
 
     (app, book_file, book.id)
 }

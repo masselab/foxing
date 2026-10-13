@@ -19,7 +19,7 @@ async fn oversized_book_is_refused_before_its_file_is_read() {
         MAX_DEVICE_DELIVERY_BYTES + 1,
     )
     .unwrap();
-    app.state.file_repo.insert(&never_written).await.unwrap();
+    support::store_book_file(&app, &never_written).await;
 
     let response = app
         .router
