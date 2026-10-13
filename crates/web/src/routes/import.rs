@@ -42,7 +42,7 @@ fn render_import_html(
         <ImportPage lang=lang status=status error_msg=error_msg report=report />
     }
     .to_html();
-    Html(format!("<!DOCTYPE html>\n{rendered_html}"))
+    Html(rendered_html)
 }
 
 fn import_error_page(lang: Language, error: DomainError) -> Result<Response, AppError> {

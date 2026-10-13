@@ -1,4 +1,4 @@
-use crate::assets::{APP_CSS_PATH, FAVICON_PATH, ISLANDS_BOOT_PATH};
+use crate::components::page_shell::PageShell;
 use crate::i18n::Language;
 use domain::{BookFile, BookSummary};
 use islands::EpubReader;
@@ -21,16 +21,7 @@ pub fn ReaderPage(
     let download_url = format!("/api/books/{file_id}/download");
 
     view! {
-        <html lang={lang.as_str()}>
-            <head>
-                <meta charset="utf-8" />
-                <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-                <title>{format!("{} • Foxing Reader", title)}</title>
-                <link rel="stylesheet" href=APP_CSS_PATH />
-                <link rel="icon" type="image/svg+xml" href=FAVICON_PATH />
-                <script type="module" src=ISLANDS_BOOT_PATH></script>
-            </head>
-            <body class="reader-page">
+        <PageShell lang=lang title=format!("{} • Foxing Reader", title) body_class="reader-page">
                 {match epub_chapters {
                     None => {
                         view! {
@@ -73,7 +64,6 @@ pub fn ReaderPage(
                         }.into_any()
                     }
                 }}
-            </body>
-        </html>
+        </PageShell>
     }
 }

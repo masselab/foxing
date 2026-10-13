@@ -1,4 +1,5 @@
-use crate::assets::{APP_CSS_PATH, FAVICON_PATH, THEME_INIT_PATH};
+use crate::components::page_shell::PageShell;
+use crate::components::settings_header::{SettingsHeader, SettingsTab};
 use crate::i18n::Language;
 use domain::CalibreImportReport;
 use leptos::prelude::*;
@@ -9,6 +10,7 @@ pub fn ImportPage(
     status: Option<String>,
     error_msg: Option<String>,
     report: Option<CalibreImportReport>,
+    #[prop(default = "/settings/import".to_string())] return_to: String,
 ) -> impl IntoView {
     let brand_title = lang.import_title();
 
@@ -97,49 +99,9 @@ pub fn ImportPage(
     });
 
     view! {
-        <html lang={lang.as_str()}>
-            <head>
-                <meta charset="utf-8" />
-                <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-                <title>{format!("{brand_title} • {}", lang.settings())}</title>
-                <script src=THEME_INIT_PATH></script>
-                <link rel="stylesheet" href=APP_CSS_PATH />
-                <link rel="icon" type="image/svg+xml" href=FAVICON_PATH />
-            </head>
-            <body class="import-page">
+        <PageShell lang=lang title=format!("{brand_title} • {}", lang.settings()) body_class="import-page">
                 <div class="container">
-                    <header class="settings-header">
-                        <h1>{brand_title}</h1>
-                        <div class="header-actions">
-                            <a href={format!("?lang={}", lang.toggle().as_str())} class="btn-lang" aria-label={lang.toggle_label()}>
-                                <span aria-hidden="true">"🌐 "</span>
-                                <span>{lang.toggle_label()}</span>
-                            </a>
-                            <a href="/" class="btn-back">
-                                <span aria-hidden="true">"← "</span>
-                                <span>{lang.reader_back()}</span>
-                            </a>
-                        </div>
-                    </header>
-
-                    <nav class="settings-nav-tabs" aria-label={lang.settings()}>
-                        <a href="/settings/devices" class="tab-item">
-                            <span aria-hidden="true">"📱 "</span>
-                            <span>{lang.tab_devices()}</span>
-                        </a>
-                        <a href="/settings/smtp" class="tab-item">
-                            <span aria-hidden="true">"✉️ "</span>
-                            <span>{lang.tab_smtp()}</span>
-                        </a>
-                        <a href="/settings/plugins" class="tab-item">
-                            <span aria-hidden="true">"🔌 "</span>
-                            <span>{lang.tab_plugins()}</span>
-                        </a>
-                        <a href="/settings/import" class="tab-item active">
-                            <span aria-hidden="true">"📚 "</span>
-                            <span>{lang.tab_import()}</span>
-                        </a>
-                    </nav>
+                    <SettingsHeader lang=lang heading=brand_title.to_string() active=SettingsTab::Import return_to=return_to />
 
                     <main class="page-main">
                         {notification_view}
@@ -204,7 +166,6 @@ pub fn ImportPage(
                         </section>
                     </main>
                 </div>
-            </body>
-        </html>
+        </PageShell>
     }
 }

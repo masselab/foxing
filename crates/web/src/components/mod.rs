@@ -11,6 +11,8 @@ pub mod import_page;
 pub mod login_page;
 pub mod language_switch;
 pub mod form_notice;
+pub mod page_shell;
+pub mod settings_header;
 
 pub use book_card::BookCard;
 pub use book_grid::BookGrid;
@@ -23,5 +25,7 @@ pub use smtp_page::SmtpPage;
 pub use import_page::ImportPage;
 pub use login_page::LoginPage;
 pub use language_switch::LanguageSwitch;
+pub use page_shell::PageShell;
+pub use settings_header::{SettingsHeader, SettingsTab};
 
 

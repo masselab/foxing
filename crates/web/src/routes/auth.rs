@@ -75,7 +75,7 @@ pub async fn login(
 fn render_login(lang: Language, next: &str, error: Option<String>) -> Html<String> {
     let next = next.to_string();
     let rendered = view! { <LoginPage lang=lang next=next error=error /> }.to_html();
-    Html(format!("<!DOCTYPE html>\n{rendered}"))
+    Html(rendered)
 }
 
 pub async fn render_login_page(
