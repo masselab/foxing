@@ -1,4 +1,6 @@
-use super::{begin_write_transaction, repository_error};
+use super::{
+    author_of_book, begin_write_transaction, remove_author_without_books, repository_error,
+};
 use async_trait::async_trait;
 use domain::{
     Author, Book, BookFile, BookRegistration, DomainError, LibraryUnitOfWork, RegisteredBook,
@@ -117,6 +119,9 @@ impl LibraryUnitOfWork for SqliteLibraryUnitOfWork {
         let mut transaction = begin_write_transaction(&self.pool)
             .await
             .map_err(repository_error)?;
+        let previous_author_id = author_of_book(&mut transaction, book.id)
+            .await?
+            .ok_or_else(|| DomainError::NotFound(format!("Book '{}' not found", book.id)))?;
         let author = author_in_transaction(&mut transaction, author_name).await?;
         let mut revised = book;
         let title = revised.title.clone();
@@ -133,6 +138,7 @@ impl LibraryUnitOfWork for SqliteLibraryUnitOfWork {
         if updated.rows_affected() == 0 {
             return Err(DomainError::NotFound(format!("Book '{}' not found", revised.id)));
         }
+        remove_author_without_books(&mut transaction, &previous_author_id).await?;
         transaction.commit().await.map_err(repository_error)?;
         Ok(revised)
     }

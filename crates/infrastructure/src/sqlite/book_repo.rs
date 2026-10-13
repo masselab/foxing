@@ -1,3 +1,6 @@
+use super::{
+    author_of_book, begin_write_transaction, remove_author_without_books, repository_error,
+};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use domain::{
@@ -154,6 +157,10 @@ impl BookRepository for SqliteBookRepository {
     }
 
     async fn update(&self, book: &Book) -> Result<(), DomainError> {
+        let mut transaction = begin_write_transaction(&self.pool)
+            .await
+            .map_err(repository_error)?;
+        let previous_author_id = author_of_book(&mut transaction, book.id).await?;
         sqlx::query(
             r#"
             UPDATE books
@@ -166,21 +173,29 @@ impl BookRepository for SqliteBookRepository {
         .bind(&book.description)
         .bind(&book.cover_path)
         .bind(book.id.to_string())
-        .execute(&self.pool)
+        .execute(&mut *transaction)
         .await
-        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
-
-        Ok(())
+        .map_err(repository_error)?;
+        if let Some(author_id) = previous_author_id {
+            remove_author_without_books(&mut transaction, &author_id).await?;
+        }
+        transaction.commit().await.map_err(repository_error)
     }
 
     async fn delete(&self, id: Uuid) -> Result<(), DomainError> {
+        let mut transaction = begin_write_transaction(&self.pool)
+            .await
+            .map_err(repository_error)?;
+        let author_id = author_of_book(&mut transaction, id).await?;
         sqlx::query("DELETE FROM books WHERE id = ?")
             .bind(id.to_string())
-            .execute(&self.pool)
+            .execute(&mut *transaction)
             .await
-            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
-
-        Ok(())
+            .map_err(repository_error)?;
+        if let Some(author_id) = author_id {
+            remove_author_without_books(&mut transaction, &author_id).await?;
+        }
+        transaction.commit().await.map_err(repository_error)
     }
 
     async fn find_by_title_and_author(
