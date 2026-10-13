@@ -1,4 +1,5 @@
 use crate::extract::Checked;
+use crate::routes::paging::{page_request, stale_anchor_redirect};
 use crate::error::AppError;
 use crate::security::prefers_html;
 use crate::routes::file_response::{book_file_response, Disposition};
@@ -15,6 +16,7 @@ use axum::Json;
 use crate::components::form_notice::UploadProblem;
 use axum::response::Redirect;
 use domain::{BookSummary, BookFormat, BookSortOrder, DomainError, PageRequest};
+use axum::http::Uri;
 use futures_util::{StreamExt, TryStreamExt};
 use serde::Deserialize;
 use std::io;
@@ -28,6 +30,8 @@ pub struct SearchQuery {
     pub sort: Option<String>,
     pub page: Option<u32>,
     pub per_page: Option<u32>,
+    pub after: Option<Uuid>,
+    pub before: Option<Uuid>,
 }
 
 pub const API_DEFAULT_PER_PAGE: u32 = 100;
@@ -50,22 +54,27 @@ impl SearchQuery {
     }
 
     pub fn page_request(&self, default_per_page: u32) -> Result<PageRequest, DomainError> {
-        PageRequest::new(self.page.unwrap_or(1), self.per_page.unwrap_or(default_per_page))
+        page_request(self.page, self.per_page.unwrap_or(default_per_page), self.after, self.before)
     }
 }
 
 pub async fn list_or_search_books(
     State(state): State<AppState>,
+    uri: Uri,
     Checked(Query(params)): Checked<Query<SearchQuery>>,
-) -> Result<impl IntoResponse, AppError> {
+) -> Result<Response, AppError> {
     let page = params.page_request(API_DEFAULT_PER_PAGE)?;
-    let result = state
+    let result = match state
         .search_books_use_case
         .execute_page(params.q.clone(), params.format_filter()?, params.sort_order()?, page)
-        .await?;
+        .await
+    {
+        Err(error) => return stale_anchor_redirect(&error, page, &uri).ok_or(error.into()),
+        Ok(result) => result,
+    };
     let mut headers = HeaderMap::new();
     headers.insert("x-total-count", axum::http::HeaderValue::from(result.total));
-    Ok((headers, Json(result.items)))
+    Ok((headers, Json(result.items)).into_response())
 }
 
 pub async fn upload_book(

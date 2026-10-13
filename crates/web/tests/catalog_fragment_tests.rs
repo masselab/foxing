@@ -46,15 +46,22 @@ async fn fragment_returns_server_rendered_page_with_pager() {
         CATALOG_PAGE_SIZE as usize
     );
     assert!(first.contains("Page 1 sur 2"));
-    assert!(
-        first.contains("href=\"/?sort=title_asc&amp;page=2\"")
-            || first.contains("href=\"/?sort=title_asc&page=2\"")
-    );
+    let next = pager_link(&first, "next");
+    assert!(next.starts_with("/?sort=title_asc&page=2&after="), "{next}");
 
-    let (_, second) = body_of(&app, "/fragments/books?sort=title_asc&page=2").await;
-    assert_eq!(second.matches("class=\"book-card").count(), 2);
-    assert!(second.contains("rel=\"prev\""));
-    assert!(!second.contains("rel=\"next\""));
+    for second_page in [next.replacen('/', "/fragments/books", 1), "/fragments/books?sort=title_asc&page=2".to_string()] {
+        let (_, second) = body_of(&app, &second_page).await;
+        assert_eq!(second.matches("class=\"book-card").count(), 2, "{second_page}");
+        assert_eq!(pager_link(&second, "prev"), "/?sort=title_asc");
+        assert!(!second.contains("rel=\"next\""));
+    }
+}
+
+fn pager_link(html: &str, rel: &str) -> String {
+    let marker = format!("rel=\"{rel}\" href=\"");
+    let start = html.find(&marker).unwrap_or_else(|| panic!("no {rel} link in {html}")) + marker.len();
+    let end = start + html[start..].find('"').unwrap();
+    html[start..end].replace("&amp;", "&")
 }
 
 #[tokio::test]
@@ -98,8 +105,9 @@ async fn pager_links_keep_a_custom_page_size() {
 
     let (_, page) = body_of(&app, "/?per_page=3&page=2&lang=en").await;
     assert!(page.contains("Page 2 of 3"), "{page}");
-    assert!(page.contains("href=\"/?per_page=3\""), "{page}");
-    assert!(page.contains("href=\"/?page=3&amp;per_page=3\""), "{page}");
+    assert_eq!(pager_link(&page, "prev"), "/?per_page=3");
+    let next = pager_link(&page, "next");
+    assert!(next.starts_with("/?page=3&after=") && next.ends_with("&per_page=3"), "{next}");
 
     let (_, default_size) = body_of(&app, &format!("/fragments/books?per_page={CATALOG_PAGE_SIZE}")).await;
     assert!(!default_size.contains("per_page="));

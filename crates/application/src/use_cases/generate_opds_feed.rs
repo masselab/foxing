@@ -1,6 +1,6 @@
 use domain::{
     BookFormat, BookPage, BookRepository, BookSortOrder, DomainError, OpdsEntry, OpdsFeed,
-    OpdsLink, OpdsPaging, PageRequest,
+    OpdsLink, OpdsPaging, PageAnchor, PageRequest,
 };
 use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use std::sync::Arc;
@@ -22,11 +22,13 @@ pub enum OpdsFeedType {
     Search(String, PageRequest),
 }
 
-fn page_href(base_href: &str, page: u32) -> String {
-    match (page, base_href.contains('?')) {
+fn page_href(base_href: &str, page: u32, anchor: Option<PageAnchor>) -> String {
+    let separator = if base_href.contains('?') { '&' } else { '?' };
+    match (page, anchor) {
         (1, _) => base_href.to_string(),
-        (_, true) => format!("{base_href}&page={page}"),
-        (_, false) => format!("{base_href}?page={page}"),
+        (_, None) => format!("{base_href}{separator}page={page}"),
+        (_, Some(PageAnchor::After(id))) => format!("{base_href}{separator}page={page}&after={id}"),
+        (_, Some(PageAnchor::Before(id))) => format!("{base_href}{separator}page={page}&before={id}"),
     }
 }
 
@@ -67,6 +69,7 @@ impl GenerateOpdsFeedUseCase {
                     labels.all_books,
                     "/opds/books",
                     books,
+                    page,
                     labels,
                 )?
             }
@@ -80,6 +83,7 @@ impl GenerateOpdsFeedUseCase {
                     labels.recent,
                     "/opds/recent",
                     books,
+                    page,
                     labels,
                 )?
             }
@@ -94,6 +98,7 @@ impl GenerateOpdsFeedUseCase {
                     &format!("{}{query}", labels.search_results_prefix),
                     &format!("/opds/search?q={encoded_query}"),
                     books,
+                    page,
                     labels,
                 )?
             }
@@ -161,6 +166,7 @@ impl GenerateOpdsFeedUseCase {
         title: &str,
         base_href: &str,
         books: BookPage,
+        request: PageRequest,
         labels: &OpdsFeedLabels,
     ) -> Result<OpdsFeed, DomainError> {
         let page_count = books.page_count();
@@ -177,27 +183,33 @@ impl GenerateOpdsFeedUseCase {
             start_index: u64::from(books.page - 1) * u64::from(books.per_page) + 1,
         });
 
-        let page_link = |rel: &str, page: u32| OpdsLink {
-            href: page_href(base_href, page),
+        let page_link = |rel: &str, page: u32, anchor: Option<PageAnchor>| OpdsLink {
+            href: page_href(base_href, page, anchor),
             rel: rel.to_string(),
             mime_type: ACQUISITION_FEED_TYPE.to_string(),
             title: None,
         };
-        feed.links.push(page_link("self", books.page));
+        feed.links.push(page_link("self", books.page, request.anchor()));
         feed.links.push(OpdsLink {
             href: "/opds".to_string(),
             rel: "start".to_string(),
             mime_type: "application/atom+xml;profile=opds-catalog;kind=navigation".to_string(),
             title: Some(labels.home.to_string()),
         });
-        feed.links.push(page_link("first", 1));
+        feed.links.push(page_link("first", 1, None));
         if books.page > 1 {
-            feed.links.push(page_link("previous", books.page - 1));
+            let previous = books.page - 1;
+            let anchor = books
+                .items
+                .first()
+                .filter(|_| previous > 1)
+                .map(|book| PageAnchor::Before(book.id));
+            feed.links.push(page_link("previous", previous, anchor));
         }
-        if books.page < page_count {
-            feed.links.push(page_link("next", books.page + 1));
+        if let Some(last) = books.items.last().filter(|_| books.page < page_count) {
+            feed.links.push(page_link("next", books.page + 1, Some(PageAnchor::After(last.id))));
         }
-        feed.links.push(page_link("last", page_count));
+        feed.links.push(page_link("last", page_count, None));
 
         for book in books.items {
             let mut links = Vec::new();

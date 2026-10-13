@@ -9,6 +9,7 @@ pub mod file_response;
 pub mod language;
 pub mod opds;
 pub mod page;
+pub mod paging;
 pub mod plugins;
 pub mod reader_content;
 pub mod smtp;

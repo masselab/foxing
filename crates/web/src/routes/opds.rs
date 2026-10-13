@@ -1,4 +1,6 @@
 use crate::extract::Checked;
+use crate::routes::paging::{page_request, stale_anchor_redirect};
+use uuid::Uuid;
 use crate::components::language_switch::return_target;
 use crate::components::catalog_nav::PagerState;
 use crate::components::OpdsPortalPage;
@@ -77,19 +79,42 @@ fn feed_response(xml: String) -> Response {
     with_opds_cache_headers(([(CONTENT_TYPE, OPDS_MIME_TYPE)], xml).into_response())
 }
 
-fn opds_page(page: Option<u32>) -> Result<PageRequest, DomainError> {
-    PageRequest::new(page.unwrap_or(1), OPDS_PAGE_SIZE)
-}
-
 #[derive(Debug, Deserialize, Default)]
 pub struct OpdsRootQuery {
     pub format: Option<String>,
     pub page: Option<u32>,
+    pub after: Option<Uuid>,
+    pub before: Option<Uuid>,
 }
 
 #[derive(Debug, Deserialize, Default)]
 pub struct OpdsPageQuery {
     pub page: Option<u32>,
+    pub after: Option<Uuid>,
+    pub before: Option<Uuid>,
+}
+
+impl OpdsPageQuery {
+    fn page_request(&self) -> Result<PageRequest, DomainError> {
+        page_request(self.page, OPDS_PAGE_SIZE, self.after, self.before)
+    }
+}
+
+async fn paged_feed(
+    state: &AppState,
+    uri: &Uri,
+    page: PageRequest,
+    feed_type: OpdsFeedType,
+    lang: crate::i18n::Language,
+) -> Result<Response, AppError> {
+    match state
+        .generate_opds_feed_use_case
+        .execute(feed_type, &lang.opds_feed_labels())
+        .await
+    {
+        Ok(xml) => Ok(feed_response(xml)),
+        Err(error) => stale_anchor_redirect(&error, page, uri).ok_or(error.into()),
+    }
 }
 
 pub async fn root_opds_catalog(
@@ -107,7 +132,8 @@ pub async fn root_opds_catalog(
     let wants_html = query.format.as_deref() != Some("xml") && prefers_html_over_feed(accept);
 
     if wants_html {
-        return render_opds_portal(state, lang, &uri, &headers, query.page).await;
+        let position = OpdsPageQuery { page: query.page, after: query.after, before: query.before };
+        return render_opds_portal(state, lang, &uri, &headers, &position).await;
     }
 
     let xml = state
@@ -124,7 +150,7 @@ pub async fn kindle_portal(
     headers: HeaderMap,
     lang: crate::i18n::Language,
 ) -> Result<Response, AppError> {
-    render_opds_portal(state, lang, &uri, &headers, query.page).await
+    render_opds_portal(state, lang, &uri, &headers, &query).await
 }
 
 async fn render_opds_portal(
@@ -132,13 +158,14 @@ async fn render_opds_portal(
     lang: crate::i18n::Language,
     uri: &Uri,
     headers: &HeaderMap,
-    page: Option<u32>,
+    position: &OpdsPageQuery,
 ) -> Result<Response, AppError> {
     let origin = PublicOrigin::of_request(uri, headers, state.security.secure_cookies)?;
-    let result = state
-        .search_books_use_case
-        .execute_page(None, None, None, opds_page(page)?)
-        .await?;
+    let page = position.page_request()?;
+    let result = match state.search_books_use_case.execute_page(None, None, None, page).await {
+        Ok(result) => result,
+        Err(error) => return stale_anchor_redirect(&error, page, uri).ok_or(error.into()),
+    };
     let pager = PagerState {
         base: uri.path().to_string(),
         page: result.page,
@@ -148,6 +175,8 @@ async fn render_opds_portal(
         format: None,
         sort: None,
         per_page: None,
+        first_id: result.items.first().map(|book| book.id),
+        last_id: result.items.last().map(|book| book.id),
     };
     if pager.is_past_the_end() {
         return Err(DomainError::NotFound(format!(
@@ -165,43 +194,39 @@ async fn render_opds_portal(
 
 pub async fn all_books_opds(
     State(state): State<AppState>,
+    uri: Uri,
     Checked(Query(query)): Checked<Query<OpdsPageQuery>>,
     lang: crate::i18n::Language,
 ) -> Result<Response, AppError> {
-    let xml = state
-        .generate_opds_feed_use_case
-        .execute(OpdsFeedType::AllBooks(opds_page(query.page)?), &lang.opds_feed_labels())
-        .await?;
-    Ok(feed_response(xml))
+    let page = query.page_request()?;
+    paged_feed(&state, &uri, page, OpdsFeedType::AllBooks(page), lang).await
 }
 
 pub async fn recent_books_opds(
     State(state): State<AppState>,
+    uri: Uri,
     Checked(Query(query)): Checked<Query<OpdsPageQuery>>,
     lang: crate::i18n::Language,
 ) -> Result<Response, AppError> {
-    let xml = state
-        .generate_opds_feed_use_case
-        .execute(OpdsFeedType::Recent(opds_page(query.page)?), &lang.opds_feed_labels())
-        .await?;
-    Ok(feed_response(xml))
+    let page = query.page_request()?;
+    paged_feed(&state, &uri, page, OpdsFeedType::Recent(page), lang).await
 }
 
 #[derive(Debug, Deserialize)]
 pub struct OpdsSearchQuery {
     pub q: Option<String>,
     pub page: Option<u32>,
+    pub after: Option<Uuid>,
+    pub before: Option<Uuid>,
 }
 
 pub async fn search_books_opds(
     State(state): State<AppState>,
+    uri: Uri,
     Checked(Query(query)): Checked<Query<OpdsSearchQuery>>,
     lang: crate::i18n::Language,
 ) -> Result<Response, AppError> {
+    let page = page_request(query.page, OPDS_PAGE_SIZE, query.after, query.before)?;
     let q = query.q.unwrap_or_default();
-    let xml = state
-        .generate_opds_feed_use_case
-        .execute(OpdsFeedType::Search(q, opds_page(query.page)?), &lang.opds_feed_labels())
-        .await?;
-    Ok(feed_response(xml))
+    paged_feed(&state, &uri, page, OpdsFeedType::Search(q, page), lang).await
 }

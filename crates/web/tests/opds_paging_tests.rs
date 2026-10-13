@@ -127,7 +127,7 @@ fn parse_feed(xml: &str) -> FeedPage {
 async fn walk_feed(app: &TestApp, first_uri: &str, expected_total: usize) {
     let mut uri = first_uri.to_string();
     let mut seen = HashSet::new();
-    let mut self_links = Vec::new();
+    let mut pages: Vec<Vec<String>> = Vec::new();
     let mut first_href = None;
     let mut last_href = None;
     let expected_pages = expected_total.div_ceil(FEED_PAGE_SIZE);
@@ -152,9 +152,10 @@ async fn walk_feed(app: &TestApp, first_uri: &str, expected_total: usize) {
             assert_eq!(first, self_href);
             assert_eq!(page.link("previous"), None);
         } else {
-            assert_eq!(page.link("previous"), self_links.last().cloned(), "{uri}");
+            let previous = page.link("previous").expect("previous link");
+            assert_eq!(entries_at(app, &previous).await, *pages.last().unwrap(), "{uri} -> {previous}");
         }
-        self_links.push(self_href.clone());
+        pages.push(page.entry_ids.clone());
         match page.link("next") {
             Some(next) => {
                 assert!(page_number < expected_pages, "{uri} has a next link on its last page");
@@ -162,11 +163,17 @@ async fn walk_feed(app: &TestApp, first_uri: &str, expected_total: usize) {
             }
             None => {
                 assert_eq!(page_number, expected_pages, "{uri} stops before the last page");
-                assert_eq!(last, self_href);
+                assert_eq!(entries_at(app, &last).await, page.entry_ids, "{last}");
             }
         }
     }
     assert_eq!(seen.len(), expected_total);
+}
+
+async fn entries_at(app: &TestApp, uri: &str) -> Vec<String> {
+    let fetched = fetch(app, uri, OPDS_CLIENT_ACCEPT).await;
+    assert_eq!(fetched.status, StatusCode::OK, "{uri}");
+    parse_feed(&fetched.body).entry_ids
 }
 
 #[tokio::test]
@@ -186,7 +193,8 @@ async fn search_feed_pages_and_keeps_the_query_in_its_links() {
     let app = seeded_library().await;
     walk_feed(&app, "/opds/search?q=Paged%20Book", PAGED_BOOKS).await;
     let page = parse_feed(&fetch(&app, "/opds/search?q=Paged%20Book", OPDS_CLIENT_ACCEPT).await.body);
-    assert_eq!(page.link("next").as_deref(), Some("/opds/search?q=Paged%20Book&page=2"));
+    let next = page.link("next").unwrap();
+    assert!(next.starts_with("/opds/search?q=Paged%20Book&page=2&after="), "{next}");
 }
 
 #[tokio::test]
@@ -248,7 +256,7 @@ async fn browser_portal_lists_one_page_of_books_with_pager_links() {
         assert_eq!(first.status, StatusCode::OK, "{base}");
         assert!(first.body.contains("kindle-addr-display"), "{base} is not the portal");
         assert_eq!(first.body.matches("class=\"kindle-book-row\"").count(), FEED_PAGE_SIZE, "{base}");
-        assert!(first.body.contains(&format!("rel=\"next\" href=\"{base}?page=2\"")), "{base}");
+        assert!(first.body.contains(&format!("rel=\"next\" href=\"{base}?page=2&amp;after=")), "{base}");
         assert!(!first.body.contains("rel=\"prev\""), "{base}");
 
         let last = fetch(&app, &format!("{base}?page=3"), CHROME_ACCEPT).await;
@@ -258,7 +266,7 @@ async fn browser_portal_lists_one_page_of_books_with_pager_links() {
             PAGED_BOOKS + OTHER_BOOKS - 2 * FEED_PAGE_SIZE,
             "{base}"
         );
-        assert!(last.body.contains(&format!("rel=\"prev\" href=\"{base}?page=2\"")), "{base}");
+        assert!(last.body.contains(&format!("rel=\"prev\" href=\"{base}?page=2&amp;before=")), "{base}");
         assert!(!last.body.contains("rel=\"next\""), "{base}");
     }
 }
