@@ -406,6 +406,78 @@ const scenarios = [
     },
   },
   {
+    name: "edit dialog explains an overlong title in the page language",
+    async run(page) {
+      const origin = new URL(baseUrl);
+      const expected = {
+        en: "Could not update the metadata: the title is longer than 512 characters.",
+        fr: "Erreur lors de la mise à jour des métadonnées : le titre dépasse 512 caractères.",
+      };
+      try {
+        for (const [language, message] of Object.entries(expected)) {
+          await navigate(page, `${baseUrl}/set-language?lang=${language}&return_to=/`);
+          await waitFor(page, `document.documentElement.lang === '${language}' && document.documentElement.dataset.islands === 'ready'`, `the ${language} catalog`);
+          const card = `[...document.querySelectorAll('.book-card')].find(c => c.querySelector('.book-title').textContent.trim() === 'Zanzibar Chronicles')`;
+          await waitFor(page, `!!(${card})`, "the Zanzibar Chronicles card");
+          const bookId = await evaluate(page, `${card}.dataset.bookId`);
+          await evaluate(page, `${card}.querySelector('.cover-wrapper').click()`);
+          await evaluate(page, `${card}.querySelector('.btn-edit-toggle').click()`);
+          await waitFor(page, isDisplayed(`#modal-edit-${bookId}`), "edit pane");
+          await evaluate(page, typeInto(`edit-title-${bookId}`, "Z".repeat(513)));
+          const dialogSeen = new Promise((resolve) => page.on((m) => m.method === "Page.javascriptDialogOpening" && resolve(m.params.message)));
+          const clickPromise = evaluate(page, `${card}.querySelector('.btn-save-metadata').click()`);
+          const seen = await Promise.race([dialogSeen, new Promise((r) => setTimeout(() => r(null), 5000))]);
+          await page.send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {});
+          await clickPromise.catch(() => {});
+          if (seen !== message) throw new Error(`${language} alert was ${JSON.stringify(seen)}, expected ${JSON.stringify(message)}`);
+          if ((await evaluate(page, `${card}.querySelector('.book-title').textContent.trim()`)) !== "Zanzibar Chronicles") throw new Error("title changed despite the refusal");
+        }
+      } finally {
+        await page.send("Network.deleteCookies", { name: "foxing_lang", domain: origin.hostname, path: "/" });
+      }
+    },
+  },
+  {
+    name: "reader frame shows a translated page for an unreadable chapter",
+    async run(page) {
+      const fileId = seededFiles.get("Broken Opening");
+      if (!fileId) throw new Error("no file id recorded for the Broken Opening fixture");
+      const origin = new URL(baseUrl);
+      const expected = {
+        en: "This chapter cannot be read from the book.",
+        fr: "Ce chapitre ne peut pas être lu dans ce livre.",
+      };
+      const frameText = async () => {
+        const { targetInfos } = await page.send("Target.getTargets");
+        const frame = targetInfos.find((info) => info.type === "iframe" && info.url.includes("/reader-content/"));
+        if (!frame) return "";
+        const { sessionId } = await page.send("Target.attachToTarget", { targetId: frame.targetId, flatten: true });
+        try {
+          const { result } = await page.send("Runtime.evaluate", { expression: "document.body ? document.body.innerText : ''", returnByValue: true }, sessionId);
+          return result.value ?? "";
+        } finally {
+          await page.send("Target.detachFromTarget", { sessionId }).catch(() => {});
+        }
+      };
+      try {
+        for (const [language, message] of Object.entries(expected)) {
+          await navigate(page, `${baseUrl}/set-language?lang=${language}&return_to=/reader/${fileId}`);
+          await waitFor(page, `document.documentElement.lang === '${language}' && document.documentElement.dataset.islands === 'ready'`, `the ${language} reader`);
+          const deadline = Date.now() + 8000;
+          let text = "";
+          while (Date.now() < deadline && !text.includes(message)) {
+            text = await frameText().catch(() => "");
+            await new Promise((r) => setTimeout(r, 200));
+          }
+          if (!text.includes(message)) throw new Error(`${language} frame showed ${JSON.stringify(text.slice(0, 300))}`);
+          if (text.includes('{"error"')) throw new Error(`${language} frame still shows JSON: ${text.slice(0, 300)}`);
+        }
+      } finally {
+        await page.send("Network.deleteCookies", { name: "foxing_lang", domain: origin.hostname, path: "/" });
+      }
+    },
+  },
+  {
     name: "smtp test panel validates input and reports a failed connection",
     async run(page) {
       await openHydrated(page, `${baseUrl}/settings/smtp`);
