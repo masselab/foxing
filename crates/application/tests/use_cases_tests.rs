@@ -11,7 +11,7 @@ use domain::{
     BookSortOrder, BookSummary, ByteStream, Device, DeviceKind, DeviceRepository, DomainError,
     ExtractedCover, ExtractedMetadata, FileStorage, MetadataExtractorService, SmtpConfig,
     SmtpConfigRepository, SmtpEncryption, SmtpTester, StaticByteStream, StoredFile, BookRegistration,
-    BookPage, ContentDigest, FileFingerprint, LibraryUnitOfWork, PageRequest, RegisteredBook,
+    BookPage, ContentDigest, FileFingerprint, LibraryUnitOfWork, PageRequest, RegisteredBook, MessageLocale,
 };
 use futures_util::stream;
 use futures_util::StreamExt;
@@ -923,6 +923,7 @@ impl SmtpTester for MockSmtpTester {
         &self,
         _config: &SmtpConfig,
         test_recipient: &str,
+        _locale: MessageLocale,
     ) -> Result<(), DomainError> {
         if *self.fail_test.lock().unwrap() {
             return Err(DomainError::DeliveryError("Simulated connection timeout".to_string()));
@@ -944,7 +945,7 @@ async fn test_smtp_management_and_testing_lifecycle() {
     let initial = get_uc.execute().await.unwrap();
     assert!(initial.is_none());
 
-    let no_config_test = test_uc.execute(None, "dest@example.com").await;
+    let no_config_test = test_uc.execute(None, "dest@example.com", MessageLocale::English).await;
     assert!(matches!(no_config_test, Err(DomainError::SmtpNotConfigured)));
 
     let missing_secret = save_uc
@@ -1038,14 +1039,14 @@ async fn test_smtp_management_and_testing_lifecycle() {
     assert_eq!(kept_secret.id, saved.id);
     assert_eq!(get_uc.execute().await.unwrap().unwrap().port, 465);
 
-    let test_res = test_uc.execute(None, "dest@kindle.com").await;
+    let test_res = test_uc.execute(None, "dest@kindle.com", MessageLocale::English).await;
     assert!(test_res.is_ok());
     assert_eq!(
         tester.last_tested_recipient.lock().unwrap().as_deref(),
         Some("dest@kindle.com")
     );
 
-    let invalid_test_email = test_uc.execute(None, "bademail").await;
+    let invalid_test_email = test_uc.execute(None, "bademail", MessageLocale::English).await;
     assert!(matches!(invalid_test_email, Err(DomainError::ValidationError(_))));
 
     let override_cfg = SmtpConfig::new(
@@ -1058,7 +1059,7 @@ async fn test_smtp_management_and_testing_lifecycle() {
         None,
     )
     .unwrap();
-    let test_override = test_uc.execute(Some(override_cfg), "dest@kobo.com").await;
+    let test_override = test_uc.execute(Some(override_cfg), "dest@kobo.com", MessageLocale::English).await;
     assert!(test_override.is_ok());
     assert_eq!(
         tester.last_tested_recipient.lock().unwrap().as_deref(),
@@ -1066,7 +1067,7 @@ async fn test_smtp_management_and_testing_lifecycle() {
     );
 
     *tester.fail_test.lock().unwrap() = true;
-    let failed_test = test_uc.execute(None, "dest@kindle.com").await;
+    let failed_test = test_uc.execute(None, "dest@kindle.com", MessageLocale::English).await;
     assert!(matches!(failed_test, Err(DomainError::DeliveryError(_))));
 }
 

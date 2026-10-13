@@ -187,7 +187,7 @@ pub async fn test_smtp_api(
 
     state
         .test_smtp_connection_use_case
-        .execute(override_cfg, &payload.test_recipient)
+        .execute(override_cfg, &payload.test_recipient, lang.message_locale())
         .await?;
 
     Ok(Json(TestSmtpResponse {

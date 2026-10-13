@@ -6,6 +6,12 @@ use uuid::Uuid;
 
 pub const MAX_DEVICE_DELIVERY_BYTES: u64 = 50 * 1024 * 1024;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MessageLocale {
+    French,
+    English,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeviceDeliverySummary {
     pub file_id: Uuid,
@@ -24,6 +30,7 @@ pub trait DeviceDeliveryService: Send + Sync {
         book_title: &str,
         format: BookFormat,
         file_bytes: &[u8],
+        locale: MessageLocale,
     ) -> Result<DeviceDeliverySummary, DomainError>;
 }
 
@@ -33,5 +40,6 @@ pub trait SmtpTester: Send + Sync {
         &self,
         config: &SmtpConfig,
         test_recipient: &str,
+        locale: MessageLocale,
     ) -> Result<(), DomainError>;
 }

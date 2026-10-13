@@ -1,6 +1,7 @@
 use crate::extract::Checked;
 use crate::routes::paging::{page_request, stale_anchor_redirect};
 use crate::error::AppError;
+use crate::i18n::Language;
 use crate::security::prefers_html;
 use crate::routes::file_response::{book_file_response, Disposition};
 use crate::reader_limits::{deadline_body, detached_chunks, ReaderClient};
@@ -275,11 +276,12 @@ pub struct SendToDeviceRequest {
 pub async fn send_book_to_device(
     State(state): State<AppState>,
     Checked(Path(file_id)): Checked<Path<Uuid>>,
+    lang: Language,
     Checked(Json(payload)): Checked<Json<SendToDeviceRequest>>,
 ) -> Result<impl IntoResponse, AppError> {
     let summary = state
         .send_book_to_device_use_case
-        .execute(file_id, &payload.recipient_email)
+        .execute(file_id, &payload.recipient_email, lang.message_locale())
         .await?;
     Ok(Json(summary))
 }

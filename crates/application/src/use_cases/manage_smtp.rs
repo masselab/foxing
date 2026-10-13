@@ -1,4 +1,6 @@
-use domain::{DomainError, EmailAddress, SmtpConfig, SmtpConfigRepository, SmtpEncryption, SmtpTester};
+use domain::{
+    DomainError, EmailAddress, MessageLocale, SmtpConfig, SmtpConfigRepository, SmtpEncryption, SmtpTester,
+};
 use std::sync::Arc;
 
 pub struct GetSmtpConfigUseCase {
@@ -107,6 +109,7 @@ impl TestSmtpConnectionUseCase {
         &self,
         override_config: Option<SmtpConfig>,
         test_recipient: &str,
+        locale: MessageLocale,
     ) -> Result<(), DomainError> {
         let config = match override_config {
             Some(cfg) => cfg,
@@ -118,6 +121,6 @@ impl TestSmtpConnectionUseCase {
         };
 
         let recipient = EmailAddress::parse(test_recipient)?;
-        self.smtp_tester.test_connection(&config, recipient.as_str()).await
+        self.smtp_tester.test_connection(&config, recipient.as_str(), locale).await
     }
 }

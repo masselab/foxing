@@ -113,6 +113,13 @@ impl Language {
         }
     }
 
+    pub fn message_locale(&self) -> domain::MessageLocale {
+        match self {
+            Self::Fr => domain::MessageLocale::French,
+            Self::En => domain::MessageLocale::English,
+        }
+    }
+
     pub fn island_lang(&self) -> islands::Lang {
         match self {
             Self::Fr => islands::Lang::Fr,
