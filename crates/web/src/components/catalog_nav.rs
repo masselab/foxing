@@ -60,6 +60,7 @@ pub fn catalog_url_with_page_size(
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PagerState {
+    pub base: String,
     pub page: u32,
     pub page_count: u32,
     pub total: u64,
@@ -72,7 +73,7 @@ pub struct PagerState {
 impl PagerState {
     pub fn link(&self, page: u32) -> String {
         catalog_url_with_page_size(
-            "/",
+            &self.base,
             self.query.as_deref(),
             self.format.as_deref(),
             self.sort.as_deref(),

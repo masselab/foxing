@@ -1,5 +1,6 @@
 use crate::extract::Checked;
 use crate::components::language_switch::return_target;
+use crate::components::catalog_nav::PagerState;
 use crate::components::OpdsPortalPage;
 use crate::error::AppError;
 use crate::state::AppState;
@@ -72,6 +73,7 @@ fn opds_page(page: Option<u32>) -> Result<PageRequest, DomainError> {
 #[derive(Debug, Deserialize, Default)]
 pub struct OpdsRootQuery {
     pub format: Option<String>,
+    pub page: Option<u32>,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -94,7 +96,7 @@ pub async fn root_opds_catalog(
     let wants_html = query.format.as_deref() != Some("xml") && prefers_html_over_feed(accept);
 
     if wants_html {
-        return render_opds_portal(state, lang, &uri).await;
+        return render_opds_portal(state, lang, &uri, query.page).await;
     }
 
     let xml = state
@@ -107,22 +109,41 @@ pub async fn root_opds_catalog(
 pub async fn kindle_portal(
     State(state): State<AppState>,
     uri: Uri,
+    Checked(Query(query)): Checked<Query<OpdsPageQuery>>,
     lang: crate::i18n::Language,
 ) -> Result<Response, AppError> {
-    render_opds_portal(state, lang, &uri).await
+    render_opds_portal(state, lang, &uri, query.page).await
 }
 
 async fn render_opds_portal(
     state: AppState,
     lang: crate::i18n::Language,
     uri: &Uri,
+    page: Option<u32>,
 ) -> Result<Response, AppError> {
-    let books = state
+    let result = state
         .search_books_use_case
-        .execute(None, None, None)
+        .execute_page(None, None, None, opds_page(page)?)
         .await?;
+    let pager = PagerState {
+        base: uri.path().to_string(),
+        page: result.page,
+        page_count: result.page_count(),
+        total: result.total,
+        query: None,
+        format: None,
+        sort: None,
+        per_page: None,
+    };
+    if pager.is_past_the_end() {
+        return Err(DomainError::NotFound(format!(
+            "Page {} is past the last page ({})",
+            pager.page, pager.page_count
+        ))
+        .into());
+    }
     let html = view! {
-        <OpdsPortalPage books=books lang=lang return_to=return_target(uri) />
+        <OpdsPortalPage books=result.items pager=Some(pager) lang=lang return_to=return_target(uri) />
     }
     .to_html();
     Ok(Html(html).into_response())
