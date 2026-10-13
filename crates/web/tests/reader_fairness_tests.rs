@@ -338,7 +338,7 @@ const SLOW_READ_BYTES: usize = 16 * 1024;
 const SLOW_READ_INTERVAL: Duration = Duration::from_millis(100);
 const SHARE_RELEASE_WINDOW: Duration = if cfg!(debug_assertions) { Duration::from_secs(20) } else { Duration::from_secs(8) };
 
-async fn read_slowly(address: std::net::SocketAddr, uri: String) {
+async fn read_slowly(address: std::net::SocketAddr, uri: String, first_status: tokio::sync::oneshot::Sender<String>) {
     let socket = TcpSocket::new_v4().unwrap();
     socket.set_recv_buffer_size(SLOW_READ_BYTES as u32).unwrap();
     let mut stream = socket.connect(address).await.unwrap();
@@ -347,10 +347,17 @@ async fn read_slowly(address: std::net::SocketAddr, uri: String) {
         .await
         .unwrap();
     let mut buffer = vec![0u8; SLOW_READ_BYTES];
+    let mut first_status = Some(first_status);
     loop {
         match stream.read(&mut buffer).await {
             Ok(0) | Err(_) => return,
-            Ok(_) => tokio::time::sleep(SLOW_READ_INTERVAL).await,
+            Ok(read) => {
+                if let Some(sender) = first_status.take() {
+                    let status_line = String::from_utf8_lossy(&buffer[..read.min(12)]).into_owned();
+                    let _ = sender.send(status_line);
+                }
+                tokio::time::sleep(SLOW_READ_INTERVAL).await;
+            }
         }
     }
 }
@@ -367,8 +374,10 @@ async fn slow_reader_loses_its_share(quotas: ReaderQuotas, extra: (&str, &[u8]))
     let server = tokio::spawn(axum::serve(listener, app.router.clone()).into_future());
     let uri = format!("/api/books/{file_id}/content/{}", extra.0);
 
-    let slow_reader = tokio::spawn(read_slowly(address, uri.clone()));
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    let (first_status_sender, first_status) = tokio::sync::oneshot::channel();
+    let slow_reader = tokio::spawn(read_slowly(address, uri.clone(), first_status_sender));
+    let holder_status = tokio::time::timeout(SHARE_RELEASE_WINDOW, first_status).await.unwrap().unwrap();
+    assert_eq!(holder_status, "HTTP/1.1 200");
     let (_, while_held) = request_status(address, &uri).await;
     assert_eq!(while_held, "HTTP/1.1 503");
 
