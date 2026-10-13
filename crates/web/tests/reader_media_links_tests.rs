@@ -1,0 +1,205 @@
+mod support;
+
+use axum::body::Body;
+use axum::http::header::{ACCEPT, CONTENT_TYPE, LOCATION};
+use axum::http::{Request, StatusCode};
+use axum::response::Response;
+use http_body_util::BodyExt;
+use support::reader_fixtures::{epub_with_extra, SMALL_CHAPTER};
+use support::{upload_epub, TestApp};
+use tower::ServiceExt;
+use url::Url;
+use zip::CompressionMethod;
+
+const BROWSER_DOCUMENT_ACCEPT: &str =
+    "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8";
+const BROWSER_IMAGE_ACCEPT: &str = "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8";
+const BROWSER_STYLE_ACCEPT: &str = "text/css,*/*;q=0.1";
+const MIB: usize = 1024 * 1024;
+
+async fn get(app: &TestApp, uri: &str, accept: &str) -> Response {
+    app.router
+        .clone()
+        .oneshot(Request::builder().uri(uri).header(ACCEPT, accept).body(Body::empty()).unwrap())
+        .await
+        .unwrap()
+}
+
+async fn body_of(response: Response) -> Vec<u8> {
+    response.into_body().collect().await.unwrap().to_bytes().to_vec()
+}
+
+fn content_type(response: &Response) -> String {
+    response.headers()[CONTENT_TYPE].to_str().unwrap().to_string()
+}
+
+fn package(manifest: &str, spine: &str) -> String {
+    format!(
+        r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Link Probe</dc:title><dc:creator>Link Author</dc:creator><dc:identifier id="id">link-probe</dc:identifier><dc:language>en</dc:language></metadata><manifest>{manifest}</manifest><spine>{spine}</spine></package>"#
+    )
+}
+
+fn book_with(manifest: &str, spine: &str, entries: &[(&str, &[u8])]) -> Vec<u8> {
+    let opf = package(manifest, spine);
+    let mut all: Vec<(&str, CompressionMethod, &[u8])> =
+        vec![("OEBPS/content.opf", CompressionMethod::Deflated, opf.as_bytes())];
+    all.extend(entries.iter().map(|(name, bytes)| (*name, CompressionMethod::Deflated, *bytes)));
+    epub_with_extra(&all)
+}
+
+fn chapter(head: &str, body: &str) -> Vec<u8> {
+    format!(r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Ch</title>{head}</head><body>{body}</body></html>"#)
+        .into_bytes()
+}
+
+const SPACED_PICTURE: &[u8] = b"\x89PNG\r\n\x1a\nspaced-picture";
+const CLIMBED_PICTURE: &[u8] = b"\x89PNG\r\n\x1a\nclimbed-picture";
+const STYLE: &[u8] = b"p { color: teal; }";
+
+fn linked_book() -> Vec<u8> {
+    let spaced = chapter(
+        r#"<link rel="stylesheet" type="text/css" href="./style/main.css"/>"#,
+        r#"<p>spaced chapter</p><img src="img/a%20b.png" alt=""/>"#,
+    );
+    let dotted = chapter("", r#"<p>dotted chapter</p><img src="x/../pic.png" alt=""/>"#);
+    let climbed = chapter("", "<p>climbed chapter</p>");
+    book_with(
+        r#"<item id="spaced" href="big%20doc.xhtml" media-type="application/xhtml+xml"/><item id="dotted" href="./dot.xhtml" media-type="application/xhtml+xml"/><item id="climbed" href="x/../up.xhtml" media-type="application/xhtml+xml"/><item id="art" href="img/a%20b.png" media-type="image/png"/><item id="pic" href="x/../pic.png" media-type="image/png"/><item id="css" href="./style/./main.css" media-type="text/css"/>"#,
+        r#"<itemref idref="spaced"/><itemref idref="dotted"/><itemref idref="climbed"/>"#,
+        &[
+            ("OEBPS/big doc.xhtml", &spaced),
+            ("OEBPS/dot.xhtml", &dotted),
+            ("OEBPS/up.xhtml", &climbed),
+            ("OEBPS/img/a b.png", SPACED_PICTURE),
+            ("OEBPS/pic.png", CLIMBED_PICTURE),
+            ("OEBPS/style/main.css", STYLE),
+        ],
+    )
+}
+
+fn linked_resources(document: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for attribute in [" src=\"", " href=\""] {
+        let mut rest = document;
+        while let Some(start) = rest.find(attribute) {
+            let value = &rest[start + attribute.len()..];
+            let end = value.find('"').unwrap();
+            found.push(value[..end].to_string());
+            rest = &value[end..];
+        }
+    }
+    found
+}
+
+fn expected_resource(link: &str) -> (&'static str, &'static [u8], &'static str) {
+    match link {
+        "./style/main.css" => ("text/css; charset=utf-8", STYLE, BROWSER_STYLE_ACCEPT),
+        "img/a%20b.png" => ("image/png", SPACED_PICTURE, BROWSER_IMAGE_ACCEPT),
+        "x/../pic.png" => ("image/png", CLIMBED_PICTURE, BROWSER_IMAGE_ACCEPT),
+        other => panic!("unexpected link {other}"),
+    }
+}
+
+#[tokio::test]
+async fn chapters_named_by_encoded_or_dotted_hrefs_render_with_their_images_and_styles() {
+    let app = TestApp::builder().file_database().build().await;
+    let file_id = upload_epub(&app, linked_book()).await;
+    let origin = Url::parse("http://localhost/").unwrap();
+    let pages = [
+        ("spaced chapter", 2),
+        ("dotted chapter", 1),
+        ("climbed chapter", 0),
+    ];
+
+    for (page, (marker, link_count)) in pages.into_iter().enumerate() {
+        let response = get(&app, &format!("/api/books/{file_id}/chapter/{page}"), "application/json").await;
+        assert_eq!(response.status(), StatusCode::OK, "chapter {page}");
+        let json: serde_json::Value = serde_json::from_slice(&body_of(response).await).unwrap();
+        assert!(json["html_content"].as_str().unwrap().contains(marker), "chapter {page}: {json}");
+
+        let redirect = get(&app, &format!("/api/books/{file_id}/chapter-html/{page}"), BROWSER_DOCUMENT_ACCEPT).await;
+        assert_eq!(redirect.status(), StatusCode::TEMPORARY_REDIRECT, "chapter-html {page}");
+        let location = redirect.headers()[LOCATION].to_str().unwrap().to_string();
+        let document = get(&app, &location, BROWSER_DOCUMENT_ACCEPT).await;
+        assert_eq!(document.status(), StatusCode::OK, "{location}");
+        let document = String::from_utf8(body_of(document).await).unwrap();
+        assert!(document.contains(marker), "{location}: {document}");
+
+        let links = linked_resources(&document);
+        assert_eq!(links.len(), link_count, "{location}: {links:?}");
+        let document_url = origin.join(&location).unwrap();
+        for link in links {
+            let (mime, bytes, accept) = expected_resource(&link);
+            let resolved = document_url.join(&link).unwrap();
+            let response = get(&app, resolved.path(), accept).await;
+            assert_eq!(response.status(), StatusCode::OK, "{link} -> {}", resolved.path());
+            assert_eq!(content_type(&response), mime, "{link}");
+            assert_eq!(body_of(response).await, bytes, "{link}");
+        }
+    }
+}
+
+async fn upload_status(app: &TestApp, epub: Vec<u8>) -> (StatusCode, String) {
+    let boundary = "links-boundary";
+    let mut body = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"links.epub\"\r\nContent-Type: application/epub+zip\r\n\r\n").into_bytes();
+    body.extend_from_slice(&epub);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    let response = app
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/books/upload")
+                .header(CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"))
+                .header(ACCEPT, "application/json")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    (status, String::from_utf8(body_of(response).await).unwrap())
+}
+
+fn oversized_xml_document() -> Vec<u8> {
+    let mut document = br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>"#.to_vec();
+    document.resize(17 * MIB, b'x');
+    document.extend_from_slice(b"</p></body></html>");
+    document
+}
+
+#[tokio::test]
+async fn an_oversized_document_behind_an_encoded_or_dotted_href_is_refused_at_upload() {
+    let app = TestApp::builder().file_database().build().await;
+    let oversized = oversized_xml_document();
+    for (href, entry_name) in [
+        ("big%20doc.xml", "OEBPS/big doc.xml"),
+        ("./big.xml", "OEBPS/big.xml"),
+        ("x/../big.xml", "OEBPS/big.xml"),
+    ] {
+        let epub = book_with(
+            &format!(r#"<item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="big" href="{href}" media-type="application/xhtml+xml"/>"#),
+            r#"<itemref idref="ch1"/><itemref idref="big"/>"#,
+            &[("OEBPS/ch1.xhtml", SMALL_CHAPTER.as_bytes()), (entry_name, &oversized)],
+        );
+        let (status, message) = upload_status(&app, epub).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{href}: {message}");
+        assert!(message.contains(entry_name), "{href}: {message}");
+    }
+}
+
+#[tokio::test]
+async fn a_manifest_href_that_climbs_out_of_the_archive_is_refused() {
+    let app = TestApp::builder().file_database().build().await;
+    for href in ["../../outside.png", "x/../../../outside.png", "%2E%2E/%2E%2E/outside.png"] {
+        let epub = book_with(
+            &format!(r#"<item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="out" href="{href}" media-type="image/png"/>"#),
+            r#"<itemref idref="ch1"/>"#,
+            &[("OEBPS/ch1.xhtml", SMALL_CHAPTER.as_bytes()), ("outside.png", CLIMBED_PICTURE)],
+        );
+        let (status, message) = upload_status(&app, epub).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{href}: {message}");
+        assert!(message.contains("outside the archive"), "{href}: {message}");
+    }
+}
