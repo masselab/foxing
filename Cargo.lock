@@ -3489,6 +3489,7 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-subscriber",
+ "url",
  "uuid",
  "xml-rs",
  "zip",

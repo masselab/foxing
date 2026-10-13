@@ -107,9 +107,59 @@ pub fn open_epub_package(path: &Path) -> Result<(ZipArchive<File>, EpubPackage),
 }
 
 fn read_package<R: Read + Seek>(archive: &mut ZipArchive<R>) -> Result<EpubPackage, DomainError> {
-    let root_file = read_package_document(archive, CONTAINER_PATH, root_file_path)??;
-    let root_base = Path::new(&root_file).parent().unwrap_or(Path::new(""));
+    let declared_root_file = read_package_document(archive, CONTAINER_PATH, root_file_path)??;
+    let ArchiveHref::Entry(root_file) = resolve_archive_href("", &declared_root_file, CONTAINER_PATH)? else {
+        return Err(DomainError::ExtractionError(format!(
+            "The EPUB file '{CONTAINER_PATH}' names a package document outside the archive"
+        )));
+    };
+    let root_base = root_file.rsplit_once('/').map_or("", |(directory, _)| directory);
     read_package_document(archive, &root_file, |document| parse_opf(document, root_base, &root_file))?
+}
+
+enum ArchiveHref {
+    Entry(String),
+    Remote,
+}
+
+fn has_url_scheme(href: &str) -> bool {
+    let Some((scheme, _)) = href.split_once(':') else {
+        return false;
+    };
+    scheme.starts_with(|first: char| first.is_ascii_alphabetic())
+        && scheme
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '+' | '-' | '.'))
+}
+
+fn resolve_archive_href(base_directory: &str, href: &str, referrer: &str) -> Result<ArchiveHref, DomainError> {
+    if has_url_scheme(href) {
+        return Ok(ArchiveHref::Remote);
+    }
+    let refused = |reason: &str| {
+        DomainError::ExtractionError(format!(
+            "The EPUB package file '{referrer}' refers to '{href}', which {reason}"
+        ))
+    };
+    let decoded = percent_decoded(href).ok_or_else(|| refused("is not UTF-8 once percent-decoded"))?;
+    if decoded.contains(['\0', '\\']) {
+        return Err(refused("holds a NUL character or a backslash"));
+    }
+    let mut segments: Vec<&str> = if decoded.starts_with('/') {
+        Vec::new()
+    } else {
+        base_directory.split('/').filter(|segment| !segment.is_empty()).collect()
+    };
+    for segment in decoded.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                segments.pop().ok_or_else(|| refused("points outside the archive"))?;
+            }
+            name => segments.push(name),
+        }
+    }
+    Ok(ArchiveHref::Entry(segments.join("/")))
 }
 
 fn is_document_media_type(media_type: &str) -> bool {
@@ -627,10 +677,6 @@ fn attribute(attributes: &[PackageAttribute], local_name: &str) -> Option<String
         .map(|attribute| attribute.value.clone())
 }
 
-fn archive_path(root_base: &Path, href: &str) -> String {
-    root_base.join(href).to_string_lossy().replace('\\', "/")
-}
-
 fn is_cover_image(properties: Option<&str>) -> bool {
     properties.is_some_and(|properties| properties.split_ascii_whitespace().any(|property| property == "cover-image"))
 }
@@ -638,7 +684,7 @@ fn is_cover_image(properties: Option<&str>) -> bool {
 fn insert_manifest_item(
     package: &mut EpubPackage,
     attributes: &[PackageAttribute],
-    root_base: &Path,
+    root_base: &str,
     root_file: &str,
 ) -> Result<(), DomainError> {
     let id = attribute(attributes, "id");
@@ -652,15 +698,17 @@ fn insert_manifest_item(
             "The EPUB package document '{root_file}' declares the manifest id '{id}' more than once"
         )));
     }
+    let ArchiveHref::Entry(path) = resolve_archive_href(root_base, &href, root_file)? else {
+        return Ok(());
+    };
     if package.cover_image_id.is_none() && is_cover_image(attribute(attributes, "properties").as_deref()) {
         package.cover_image_id = Some(id.clone());
     }
-    let path = archive_path(root_base, &href);
     package.manifest.insert(id, ManifestItem { path, media_type });
     Ok(())
 }
 
-fn parse_opf(mut opf: PackageReader<'_>, root_base: &Path, root_file: &str) -> Result<EpubPackage, DomainError> {
+fn parse_opf(mut opf: PackageReader<'_>, root_base: &str, root_file: &str) -> Result<EpubPackage, DomainError> {
     let mut package = EpubPackage {
         metadata: PackageMetadata::default(),
         manifest: HashMap::new(),
