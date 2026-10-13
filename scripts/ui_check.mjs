@@ -12,7 +12,8 @@ if (!baseUrl || !sessionCookie) {
 
 const themes = ["dark", "light", "black"];
 const languages = ["en", "fr"];
-const pages = ["/", "/?q=Fixture", "/login", "/settings/devices", "/settings/smtp", "/settings/import", "/settings/plugins", "/kindle", "/opds/portal"];
+const errorPages = ["/?page=abc", "/reader/not-a-book", "/does-not-exist"];
+const pages = ["/", "/?q=Fixture", "/login", "/settings/devices", "/settings/smtp", "/settings/import", "/settings/plugins", "/kindle", "/opds/portal", ...errorPages];
 const viewports = [
   { name: "mobile-320", width: 320, height: 640, mobile: true },
   { name: "mobile-375", width: 375, height: 812, mobile: true },
@@ -125,6 +126,33 @@ const auditInPage = (layoutOnly, viewportWidth) => `(() => {
   }
   return report;
 })()`;
+
+const errorPageProbe = (lang) => `(() => {
+  const main = document.querySelector("main");
+  const heading = main && main.querySelector("h1");
+  const home = main && main.querySelector('a[href="/"]');
+  const toggle = main && main.querySelector('a[href^="/set-language?lang="]');
+  const shown = (el) => !!el && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0;
+  return {
+    lang: document.documentElement.lang,
+    expectedLang: ${JSON.stringify(lang)},
+    stylesheet: !!document.querySelector('link[rel="stylesheet"][href="/assets/app.css"]'),
+    heading: shown(heading) ? heading.textContent.trim() : null,
+    home: shown(home),
+    languageSwitch: shown(toggle),
+  };
+})()`;
+
+async function auditErrorPage(page, scope, path, results, failures) {
+  const where = `${scope.lang} ${scope.viewport.name} ${path}`;
+  const probe = await evaluate(page, errorPageProbe(scope.lang));
+  results.push({ lang: scope.lang, viewport: scope.viewport.name, path, errorPage: probe });
+  if (probe.lang !== probe.expectedLang) failures.push(`${where}: error page language is "${probe.lang}", expected "${probe.expectedLang}"`);
+  if (!probe.stylesheet) failures.push(`${where}: error page is not rendered in the page shell`);
+  if (!probe.heading) failures.push(`${where}: error page has no visible main heading`);
+  if (!probe.home) failures.push(`${where}: error page has no visible link back to the library`);
+  if (!probe.languageSwitch) failures.push(`${where}: error page has no visible language switch`);
+}
 
 const applyTheme = (theme) => `(() => {
   if (${JSON.stringify(theme)} === "dark") document.documentElement.removeAttribute("data-theme");
@@ -318,6 +346,9 @@ async function main() {
         for (const path of pages) {
           await navigate(page, baseUrl + path);
           await auditThemes(page, scope, path, results, failures);
+          if (errorPages.includes(path)) {
+            await auditErrorPage(page, scope, path, results, failures);
+          }
           if (path === "/") {
             await auditModals(page, scope, results, failures);
             await auditCardKeyboardThemes(page, scope, failures);
