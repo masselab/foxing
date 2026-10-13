@@ -34,6 +34,9 @@ pub(crate) fn repository_error(error: sqlx::Error) -> DomainError {
         sqlx::Error::Database(db) if db.message().contains("book_files.file_path") => {
             DomainError::Conflict("A book file is already registered at this path".to_string())
         }
+        sqlx::Error::Database(db) if db.message().contains("devices.email") => {
+            DomainError::Conflict("This e-reader address is already registered".to_string())
+        }
         _ => DomainError::RepositoryError(error.to_string()),
     }
 }

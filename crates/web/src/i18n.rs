@@ -991,6 +991,13 @@ impl Language {
         }
     }
 
+    pub fn device_already_registered(&self) -> &'static str {
+        match self {
+            Self::Fr => "Cette adresse de liseuse est déjà enregistrée : rien n'a été ajouté.",
+            Self::En => "This e-reader address is already registered: nothing was added.",
+        }
+    }
+
     pub fn devices_page_title(&self) -> &'static str {
         match self {
             Self::Fr => "Gestion des Liseuses",
