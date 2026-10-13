@@ -17,6 +17,7 @@ cleanup() {
 trap cleanup EXIT
 
 echo "=== UI check (headless Chrome, EN and FR, 320/375/1280px with dark/light/black themes, 360/390/430px layout) ==="
+"${REPO_ROOT}/scripts/build_islands.sh" "${WORK_DIR}/islands-pkg"
 cargo build --quiet -p web --manifest-path "${REPO_ROOT}/Cargo.toml"
 
 mkdir -p "${WORK_DIR}/library" "${WORK_DIR}/plugins"
@@ -26,6 +27,7 @@ ADMIN_PASSWORD="$(openssl rand -hex 12)"
   DATABASE_URL="sqlite://${WORK_DIR}/ui.db?mode=rwc" \
   LIBRARY_PATH="${WORK_DIR}/library" \
   PLUGINS_PATH="${WORK_DIR}/plugins" \
+  ISLANDS_PATH="${WORK_DIR}/islands-pkg" \
   PORT="${PORT}" \
   APP_SECRET="$(openssl rand -hex 32)" \
   ADMIN_USERNAME="ui_check" \
