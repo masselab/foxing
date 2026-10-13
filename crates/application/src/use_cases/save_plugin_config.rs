@@ -20,7 +20,7 @@ impl SavePluginConfigUseCase {
     ) -> Result<(), DomainError> {
         let plugin = self
             .registry
-            .get(plugin_id)
+            .get(plugin_id)?
             .ok_or_else(|| DomainError::NotFound(format!("Plugin '{plugin_id}' not found")))?;
 
         let existing = self.repo.get_config(plugin_id).await?;

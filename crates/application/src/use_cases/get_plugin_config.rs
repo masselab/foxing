@@ -22,7 +22,7 @@ impl GetPluginConfigUseCase {
     pub async fn execute(&self, plugin_id: &str, mask_secrets: bool) -> Result<PluginConfigDetail, DomainError> {
         let plugin = self
             .registry
-            .get(plugin_id)
+            .get(plugin_id)?
             .ok_or_else(|| DomainError::NotFound(format!("Plugin '{plugin_id}' not found")))?;
 
         let (enabled, mut config) = self

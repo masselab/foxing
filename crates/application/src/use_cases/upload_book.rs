@@ -167,7 +167,7 @@ impl UploadBookUseCase {
         let local_temp_path = self.file_storage.get_local_path(temp_path)?;
         let header_sample = read_prefix(self.file_storage.as_ref(), temp_path, HEADER_SAMPLE_BYTES).await?;
 
-        for preprocessor in registry.preprocessors() {
+        for preprocessor in registry.preprocessors()? {
             let (enabled, config) = config_repo
                 .get_config(preprocessor.id())
                 .await?

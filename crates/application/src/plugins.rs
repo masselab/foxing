@@ -1,5 +1,5 @@
-use domain::{BookPreprocessorPlugin, Plugin};
-use std::sync::{Arc, RwLock};
+use domain::{BookPreprocessorPlugin, DomainError, Plugin};
+use std::sync::{Arc, PoisonError, RwLock};
 
 #[derive(Clone, Default)]
 pub struct PluginRegistry {
@@ -7,60 +7,54 @@ pub struct PluginRegistry {
     preprocessors: Arc<RwLock<Vec<Arc<dyn BookPreprocessorPlugin>>>>,
 }
 
+fn poisoned_registry<Guard>(_: PoisonError<Guard>) -> DomainError {
+    DomainError::Internal(
+        "The plugin registry is unusable because a plugin panicked while it was being updated".to_string(),
+    )
+}
+
 impl PluginRegistry {
     pub fn new() -> Self {
-        Self {
-            plugins: Arc::new(RwLock::new(Vec::new())),
-            preprocessors: Arc::new(RwLock::new(Vec::new())),
-        }
+        Self::default()
     }
 
-    pub fn register(&self, plugin: Arc<dyn Plugin>) {
-        if let Ok(mut plugins) = self.plugins.write() {
-            plugins.retain(|p| p.id() != plugin.id());
-            plugins.push(plugin);
-        }
+    pub fn register(&self, plugin: Arc<dyn Plugin>) -> Result<(), DomainError> {
+        let mut plugins = self.plugins.write().map_err(poisoned_registry)?;
+        plugins.retain(|p| p.id() != plugin.id());
+        plugins.push(plugin);
+        Ok(())
     }
 
-    pub fn register_preprocessor(&self, preprocessor: Arc<dyn BookPreprocessorPlugin>) {
-        if let Ok(mut preprocessors) = self.preprocessors.write() {
+    pub fn register_preprocessor(&self, preprocessor: Arc<dyn BookPreprocessorPlugin>) -> Result<(), DomainError> {
+        {
+            let mut preprocessors = self.preprocessors.write().map_err(poisoned_registry)?;
             preprocessors.retain(|p| p.id() != preprocessor.id());
             preprocessors.push(preprocessor.clone());
         }
-        self.register(preprocessor);
+        self.register(preprocessor)
     }
 
-    pub fn unregister(&self, id: &str) -> bool {
-        let mut removed = false;
-        if let Ok(mut plugins) = self.plugins.write() {
+    pub fn unregister(&self, id: &str) -> Result<bool, DomainError> {
+        let removed = {
+            let mut plugins = self.plugins.write().map_err(poisoned_registry)?;
             let initial_len = plugins.len();
             plugins.retain(|p| p.id() != id);
-            if plugins.len() < initial_len {
-                removed = true;
-            }
-        }
-        if let Ok(mut preprocessors) = self.preprocessors.write() {
-            preprocessors.retain(|p| p.id() != id);
-        }
-        removed
+            plugins.len() < initial_len
+        };
+        self.preprocessors.write().map_err(poisoned_registry)?.retain(|p| p.id() != id);
+        Ok(removed)
     }
 
-    pub fn get(&self, id: &str) -> Option<Arc<dyn Plugin>> {
-        let plugins = self.plugins.read().ok()?;
-        plugins.iter().find(|p| p.id() == id).cloned()
+    pub fn get(&self, id: &str) -> Result<Option<Arc<dyn Plugin>>, DomainError> {
+        let plugins = self.plugins.read().map_err(poisoned_registry)?;
+        Ok(plugins.iter().find(|p| p.id() == id).cloned())
     }
 
-    pub fn list(&self) -> Vec<Arc<dyn Plugin>> {
-        self.plugins
-            .read()
-            .map(|p| p.clone())
-            .unwrap_or_default()
+    pub fn list(&self) -> Result<Vec<Arc<dyn Plugin>>, DomainError> {
+        Ok(self.plugins.read().map_err(poisoned_registry)?.clone())
     }
 
-    pub fn preprocessors(&self) -> Vec<Arc<dyn BookPreprocessorPlugin>> {
-        self.preprocessors
-            .read()
-            .map(|p| p.clone())
-            .unwrap_or_default()
+    pub fn preprocessors(&self) -> Result<Vec<Arc<dyn BookPreprocessorPlugin>>, DomainError> {
+        Ok(self.preprocessors.read().map_err(poisoned_registry)?.clone())
     }
 }
