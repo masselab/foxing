@@ -3,7 +3,7 @@ use axum::extract::rejection::FormRejection;
 use axum::response::Response;
 use crate::components::ImportPage;
 use crate::error::{client_error_status, AppError};
-use crate::i18n::Language;
+use crate::i18n::{ImportProblem, Language};
 use crate::security::prefers_html;
 use crate::state::AppState;
 use axum::extract::{Form, Multipart, Query, State};
@@ -53,15 +53,17 @@ fn import_error_page(lang: Language, error: DomainError) -> Result<Response, App
     let Some(status) = status else {
         return Err(error.into());
     };
-    let detail = match &error {
-        DomainError::ValidationError(message)
-        | DomainError::NotFound(message)
-        | DomainError::Conflict(message)
-        | DomainError::AuthorizationError(message)
-        | DomainError::SecurityError(message) => message.clone(),
-        other => other.to_string(),
+    let problem = match &error {
+        DomainError::AuthorizationError(_) => ImportProblem::PathImportDisabled,
+        DomainError::SecurityError(_) => ImportProblem::OutsideImportRoot,
+        DomainError::NotFound(_) => ImportProblem::NotFound,
+        DomainError::ValidationError(_) | DomainError::ExtractionError(_) | DomainError::UnusableMetadata(_) => {
+            ImportProblem::NotACalibreLibrary
+        }
+        DomainError::TooLarge(_) => ImportProblem::TooLarge,
+        _ => ImportProblem::Refused,
     };
-    let message = lang.import_failed(&detail);
+    let message = lang.import_failed(problem);
     Ok((status, render_import_html(lang, Some("error".into()), Some(message), None)).into_response())
 }
 

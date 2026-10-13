@@ -44,7 +44,7 @@ async fn extract(opf: &str, extra: &[(&str, &[u8])]) -> Result<ExtractedMetadata
 
 fn extraction_message(outcome: Result<ExtractedMetadata, DomainError>) -> String {
     match outcome {
-        Err(DomainError::ExtractionError(message)) => message,
+        Err(DomainError::ExtractionError(message) | DomainError::UnusableMetadata(message)) => message,
         Err(other) => panic!("expected an extraction error, got {other:?}"),
         Ok(metadata) => panic!("expected an extraction error, got the book '{}'", metadata.title),
     }

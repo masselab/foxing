@@ -1,5 +1,5 @@
 use domain::{
-    DomainError, EmailAddress, MessageLocale, SmtpConfig, SmtpConfigRepository, SmtpEncryption, SmtpTester,
+    DomainError, EmailAddress, InputField, InputProblem, InvalidInput, MessageLocale, SmtpConfig, SmtpConfigRepository, SmtpEncryption, SmtpTester,
 };
 use std::sync::Arc;
 
@@ -69,9 +69,10 @@ impl SaveSmtpConfigUseCase {
             SmtpPasswordInput::KeepStored => stored
                 .as_ref()
                 .map(|existing| existing.password.clone())
-                .ok_or_else(|| {
-                    DomainError::ValidationError("An SMTP password is required".to_string())
-                })?,
+                .ok_or(DomainError::InvalidInput(InvalidInput::new(
+                    InputField::SmtpPassword,
+                    InputProblem::Empty,
+                )))?,
         };
         let mut config = SmtpConfig::new(
             input.host,

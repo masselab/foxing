@@ -1,7 +1,18 @@
 use axum::extract::FromRequestParts;
 use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
 use axum::http::request::Parts;
+use domain::{MAX_AUTHOR_BYLINE_CHARS, MAX_BOOK_DESCRIPTION_CHARS, MAX_BOOK_TITLE_CHARS};
 use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportProblem {
+    PathImportDisabled,
+    OutsideImportRoot,
+    NotFound,
+    NotACalibreLibrary,
+    TooLarge,
+    Refused,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Language {
@@ -43,9 +54,9 @@ impl Language {
         }
     }
 
-    pub fn upload_problem(&self, problem: crate::components::form_notice::UploadProblem) -> &'static str {
+    pub fn upload_problem(&self, problem: crate::components::form_notice::UploadProblem) -> String {
         use crate::components::form_notice::UploadProblem;
-        match (self, problem) {
+        let message = match (self, problem) {
             (Self::Fr, UploadProblem::Duplicate) => "Ce fichier est déjà dans la bibliothèque : rien n'a été ajouté.",
             (Self::En, UploadProblem::Duplicate) => "This file is already in the library: nothing was added.",
             (Self::Fr, UploadProblem::Unreadable) => "Ce fichier n'a pas pu être lu : il est corrompu ou protégé. Rien n'a été ajouté.",
@@ -54,20 +65,45 @@ impl Language {
             (Self::En, UploadProblem::Unsupported) => "Unsupported format: only EPUB and PDF files are accepted.",
             (Self::Fr, UploadProblem::Invalid) => "Le fichier envoyé est invalide : rien n'a été ajouté.",
             (Self::En, UploadProblem::Invalid) => "The uploaded file is invalid: nothing was added.",
+            (Self::Fr, UploadProblem::UnusableMetadata) => {
+                return format!(
+                    "Ce livre ne peut pas être ajouté : son titre, son auteur ou son résumé est trop long ou contient des caractères de contrôle. Limites : {MAX_BOOK_TITLE_CHARS} caractères pour le titre, {MAX_AUTHOR_BYLINE_CHARS} pour l'auteur et {MAX_BOOK_DESCRIPTION_CHARS} pour le résumé. Rien n'a été ajouté."
+                )
+            }
+            (Self::En, UploadProblem::UnusableMetadata) => {
+                return format!(
+                    "This book cannot be added: its title, author or summary is too long or holds control characters. Limits: {MAX_BOOK_TITLE_CHARS} characters for the title, {MAX_AUTHOR_BYLINE_CHARS} for the author and {MAX_BOOK_DESCRIPTION_CHARS} for the summary. Nothing was added."
+                )
+            }
+        };
+        message.to_string()
+    }
+
+    pub fn form_rejected(&self) -> &'static str {
+        match self {
+            Self::Fr => "Enregistrement impossible : une valeur du formulaire a été refusée. Vérifiez les champs et réessayez.",
+            Self::En => "Could not save: a value in the form was refused. Check the fields and try again.",
         }
     }
 
-    pub fn form_rejected(&self, detail: &str) -> String {
+    pub fn import_failed(&self, problem: ImportProblem) -> String {
+        let reason = match (self, problem) {
+            (Self::Fr, ImportProblem::PathImportDisabled) => "l'import depuis un dossier du serveur est désactivé sur ce serveur.",
+            (Self::En, ImportProblem::PathImportDisabled) => "importing from a server folder is turned off on this server.",
+            (Self::Fr, ImportProblem::OutsideImportRoot) => "ce chemin est en dehors du dossier d'import autorisé.",
+            (Self::En, ImportProblem::OutsideImportRoot) => "this path is outside the allowed import folder.",
+            (Self::Fr, ImportProblem::NotFound) => "aucune bibliothèque Calibre (metadata.db) n'a été trouvée à ce chemin.",
+            (Self::En, ImportProblem::NotFound) => "no Calibre library (metadata.db) was found at this path.",
+            (Self::Fr, ImportProblem::NotACalibreLibrary) => "ce fichier n'est pas une bibliothèque Calibre lisible (metadata.db ou archive .zip de la bibliothèque).",
+            (Self::En, ImportProblem::NotACalibreLibrary) => "this file is not a readable Calibre library (metadata.db or a .zip archive of the library).",
+            (Self::Fr, ImportProblem::TooLarge) => "le fichier envoyé est trop volumineux.",
+            (Self::En, ImportProblem::TooLarge) => "the uploaded file is too large.",
+            (Self::Fr, ImportProblem::Refused) => "la demande a été refusée. Vérifiez le fichier ou le chemin et réessayez.",
+            (Self::En, ImportProblem::Refused) => "the request was refused. Check the file or path and try again.",
+        };
         match self {
-            Self::Fr => format!("Enregistrement impossible. Corrigez le formulaire et réessayez. Détail : {detail}"),
-            Self::En => format!("Could not save. Fix the form and try again. Detail: {detail}"),
-        }
-    }
-
-    pub fn import_failed(&self, detail: &str) -> String {
-        match self {
-            Self::Fr => format!("Import impossible. Vérifiez le fichier ou le chemin et réessayez. Détail : {detail}"),
-            Self::En => format!("Import failed. Check the file or path and try again. Detail: {detail}"),
+            Self::Fr => format!("Import impossible : {reason}"),
+            Self::En => format!("Import failed: {reason}"),
         }
     }
 

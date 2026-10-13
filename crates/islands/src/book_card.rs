@@ -262,7 +262,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                     edit_description.set(updated_description.unwrap_or_default());
                     editing.set(false);
                 }
-                Err(message) => alert(&message),
+                Err(refused) => alert(&refused.explained(lang, failure)),
             }
             saving.set(false);
         });

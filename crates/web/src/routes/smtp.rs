@@ -1,5 +1,5 @@
 use crate::extract::Checked;
-use crate::components::form_notice::form_error_detail;
+use crate::components::form_notice::form_error_message;
 use crate::components::language_switch::return_target;
 use crate::components::SmtpPage;
 use crate::error::client_error_status;
@@ -73,7 +73,7 @@ pub async fn handle_save_smtp_form(
         Ok(()) => Ok(Redirect::to("/settings/smtp?saved=1").into_response()),
         Err(error) if wants_page => match client_error_status(&error) {
             Some(status) => {
-                let message = form_error_detail(lang, &error);
+                let message = form_error_message(lang, &error);
                 smtp_page_with_error(&state, lang, message, status).await
             }
             None => Err(error.into()),

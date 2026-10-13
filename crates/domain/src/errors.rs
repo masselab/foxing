@@ -1,3 +1,4 @@
+use crate::invalid_input::InvalidInput;
 use thiserror::Error;
 
 #[derive(Error, Debug)]
@@ -22,6 +23,12 @@ pub enum DomainError {
 
     #[error("Validation error: {0}")]
     ValidationError(String),
+
+    #[error("Validation error: {0}")]
+    InvalidInput(InvalidInput),
+
+    #[error("Metadata extraction failed: {0}")]
+    UnusableMetadata(String),
 
     #[error("DRM protection error: {0}")]
     DrmError(String),

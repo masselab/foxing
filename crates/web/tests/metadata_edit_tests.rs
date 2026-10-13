@@ -35,7 +35,7 @@ async fn rejected_title_creates_no_author() {
         .execute(book_id, "   ".to_string(), "Brand New Author".to_string(), None)
         .await;
 
-    assert!(matches!(outcome, Err(DomainError::ValidationError(_))), "{outcome:?}");
+    assert!(matches!(outcome, Err(DomainError::InvalidInput(_))), "{outcome:?}");
     assert_eq!(author_count(&app, "Brand New Author").await, 0);
 }
 

@@ -1,3 +1,4 @@
+use crate::error::input_problem;
 use crate::i18n::Language;
 use domain::DomainError;
 use leptos::prelude::*;
@@ -8,6 +9,7 @@ pub enum UploadProblem {
     Unreadable,
     Unsupported,
     Invalid,
+    UnusableMetadata,
 }
 
 impl UploadProblem {
@@ -16,7 +18,8 @@ impl UploadProblem {
             DomainError::Conflict(_) => Some(Self::Duplicate),
             DomainError::ExtractionError(_) | DomainError::DrmError(_) => Some(Self::Unreadable),
             DomainError::UnsupportedFormat(_) => Some(Self::Unsupported),
-            DomainError::ValidationError(_) => Some(Self::Invalid),
+            DomainError::ValidationError(_) | DomainError::InvalidInput(_) => Some(Self::Invalid),
+            DomainError::UnusableMetadata(_) => Some(Self::UnusableMetadata),
             _ => None,
         }
     }
@@ -27,11 +30,18 @@ impl UploadProblem {
             Self::Unreadable => "unreadable",
             Self::Unsupported => "unsupported",
             Self::Invalid => "invalid",
+            Self::UnusableMetadata => "unusable_metadata",
         }
     }
 
     pub fn from_code(code: &str) -> Option<Self> {
-        [Self::Duplicate, Self::Unreadable, Self::Unsupported, Self::Invalid]
+        [
+            Self::Duplicate,
+            Self::Unreadable,
+            Self::Unsupported,
+            Self::Invalid,
+            Self::UnusableMetadata,
+        ]
             .into_iter()
             .find(|problem| problem.code() == code)
     }
@@ -47,12 +57,9 @@ pub fn ErrorNotice(message: String) -> impl IntoView {
     }
 }
 
-pub fn form_error_detail(lang: Language, error: &DomainError) -> String {
-    let detail = match error {
-        DomainError::ValidationError(message)
-        | DomainError::Conflict(message)
-        | DomainError::NotFound(message) => message.clone(),
-        other => other.to_string(),
-    };
-    lang.form_rejected(&detail)
+pub fn form_error_message(lang: Language, error: &DomainError) -> String {
+    match error {
+        DomainError::InvalidInput(invalid) => input_problem(*invalid).rejected_save(lang.island_lang()),
+        _ => lang.form_rejected().to_string(),
+    }
 }

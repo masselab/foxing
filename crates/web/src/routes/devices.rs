@@ -1,7 +1,7 @@
 use crate::extract::Checked;
 use crate::components::language_switch::return_target;
 use crate::components::devices_page::{DeviceDraft, DevicesPage};
-use crate::components::form_notice::form_error_detail;
+use crate::components::form_notice::form_error_message;
 use crate::error::client_error_status;
 use crate::extract::RejectedInput;
 use crate::security::prefers_html;
@@ -70,7 +70,7 @@ pub async fn create_device_form(
         }
         Err(error) if wants_page => match client_error_status(&error) {
             Some(status) => {
-                let message = form_error_detail(lang, &error);
+                let message = form_error_message(lang, &error);
                 devices_page_with_error(&state, lang, message, draft, status).await
             }
             None => Err(error.into()),

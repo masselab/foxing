@@ -133,7 +133,7 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                 Err(failure) if failure.code.as_deref() == Some(SMTP_NOT_CONFIGURED) => {
                     status.set(Some(SendStatus::SmtpMissing))
                 }
-                Err(failure) => status.set(Some(SendStatus::Failed(failure.message))),
+                Err(refused) => status.set(Some(SendStatus::Failed(refused.reason(lang).unwrap_or_else(|| format!("{failure}."))))),
             }
         });
     };

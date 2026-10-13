@@ -1,3 +1,5 @@
+use crate::lang::Lang;
+use crate::problem::{refusal_for_status, InvalidInput};
 use gloo_net::http::{Request, RequestBuilder, Response};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -6,25 +8,72 @@ use serde::{Deserialize, Serialize};
 struct ErrorBody {
     error: String,
     code: Option<String>,
+    invalid_input: Option<InvalidInput>,
 }
 
 pub struct Failure {
     pub message: String,
     pub code: Option<String>,
+    pub status: Option<u16>,
+    pub invalid_input: Option<InvalidInput>,
+}
+
+impl Failure {
+    fn unsent(message: String) -> Self {
+        Self {
+            message,
+            code: None,
+            status: None,
+            invalid_input: None,
+        }
+    }
+
+    pub fn reason(&self, lang: Lang) -> Option<String> {
+        match (self.invalid_input, self.status) {
+            (Some(problem), _) => Some(problem.describe(lang)),
+            (None, Some(status)) => refusal_for_status(lang, status).map(str::to_string),
+            (None, None) => None,
+        }
+    }
+
+    pub fn explained(&self, lang: Lang, headline: &str) -> String {
+        match self.reason(lang) {
+            Some(reason) => format!("{headline}{}{reason}", lang.pick(" : ", ": ")),
+            None => format!("{headline}."),
+        }
+    }
 }
 
 async fn failure(response: Response, fallback: &str) -> Failure {
+    let status = response.status();
     let body = response.text().await.unwrap_or_default();
-    let (message, code) = match serde_json::from_str::<ErrorBody>(&body) {
-        Ok(parsed) => (parsed.error, parsed.code),
-        Err(_) => (body, None),
+    let (message, code, invalid_input) = match serde_json::from_str::<ErrorBody>(&body) {
+        Ok(parsed) => (parsed.error, parsed.code, parsed.invalid_input),
+        Err(_) => (body, None, None),
     };
     let message = if message.trim().is_empty() {
         fallback.to_string()
     } else {
         message
     };
-    Failure { message, code }
+    Failure {
+        message,
+        code,
+        status: Some(status),
+        invalid_input,
+    }
+}
+
+async fn send_reporting_failure(request: Request, fallback: &str) -> Result<Response, Failure> {
+    let response = request
+        .send()
+        .await
+        .map_err(|error| Failure::unsent(error.to_string()))?;
+    if response.ok() {
+        Ok(response)
+    } else {
+        Err(failure(response, fallback).await)
+    }
 }
 
 async fn failure_message(response: Response, fallback: &str) -> String {
@@ -79,16 +128,18 @@ pub async fn post_json_reporting_failure<B: Serialize>(
     body: &B,
     fallback: &str,
 ) -> Result<(), Failure> {
-    let request = json_request(Request::post(url), body).map_err(|message| Failure { message, code: None })?;
-    let response = request.send().await.map_err(|error| Failure {
-        message: error.to_string(),
-        code: None,
-    })?;
-    if response.ok() {
-        Ok(())
-    } else {
-        Err(failure(response, fallback).await)
-    }
+    let request = json_request(Request::post(url), body).map_err(Failure::unsent)?;
+    send_reporting_failure(request, fallback).await.map(|_| ())
+}
+
+pub async fn post_json_explaining_failure<B: Serialize, R: DeserializeOwned>(
+    url: &str,
+    body: &B,
+    fallback: &str,
+) -> Result<R, Failure> {
+    let request = json_request(Request::post(url), body).map_err(Failure::unsent)?;
+    let response = send_reporting_failure(request, fallback).await?;
+    response.json::<R>().await.map_err(|error| Failure::unsent(error.to_string()))
 }
 
 pub async fn post_empty<R: DeserializeOwned>(url: &str, fallback: &str) -> Result<R, String> {
@@ -105,9 +156,10 @@ pub async fn patch_json<B: Serialize, R: DeserializeOwned>(
     url: &str,
     body: &B,
     fallback: &str,
-) -> Result<R, String> {
-    let request = json_request(Request::patch(url), body)?;
-    decode(send(request, fallback).await?).await
+) -> Result<R, Failure> {
+    let request = json_request(Request::patch(url), body).map_err(Failure::unsent)?;
+    let response = send_reporting_failure(request, fallback).await?;
+    response.json::<R>().await.map_err(|error| Failure::unsent(error.to_string()))
 }
 
 pub enum FragmentFailure {

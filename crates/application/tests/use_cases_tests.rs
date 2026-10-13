@@ -799,13 +799,13 @@ async fn test_update_book_metadata_use_case() {
     let empty_title_res = uc
         .execute(book.id, "   ".to_string(), "Never Created Author".to_string(), None)
         .await;
-    assert!(matches!(empty_title_res, Err(DomainError::ValidationError(_))));
+    assert!(matches!(empty_title_res, Err(DomainError::InvalidInput(_))));
     assert!(author_repo.find_by_name("Never Created Author").await.unwrap().is_none());
 
     let empty_author_res = uc
         .execute(book.id, "Valid Title".to_string(), "  ".to_string(), None)
         .await;
-    assert!(matches!(empty_author_res, Err(DomainError::ValidationError(_))));
+    assert!(matches!(empty_author_res, Err(DomainError::InvalidInput(_))));
     assert_eq!(book_repo.get_by_id(book.id).await.unwrap().unwrap().title, "Updated Title");
 
     let not_found_res = uc
@@ -857,13 +857,13 @@ async fn test_manage_devices_use_cases() {
     assert!(initial.is_empty());
 
     let empty_name = create_uc.execute("", "test@kindle.com", DeviceKind::Kindle).await;
-    assert!(matches!(empty_name, Err(DomainError::ValidationError(_))));
+    assert!(matches!(empty_name, Err(DomainError::InvalidInput(_))));
 
     let invalid_email = create_uc.execute("My Kindle", "notanemail", DeviceKind::Kindle).await;
-    assert!(matches!(invalid_email, Err(DomainError::ValidationError(_))));
+    assert!(matches!(invalid_email, Err(DomainError::InvalidInput(_))));
 
     let no_dot_email = create_uc.execute("My Kindle", "test@kindle", DeviceKind::Kindle).await;
-    assert!(matches!(no_dot_email, Err(DomainError::ValidationError(_))));
+    assert!(matches!(no_dot_email, Err(DomainError::InvalidInput(_))));
 
     let device1 = create_uc
         .execute("Kindle Paperwhite", "vincent@kindle.com", DeviceKind::Kindle)
@@ -959,7 +959,7 @@ async fn test_smtp_management_and_testing_lifecycle() {
             sender_name: None,
         })
         .await;
-    assert!(matches!(missing_secret, Err(DomainError::ValidationError(_))));
+    assert!(matches!(missing_secret, Err(DomainError::InvalidInput(_))));
 
     let empty_host = save_uc
         .execute(SaveSmtpConfigInput {
@@ -972,7 +972,7 @@ async fn test_smtp_management_and_testing_lifecycle() {
             sender_name: None,
         })
         .await;
-    assert!(matches!(empty_host, Err(DomainError::ValidationError(_))));
+    assert!(matches!(empty_host, Err(DomainError::InvalidInput(_))));
 
     let zero_port = save_uc
         .execute(SaveSmtpConfigInput {
@@ -985,7 +985,7 @@ async fn test_smtp_management_and_testing_lifecycle() {
             sender_name: None,
         })
         .await;
-    assert!(matches!(zero_port, Err(DomainError::ValidationError(_))));
+    assert!(matches!(zero_port, Err(DomainError::InvalidInput(_))));
 
     let invalid_email = save_uc
         .execute(SaveSmtpConfigInput {
@@ -998,7 +998,7 @@ async fn test_smtp_management_and_testing_lifecycle() {
             sender_name: None,
         })
         .await;
-    assert!(matches!(invalid_email, Err(DomainError::ValidationError(_))));
+    assert!(matches!(invalid_email, Err(DomainError::InvalidInput(_))));
 
     let saved = save_uc
         .execute(SaveSmtpConfigInput {
@@ -1047,7 +1047,7 @@ async fn test_smtp_management_and_testing_lifecycle() {
     );
 
     let invalid_test_email = test_uc.execute(None, "bademail", MessageLocale::English).await;
-    assert!(matches!(invalid_test_email, Err(DomainError::ValidationError(_))));
+    assert!(matches!(invalid_test_email, Err(DomainError::InvalidInput(_))));
 
     let override_cfg = SmtpConfig::new(
         "smtp.live.com",
