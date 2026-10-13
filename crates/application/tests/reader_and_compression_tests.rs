@@ -1,7 +1,7 @@
 use application::use_cases::{CompressBookUseCase, ReadBookChapterUseCase};
 use async_trait::async_trait;
 use domain::{
-    BookCompressor, BookContentReader, BookFile, BookResource, BookFileRepository, BookFormat, ByteStream,
+    BookCompressor, BookContentReader, PackageCacheUsage, StoredEpub, BookFile, BookResource, BookFileRepository, BookFormat, ByteStream,
     ChapterLocation, ContentDigest, DomainError, EpubChapter, FileFingerprint, FileStorage, StaticByteStream,
     StoredFile,
 };
@@ -25,6 +25,10 @@ impl MockBookFileRepo {
 
 #[async_trait]
 impl BookFileRepository for MockBookFileRepo {
+
+    async fn content_digest(&self, _id: Uuid) -> Result<Option<ContentDigest>, DomainError> {
+        Ok(None)
+    }
 
     async fn update_content(&self, id: Uuid, content: &FileFingerprint) -> Result<(), DomainError> {
         let mut files = self.files.lock().unwrap();
@@ -126,11 +130,11 @@ struct MockContentReader;
 
 #[async_trait]
 impl BookContentReader for MockContentReader {
-    async fn count_chapters(&self, _local_path: &Path) -> Result<usize, DomainError> {
+    async fn count_chapters(&self, _epub: &StoredEpub) -> Result<usize, DomainError> {
         Ok(5)
     }
 
-    async fn locate_chapter(&self, _local_path: &Path, page_index: usize) -> Result<ChapterLocation, DomainError> {
+    async fn locate_chapter(&self, _epub: &StoredEpub, page_index: usize) -> Result<ChapterLocation, DomainError> {
         Ok(ChapterLocation {
             page_index,
             total_pages: 5,
@@ -156,10 +160,14 @@ impl BookContentReader for MockContentReader {
 
     async fn open_resource(
         &self,
-        _local_path: &Path,
+        _epub: &StoredEpub,
         resource_path: &str,
     ) -> Result<BookResource, DomainError> {
         Err(DomainError::NotFound(format!("Resource '{resource_path}' not found")))
+    }
+
+    fn package_cache_usage(&self) -> PackageCacheUsage {
+        PackageCacheUsage::default()
     }
 }
 

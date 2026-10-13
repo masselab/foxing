@@ -34,6 +34,7 @@ fn tiny_quotas(idle_timeout: Duration) -> ReaderQuotas {
             concurrent_documents: 4,
             concurrent_streams: 64,
             queue_timeout: QUEUE_TIMEOUT,
+            ..ReaderLimits::DEFAULT
         },
         render_budget_bytes: 64 * RENDER_UNIT_BYTES,
         render_share_bytes: SHARE_DOCUMENTS as u64 * RENDER_UNIT_BYTES,
@@ -396,6 +397,7 @@ fn paced_quotas() -> ReaderQuotas {
             concurrent_documents: 4,
             concurrent_streams: 64,
             queue_timeout: QUEUE_TIMEOUT,
+            ..ReaderLimits::DEFAULT
         },
         render_budget_bytes: 192 * MIB,
         render_share_bytes: 48 * MIB,

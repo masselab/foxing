@@ -201,6 +201,10 @@ impl BookFileRepository for MockBookFileRepo {
         Ok(file_id.and_then(|id| self.files.lock().unwrap().get(&id).cloned()))
     }
 
+    async fn content_digest(&self, _id: Uuid) -> Result<Option<ContentDigest>, DomainError> {
+        Ok(None)
+    }
+
     async fn update_content(&self, id: Uuid, content: &FileFingerprint) -> Result<(), DomainError> {
         let mut map = self.files.lock().unwrap();
         if let Some(f) = map.get_mut(&id) {

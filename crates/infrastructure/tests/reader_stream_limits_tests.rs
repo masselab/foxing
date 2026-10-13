@@ -59,7 +59,7 @@ fn media_epub() -> NamedTempFile {
 }
 
 async fn open_stream(reader: &EpubContentReader, epub: &Path, entry: &str) -> Result<StaticByteStream, DomainError> {
-    let resource = reader.open_resource(epub, entry).await?;
+    let resource = reader.open_resource(&stored(epub), entry).await?;
     let size = resource.content.size_bytes();
     resource.content.into_stream(0, size).await
 }
@@ -119,6 +119,7 @@ async fn resource_streams_beyond_the_cap_are_refused_as_busy_until_one_ends() {
         concurrent_documents: 1,
         concurrent_streams: 2,
         queue_timeout: Duration::from_millis(200),
+        ..ReaderLimits::DEFAULT
     });
     let first = open_stream(&reader, epub.path(), "OEBPS/stored.bin").await.unwrap();
     let second = open_stream(&reader, epub.path(), "OEBPS/deflated.bin").await.unwrap();
@@ -141,9 +142,9 @@ async fn documents_above_the_reader_cap_are_refused_as_too_large() {
     ]);
     let reader = EpubContentReader::new();
 
-    let chapter = reader.read_chapter(epub.path(), 0).await;
+    let chapter = reader.read_chapter(&stored(epub.path()), 0).await;
     assert!(matches!(chapter, Err(DomainError::TooLarge(_))), "{:?}", chapter.err());
-    let resource = reader.open_resource(epub.path(), "OEBPS/big.xhtml").await;
+    let resource = reader.open_resource(&stored(epub.path()), "OEBPS/big.xhtml").await;
     assert!(matches!(resource, Err(DomainError::TooLarge(_))), "{:?}", resource.err());
 }
 
@@ -155,8 +156,16 @@ async fn documents_at_the_reader_cap_still_open() {
     let epub = epub_with(&[("OEBPS/ch1.xhtml", CompressionMethod::Deflated, &chapter_text)]);
     let reader = EpubContentReader::new();
 
-    let chapter = reader.read_chapter(epub.path(), 0).await.unwrap();
+    let chapter = reader.read_chapter(&stored(epub.path()), 0).await.unwrap();
     assert_eq!(chapter.html_content.len() as u64, MAX_READER_DOCUMENT_BYTES);
-    let resource = reader.open_resource(epub.path(), "OEBPS/ch1.xhtml").await.unwrap();
+    let resource = reader.open_resource(&stored(epub.path()), "OEBPS/ch1.xhtml").await.unwrap();
     assert_eq!(resource.content.size_bytes(), MAX_READER_DOCUMENT_BYTES);
+}
+
+fn stored(path: &std::path::Path) -> domain::StoredEpub {
+    domain::StoredEpub {
+        file_id: uuid::Uuid::new_v4(),
+        content_digest: None,
+        local_path: path.to_path_buf(),
+    }
 }

@@ -1,9 +1,11 @@
+use crate::catalog::ContentDigest;
 use crate::errors::DomainError;
 use async_trait::async_trait;
 use bytes::Bytes;
 use futures_util::stream::BoxStream;
 use std::io;
 use std::path::PathBuf;
+use uuid::Uuid;
 
 pub type StaticByteStream = BoxStream<'static, Result<Bytes, io::Error>>;
 pub type ByteStream<'a> = BoxStream<'a, Result<Bytes, io::Error>>;
@@ -90,20 +92,35 @@ pub struct ChapterLocation {
     pub declared_bytes: u64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredEpub {
+    pub file_id: Uuid,
+    pub content_digest: Option<ContentDigest>,
+    pub local_path: PathBuf,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PackageCacheUsage {
+    pub parses: u64,
+    pub packages: usize,
+    pub bytes: u64,
+}
+
 #[async_trait]
 pub trait BookContentReader: Send + Sync {
-    async fn count_chapters(&self, local_path: &std::path::Path) -> Result<usize, DomainError>;
-    async fn locate_chapter(&self, local_path: &std::path::Path, page_index: usize) -> Result<ChapterLocation, DomainError>;
+    async fn count_chapters(&self, epub: &StoredEpub) -> Result<usize, DomainError>;
+    async fn locate_chapter(&self, epub: &StoredEpub, page_index: usize) -> Result<ChapterLocation, DomainError>;
     async fn read_located_chapter(
         &self,
         local_path: &std::path::Path,
         location: ChapterLocation,
     ) -> Result<crate::entities::EpubChapter, DomainError>;
-    async fn read_chapter(&self, local_path: &std::path::Path, page_index: usize) -> Result<crate::entities::EpubChapter, DomainError> {
-        let location = self.locate_chapter(local_path, page_index).await?;
-        self.read_located_chapter(local_path, location).await
+    async fn read_chapter(&self, epub: &StoredEpub, page_index: usize) -> Result<crate::entities::EpubChapter, DomainError> {
+        let location = self.locate_chapter(epub, page_index).await?;
+        self.read_located_chapter(&epub.local_path, location).await
     }
-    async fn open_resource(&self, local_path: &std::path::Path, resource_path: &str) -> Result<BookResource, DomainError>;
+    async fn open_resource(&self, epub: &StoredEpub, resource_path: &str) -> Result<BookResource, DomainError>;
+    fn package_cache_usage(&self) -> PackageCacheUsage;
 }
 
 #[async_trait]

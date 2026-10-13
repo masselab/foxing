@@ -172,8 +172,9 @@ pub fn build_app_state(
         get_book_resource_use_case: Arc::new(GetBookResourceUseCase::new(
             file_repo.clone(),
             file_storage.clone(),
-            reader,
+            reader.clone(),
         )),
+        content_reader: reader,
         compress_book_use_case: Arc::new(CompressBookUseCase::new(
             file_repo.clone(),
             file_storage.clone(),
