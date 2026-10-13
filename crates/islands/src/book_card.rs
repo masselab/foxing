@@ -279,10 +279,10 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
         view! { <img src=cover_url alt=move || title.get() class="book-cover" loading="lazy" /> }.into_any()
     } else {
         view! {
-            <div class="placeholder-cover">
+            <span class="placeholder-cover">
                 <span class="icon" aria-hidden="true">"📖"</span>
                 <span class="format-badge">"EBOOK"</span>
-            </div>
+            </span>
         }
         .into_any()
     };
@@ -388,9 +388,9 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
 
     view! {
         <article class="book-card" data-book-id=book.id.clone()>
-            <div class="cover-wrapper" on:click=open_details>
+            <button type="button" class="cover-wrapper" on:click=open_details aria-label=details_aria>
                 {cover}
-            </div>
+            </button>
             <div class="book-details">
                 <div class="card-meta-row">
                     <div class="card-format-tags">{format_tags}</div>
@@ -404,8 +404,10 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                         <span aria-hidden="true">"ℹ️"</span>
                     </button>
                 </div>
-                <h3 class="book-title" title=move || title.get() on:click=open_details>
-                    {move || title.get()}
+                <h3 class="book-title" title=move || title.get()>
+                    <button type="button" class="book-title-button" on:click=open_details>
+                        <span class="book-title-text">{move || title.get()}</span>
+                    </button>
                 </h3>
                 <p class="book-author">{move || author.get()}</p>
                 {description_preview}

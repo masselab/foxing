@@ -1,4 +1,4 @@
-import { defaultChromePath, evaluate, navigate, sleep, withChrome } from "./lib/chrome.mjs";
+import { defaultChromePath, evaluate, navigate, sleep, waitFor, withChrome } from "./lib/chrome.mjs";
 
 const baseUrl = process.env.UI_CHECK_BASE_URL;
 const sessionCookie = process.env.UI_CHECK_SESSION;
@@ -199,6 +199,76 @@ async function auditModals(page, scope, results, failures) {
   }
 }
 
+const keys = {
+  Tab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 },
+  Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
+  Escape: { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 },
+};
+const maximumTabsToCard = 80;
+const cardOpeners = [
+  { name: "cover", selector: ".book-card .cover-wrapper" },
+  { name: "title", selector: ".book-card .book-title-button" },
+];
+
+async function pressKey(page, name) {
+  await page.send("Input.dispatchKeyEvent", { type: "keyDown", ...keys[name] });
+  await page.send("Input.dispatchKeyEvent", { type: "keyUp", ...keys[name] });
+}
+
+const focusedOpenerProbe = (selector) => `(() => {
+  const el = document.activeElement;
+  if (!el || !el.matches(${JSON.stringify(selector)})) return null;
+  const style = getComputedStyle(el);
+  const ring = parseFloat(style.outlineWidth) + Math.max(0, parseFloat(style.outlineOffset));
+  const rect = el.getBoundingClientRect();
+  const card = el.closest(".book-card").getBoundingClientRect();
+  return {
+    tag: el.tagName.toLowerCase(),
+    focusVisible: el.matches(":focus-visible"),
+    outline: style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2,
+    ringInsideCard: rect.left - ring >= card.left - 0.5 && rect.right + ring <= card.right + 0.5 && rect.top - ring >= card.top - 0.5,
+  };
+})()`;
+
+const openerDialogOpen = "!!document.activeElement.closest('.book-card')?.querySelector('dialog.book-modal-dialog')?.open";
+const anyDialogOpen = "!!document.querySelector('dialog.book-modal-dialog[open]')";
+
+async function auditCardKeyboard(page, where, failures) {
+  await waitFor(page, "document.documentElement.dataset.islands === 'ready'", `${where}: islands hydration`);
+  await evaluate(page, "(() => { document.activeElement?.blur(); window.scrollTo(0, 0); })()");
+  for (const opener of cardOpeners) {
+    let focused = null;
+    for (let step = 0; step < maximumTabsToCard && !focused; step += 1) {
+      await pressKey(page, "Tab");
+      focused = await evaluate(page, focusedOpenerProbe(opener.selector));
+    }
+    if (!focused) {
+      failures.push(`${where}: card ${opener.name} is not reachable with Tab`);
+      continue;
+    }
+    if (focused.tag !== "button" && focused.tag !== "a") failures.push(`${where}: card ${opener.name} is a ${focused.tag}, not a button or link`);
+    if (!focused.focusVisible || !focused.outline) failures.push(`${where}: card ${opener.name} shows no focus ring`);
+    if (!focused.ringInsideCard) failures.push(`${where}: card ${opener.name} focus ring is clipped by the card`);
+    await pressKey(page, "Enter");
+    try {
+      await waitFor(page, openerDialogOpen, `${opener.name} dialog`, 3000);
+    } catch {
+      failures.push(`${where}: Enter on the card ${opener.name} does not open the details`);
+      continue;
+    }
+    await pressKey(page, "Escape");
+    await waitFor(page, `!${anyDialogOpen}`, `${opener.name} dialog close`, 3000);
+  }
+}
+
+async function auditCardKeyboardThemes(page, scope, failures) {
+  for (const theme of themes) {
+    await navigate(page, baseUrl + "/");
+    await evaluate(page, applyTheme(theme));
+    await auditCardKeyboard(page, `${scope.lang} ${scope.viewport.name} ${theme} /`, failures);
+  }
+}
+
 async function auditSearchWidth(page, scope, path, results, failures) {
   const where = `${scope.lang} ${scope.viewport.name} ${path}`;
   const widths = await evaluate(page, searchWidthProbe);
@@ -248,7 +318,10 @@ async function main() {
         for (const path of pages) {
           await navigate(page, baseUrl + path);
           await auditThemes(page, scope, path, results, failures);
-          if (path === "/") await auditModals(page, scope, results, failures);
+          if (path === "/") {
+            await auditModals(page, scope, results, failures);
+            await auditCardKeyboardThemes(page, scope, failures);
+          }
           if (!viewport.mobile && (path === "/" || path.startsWith("/?q="))) {
             await auditSearchWidth(page, scope, path, results, failures);
           }
