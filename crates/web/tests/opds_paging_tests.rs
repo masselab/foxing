@@ -11,6 +11,7 @@ use tower::ServiceExt;
 use xml::reader::{EventReader, XmlEvent};
 
 const OPDS_CLIENT_ACCEPT: &str = "application/atom+xml;profile=opds-catalog;kind=acquisition, application/atom+xml;q=0.9, application/xml;q=0.8, */*;q=0.5";
+const CHROME_ACCEPT: &str = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7";
 const FEED_PAGE_SIZE: usize = 50;
 const PAGED_BOOKS: usize = 120;
 const OTHER_BOOKS: usize = 3;
@@ -205,4 +206,27 @@ async fn invalid_or_past_the_end_pages_are_rejected() {
     assert_eq!(fetch(&app, "/opds/books?page=two", OPDS_CLIENT_ACCEPT).await.status, StatusCode::BAD_REQUEST);
     assert_eq!(fetch(&app, "/opds/recent?page=4", OPDS_CLIENT_ACCEPT).await.status, StatusCode::NOT_FOUND);
     assert_eq!(fetch(&app, "/opds/search?q=Paged&page=4", OPDS_CLIENT_ACCEPT).await.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn browser_portal_lists_one_page_of_books_with_pager_links() {
+    let app = seeded_library().await;
+    for base in ["/kindle", "/opds/portal", "/opds"] {
+        let first = fetch(&app, base, CHROME_ACCEPT).await;
+        assert_eq!(first.status, StatusCode::OK, "{base}");
+        assert!(first.body.contains("kindle-addr-display"), "{base} is not the portal");
+        assert_eq!(first.body.matches("class=\"kindle-book-row\"").count(), FEED_PAGE_SIZE, "{base}");
+        assert!(first.body.contains(&format!("rel=\"next\" href=\"{base}?page=2\"")), "{base}");
+        assert!(!first.body.contains("rel=\"prev\""), "{base}");
+
+        let last = fetch(&app, &format!("{base}?page=3"), CHROME_ACCEPT).await;
+        assert_eq!(last.status, StatusCode::OK, "{base}");
+        assert_eq!(
+            last.body.matches("class=\"kindle-book-row\"").count(),
+            PAGED_BOOKS + OTHER_BOOKS - 2 * FEED_PAGE_SIZE,
+            "{base}"
+        );
+        assert!(last.body.contains(&format!("rel=\"prev\" href=\"{base}?page=2\"")), "{base}");
+        assert!(!last.body.contains("rel=\"next\""), "{base}");
+    }
 }

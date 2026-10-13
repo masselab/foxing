@@ -27,6 +27,7 @@ async fn catalog_page(state: &AppState, params: &SearchQuery) -> Result<(Vec<Boo
         )
         .await?;
     let pager = PagerState {
+        base: "/".to_string(),
         page: result.page,
         page_count: result.page_count(),
         total: result.total,

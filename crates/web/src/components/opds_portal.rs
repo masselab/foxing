@@ -1,4 +1,5 @@
 use crate::assets::{APP_CSS_PATH, FAVICON_PATH, ISLANDS_BOOT_PATH, THEME_INIT_PATH};
+use crate::components::catalog_nav::{CatalogPager, PagerState};
 use crate::components::language_switch::LanguageSwitch;
 use crate::i18n::Language;
 use islands::{KindleAddress, OpdsFeedUrl};
@@ -8,6 +9,7 @@ use leptos::prelude::*;
 #[component]
 pub fn OpdsPortalPage(
     books: Vec<BookSummary>,
+    #[prop(default = None)] pager: Option<PagerState>,
     #[prop(default = Language::Fr)] lang: Language,
     #[prop(default = "/kindle".to_string())] return_to: String,
 ) -> impl IntoView {
@@ -139,6 +141,7 @@ pub fn OpdsPortalPage(
                             <div class="kindle-book-list">
                                 {book_items}
                             </div>
+                            {pager.map(|state| view! { <CatalogPager state=state lang=lang /> })}
                         </section>
                     </main>
                 </div>
