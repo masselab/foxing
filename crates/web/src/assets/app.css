@@ -727,6 +727,11 @@ a.brand {
     overflow: hidden;
     margin-bottom: 0.75rem;
     box-shadow: var(--elevation-1);
+    padding: 0;
+    border: 0;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
 }
 .book-cover {
     width: 100%;
@@ -781,16 +786,32 @@ a.brand {
     line-height: 1.35;
     margin-bottom: 0.25rem;
     color: var(--md-sys-color-on-surface);
+}
+.book-title-button {
+    display: flex;
+    align-items: flex-start;
+    width: 100%;
+    min-height: max(2.7em, 44px);
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    line-height: inherit;
+    color: inherit;
+    text-align: start;
+    cursor: pointer;
+    transition: color 0.15s;
+}
+.book-title-button:hover {
+    color: var(--md-sys-color-primary);
+}
+.book-title-text {
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    min-height: 2.7em;
     overflow-wrap: anywhere;
-    transition: color 0.15s;
-}
-.book-title:hover {
-    color: var(--md-sys-color-primary);
+    min-width: 0;
 }
 .book-author {
     color: var(--md-sys-color-on-surface-variant);
