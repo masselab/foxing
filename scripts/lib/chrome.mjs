@@ -43,9 +43,9 @@ async function openTarget(debugPort) {
     });
     socket.addEventListener("open", () =>
       resolve({
-        send(method, params = {}) {
+        send(method, params = {}, sessionId = undefined) {
           const id = nextId++;
-          socket.send(JSON.stringify({ id, method, params }));
+          socket.send(JSON.stringify({ id, method, params, sessionId }));
           return new Promise((done, fail) => pending.set(id, { resolve: done, reject: fail }));
         },
         on(listener) {
