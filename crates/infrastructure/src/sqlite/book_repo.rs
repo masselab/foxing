@@ -426,7 +426,7 @@ fn catalog_page_sql(sort: BookSortOrder, filter: &CatalogFilter, window: PageWin
     };
     format!(
         "WITH page AS MATERIALIZED (SELECT b.id AS id FROM {} {where_sql} ORDER BY {} LIMIT ? OFFSET ?) \
-         {SUMMARY_COLUMNS} FROM page p JOIN books b ON b.id = p.id {SUMMARY_JOINS} GROUP BY b.id ORDER BY {}",
+         {SUMMARY_COLUMNS} FROM page p CROSS JOIN books b ON b.id = p.id {SUMMARY_JOINS} GROUP BY b.id ORDER BY {}",
         key.walked_tables,
         key.order_sql(direction),
         key.order_sql(ScanDirection::Forward)
