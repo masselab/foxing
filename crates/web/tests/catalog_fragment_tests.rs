@@ -170,3 +170,29 @@ async fn every_island_a_catalog_swap_can_bring_is_released_by_the_next_swap() {
     }
     assert!(!islands::is_swappable_island("SearchBar_0"));
 }
+
+#[tokio::test]
+async fn a_skip_link_before_the_cards_leads_to_the_pager() {
+    let app = TestApp::builder().file_database().build().await;
+    seed_books(&app, 5).await;
+
+    for (uri, label) in [
+        ("/?per_page=2&lang=en", "Skip to pagination"),
+        ("/?per_page=2&lang=fr", "Aller à la pagination"),
+        ("/fragments/books?per_page=2&page=2&lang=en", "Skip to pagination"),
+    ] {
+        let (status, page) = body_of(&app, uri).await;
+        assert_eq!(status, StatusCode::OK, "{uri}");
+        let skip = page.find("class=\"btn btn-primary skip-to-pager\"").unwrap_or_else(|| panic!("{uri}: no skip link"));
+        let first_card = page.find("class=\"book-card").unwrap();
+        assert!(skip < first_card, "{uri}: the skip link comes after the cards");
+        assert!(page[skip..].starts_with(&format!("class=\"btn btn-primary skip-to-pager\">{label}</a>")), "{uri}");
+        assert!(page[..skip].ends_with("<a href=\"#catalog-pager\" "), "{uri}");
+        assert!(page.contains("<nav id=\"catalog-pager\" aria-label=\"Pagination\" tabindex=\"-1\" class=\"catalog-pager\">"), "{uri}");
+    }
+
+    for uri in ["/?lang=en", "/fragments/books?per_page=2&page=9&lang=en"] {
+        let (_, page) = body_of(&app, uri).await;
+        assert!(!page.contains("skip-to-pager"), "{uri}: a skip link without a pager");
+    }
+}

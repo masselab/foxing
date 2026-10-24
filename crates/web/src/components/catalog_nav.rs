@@ -134,6 +134,8 @@ impl PagerState {
     }
 }
 
+pub const CATALOG_PAGER_ID: &str = "catalog-pager";
+
 #[component]
 pub fn CatalogPager(
     state: PagerState,
@@ -167,7 +169,7 @@ pub fn CatalogPager(
         view! { <a class="btn btn-ghost pager-link" rel="next" href=href>{format!("{next_label} →")}</a> }
     });
     view! {
-        <nav class="catalog-pager" aria-label="Pagination">
+        <nav id=CATALOG_PAGER_ID class="catalog-pager" aria-label="Pagination" tabindex="-1">
             {previous}
             <span class="pager-position" aria-current="page">{position}</span>
             {next}

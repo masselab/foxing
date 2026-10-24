@@ -361,6 +361,13 @@ impl Language {
         }
     }
 
+    pub fn skip_to_pager(&self) -> &'static str {
+        match self {
+            Self::Fr => "Aller à la pagination",
+            Self::En => "Skip to pagination",
+        }
+    }
+
     pub fn page_out_of_range_back(&self) -> &'static str {
         match self {
             Self::Fr => "← Aller à la dernière page",
