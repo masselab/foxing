@@ -76,6 +76,7 @@ pub fn app_router(state: AppState) -> Router {
             "/api/books/:file_id/chapter-html/:page",
             get(reader_content::redirect_to_chapter).layer(from_fn(reader_frame::frame_error_pages)),
         )
+        .route("/api/books/:file_id/reader-position/:view_id", get(reader_content::current_reader_position))
         .route("/api/books/:file_id/compress", post(books::compress_book))
         .route("/api/books/:file_id/send-to-device", post(books::send_book_to_device))
         .route("/api/covers/:book_id", get(books::get_book_cover))

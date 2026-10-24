@@ -8,6 +8,7 @@ pub mod extract;
 pub mod i18n;
 pub mod public_origin;
 pub mod reader_limits;
+pub mod reader_positions;
 pub mod routes;
 pub mod security;
 pub mod startup;

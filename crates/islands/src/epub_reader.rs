@@ -1,7 +1,9 @@
 use crate::browser::{store_value, stored_value};
+use crate::http::get_json;
 use crate::lang::Lang;
 use leptos::ev;
 use leptos::prelude::*;
+use leptos::task::spawn_local;
 use serde::{Deserialize, Serialize};
 
 const STORAGE_KEY: &str = "foxing-reader-prefs";
@@ -46,6 +48,11 @@ impl ReaderTheme {
     }
 }
 
+#[derive(Deserialize)]
+struct ReaderPosition {
+    page: usize,
+}
+
 #[derive(Serialize, Deserialize, Default)]
 struct StoredPrefs {
     theme: Option<String>,
@@ -77,45 +84,64 @@ pub fn EpubReader(
     author: String,
     lang: Lang,
     language_href: String,
+    view_id: String,
 ) -> impl IntoView {
     let page = RwSignal::new(initial_page);
     let theme = RwSignal::new(ReaderTheme::Dark);
     let font = RwSignal::new(DEFAULT_FONT);
     let dimmed = RwSignal::new(false);
     let swipe_origin = StoredValue::new((0.0_f64, 0.0_f64));
+    let frame = NodeRef::<leptos::html::Iframe>::new();
+    let frame_generation = StoredValue::new(0_u64);
 
-    Effect::new(move |_| {
-        let (saved_theme, saved_font) = load_prefs();
-        theme.set(saved_theme);
-        font.set(saved_font);
-    });
-
-    let chapter_url = {
+    let chapter_url = StoredValue::new({
         let file_id = file_id.clone();
-        move || {
+        let view_id = view_id.clone();
+        move |chapter: usize, chosen_theme: ReaderTheme, size: u32| {
             format!(
-                "/api/books/{file_id}/chapter-html/{}?theme={}&font={}",
-                page.get(),
-                theme.get().code(),
-                font.get()
+                "/api/books/{file_id}/chapter-html/{chapter}?theme={}&font={size}&view={view_id}",
+                chosen_theme.code()
             )
+        }
+    });
+    let initial_frame_src = chapter_url.with_value(|url| url(initial_page, ReaderTheme::Dark, DEFAULT_FONT));
+    let position_url = format!("/api/books/{file_id}/reader-position/{view_id}");
+
+    let show_chapter = move || {
+        let url = chapter_url.with_value(|url| url(page.get_untracked(), theme.get_untracked(), font.get_untracked()));
+        frame_generation.update_value(|generation| *generation += 1);
+        dimmed.set(true);
+        if let Some(element) = frame.get_untracked() {
+            element.set_src(&url);
         }
     };
 
-    Effect::new({
-        let chapter_url = chapter_url.clone();
-        move |previous: Option<String>| {
-            let url = chapter_url();
-            if previous.is_some_and(|known| known != url) {
-                dimmed.set(true);
-            }
-            url
+    Effect::new(move |_| {
+        let (saved_theme, saved_font) = load_prefs();
+        if (saved_theme, saved_font) != (theme.get_untracked(), font.get_untracked()) {
+            theme.set(saved_theme);
+            font.set(saved_font);
+            show_chapter();
         }
     });
+
+    let follow_frame = move |_| {
+        dimmed.set(false);
+        let generation = frame_generation.get_value();
+        let position_url = position_url.clone();
+        spawn_local(async move {
+            let Ok(position) = get_json::<ReaderPosition>(&position_url, "").await else { return };
+            let current = frame_generation.try_get_value() == Some(generation);
+            if current && position.page < total_pages && position.page != page.get_untracked() {
+                page.set(position.page);
+            }
+        });
+    };
 
     let go_to = move |target: isize| {
         if target >= 0 && (target as usize) < total_pages {
             page.set(target as usize);
+            show_chapter();
         }
     };
     let previous_chapter = move |_| go_to(page.get_untracked() as isize - 1);
@@ -125,12 +151,14 @@ pub fn EpubReader(
         let next = theme.get_untracked().next();
         theme.set(next);
         save_prefs(next, font.get_untracked());
+        show_chapter();
     };
     let zoom_in = move |_| {
         let size = font.get_untracked();
         if size + FONT_STEP <= MAX_FONT {
             font.set(size + FONT_STEP);
             save_prefs(theme.get_untracked(), size + FONT_STEP);
+            show_chapter();
         }
     };
     let zoom_out = move |_| {
@@ -138,6 +166,7 @@ pub fn EpubReader(
         if size >= MIN_FONT + FONT_STEP {
             font.set(size - FONT_STEP);
             save_prefs(theme.get_untracked(), size - FONT_STEP);
+            show_chapter();
         }
     };
 
@@ -214,13 +243,14 @@ pub fn EpubReader(
             <div id="epub-viewport" class=viewport_class on:touchstart=swipe_start on:touchend=swipe_end>
                 <iframe
                     id="epub-frame"
-                    src=chapter_url
+                    node_ref=frame
+                    src=initial_frame_src
                     class="reader-viewer-frame"
                     title=lang.pick("Lecteur EPUB", "EPUB reader")
                     sandbox=""
                     referrerpolicy="no-referrer"
                     style:opacity=frame_opacity
-                    on:load=move |_| dimmed.set(false)
+                    on:load=follow_frame
                 ></iframe>
             </div>
         </main>

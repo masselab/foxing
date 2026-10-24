@@ -1,5 +1,6 @@
 use crate::extract::Checked;
 use crate::reader_limits::{deadline_body, detached_chunks, ReaderClient};
+use crate::reader_positions::ReaderView;
 use crate::error::{AppError, ErrorResponse};
 use crate::routes::file_response::{content_range, parse_range, unsatisfiable_range, RangeRequest};
 use crate::security::percent_encode_path;
@@ -21,7 +22,7 @@ use domain::{
 };
 use futures_util::TryStreamExt;
 use regex::Regex;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::sync::LazyLock;
 use uuid::Uuid;
@@ -131,12 +132,19 @@ fn parse_holder(segment: &str) -> Option<ReaderClient> {
     Uuid::try_parse(segment).ok().map(ReaderClient::Account)
 }
 
-pub fn issue_grant(signer: &dyn MessageSigner, file_id: Uuid, holder: &ReaderClient, now_unix: i64) -> String {
+pub fn issue_grant(
+    signer: &dyn MessageSigner,
+    file_id: Uuid,
+    holder: &ReaderClient,
+    view_id: Uuid,
+    now_unix: i64,
+) -> String {
     let payload = format!(
-        "{}.{}.{}",
+        "{}.{}.{}.{}",
         file_id.simple(),
         holder_segment(holder),
-        now_unix + READER_GRANT_TTL_SECONDS
+        now_unix + READER_GRANT_TTL_SECONDS,
+        view_id.simple()
     );
     format!("{payload}.{}", signer.sign(&payload))
 }
@@ -146,6 +154,17 @@ pub struct ReaderGrant {
     pub file_id: Uuid,
     pub holder: ReaderClient,
     pub expires_at: i64,
+    pub view_id: Uuid,
+}
+
+impl ReaderGrant {
+    fn view(&self) -> ReaderView {
+        ReaderView {
+            holder: self.holder.clone(),
+            file_id: self.file_id,
+            view_id: self.view_id,
+        }
+    }
 }
 
 pub fn verify_grant(signer: &dyn MessageSigner, grant: &str, now_unix: i64) -> Result<ReaderGrant, DomainError> {
@@ -156,8 +175,8 @@ pub fn verify_grant(signer: &dyn MessageSigner, grant: &str, now_unix: i64) -> R
         return Err(rejected());
     }
     let mut fields = payload.split('.');
-    let (Some(file_id), Some(holder), Some(expires_at), None) =
-        (fields.next(), fields.next(), fields.next(), fields.next())
+    let (Some(file_id), Some(holder), Some(expires_at), Some(view_id), None) =
+        (fields.next(), fields.next(), fields.next(), fields.next(), fields.next())
     else {
         return Err(rejected());
     };
@@ -169,6 +188,7 @@ pub fn verify_grant(signer: &dyn MessageSigner, grant: &str, now_unix: i64) -> R
         file_id: Uuid::parse_str(file_id).map_err(|_| rejected())?,
         holder: parse_holder(holder).ok_or_else(rejected)?,
         expires_at,
+        view_id: Uuid::try_parse(view_id).map_err(|_| rejected())?,
     })
 }
 
@@ -302,6 +322,7 @@ struct ResourceRequest<'a> {
     prefs: ReaderPrefs,
     allow_anonymous_fetch: bool,
     request_headers: &'a HeaderMap,
+    view: Option<ReaderView>,
 }
 
 async fn collect_document(
@@ -333,6 +354,10 @@ async fn isolated_resource(state: &AppState, request: ResourceRequest<'_>) -> Re
     let mut headers = isolation_headers(&resource.mime, request.allow_anonymous_fetch)?;
     let total = resource.content.size_bytes();
     if is_html_mime(&resource.mime) {
+        if let (Some(view), Some(page)) = (request.view, resource.spine_index) {
+            state.reader_positions.record(view, page);
+        }
+        headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
         ensure_reader_document_fits(request.resource_path, total)?;
         let mut reservation = state.reader_gates.documents.reserve(request.client, total).await?;
         let stream = resource.content.into_stream(0, total).await?;
@@ -375,6 +400,7 @@ async fn isolated_resource(state: &AppState, request: ResourceRequest<'_>) -> Re
 pub struct ReaderPrefsQuery {
     pub theme: Option<String>,
     pub font: Option<u8>,
+    pub view: Option<Uuid>,
 }
 
 impl ReaderPrefsQuery {
@@ -400,7 +426,16 @@ pub async fn redirect_to_chapter(
         .await?
         .location
         .chapter_path;
-    let grant = issue_grant(state.reader_grant_signer.as_ref(), file_id, &client, Utc::now().timestamp());
+    let view_id = query.view.unwrap_or_else(Uuid::new_v4);
+    state.reader_positions.record(
+        ReaderView {
+            holder: client.clone(),
+            file_id,
+            view_id,
+        },
+        page,
+    );
+    let grant = issue_grant(state.reader_grant_signer.as_ref(), file_id, &client, view_id, Utc::now().timestamp());
     let target = format!(
         "/reader-content/{grant}/{}/{}",
         prefs.segment(),
@@ -425,6 +460,7 @@ pub async fn serve_granted_content(
             prefs,
             allow_anonymous_fetch: true,
             request_headers: &request_headers,
+            view: Some(grant.view()),
         },
     )
     .await
@@ -445,7 +481,30 @@ pub async fn serve_authenticated_content(
             prefs: ReaderPrefs::default(),
             allow_anonymous_fetch: false,
             request_headers: &request_headers,
+            view: None,
         },
     )
     .await
+}
+
+#[derive(Serialize)]
+pub struct ReaderPosition {
+    pub page: usize,
+}
+
+pub async fn current_reader_position(
+    State(state): State<AppState>,
+    Extension(client): Extension<ReaderClient>,
+    Checked(Path((file_id, view_id))): Checked<Path<(Uuid, Uuid)>>,
+) -> Result<Response, AppError> {
+    let view = ReaderView {
+        holder: client,
+        file_id,
+        view_id,
+    };
+    let page = state
+        .reader_positions
+        .current(&view)
+        .ok_or_else(|| DomainError::NotFound("This reader has not opened a chapter yet".to_string()))?;
+    Ok(([(CACHE_CONTROL, "no-store")], Json(ReaderPosition { page })).into_response())
 }

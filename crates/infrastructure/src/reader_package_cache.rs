@@ -66,6 +66,10 @@ impl ReaderPackage {
         self.chapters.get(index)?.as_deref()
     }
 
+    pub fn chapter_index(&self, entry_name: &str) -> Option<usize> {
+        self.chapters.iter().position(|chapter| chapter.as_deref() == Some(entry_name))
+    }
+
     pub fn media_type_of(&self, entry_name: &str) -> Option<&'static str> {
         self.media_types
             .binary_search_by(|(path, _)| (**path).cmp(entry_name))

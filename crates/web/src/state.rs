@@ -12,6 +12,7 @@ use domain::{
     UserRepository,
 };
 use crate::reader_limits::ReaderGates;
+use crate::reader_positions::ReaderPositions;
 use crate::security::SecurityConfig;
 use application::{AccountDirectoryUseCase, BootstrapAdminUseCase, LoginUseCase, LogoutUseCase, ResolveSessionUseCase};
 use std::path::PathBuf;
@@ -59,5 +60,6 @@ pub struct AppState {
     pub islands_dir: Arc<PathBuf>,
     pub reader_grant_signer: Arc<dyn MessageSigner>,
     pub reader_gates: ReaderGates,
+    pub reader_positions: Arc<ReaderPositions>,
 }
 
