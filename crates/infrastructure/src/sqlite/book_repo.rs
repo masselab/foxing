@@ -281,6 +281,10 @@ impl SqliteBookRepository {
         };
         let key = CatalogSortKey::of(sort);
         let anchor_key = self.anchor_key(&key, anchor_id).await?;
+        let books_past = self.books_past(filter, sort, direction, &anchor_key).await?;
+        if let Some(corrected) = corrected_anchored_page(direction, books_past, total, page)? {
+            return Err(DomainError::MisplacedPageAnchor { page: corrected });
+        }
         let sql = catalog_page_sql(sort, filter, PageWindow::Seek(direction));
         let mut statement = filter.bind_all(sqlx::query(&sql)).bind(&anchor_key[0]);
         for value in &anchor_key {
@@ -300,6 +304,22 @@ impl SqliteBookRepository {
         map_summary_rows(rows)
     }
 
+    async fn books_past(
+        &self,
+        filter: &CatalogFilter,
+        sort: BookSortOrder,
+        direction: ScanDirection,
+        anchor_key: &[String],
+    ) -> Result<u64, DomainError> {
+        let sql = catalog_seek_count_sql(sort, filter, direction);
+        let mut statement = filter.bind_all(sqlx::query(&sql)).bind(&anchor_key[0]);
+        for value in anchor_key {
+            statement = statement.bind(value);
+        }
+        let count: i64 = statement.fetch_one(&self.pool).await.map_err(repository_error)?.get(0);
+        u64::try_from(count).map_err(|_| DomainError::RepositoryError("Negative book count".to_string()))
+    }
+
     async fn anchor_key(&self, key: &CatalogSortKey, anchor_id: Uuid) -> Result<Vec<String>, DomainError> {
         let sql = format!(
             "SELECT {} FROM books b JOIN authors a ON b.author_id = a.id WHERE b.id = ?",
@@ -315,6 +335,40 @@ impl SqliteBookRepository {
             })?;
         Ok((0..key.stored_columns.len()).map(|index| row.get(index)).collect())
     }
+}
+
+fn page_of_position(position: u64, per_page: u64) -> u64 {
+    position / per_page + 1
+}
+
+fn corrected_anchored_page(
+    direction: ScanDirection,
+    books_past: u64,
+    total: u64,
+    page: PageRequest,
+) -> Result<Option<u32>, DomainError> {
+    let per_page = u64::from(page.per_page());
+    let requested = u64::from(page.page());
+    let corrected = match direction {
+        ScanDirection::Forward => {
+            let books_through_anchor = total.saturating_sub(books_past);
+            let anchor_page = books_through_anchor.checked_sub(1).map(|anchor| page_of_position(anchor, per_page));
+            let first_shown_page = page_of_position(books_through_anchor, per_page);
+            let tolerated = anchor_page == Some(requested - 1) || first_shown_page == requested;
+            (!tolerated).then_some(first_shown_page)
+        }
+        ScanDirection::Backward => {
+            let anchor_page = page_of_position(books_past, per_page);
+            let last_shown_page = books_past.checked_sub(1).map(|last| page_of_position(last, per_page));
+            let tolerated = anchor_page == requested + 1 || last_shown_page == Some(requested);
+            (!tolerated).then_some((books_past / per_page).max(1))
+        }
+    };
+    corrected
+        .map(|corrected| {
+            u32::try_from(corrected).map_err(|_| DomainError::ValidationError("Page number is too large".to_string()))
+        })
+        .transpose()
 }
 
 fn sql_count(count: u64) -> Result<i64, DomainError> {
@@ -407,23 +461,45 @@ pub fn catalog_page_query(
     catalog_page_sql(sort, &CatalogFilter::new(query, format), window)
 }
 
-fn catalog_page_sql(sort: BookSortOrder, filter: &CatalogFilter, window: PageWindow) -> String {
-    let key = CatalogSortKey::of(sort);
-    let (direction, seek) = match window {
-        PageWindow::Offset(direction) => (direction, None),
-        PageWindow::Seek(direction) => (direction, Some(key.seek_sql(direction))),
-    };
+pub fn catalog_seek_count_query(
+    sort: BookSortOrder,
+    query: Option<&str>,
+    format: Option<BookFormat>,
+    direction: ScanDirection,
+) -> String {
+    catalog_seek_count_sql(sort, &CatalogFilter::new(query, format), direction)
+}
+
+fn catalog_where_sql(filter: &CatalogFilter, seek: Option<String>) -> String {
     let conditions: Vec<String> = filter
         .clauses
         .iter()
         .map(|clause| clause.to_string())
         .chain(seek)
         .collect();
-    let where_sql = if conditions.is_empty() {
+    if conditions.is_empty() {
         String::new()
     } else {
         format!("WHERE {}", conditions.join(" AND "))
+    }
+}
+
+fn catalog_seek_count_sql(sort: BookSortOrder, filter: &CatalogFilter, direction: ScanDirection) -> String {
+    let key = CatalogSortKey::of(sort);
+    format!(
+        "SELECT COUNT(*) FROM {} {}",
+        key.walked_tables,
+        catalog_where_sql(filter, Some(key.seek_sql(direction)))
+    )
+}
+
+fn catalog_page_sql(sort: BookSortOrder, filter: &CatalogFilter, window: PageWindow) -> String {
+    let key = CatalogSortKey::of(sort);
+    let (direction, seek) = match window {
+        PageWindow::Offset(direction) => (direction, None),
+        PageWindow::Seek(direction) => (direction, Some(key.seek_sql(direction))),
     };
+    let where_sql = catalog_where_sql(filter, seek);
     format!(
         "WITH page AS MATERIALIZED (SELECT b.id AS id FROM {} {where_sql} ORDER BY {} LIMIT ? OFFSET ?) \
          {SUMMARY_COLUMNS} FROM page p CROSS JOIN books b ON b.id = p.id {SUMMARY_JOINS} GROUP BY b.id ORDER BY {}",

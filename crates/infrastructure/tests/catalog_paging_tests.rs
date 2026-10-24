@@ -222,9 +222,41 @@ async fn an_anchor_whose_book_is_gone_is_reported_as_not_found() {
     assert!(matches!(error, DomainError::NotFound(_)), "{error:?}");
 
     let last = expected_order(&library.books, &filter, BookSortOrder::TitleAsc).pop().unwrap();
-    let past_the_end = PageRequest::anchored(2, PER_PAGE, PageAnchor::After(last)).unwrap();
+    let misplaced = PageRequest::anchored(2, PER_PAGE, PageAnchor::After(last)).unwrap();
+    let error = fetch(&repo, &filter, BookSortOrder::TitleAsc, misplaced).await.unwrap_err();
+    let DomainError::MisplacedPageAnchor { page } = error else { panic!("{error:?}") };
+    let past_the_end = PageRequest::anchored(page, PER_PAGE, PageAnchor::After(last)).unwrap();
     let error = fetch(&repo, &filter, BookSortOrder::TitleAsc, past_the_end).await.unwrap_err();
     assert!(matches!(error, DomainError::NotFound(_)), "{error:?}");
+}
+
+#[tokio::test]
+async fn an_anchor_on_another_page_reports_the_page_it_lies_on() {
+    let library = seeded_library().await;
+    let repo = SqliteBookRepository::new(library.pool.clone());
+    for sort in SORTS {
+        for filter in &FILTERS {
+            let expected = expected_order(&library.books, filter, sort);
+            let context = format!("{sort:?} with {:?}/{:?}", filter.query, filter.format);
+            let per_page = PER_PAGE as usize;
+            assert!(expected.len() > 3 * per_page, "{context} must span four pages");
+            let end_of_first = PageAnchor::After(expected[per_page - 1]);
+            let start_of_third = PageAnchor::Before(expected[2 * per_page]);
+            for (number, anchor) in [(3, end_of_first), (u32::MAX, end_of_first), (3, start_of_third)] {
+                let request = PageRequest::anchored(number, PER_PAGE, anchor).unwrap();
+                let error = fetch(&repo, filter, sort, request).await.unwrap_err();
+                assert!(
+                    matches!(error, DomainError::MisplacedPageAnchor { page: 2 }),
+                    "page {number} {anchor:?} by {context}: {error:?}"
+                );
+            }
+            for (number, anchor) in [(2, end_of_first), (2, start_of_third)] {
+                let request = PageRequest::anchored(number, PER_PAGE, anchor).unwrap();
+                let page = fetch(&repo, filter, sort, request).await.unwrap();
+                assert_eq!(ids(&page), expected[per_page..2 * per_page], "page {number} {anchor:?} by {context}");
+            }
+        }
+    }
 }
 
 #[test]
