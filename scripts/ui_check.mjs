@@ -73,7 +73,8 @@ const auditInPage = (layoutOnly, viewportWidth) => `(() => {
     for (const el of document.querySelectorAll(controls)) {
       if (!visible(el)) continue;
       if (getComputedStyle(el).display === "inline" && el.closest("p, li, span, label")) continue;
-      const rect = el.getBoundingClientRect();
+      const hitArea = (el.matches("input[type=radio], input[type=checkbox]") && el.closest("label")) || el;
+      const rect = hitArea.getBoundingClientRect();
       if (rect.width < 44 || rect.height < 44) {
         report.smallTargets.push({ element: describe(el), width: Math.round(rect.width), height: Math.round(rect.height) });
       }
@@ -227,6 +228,59 @@ async function auditModals(page, scope, results, failures) {
   }
 }
 
+const longDeviceName = process.env.UI_CHECK_LONG_DEVICE_NAME ?? "";
+const pickerReady = `(() => {
+  const dialog = document.getElementById("device-picker-dialog");
+  return !!dialog?.open && !!dialog.querySelector(".picker-options");
+})()`;
+const pickerCardWidths = `(() => {
+  const dialog = document.getElementById("device-picker-dialog");
+  const card = dialog.querySelector(".modal-card");
+  const box = dialog.getBoundingClientRect();
+  const outside = Array.from(dialog.querySelectorAll("button, a, input, label"))
+    .map((el) => ({ el, rect: el.getBoundingClientRect() }))
+    .filter(({ rect }) => rect.width > 0 && (rect.left < Math.max(0, box.left) - 1 || rect.right > Math.min(window.visualViewport.width, box.right) + 1))
+    .map(({ el, rect }) => el.tagName.toLowerCase() + "." + el.className + " " + Math.round(rect.left) + ".." + Math.round(rect.right));
+  return { scrollWidth: card.scrollWidth, clientWidth: card.clientWidth, dialogLeft: Math.round(box.left), dialogRight: Math.round(box.right), outside };
+})()`;
+const longDeviceProbe =`document.body.textContent.includes(${JSON.stringify(longDeviceName)})`;
+
+async function auditDevicePicker(page, scope, results, failures) {
+  const where = `${scope.lang} ${scope.viewport.name} device picker`;
+  await waitFor(page, "document.documentElement.dataset.islands === 'ready'", `${where}: islands hydration`);
+  await evaluate(page, "document.querySelector('.btn-send-modal').click()");
+  try {
+    await waitFor(page, pickerReady, `${where}: device list`, 5000);
+  } catch {
+    failures.push(`${where}: the device list never appears`);
+    return;
+  }
+  if (longDeviceName && !(await evaluate(page, longDeviceProbe))) {
+    failures.push(`${where}: long device name fixture is missing`);
+  }
+  const card = await evaluate(page, pickerCardWidths);
+  if (card.scrollWidth > card.clientWidth + 1) {
+    failures.push(`${where}: picker overflows (scrollWidth ${card.scrollWidth} > clientWidth ${card.clientWidth})`);
+  }
+  if (card.dialogLeft < 0 || card.dialogRight > scope.viewport.width + 1) {
+    failures.push(`${where}: picker exceeds the viewport (${card.dialogLeft}..${card.dialogRight} > ${scope.viewport.width})`);
+  }
+  card.outside.forEach((control) => failures.push(`${where}: control outside the picker (dialog ${card.dialogLeft}..${card.dialogRight}) ${control}`));
+  for (const theme of themes) {
+    await evaluate(page, applyTheme(theme));
+    const report = await evaluate(page, auditInPage(false, scope.viewport.width));
+    recordReport(report, `${where} ${theme}`, results, { lang: scope.lang, viewport: scope.viewport.name, theme, path: "/ (device picker)" }, failures);
+  }
+  await evaluate(page, applyTheme("dark"));
+  await evaluate(page, "document.getElementById('device-picker-dialog').close()");
+}
+
+async function auditDevicesFixture(page, scope, failures) {
+  if (longDeviceName && !(await evaluate(page, longDeviceProbe))) {
+    failures.push(`${scope.lang} ${scope.viewport.name} /settings/devices: long device name fixture is missing`);
+  }
+}
+
 const keys = {
   Tab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 },
   Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
@@ -352,6 +406,11 @@ async function main() {
           if (path === "/") {
             await auditModals(page, scope, results, failures);
             await auditCardKeyboardThemes(page, scope, failures);
+            await navigate(page, baseUrl + "/");
+            await auditDevicePicker(page, scope, results, failures);
+          }
+          if (path === "/settings/devices") {
+            await auditDevicesFixture(page, scope, failures);
           }
           if (!viewport.mobile && (path === "/" || path.startsWith("/?q="))) {
             await auditSearchWidth(page, scope, path, results, failures);

@@ -80,8 +80,14 @@ make_fixture "${WORK_DIR}/long-title.epub" "${LONG_TITLE}" "${LONG_AUTHOR}" "ui-
 upload_fixture "${WORK_DIR}/fixture.epub" > /dev/null
 FILE_ID="$(upload_fixture "${WORK_DIR}/long-title.epub")"
 
+LONG_DEVICE_NAME="Liseuse_du_salon_de_la_bibliotheque_principale_avec_un_nom_sans_aucune_espace_pour_couper"
+curl -fsS -b "${WORK_DIR}/jar" -H "Content-Type: application/json" -H "Origin: ${BASE_URL}" \
+  -d "{\"name\":\"${LONG_DEVICE_NAME}\",\"email\":\"vincent.masse_paperwhite_signature_edition@kindle.com\",\"kind\":\"Kindle\"}" \
+  "${BASE_URL}/api/devices" > /dev/null
+
 UI_CHECK_BASE_URL="${BASE_URL}" \
 UI_CHECK_SESSION="${SESSION}" \
 UI_CHECK_READER_FILE_ID="${FILE_ID}" \
 UI_CHECK_LONG_TITLE="${LONG_TITLE}" \
+UI_CHECK_LONG_DEVICE_NAME="${LONG_DEVICE_NAME}" \
 node "${REPO_ROOT}/scripts/ui_check.mjs"
