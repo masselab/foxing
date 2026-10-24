@@ -6,6 +6,8 @@ use islands::DeleteButton;
 use crate::components::form_notice::ErrorNotice;
 use leptos::prelude::*;
 
+pub const DEVICES_SETTINGS_PATH: &str = "/settings/devices";
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DeviceDraft {
     pub name: String,
@@ -17,7 +19,7 @@ pub struct DeviceDraft {
 pub fn DevicesPage(
     devices: Vec<Device>,
     #[prop(default = Language::Fr)] lang: Language,
-    #[prop(default = "/settings/devices".to_string())] return_to: String,
+    #[prop(default = DEVICES_SETTINGS_PATH.to_string())] return_to: String,
     #[prop(default = None)] error: Option<String>,
     #[prop(default = DeviceDraft::default())] draft: DeviceDraft,
 ) -> impl IntoView {
@@ -131,7 +133,7 @@ pub fn DevicesPage(
                             </h2>
 
                             {error.map(|message| view! { <ErrorNotice message=message /> })}
-                            <form action="/api/devices/form" method="post">
+                            <form action=DEVICES_SETTINGS_PATH method="post">
                                 <div class="form-grid">
                                     <div class="form-group">
                                         <label for="dev-name">{lang.device_name()}</label>

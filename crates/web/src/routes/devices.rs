@@ -1,6 +1,6 @@
 use crate::extract::Checked;
 use crate::components::language_switch::return_target;
-use crate::components::devices_page::{DeviceDraft, DevicesPage};
+use crate::components::devices_page::{DeviceDraft, DevicesPage, DEVICES_SETTINGS_PATH};
 use crate::components::form_notice::form_error_message;
 use crate::error::client_error_status;
 use crate::extract::RejectedInput;
@@ -63,7 +63,7 @@ pub async fn create_device_form(
         kind: payload.kind.clone(),
     };
     match create_device(&state, payload).await {
-        Ok(_) => Ok(Redirect::to("/settings/devices").into_response()),
+        Ok(_) => Ok(Redirect::to(DEVICES_SETTINGS_PATH).into_response()),
         Err(DomainError::Conflict(_)) if wants_page => {
             let message = lang.device_already_registered().to_string();
             devices_page_with_error(&state, lang, message, draft, StatusCode::CONFLICT).await
@@ -119,7 +119,11 @@ pub async fn delete_device_form(
     Checked(Path(id)): Checked<Path<Uuid>>,
 ) -> Result<Redirect, AppError> {
     state.delete_device_use_case.execute(id).await?;
-    Ok(Redirect::to("/settings/devices"))
+    Ok(Redirect::to(DEVICES_SETTINGS_PATH))
+}
+
+pub async fn redirect_to_devices_settings() -> Redirect {
+    Redirect::to(DEVICES_SETTINGS_PATH)
 }
 
 use crate::i18n::Language;
