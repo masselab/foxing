@@ -122,6 +122,6 @@ export async function withChrome({ chromePath = defaultChromePath, sessionCookie
     stopChrome();
     process.removeListener("exit", stopChrome);
     await sleep(300);
-    rmSync(profileDir, { recursive: true, force: true });
+    rmSync(profileDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 }
