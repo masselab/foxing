@@ -89,9 +89,9 @@ async fn a_chapter_past_the_end_shows_a_translated_page_inside_the_reader_frame(
     for route in ["chapter-html", "chapter"] {
         let uri = format!("/api/books/{file_id}/{route}/99");
         let english = frame_navigation(&app, &uri, "en").await;
-        assert_translated_page(&english, StatusCode::NOT_FOUND, "This chapter does not exist in the book.", &["Ce chapitre"]);
+        assert_translated_page(&english, StatusCode::NOT_FOUND, "This chapter cannot be found in the book.", &["Ce chapitre"]);
         let french = frame_navigation(&app, &uri, "fr").await;
-        assert_translated_page(&french, StatusCode::NOT_FOUND, "Ce chapitre n'existe pas dans ce livre.", &["does not exist"]);
+        assert_translated_page(&french, StatusCode::NOT_FOUND, "Ce chapitre est introuvable dans ce livre.", &["cannot be found"]);
     }
 }
 

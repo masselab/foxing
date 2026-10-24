@@ -292,7 +292,7 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
                                     minlength="3"
                                     maxlength="50"
                                     autocomplete="username"
-                                    placeholder="Ex. lecteur_alpha"
+                                    placeholder=lang.pick("Ex. lecteur_alpha", "e.g. reader_alpha")
                                     prop:value=move || username.get()
                                     on:input=move |ev| username.set(event_target_value(&ev))
                                 />

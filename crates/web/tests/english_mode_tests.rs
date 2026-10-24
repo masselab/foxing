@@ -95,3 +95,35 @@ async fn smtp_test_success_message_is_english() {
     let body = body_with_language(&app, request).await;
     assert!(body.contains("Test email sent to 'reader@kindle.com'."), "{body}");
 }
+
+fn page_get(uri: &str, language: &str) -> Request<Body> {
+    Request::builder()
+        .uri(uri)
+        .header(header::COOKIE, format!("foxing_lang={language}"))
+        .header(header::ACCEPT, "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+        .body(Body::empty())
+        .unwrap()
+}
+
+#[tokio::test]
+async fn english_pages_show_no_french_placeholders() {
+    let app = TestApp::new().await;
+    for uri in ["/", "/settings/devices", "/settings/smtp"] {
+        let page = body_with_language(&app, page_get(uri, "en")).await;
+        for french in ["votre.adresse@", "votre_nom@", "nom@kindle.com", "destinataire@", "lecteur_alpha"] {
+            assert!(!page.contains(french), "{uri} shows {french}: {page:.8000}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn french_pages_show_no_english_labels() {
+    let app = TestApp::new().await;
+    let file_id = support::upload_epub(&app, support::minimal_epub("Livre", "Autrice", "<p>Texte</p>")).await;
+    let reader = body_with_language(&app, page_get(&format!("/reader/{file_id}"), "fr")).await;
+    for english in ["aria-label=\"Theme\"", "title=\"EPUB Reader\""] {
+        assert!(!reader.contains(english), "the reader shows {english}: {reader:.8000}");
+    }
+    let smtp = body_with_language(&app, page_get("/settings/smtp", "fr")).await;
+    assert!(!smtp.contains(">None</option>"), "{smtp:.8000}");
+}

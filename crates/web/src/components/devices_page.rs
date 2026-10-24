@@ -153,7 +153,7 @@ pub fn DevicesPage(
                                             name="email"
                                             value=draft.email.clone()
                                             required
-                                            placeholder="nom@kindle.com"
+                                            placeholder=lang.kindle_address_example()
                                             class="form-control"
                                         />
                                     </div>

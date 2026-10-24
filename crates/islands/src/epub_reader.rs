@@ -191,7 +191,7 @@ pub fn EpubReader(
                 <button type="button" id="prev-btn" class="btn btn-ghost" aria-label=previous_word title=previous_word on:click=previous_chapter>"←"</button>
                 <span id="chapter-label" class="chapter-indicator">{position}</span>
                 <button type="button" id="next-btn" class="btn btn-ghost" aria-label=next_word title=next_word on:click=next_chapter>"→"</button>
-                <button type="button" id="theme-btn" class="btn btn-ghost" aria-label="Theme" title="Theme" on:click=cycle_theme>"🎨"</button>
+                <button type="button" id="theme-btn" class="btn btn-ghost" aria-label=lang.pick("Thème", "Theme") title=lang.pick("Thème", "Theme") on:click=cycle_theme>"🎨"</button>
                 <button type="button" id="zoom-out-btn" class="btn btn-ghost" aria-label="A-" on:click=zoom_out>"A-"</button>
                 <button type="button" id="zoom-in-btn" class="btn btn-ghost" aria-label="A+" on:click=zoom_in>"A+"</button>
                 <a
@@ -216,7 +216,7 @@ pub fn EpubReader(
                     id="epub-frame"
                     src=chapter_url
                     class="reader-viewer-frame"
-                    title="EPUB Reader"
+                    title=lang.pick("Lecteur EPUB", "EPUB reader")
                     sandbox=""
                     referrerpolicy="no-referrer"
                     style:opacity=frame_opacity
