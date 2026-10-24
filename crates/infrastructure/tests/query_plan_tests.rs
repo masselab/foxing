@@ -1,6 +1,8 @@
 use infrastructure::sqlite::book_file_repo::FILES_OF_BOOK_QUERY;
 use domain::{BookFormat, BookSortOrder};
-use infrastructure::sqlite::book_repo::{catalog_page_query, PageWindow, ScanDirection, FORMAT_FILTER_CLAUSE};
+use infrastructure::sqlite::book_repo::{
+    catalog_page_query, catalog_seek_count_query, PageWindow, ScanDirection, FORMAT_FILTER_CLAUSE,
+};
 use infrastructure::sqlite::init_sqlite_pool;
 use sqlx::Row;
 
@@ -177,6 +179,29 @@ async fn every_catalog_page_walks_its_sort_key_index_without_sorting_the_library
                     }
                 }
             }
+        }
+    }
+}
+
+#[tokio::test]
+async fn counting_the_books_past_an_anchor_seeks_into_its_sort_key_index() {
+    let (_dir, pool) = plan_database().await;
+    let sorts = [BookSortOrder::Recent, BookSortOrder::TitleAsc, BookSortOrder::TitleDesc, BookSortOrder::AuthorAsc];
+    for sort in sorts {
+        for direction in [ScanDirection::Forward, ScanDirection::Backward] {
+            let sql = catalog_seek_count_query(sort, None, None, direction);
+            let details: Vec<String> = sqlx::query(&format!("EXPLAIN QUERY PLAN {sql}"))
+                .fetch_all(&pool)
+                .await
+                .unwrap()
+                .iter()
+                .map(|row| row.get("detail"))
+                .collect();
+            let index = sort_key_index(sort);
+            assert!(
+                details.iter().any(|detail| detail.starts_with("SEARCH") && detail.contains(index)),
+                "{sort:?} {direction:?} must seek into {index}, plan was {details:?}"
+            );
         }
     }
 }

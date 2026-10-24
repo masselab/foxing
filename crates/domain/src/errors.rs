@@ -18,6 +18,9 @@ pub enum DomainError {
     #[error("Entity not found: {0}")]
     NotFound(String),
 
+    #[error("The page anchor lies on page {page}")]
+    MisplacedPageAnchor { page: u32 },
+
     #[error("Security violation: {0}")]
     SecurityError(String),
 

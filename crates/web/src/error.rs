@@ -69,7 +69,7 @@ pub fn client_error_status(error: &DomainError) -> Option<StatusCode> {
         DomainError::ExtractionError(_) | DomainError::UnusableMetadata(_) | DomainError::DrmError(_) => {
             Some(StatusCode::UNPROCESSABLE_ENTITY)
         }
-        DomainError::NotFound(_) => Some(StatusCode::NOT_FOUND),
+        DomainError::NotFound(_) | DomainError::MisplacedPageAnchor { .. } => Some(StatusCode::NOT_FOUND),
         _ => None,
     }
 }
@@ -84,6 +84,7 @@ impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let (status, message) = match self.0 {
             DomainError::NotFound(msg) => (StatusCode::NOT_FOUND, msg),
+            misplaced @ DomainError::MisplacedPageAnchor { .. } => (StatusCode::NOT_FOUND, misplaced.to_string()),
             DomainError::ValidationError(msg) => (StatusCode::BAD_REQUEST, msg),
             DomainError::InvalidInput(invalid) => {
                 let body = ErrorResponse {

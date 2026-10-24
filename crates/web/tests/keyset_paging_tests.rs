@@ -254,3 +254,138 @@ async fn contradictory_or_misplaced_anchors_get_the_html_error_page() {
     let feed = fetch(&app, &format!("/opds/books?page=2&after={id}&before={id}"), OPDS_CLIENT_ACCEPT).await;
     assert_eq!(feed.status, StatusCode::BAD_REQUEST);
 }
+
+async fn redirected_target(app: &TestApp, uri: &str, expected_location: &str) -> Fetched {
+    let fetched = fetch(app, uri, CHROME_ACCEPT).await;
+    assert_eq!(fetched.status, StatusCode::SEE_OTHER, "{uri}: {}", fetched.body);
+    assert_eq!(fetched.location.as_deref(), Some(expected_location), "{uri}");
+    fetch(app, expected_location, CHROME_ACCEPT).await
+}
+
+fn anchor_of(link: &str) -> String {
+    link.split("after=").nth(1).unwrap()[..36].to_string()
+}
+
+#[tokio::test]
+async fn an_anchor_on_another_page_redirects_to_the_page_it_lies_on() {
+    let book_count = 2 * OPDS_PAGE + 10;
+    let app = library_with_ties(book_count).await;
+    let listing = format!("sort=title_asc&per_page={PER_PAGE}&lang=en");
+    let first = fetch(&app, &format!("/?{listing}"), CHROME_ACCEPT).await;
+    let after = anchor_of(&pager_link(&first.body, "next").unwrap());
+    let numbered_second = fetch(&app, &format!("/?{listing}&page=2"), CHROME_ACCEPT).await;
+    let page_count = book_count.div_ceil(PER_PAGE);
+
+    for base in ["/", "/fragments/books"] {
+        for requested in ["3", "4294967295"] {
+            let corrected = redirected_target(
+                &app,
+                &format!("{base}?{listing}&page={requested}&after={after}"),
+                &format!("{base}?{listing}&page=2&after={after}"),
+            )
+            .await;
+            assert_eq!(corrected.status, StatusCode::OK, "{base} page {requested}");
+            assert!(corrected.body.contains(&format!("Page 2 of {page_count}")), "{base}: {}", corrected.body);
+            assert_eq!(book_ids(&corrected.body), book_ids(&numbered_second.body), "{base} page {requested}");
+        }
+    }
+    let before = book_ids(&numbered_second.body)[0].clone();
+    redirected_target(&app, &format!("/?{listing}&page=3&before={before}"), &format!("/?{listing}")).await;
+
+    let kindle = fetch(&app, "/kindle", CHROME_ACCEPT).await;
+    let kindle_after = anchor_of(&pager_link(&kindle.body, "next").unwrap());
+    for requested in ["3", "4294967295"] {
+        let corrected = redirected_target(
+            &app,
+            &format!("/kindle?page={requested}&after={kindle_after}"),
+            &format!("/kindle?page=2&after={kindle_after}"),
+        )
+        .await;
+        assert_eq!(corrected.status, StatusCode::OK, "/kindle page {requested}");
+    }
+
+    let feed = fetch(&app, "/opds/books", OPDS_CLIENT_ACCEPT).await;
+    let feed_after = anchor_of(&feed_link(&feed.body, "next").unwrap());
+    for (uri, accept, target) in [
+        (format!("/api/books?sort=title_asc&per_page={PER_PAGE}&page=3&after={after}"), "application/json", format!("/api/books?sort=title_asc&per_page={PER_PAGE}&page=2&after={after}")),
+        (format!("/opds/books?page=3&after={feed_after}"), OPDS_CLIENT_ACCEPT, format!("/opds/books?page=2&after={feed_after}")),
+    ] {
+        let fetched = fetch(&app, &uri, accept).await;
+        assert_eq!(fetched.status, StatusCode::SEE_OTHER, "{uri}");
+        assert_eq!(fetched.location.as_deref(), Some(target.as_str()), "{uri}");
+        assert_eq!(fetch(&app, &target, accept).await.status, StatusCode::OK, "{target}");
+    }
+}
+
+enum LibraryChange {
+    Upload,
+    DeleteFromFirstPage,
+}
+
+async fn change_library(app: &TestApp, change: LibraryChange, first_page: &[String]) {
+    match change {
+        LibraryChange::Upload => {
+            support::upload_epub(app, support::minimal_epub("Freshly Uploaded", "New Author", "<p>new</p>")).await;
+        }
+        LibraryChange::DeleteFromFirstPage => {
+            app.state.book_repo.delete(Uuid::parse_str(&first_page[0]).unwrap()).await.unwrap();
+        }
+    }
+}
+
+async fn assert_stays_anchored(app: &TestApp, link: &str, expected: &[String], first_page: &[String]) {
+    let followed = fetch(app, link, CHROME_ACCEPT).await;
+    assert_eq!(followed.status, StatusCode::OK, "{link} must not redirect");
+    let ids = book_ids(&followed.body);
+    assert_eq!(ids, expected, "{link}");
+    assert!(ids.iter().all(|id| !first_page.contains(id)), "{link} repeats a book of page 1");
+}
+
+async fn next_link_after(change: LibraryChange) {
+    let app = library_with_ties(12).await;
+    let first_uri = format!("/?sort=recent&per_page={PER_PAGE}");
+    let first = fetch(&app, &first_uri, CHROME_ACCEPT).await;
+    let first_ids = book_ids(&first.body);
+    let next = pager_link(&first.body, "next").unwrap();
+    let expected_second = book_ids(&fetch(&app, &format!("{first_uri}&page=2"), CHROME_ACCEPT).await.body);
+
+    change_library(&app, change, &first_ids).await;
+    assert_ne!(book_ids(&fetch(&app, &first_uri, CHROME_ACCEPT).await.body), first_ids, "the first page must have shifted");
+
+    assert_stays_anchored(&app, &next, &expected_second, &first_ids).await;
+}
+
+async fn previous_link_after(change: LibraryChange) {
+    let app = library_with_ties(17).await;
+    let first_uri = format!("/?sort=recent&per_page={PER_PAGE}");
+    let first_ids = book_ids(&fetch(&app, &first_uri, CHROME_ACCEPT).await.body);
+    let second_ids = book_ids(&fetch(&app, &format!("{first_uri}&page=2"), CHROME_ACCEPT).await.body);
+    let third = fetch(&app, &format!("{first_uri}&page=3"), CHROME_ACCEPT).await;
+    let previous = pager_link(&third.body, "prev").unwrap();
+    assert!(previous.contains("&before="), "{previous}");
+
+    change_library(&app, change, &first_ids).await;
+    assert_ne!(book_ids(&fetch(&app, &first_uri, CHROME_ACCEPT).await.body), first_ids, "the first page must have shifted");
+
+    assert_stays_anchored(&app, &previous, &second_ids, &first_ids).await;
+}
+
+#[tokio::test]
+async fn a_next_link_stays_anchored_when_a_book_is_uploaded_after_reading_the_page() {
+    next_link_after(LibraryChange::Upload).await;
+}
+
+#[tokio::test]
+async fn a_next_link_stays_anchored_when_a_book_of_the_page_is_deleted() {
+    next_link_after(LibraryChange::DeleteFromFirstPage).await;
+}
+
+#[tokio::test]
+async fn a_previous_link_stays_anchored_when_a_book_is_uploaded_after_reading_the_page() {
+    previous_link_after(LibraryChange::Upload).await;
+}
+
+#[tokio::test]
+async fn a_previous_link_stays_anchored_when_a_book_of_the_first_page_is_deleted() {
+    previous_link_after(LibraryChange::DeleteFromFirstPage).await;
+}

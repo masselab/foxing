@@ -21,16 +21,20 @@ pub fn page_request(
 }
 
 fn is_anchor_param(pair: &str) -> bool {
-    let name = pair.split('=').next().unwrap_or_default();
-    matches!(name, "after" | "before")
+    matches!(param_name(pair), "after" | "before")
 }
 
 pub fn unanchored_location(uri: &Uri) -> String {
-    let kept: Vec<&str> = uri
+    located_query(uri, |pair| (!is_anchor_param(pair)).then(|| pair.to_string()))
+}
+
+fn located_query(uri: &Uri, kept: impl Fn(&str) -> Option<String>) -> String {
+    let kept: Vec<String> = uri
         .query()
         .unwrap_or_default()
         .split('&')
-        .filter(|pair| !pair.is_empty() && !is_anchor_param(pair))
+        .filter(|pair| !pair.is_empty())
+        .filter_map(kept)
         .collect();
     if kept.is_empty() {
         uri.path().to_string()
@@ -39,8 +43,27 @@ pub fn unanchored_location(uri: &Uri) -> String {
     }
 }
 
+fn param_name(pair: &str) -> &str {
+    pair.split('=').next().unwrap_or_default()
+}
+
+pub fn relocated_page_location(uri: &Uri, page: u32) -> String {
+    if page == 1 {
+        return located_query(uri, |pair| (param_name(pair) != "page" && !is_anchor_param(pair)).then(|| pair.to_string()));
+    }
+    located_query(uri, |pair| match param_name(pair) {
+        "page" => Some(format!("page={page}")),
+        _ => Some(pair.to_string()),
+    })
+}
+
 pub fn stale_anchor_redirect(error: &DomainError, page: PageRequest, uri: &Uri) -> Option<Response> {
-    let anchored = page.anchor().is_some();
-    (anchored && matches!(error, DomainError::NotFound(_)))
-        .then(|| Redirect::to(&unanchored_location(uri)).into_response())
+    page.anchor()?;
+    match error {
+        DomainError::NotFound(_) => Some(Redirect::to(&unanchored_location(uri)).into_response()),
+        DomainError::MisplacedPageAnchor { page } => {
+            Some(Redirect::to(&relocated_page_location(uri, *page)).into_response())
+        }
+        _ => None,
+    }
 }
