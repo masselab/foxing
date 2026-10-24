@@ -60,6 +60,7 @@ pub fn ReaderPage(
                                 author=author.clone()
                                 lang=lang.island_lang()
                                 language_href=language_href.clone()
+                                view_id=uuid::Uuid::new_v4().simple().to_string()
                             />
                         }.into_any()
                     }

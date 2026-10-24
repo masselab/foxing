@@ -1,0 +1,70 @@
+use crate::reader_limits::ReaderClient;
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use uuid::Uuid;
+
+pub const READER_POSITION_CAPACITY: usize = 8192;
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ReaderView {
+    pub holder: ReaderClient,
+    pub file_id: Uuid,
+    pub view_id: Uuid,
+}
+
+#[derive(Default)]
+struct PositionTable {
+    pages: HashMap<ReaderView, usize>,
+    arrivals: VecDeque<ReaderView>,
+}
+
+pub struct ReaderPositions {
+    capacity: usize,
+    table: Mutex<PositionTable>,
+}
+
+impl ReaderPositions {
+    pub fn new(capacity: usize) -> Self {
+        Self {
+            capacity,
+            table: Mutex::new(PositionTable::default()),
+        }
+    }
+
+    fn table(&self) -> MutexGuard<'_, PositionTable> {
+        self.table.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn record(&self, view: ReaderView, page: usize) {
+        let mut table = self.table();
+        if let Some(known) = table.pages.get_mut(&view) {
+            *known = page;
+            return;
+        }
+        table.arrivals.push_back(view.clone());
+        table.pages.insert(view, page);
+        while table.arrivals.len() > self.capacity {
+            if let Some(oldest) = table.arrivals.pop_front() {
+                table.pages.remove(&oldest);
+            }
+        }
+    }
+
+    pub fn current(&self, view: &ReaderView) -> Option<usize> {
+        self.table().pages.get(view).copied()
+    }
+
+    pub fn len(&self) -> usize {
+        self.table().pages.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+impl Default for ReaderPositions {
+    fn default() -> Self {
+        Self::new(READER_POSITION_CAPACITY)
+    }
+}

@@ -80,6 +80,7 @@ pub fn is_reader_document_name(entry_name: &str) -> bool {
 
 pub struct BookResource {
     pub mime: String,
+    pub spine_index: Option<usize>,
     pub content: Box<dyn StoredFile>,
 }
 

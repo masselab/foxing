@@ -73,12 +73,7 @@ async fn chapter_redirects_to_sandboxed_grant_url_served_without_cookies() {
     assert!(policy.starts_with("sandbox;"));
     assert!(policy.contains("default-src 'none'"));
     assert_eq!(headers.get("x-content-type-options").unwrap(), "nosniff");
-    assert!(headers
-        .get("cache-control")
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .starts_with("private"));
+    assert_eq!(headers.get("cache-control").unwrap(), "no-store");
 
     let html = String::from_utf8(
         content
@@ -106,7 +101,7 @@ async fn tampered_or_foreign_grants_are_refused() {
         &AppSecret::from_passphrase("a-completely-different-app-secret-value").unwrap(),
         "reader-grant",
     );
-    let forged = issue_grant(&foreign_signer, file_id, &ReaderClient::Anonymous, chrono::Utc::now().timestamp());
+    let forged = issue_grant(&foreign_signer, file_id, &ReaderClient::Anonymous, Uuid::new_v4(), chrono::Utc::now().timestamp());
 
     let response = app
         .anonymous_router
@@ -154,11 +149,13 @@ fn grants_expire_and_bind_to_their_file() {
     let file_id = Uuid::new_v4();
     let issued_at = 1_800_000_000;
     let holder = ReaderClient::Account(Uuid::new_v4());
-    let grant = issue_grant(&signer, file_id, &holder, issued_at);
+    let view_id = Uuid::new_v4();
+    let grant = issue_grant(&signer, file_id, &holder, view_id, issued_at);
 
     let verified = verify_grant(&signer, &grant, issued_at + 60).unwrap();
     assert_eq!(verified.file_id, file_id);
     assert_eq!(verified.holder, holder);
+    assert_eq!(verified.view_id, view_id);
     assert!(verify_grant(&signer, &grant, issued_at + READER_GRANT_TTL_SECONDS).is_err());
 
     let other_file = Uuid::new_v4().simple().to_string();
@@ -168,6 +165,12 @@ fn grants_expire_and_bind_to_their_file() {
     let unbound_payload = format!("{}.{}", file_id.simple(), issued_at + READER_GRANT_TTL_SECONDS);
     let unbound = format!("{unbound_payload}.{}", signer.sign(&unbound_payload));
     assert!(verify_grant(&signer, &unbound, issued_at + 60).is_err());
+
+    let other_view = Uuid::new_v4().simple().to_string();
+    let (payload, _) = grant.rsplit_once('.').unwrap();
+    let (unsigned_prefix, _) = payload.rsplit_once('.').unwrap();
+    let (_, signature) = grant.rsplit_once('.').unwrap();
+    assert!(verify_grant(&signer, &format!("{unsigned_prefix}.{other_view}.{signature}"), issued_at + 60).is_err());
 }
 
 #[test]

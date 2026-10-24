@@ -1,4 +1,5 @@
 use crate::reader_limits::{ReaderGates, ReaderQuotas};
+use crate::reader_positions::ReaderPositions;
 use crate::security::SecurityConfig;
 use crate::state::AppState;
 use application::{
@@ -204,6 +205,7 @@ pub fn build_app_state(
         islands_dir: Arc::new(config.islands_dir.clone()),
         reader_grant_signer: Arc::new(HmacSigner::new(&config.app_secret, "reader-grant")),
         reader_gates: ReaderGates::new(&config.reader_quotas),
+        reader_positions: Arc::new(ReaderPositions::default()),
         send_book_to_device_use_case: Arc::new(SendBookToDeviceUseCase::new(
             book_repo.clone(),
             file_repo.clone(),

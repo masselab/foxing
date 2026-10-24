@@ -445,6 +445,7 @@ fn open_resource_blocking(
 
     Ok(BookResource {
         mime: mime.to_string(),
+        spine_index: package.chapter_index(&target_name),
         content: Box::new(ArchivedResource {
             file: archive.into_inner(),
             entry_name: target_name,

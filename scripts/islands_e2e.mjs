@@ -34,6 +34,7 @@ const seededBooks = [
   { title: "Editable Tome", author: "Cy Vale" },
   { title: "Serial Saga", author: "Di Ashe", chapters: 3 },
   { title: "Broken Opening", author: "Ev Rook", chapters: 3, firstChapter: Buffer.from([0x3c, 0x70, 0x3e, 0xff, 0xfe, 0x3c, 0x2f, 0x70, 0x3e]) },
+  { title: "Linked Saga", author: "Fa Lynn", chapters: 3, firstChapter: '<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>Linked Saga chapter 1</h1><p><a id="to-second" href="ch2.xhtml">Read on</a></p></body></html>' },
 ];
 const seededFiles = new Map();
 
@@ -42,6 +43,30 @@ const typeInto = (id, value) => `(() => { const el = document.getElementById(${J
 
 const textOf = (selector) => `(document.querySelector(${JSON.stringify(selector)})?.textContent ?? '').trim()`;
 const isDisplayed = (selector) => `(() => { const el = document.querySelector(${JSON.stringify(selector)}); return !!el && getComputedStyle(el).display !== 'none'; })()`;
+
+async function inReaderFrame(page, expression) {
+  const { targetInfos } = await page.send("Target.getTargets");
+  const frame = targetInfos.find((info) => info.type === "iframe" && info.url.includes("/reader-content/"));
+  if (!frame) return null;
+  const { sessionId } = await page.send("Target.attachToTarget", { targetId: frame.targetId, flatten: true });
+  try {
+    const { result } = await page.send("Runtime.evaluate", { expression, returnByValue: true }, sessionId);
+    return result.value ?? null;
+  } finally {
+    await page.send("Target.detachFromTarget", { sessionId }).catch(() => {});
+  }
+}
+
+async function waitForFrameText(page, text, what) {
+  const deadline = Date.now() + 8000;
+  let seen = "";
+  while (Date.now() < deadline) {
+    seen = (await inReaderFrame(page, "document.body ? document.body.innerText : ''").catch(() => "")) ?? "";
+    if (seen.includes(text)) return;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error(`${what}: the frame showed ${JSON.stringify(seen.slice(0, 200))}`);
+}
 
 const scenarios = [
   {
@@ -390,6 +415,41 @@ const scenarios = [
       await openHydrated(page, `${baseUrl}/reader/${fileId}`);
       await waitFor(page, `${frameSrc}.includes('theme=sepia') && ${frameSrc}.includes('font=16')`, "saved preferences restored after reload");
       await waitFor(page, "document.getElementById('epub-viewport').classList.contains('theme-sepia')", "saved theme applied to the viewport");
+    },
+  },
+  {
+    name: "reader counter and Next follow a link opened inside the chapter",
+    async run(page) {
+      const fileId = seededFiles.get("Linked Saga");
+      if (!fileId) throw new Error("no file id recorded for the Linked Saga fixture");
+      await openHydrated(page, `${baseUrl}/reader/${fileId}`);
+      const frameSrc = "document.getElementById('epub-frame').getAttribute('src')";
+      const label = textOf("#chapter-label");
+      const bottomLabel = textOf("#chapter-label-bottom");
+      await waitFor(page, `${label} === '1 / 3'`, "initial chapter label");
+      await waitForFrameText(page, "Linked Saga chapter 1", "first chapter in the frame");
+
+      await inReaderFrame(page, "document.getElementById('to-second').click()");
+      await waitForFrameText(page, "Linked Saga chapter 2", "the linked chapter in the frame");
+      await waitFor(page, `${label} === '2 / 3' && ${bottomLabel} === '2 / 3'`, "both counters to follow the in-chapter link");
+
+      const srcBeforeTheme = await evaluate(page, frameSrc);
+      await evaluate(page, "document.getElementById('theme-btn').click()");
+      await waitFor(page, `${frameSrc} !== ${JSON.stringify(srcBeforeTheme)} && ${frameSrc}.includes('/chapter-html/1')`, "a theme change to keep the linked chapter");
+      await waitForFrameText(page, "Linked Saga chapter 2", "the linked chapter after the theme change");
+      await new Promise((r) => setTimeout(r, 300));
+      if ((await evaluate(page, label)) !== "2 / 3") throw new Error("the counter left the linked chapter after a theme change");
+
+      await evaluate(page, "document.getElementById('next-btn').click()");
+      await waitFor(page, `${label} === '3 / 3' && ${frameSrc}.includes('/chapter-html/2')`, "Next after the link to open chapter 3");
+      await waitForFrameText(page, "Linked Saga chapter 3", "chapter 3 in the frame");
+
+      await evaluate(page, "document.getElementById('prev-bottom-btn').click()");
+      await evaluate(page, "document.getElementById('prev-bottom-btn').click()");
+      await waitFor(page, `${label} === '1 / 3' && ${frameSrc}.includes('/chapter-html/0')`, "Previous twice to return to chapter 1");
+      await waitForFrameText(page, "Linked Saga chapter 1", "chapter 1 again in the frame");
+      await new Promise((r) => setTimeout(r, 300));
+      if ((await evaluate(page, label)) !== "1 / 3") throw new Error("a stale frame load moved the counter after Previous");
     },
   },
   {
