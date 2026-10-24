@@ -1,5 +1,5 @@
 use crate::components::book_card::BookCard;
-use crate::components::catalog_nav::{CatalogPager, PagerState};
+use crate::components::catalog_nav::{CatalogPager, PagerState, CATALOG_PAGER_ID};
 use crate::i18n::Language;
 use domain::BookSummary;
 use islands::AddBookButton;
@@ -14,6 +14,10 @@ pub fn BookGrid(
     #[prop(default = None)] pager: Option<PagerState>,
 ) -> impl IntoView {
     let past_the_end = pager.clone().filter(|state| books.is_empty() && state.is_past_the_end());
+    let shown_pager = pager.filter(|state| !state.is_past_the_end() && state.page_count > 1);
+    let skip_link = shown_pager.as_ref().map(|_| {
+        view! { <a href=format!("#{CATALOG_PAGER_ID}") class="btn btn-primary skip-to-pager">{lang.skip_to_pager()}</a> }
+    });
     let content = if let Some(state) = past_the_end {
         let last_page = state.link(state.page_count);
         view! {
@@ -88,8 +92,9 @@ pub fn BookGrid(
 
     view! {
         <section id="catalog-section" class="catalog-section" aria-live="polite">
+            {skip_link}
             {content}
-            {pager.filter(|state| !state.is_past_the_end()).map(|state| view! { <CatalogPager state=state lang=lang /> })}
+            {shown_pager.map(|state| view! { <CatalogPager state=state lang=lang /> })}
         </section>
     }
 }

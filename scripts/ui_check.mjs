@@ -13,7 +13,8 @@ if (!baseUrl || !sessionCookie) {
 const themes = ["dark", "light", "black"];
 const languages = ["en", "fr"];
 const errorPages = ["/?page=abc", "/reader/not-a-book", "/does-not-exist"];
-const pages = ["/", "/?q=Fixture", "/login", "/settings/devices", "/settings/smtp", "/settings/import", "/settings/plugins", "/kindle", "/opds/portal", ...errorPages];
+const pagedCatalog = "/?per_page=1";
+const pages = ["/", pagedCatalog, "/?q=Fixture", "/login", "/settings/devices", "/settings/smtp", "/settings/import", "/settings/plugins", "/kindle", "/opds/portal", ...errorPages];
 const viewports = [
   { name: "mobile-320", width: 320, height: 640, mobile: true },
   { name: "mobile-375", width: 375, height: 812, mobile: true },
@@ -351,6 +352,84 @@ async function auditCardKeyboardThemes(page, scope, failures) {
   }
 }
 
+const maximumTabsToPager = 25;
+
+const pagerFocusProbe = `(() => {
+  const el = document.activeElement;
+  return {
+    skip: !!el && el.matches(".skip-to-pager"),
+    card: !!el && !!el.closest(".book-card"),
+    inPager: !!el && !!el.closest("#catalog-pager"),
+    pagerLink: !!el && el.matches("#catalog-pager .pager-link"),
+  };
+})()`;
+
+const skipLinkProbe = (viewportWidth) => `(() => {
+  const el = document.activeElement;
+  const channel = (value) => { const c = value / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const luminance = (color) => { const [r, g, b] = color.match(/[\\d.]+/g).map(Number); return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b); };
+  const ratio = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+  const style = getComputedStyle(el);
+  const rect = el.getBoundingClientRect();
+  return {
+    text: el.textContent.trim(),
+    href: el.getAttribute("href"),
+    opacity: Number(style.opacity),
+    width: Math.round(rect.width),
+    height: Math.round(rect.height),
+    inViewport: rect.left >= 0 && rect.right <= ${viewportWidth} + 0.5 && rect.top >= 0 && rect.bottom <= window.innerHeight + 0.5,
+    ring: el.matches(":focus-visible") && style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2,
+    contrast: Math.round(ratio(style.color, style.backgroundColor) * 100) / 100,
+  };
+})()`;
+
+const skipLinkLabels = { en: "Skip to pagination", fr: "Aller à la pagination" };
+
+async function auditPagerKeyboard(page, scope, theme, failures) {
+  const where = `${scope.lang} ${scope.viewport.name} ${theme} ${pagedCatalog}`;
+  await navigate(page, baseUrl + pagedCatalog);
+  await evaluate(page, applyTheme(theme));
+  await waitFor(page, "document.documentElement.dataset.islands === 'ready'", `${where}: islands hydration`);
+  await evaluate(page, "(() => { document.activeElement?.blur(); window.scrollTo(0, 0); })()");
+  let presses = 0;
+  let focus = null;
+  while (presses < maximumTabsToPager) {
+    await pressKey(page, "Tab");
+    presses += 1;
+    focus = await evaluate(page, pagerFocusProbe);
+    if (focus.skip || focus.card || focus.inPager) break;
+  }
+  if (!focus?.skip) {
+    const reached = focus?.card ? "a book card" : focus?.inPager ? "the pager" : "nothing";
+    failures.push(`${where}: no skip link to the pager before the cards (Tab ${presses} reached ${reached})`);
+    return;
+  }
+  const skip = await evaluate(page, skipLinkProbe(scope.viewport.width));
+  if (skip.text !== skipLinkLabels[scope.lang]) failures.push(`${where}: skip link reads ${JSON.stringify(skip.text)}`);
+  if (skip.href !== "#catalog-pager") failures.push(`${where}: skip link points to ${skip.href}`);
+  if (skip.opacity < 1 || !skip.inViewport) failures.push(`${where}: focused skip link is not shown (${JSON.stringify(skip)})`);
+  if (skip.width < 44 || skip.height < 44) failures.push(`${where}: skip link target is ${skip.width}x${skip.height}px`);
+  if (!skip.ring) failures.push(`${where}: skip link shows no focus ring`);
+  if (skip.contrast < 4.5) failures.push(`${where}: skip link contrast ${skip.contrast}`);
+  await pressKey(page, "Enter");
+  try {
+    await waitFor(page, `(${pagerFocusProbe}).inPager`, `${where}: focus moved to the pager`, 3000);
+  } catch {
+    failures.push(`${where}: Enter on the skip link does not move focus to the pager`);
+    return;
+  }
+  await pressKey(page, "Tab");
+  presses += 1;
+  if (!(await evaluate(page, pagerFocusProbe)).pagerLink) failures.push(`${where}: Tab after the skip link does not reach a pager link`);
+  if (presses > maximumTabsToPager) failures.push(`${where}: ${presses} Tab presses to reach the pager`);
+}
+
+async function auditPagerKeyboardThemes(page, scope, failures) {
+  for (const theme of themes) {
+    await auditPagerKeyboard(page, scope, theme, failures);
+  }
+}
+
 async function auditSearchWidth(page, scope, path, results, failures) {
   const where = `${scope.lang} ${scope.viewport.name} ${path}`;
   const widths = await evaluate(page, searchWidthProbe);
@@ -483,6 +562,7 @@ async function main() {
           if (path === "/") {
             await auditModals(page, scope, results, failures);
             await auditCardKeyboardThemes(page, scope, failures);
+            await auditPagerKeyboardThemes(page, scope, failures);
             await navigate(page, baseUrl + "/");
             await auditDevicePicker(page, scope, results, failures);
           }
