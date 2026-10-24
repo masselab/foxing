@@ -21,7 +21,7 @@ struct SmtpFormValues {
     host: String,
     port: String,
     username: String,
-    encryption: SmtpEncryption,
+    encryption: Option<SmtpEncryption>,
     sender_email: String,
     sender_name: String,
 }
@@ -32,7 +32,7 @@ impl SmtpFormValues {
             host: config.map(|c| c.host.clone()).unwrap_or_else(|| "smtp.gmail.com".to_string()),
             port: config.map(|c| c.port.to_string()).unwrap_or_else(|| "587".to_string()),
             username: config.map(|c| c.username.clone()).unwrap_or_default(),
-            encryption: config.map(|c| c.encryption).unwrap_or(SmtpEncryption::StartTls),
+            encryption: Some(config.map(|c| c.encryption).unwrap_or(SmtpEncryption::StartTls)),
             sender_email: config.map(|c| c.sender_email.to_string()).unwrap_or_default(),
             sender_name: config.and_then(|c| c.sender_name.clone()).unwrap_or_else(|| "Foxing".to_string()),
         }
@@ -43,7 +43,7 @@ impl SmtpFormValues {
             host: draft.host,
             port: draft.port,
             username: draft.username,
-            encryption: SmtpEncryption::from_str(&draft.encryption).unwrap_or(SmtpEncryption::StartTls),
+            encryption: SmtpEncryption::from_str(&draft.encryption).ok(),
             sender_email: draft.sender_email,
             sender_name: draft.sender_name.unwrap_or_default(),
         }
@@ -84,9 +84,9 @@ pub fn SmtpPage(
         view! { <div hidden></div> }.into_any()
     };
 
-    let starttls_selected = encryption_val == SmtpEncryption::StartTls;
-    let tls_selected = encryption_val == SmtpEncryption::Tls;
-    let none_selected = encryption_val == SmtpEncryption::None;
+    let starttls_selected = encryption_val == Some(SmtpEncryption::StartTls);
+    let tls_selected = encryption_val == Some(SmtpEncryption::Tls);
+    let none_selected = encryption_val == Some(SmtpEncryption::None);
 
     let guide_summary_title = if lang == Language::Fr {
         "Guide d'Authentification Gmail & Amazon Kindle"
