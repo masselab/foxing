@@ -30,7 +30,7 @@ pub use list_plugins::{ListPluginsUseCase, PluginSummary};
 pub use save_plugin_config::SavePluginConfigUseCase;
 pub use search_books::SearchBooksUseCase;
 pub use upload_book::UploadBookUseCase;
-pub use read_book_chapter::{LocatedChapter, ReadBookChapterUseCase};
+pub use read_book_chapter::{LocatedChapter, ReadBookChapterUseCase, ReadableBook};
 pub use compress_book::CompressBookUseCase;
 pub use update_book_metadata::UpdateBookMetadataUseCase;
 pub use generate_opds_feed::{GenerateOpdsFeedUseCase, OpdsFeedLabels, OpdsFeedType, OPDS_PAGE_SIZE};

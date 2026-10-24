@@ -14,7 +14,7 @@ use crate::components::form_notice::UploadProblem;
 use axum::response::{Html, IntoResponse, Response};
 use crate::routes::paging::stale_anchor_redirect;
 use crate::components::language_switch::return_target;
-use domain::{BookFormat, BookSummary};
+use domain::BookSummary;
 use leptos::prelude::*;
 
 enum CatalogPage {
@@ -136,27 +136,14 @@ pub async fn render_reader_page(
     Checked(axum::extract::Path(file_id)): Checked<axum::extract::Path<uuid::Uuid>>,
     lang: Language,
 ) -> Result<Html<String>, AppError> {
-    let book_file = state
-        .file_repo
-        .get_by_id(file_id)
-        .await?
-        .ok_or_else(|| domain::DomainError::NotFound(format!("File '{file_id}' not found")))?;
-
+    let readable = state.read_book_chapter_use_case.open_for_reading(file_id).await?;
     let summary = state.search_books_use_case.find_by_file_id(file_id).await?;
-
-    let epub_chapters = match book_file.format {
-        BookFormat::Epub => Some(state.read_book_chapter_use_case.count_chapters(file_id).await?),
-        BookFormat::Pdf => {
-            state.file_storage.open_file(&book_file.file_path).await?;
-            None
-        }
-    };
 
     let rendered_html = view! {
         <crate::components::ReaderPage
             book=summary
-            file=book_file
-            epub_chapters=epub_chapters
+            file=readable.file
+            epub_chapters=readable.epub_chapters
             lang=lang
             return_to=return_target(&uri)
         />
