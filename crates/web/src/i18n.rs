@@ -152,8 +152,8 @@ impl Language {
     pub fn reader_frame_error(&self, status: axum::http::StatusCode) -> &'static str {
         use axum::http::StatusCode;
         match (self, status) {
-            (Self::Fr, StatusCode::NOT_FOUND | StatusCode::GONE) => "Ce chapitre n'existe pas dans ce livre.",
-            (Self::En, StatusCode::NOT_FOUND | StatusCode::GONE) => "This chapter does not exist in the book.",
+            (Self::Fr, StatusCode::NOT_FOUND | StatusCode::GONE) => "Ce chapitre est introuvable dans ce livre.",
+            (Self::En, StatusCode::NOT_FOUND | StatusCode::GONE) => "This chapter cannot be found in the book.",
             (Self::Fr, StatusCode::UNPROCESSABLE_ENTITY) => "Ce chapitre ne peut pas être lu dans ce livre.",
             (Self::En, StatusCode::UNPROCESSABLE_ENTITY) => "This chapter cannot be read from the book.",
             (Self::Fr, StatusCode::PAYLOAD_TOO_LARGE) => "Ce chapitre est trop volumineux pour la liseuse.",
@@ -526,6 +526,20 @@ impl Language {
         match self {
             Self::Fr => "Sécurité / Chiffrement *",
             Self::En => "Security / Encryption *",
+        }
+    }
+
+    pub fn smtp_encryption_none(&self) -> &'static str {
+        match self {
+            Self::Fr => "Aucun",
+            Self::En => "None",
+        }
+    }
+
+    pub fn smtp_address_example(&self) -> &'static str {
+        match self {
+            Self::Fr => "votre.adresse@gmail.com",
+            Self::En => "your.address@gmail.com",
         }
     }
 
@@ -990,7 +1004,7 @@ impl Language {
         }
     }
 
-    pub fn opds_kindle_address_example(&self) -> &'static str {
+    pub fn kindle_address_example(&self) -> &'static str {
         match self {
             Self::Fr => "votre_nom@kindle.com",
             Self::En => "your_name@kindle.com",

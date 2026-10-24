@@ -178,7 +178,7 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                         type="email"
                         id="one-off-device-email"
                         class="form-control"
-                        placeholder="votre_nom@kindle.com"
+                        placeholder=lang.pick("votre_nom@kindle.com", "your_name@kindle.com")
                         prop:value=move || one_off_email.get()
                         on:input=move |ev| one_off_email.set(event_target_value(&ev))
                     />
@@ -248,7 +248,7 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                             type="email"
                             id="custom-device-email-input"
                             class="form-control"
-                            placeholder="nom@kindle.com"
+                            placeholder=lang.pick("votre_nom@kindle.com", "your_name@kindle.com")
                             prop:value=move || custom_email.get()
                             on:input=move |ev| custom_email.set(event_target_value(&ev))
                         />

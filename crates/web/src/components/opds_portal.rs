@@ -98,7 +98,7 @@ pub fn OpdsPortalPage(
                                     {lang.opds_method_email_title()}
                                 </h3>
                                 <p class="section-desc section-desc-flush">
-                                    {lang.opds_method_email_prefix()}<strong class="text-strong">{format!("📱 {}", lang.send_to_device())}</strong>{lang.opds_method_email_middle()}<code class="code-badge">{lang.opds_kindle_address_example()}</code>{lang.opds_method_email_suffix()}
+                                    {lang.opds_method_email_prefix()}<strong class="text-strong">{format!("📱 {}", lang.send_to_device())}</strong>{lang.opds_method_email_middle()}<code class="code-badge">{lang.kindle_address_example()}</code>{lang.opds_method_email_suffix()}
                                 </p>
                             </div>
                         </section>

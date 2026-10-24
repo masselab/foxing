@@ -130,7 +130,7 @@ pub fn SmtpTestPanel(lang: Lang, subtitle: String, recipient_label: String, butt
                         type="email"
                         id="test_recipient_input"
                         class="form-control"
-                        placeholder="destinataire@example.com"
+                        placeholder=lang.pick("destinataire@example.com", "recipient@example.com")
                         prop:value=move || recipient.get()
                         on:input=move |ev| recipient.set(event_target_value(&ev))
                     />

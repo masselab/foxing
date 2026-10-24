@@ -182,7 +182,7 @@ pub fn SmtpPage(
                                         <select id="smtp_encryption" name="encryption" class="form-control">
                                             <option value="StartTls" selected=starttls_selected>"STARTTLS (Port 587)"</option>
                                             <option value="Tls" selected=tls_selected>"SSL / TLS (Port 465)"</option>
-                                            <option value="None" selected=none_selected>"None"</option>
+                                            <option value="None" selected=none_selected>{lang.smtp_encryption_none()}</option>
                                         </select>
                                     </div>
 
@@ -195,7 +195,7 @@ pub fn SmtpPage(
                                             value={username_val}
                                             class="form-control"
                                             required
-                                            placeholder="votre.adresse@gmail.com"
+                                            placeholder=lang.smtp_address_example()
                                         />
                                     </div>
 
@@ -221,7 +221,7 @@ pub fn SmtpPage(
                                             value={sender_email_val}
                                             class="form-control"
                                             required
-                                            placeholder="votre.adresse@gmail.com"
+                                            placeholder=lang.smtp_address_example()
                                         />
                                     </div>
 
