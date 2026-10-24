@@ -47,10 +47,54 @@ impl UploadProblem {
     }
 }
 
+pub const FORM_ERROR_ID: &str = "form-error";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FormRefusal<F> {
+    pub message: String,
+    pub fields: Vec<F>,
+}
+
+impl<F: PartialEq> FormRefusal<F> {
+    pub fn new(message: String, fields: Vec<F>) -> Self {
+        Self { message, fields }
+    }
+
+    pub fn marks(refusal: Option<&Self>, field: F, message_id: &'static str) -> FieldMarks {
+        let fields = refusal.map(|refusal| refusal.fields.as_slice()).unwrap_or_default();
+        FieldMarks {
+            invalid: fields.contains(&field),
+            focused: fields.first() == Some(&field),
+            message_id,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FieldMarks {
+    invalid: bool,
+    focused: bool,
+    message_id: &'static str,
+}
+
+impl FieldMarks {
+    pub fn aria_invalid(self) -> Option<&'static str> {
+        self.invalid.then_some("true")
+    }
+
+    pub fn described_by(self) -> Option<&'static str> {
+        self.invalid.then_some(self.message_id)
+    }
+
+    pub fn autofocus(self) -> bool {
+        self.focused
+    }
+}
+
 #[component]
-pub fn ErrorNotice(message: String) -> impl IntoView {
+pub fn ErrorNotice(message: String, #[prop(optional)] id: Option<&'static str>) -> impl IntoView {
     view! {
-        <div class="alert alert-error" role="alert">
+        <div class="alert alert-error" role="alert" id=id>
             <span aria-hidden="true">"❌"</span>
             <span>{message}</span>
         </div>

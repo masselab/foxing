@@ -365,6 +365,83 @@ async function auditSearchWidth(page, scope, path, results, failures) {
   }
 }
 
+const refusedForms = (attempt) => [
+  { path: "/settings/devices", field: "dev-email", fill: { "dev-name": "Refused Reader", "dev-email": "not-an-address" } },
+  { path: "/settings/smtp", field: "smtp_sender_email", fill: { smtp_host: "smtp.example.com", smtp_username: "sender", smtp_sender_email: "not-an-address", smtp_password: "secret-value" } },
+  { path: "/login", field: "login-username", fill: { "login-username": `refused-${attempt}`, "login-password": "wrong-password" } },
+];
+
+const submitRefusedForm = (fill, field) => `(() => {
+  Object.entries(${JSON.stringify(fill)}).forEach(([id, value]) => { document.getElementById(id).value = value; });
+  const form = document.getElementById(${JSON.stringify(field)}).form;
+  form.noValidate = true;
+  form.requestSubmit();
+})()`;
+
+const refusedFieldProbe = (field) => `(() => {
+  const channel = (value) => { const c = value / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const luminance = (color) => { const [r, g, b] = color.match(/[\\d.]+/g).map(Number); return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b); };
+  const ratio = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+  const opaqueBackground = (el) => {
+    for (let node = el; node; node = node.parentElement) {
+      const color = getComputedStyle(node).backgroundColor;
+      const alpha = color.startsWith("rgba") ? Number(color.match(/[\\d.]+/g)[3]) : 1;
+      if (alpha === 1) return color;
+    }
+    return getComputedStyle(document.body).backgroundColor;
+  };
+  const el = document.getElementById(${JSON.stringify(field)});
+  const describedBy = el?.getAttribute("aria-describedby");
+  const message = describedBy ? document.getElementById(describedBy) : null;
+  return {
+    path: location.pathname,
+    focused: document.activeElement?.id ?? null,
+    invalid: el?.getAttribute("aria-invalid") ?? null,
+    messageRole: message?.getAttribute("role") ?? null,
+    messageText: (message?.textContent ?? "").trim(),
+    otherInvalid: [...document.querySelectorAll("[aria-invalid='true']")].map((node) => node.id).filter((id) => id !== ${JSON.stringify(field)} && id !== "login-password"),
+    borderContrast: el ? Math.round(ratio(getComputedStyle(el).borderTopColor, opaqueBackground(el.parentElement)) * 100) / 100 : 0,
+  };
+})()`;
+
+const minimumBorderContrast = 3;
+
+async function submitAndWait(page, expression) {
+  const loaded = new Promise((resolve) => page.on((m) => m.method === "Page.loadEventFired" && resolve()));
+  await evaluate(page, expression);
+  await Promise.race([loaded, sleep(10000)]);
+  await sleep(300);
+}
+
+async function auditRefusedForms(page, scope, results, failures) {
+  for (const form of refusedForms(`${scope.lang}-${scope.viewport.name}`)) {
+    const label = `${form.path} (refused)`;
+    await navigate(page, baseUrl + form.path);
+    await submitAndWait(page, submitRefusedForm(form.fill, form.field));
+    for (const theme of themes) {
+      await evaluate(page, applyTheme(theme));
+      const where = `${scope.lang} ${scope.viewport.name} ${theme} ${label}`;
+      const probe = await evaluate(page, refusedFieldProbe(form.field));
+      results.push({ lang: scope.lang, viewport: scope.viewport.name, theme, path: label, refused: probe });
+      if (probe.path !== form.path) failures.push(`${where}: browser left ${form.path} for ${probe.path}`);
+      if (probe.focused !== form.field) failures.push(`${where}: focus on ${probe.focused}, expected ${form.field}`);
+      if (probe.invalid !== "true") failures.push(`${where}: ${form.field} has aria-invalid=${probe.invalid}`);
+      if (probe.messageRole !== "alert" || !probe.messageText) failures.push(`${where}: ${form.field} is not described by the alert (${probe.messageRole}, "${probe.messageText}")`);
+      if (probe.otherInvalid.length) failures.push(`${where}: fields wrongly marked invalid ${probe.otherInvalid.join(", ")}`);
+      if (probe.borderContrast < minimumBorderContrast) failures.push(`${where}: invalid border contrast ${probe.borderContrast} < ${minimumBorderContrast}`);
+      const report = await evaluate(page, auditInPage(false, scope.viewport.width));
+      recordReport(report, where, results, { lang: scope.lang, viewport: scope.viewport.name, theme, path: label }, failures);
+    }
+    await evaluate(page, applyTheme("dark"));
+    await navigate(page, `${baseUrl}${form.path}`);
+    const reloaded = await evaluate(page, `({ path: location.pathname, text: document.body.innerText.trim().length })`);
+    if (reloaded.path !== form.path || reloaded.text === 0) failures.push(`${scope.lang} ${scope.viewport.name} ${label}: reload gave ${JSON.stringify(reloaded)}`);
+  }
+  await navigate(page, `${baseUrl}/api/devices/form`);
+  const formEndpoint = await evaluate(page, `({ path: location.pathname, text: document.body.innerText.trim().length })`);
+  if (formEndpoint.path !== "/settings/devices" || formEndpoint.text === 0) failures.push(`${scope.lang} ${scope.viewport.name} GET /api/devices/form gave ${JSON.stringify(formEndpoint)}`);
+}
+
 async function useViewport(page, viewport) {
   await page.send("Emulation.setDeviceMetricsOverride", {
     width: viewport.width,
@@ -416,6 +493,7 @@ async function main() {
             await auditSearchWidth(page, scope, path, results, failures);
           }
         }
+        await auditRefusedForms(page, scope, results, failures);
         if (readerPath) {
           await navigate(page, baseUrl + readerPath);
           await sleep(1500);
@@ -443,7 +521,8 @@ async function main() {
 
   const modalReport = results.filter((r) => r.modals).map((r) => ({ lang: r.lang, viewport: r.viewport, modals: r.modals }));
   const searchWidths = results.filter((r) => r.searchInputWidth !== undefined).map((r) => `${r.lang} ${r.viewport} ${r.path}: ${JSON.stringify(r.searchInputWidth)}`);
-  console.log(JSON.stringify({ checked: results.length, modals: modalReport, searchWidths, failures }, null, 2));
+  const refusedChecks = results.filter((r) => r.refused).length;
+  console.log(JSON.stringify({ checked: results.length, refusedChecks, modals: modalReport, searchWidths, failures }, null, 2));
   process.exit(failures.length === 0 ? 0 : 1);
 }
 

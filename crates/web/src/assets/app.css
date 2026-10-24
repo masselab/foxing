@@ -1419,6 +1419,11 @@ footer {
     cursor: pointer;
 }
 .login-error { color: var(--md-sys-color-error); font-size: 15px; margin: 0 0 16px; }
+.form-control[aria-invalid="true"],
+.sort-select[aria-invalid="true"],
+.login-page input[aria-invalid="true"] {
+    border-color: var(--md-sys-color-error);
+}
 .error-page {
     display: grid;
     place-items: center;

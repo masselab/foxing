@@ -1,7 +1,7 @@
 use crate::extract::Checked;
-use crate::components::form_notice::form_error_message;
+use crate::components::form_notice::{form_error_message, FormRefusal};
 use crate::components::language_switch::return_target;
-use crate::components::smtp_page::SmtpDraft;
+use crate::components::smtp_page::{SmtpDraft, SmtpField};
 use crate::components::SmtpPage;
 use crate::error::client_error_status;
 use crate::extract::RejectedInput;
@@ -9,7 +9,7 @@ use crate::security::prefers_html;
 use axum::extract::rejection::FormRejection;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use domain::DomainError;
+use domain::{DomainError, InputField};
 use crate::error::AppError;
 use crate::state::AppState;
 use axum::extract::{Query, State};
@@ -65,8 +65,8 @@ pub async fn handle_save_smtp_form(
     let payload = match form {
         Ok(axum::Form(payload)) => payload,
         Err(_) if wants_page => {
-            let message = lang.smtp_port_invalid().to_string();
-            return smtp_page_with_error(&state, lang, message, None, StatusCode::BAD_REQUEST).await;
+            let refusal = FormRefusal::new(lang.smtp_port_invalid().to_string(), vec![SmtpField::Port]);
+            return smtp_page_with_error(&state, lang, refusal, None, StatusCode::BAD_REQUEST).await;
         }
         Err(rejection) => return Ok(RejectedInput::from_rejection(rejection).into_response()),
     };
@@ -82,8 +82,8 @@ pub async fn handle_save_smtp_form(
         Ok(()) => Ok(Redirect::to("/settings/smtp?saved=1").into_response()),
         Err(error) if wants_page => match client_error_status(&error) {
             Some(status) => {
-                let message = form_error_message(lang, &error);
-                smtp_page_with_error(&state, lang, message, Some(draft), status).await
+                let refusal = FormRefusal::new(form_error_message(lang, &error), refused_smtp_field(&error).into_iter().collect());
+                smtp_page_with_error(&state, lang, refusal, Some(draft), status).await
             }
             None => Err(error.into()),
         },
@@ -108,16 +108,31 @@ async fn save_smtp_form(state: &AppState, payload: SmtpFormPayload) -> Result<()
         .map(|_| ())
 }
 
+fn refused_smtp_field(error: &DomainError) -> Option<SmtpField> {
+    match error {
+        DomainError::InvalidInput(invalid) => match invalid.field {
+            InputField::SmtpHost => Some(SmtpField::Host),
+            InputField::SmtpPort => Some(SmtpField::Port),
+            InputField::SmtpUsername => Some(SmtpField::Username),
+            InputField::SmtpPassword => Some(SmtpField::Password),
+            InputField::SenderEmail | InputField::EmailAddress => Some(SmtpField::SenderEmail),
+            InputField::BookTitle | InputField::Author | InputField::BookDescription | InputField::DeviceName => None,
+        },
+        DomainError::ValidationError(_) => Some(SmtpField::Encryption),
+        _ => None,
+    }
+}
+
 async fn smtp_page_with_error(
     state: &AppState,
     lang: Language,
-    message: String,
+    refusal: FormRefusal<SmtpField>,
     draft: Option<SmtpDraft>,
     status: StatusCode,
 ) -> Result<Response, AppError> {
     let config = state.get_smtp_config_use_case.execute().await?;
     let html = view! {
-        <SmtpPage config=config saved=false lang=lang error=Some(message) draft=draft />
+        <SmtpPage config=config saved=false lang=lang error=Some(refusal) draft=draft />
     }
     .to_html();
     Ok((status, Html(html)).into_response())
