@@ -107,6 +107,11 @@ async fn a_missing_pdf_file_is_404_on_reader_and_download_routes() {
     let (status, content_type, body) = answer(&app.router, &format!("/reader/{file_id}"), CHROME_ACCEPT).await;
     assert_not_found_without_server_path(&app, "/reader (browser)", status, &body);
     assert!(content_type.starts_with("text/html"), "reader page answered {content_type}: {body}");
+    assert!(body.contains("Page not found"), "reader page is not the 404 page: {body}");
+
+    let (status, content_type, body) = answer(&app.router, &format!("/reader/{file_id}"), "application/json").await;
+    assert_not_found_without_server_path(&app, "/reader (json)", status, &body);
+    assert!(content_type.starts_with("application/json"), "reader page answered {content_type}: {body}");
 
     for uri in [format!("/api/books/{file_id}/download"), format!("/api/books/{file_id}/stream")] {
         let (status, _, body) = answer(&app.router, &uri, "application/json").await;
