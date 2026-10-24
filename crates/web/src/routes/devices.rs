@@ -1,14 +1,14 @@
 use crate::extract::Checked;
 use crate::components::language_switch::return_target;
-use crate::components::devices_page::{DeviceDraft, DevicesPage, DEVICES_SETTINGS_PATH};
-use crate::components::form_notice::form_error_message;
+use crate::components::devices_page::{DeviceDraft, DeviceField, DevicesPage, DEVICES_SETTINGS_PATH};
+use crate::components::form_notice::{form_error_message, FormRefusal};
 use crate::error::client_error_status;
 use crate::extract::RejectedInput;
 use crate::security::prefers_html;
 use axum::extract::rejection::FormRejection;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use domain::DomainError;
+use domain::{DomainError, InputField};
 use crate::error::AppError;
 use crate::state::AppState;
 use axum::extract::{Path, State};
@@ -52,8 +52,8 @@ pub async fn create_device_form(
     let payload = match form {
         Ok(Form(payload)) => payload,
         Err(_) if wants_page => {
-            let message = lang.form_incomplete().to_string();
-            return devices_page_with_error(&state, lang, message, DeviceDraft::default(), StatusCode::BAD_REQUEST).await;
+            let refusal = FormRefusal::new(lang.form_incomplete().to_string(), Vec::new());
+            return devices_page_with_error(&state, lang, refusal, DeviceDraft::default(), StatusCode::BAD_REQUEST).await;
         }
         Err(rejection) => return Ok(RejectedInput::from_rejection(rejection).into_response()),
     };
@@ -65,13 +65,13 @@ pub async fn create_device_form(
     match create_device(&state, payload).await {
         Ok(_) => Ok(Redirect::to(DEVICES_SETTINGS_PATH).into_response()),
         Err(DomainError::Conflict(_)) if wants_page => {
-            let message = lang.device_already_registered().to_string();
-            devices_page_with_error(&state, lang, message, draft, StatusCode::CONFLICT).await
+            let refusal = FormRefusal::new(lang.device_already_registered().to_string(), vec![DeviceField::Email]);
+            devices_page_with_error(&state, lang, refusal, draft, StatusCode::CONFLICT).await
         }
         Err(error) if wants_page => match client_error_status(&error) {
             Some(status) => {
-                let message = form_error_message(lang, &error);
-                devices_page_with_error(&state, lang, message, draft, status).await
+                let refusal = FormRefusal::new(form_error_message(lang, &error), refused_device_field(&error).into_iter().collect());
+                devices_page_with_error(&state, lang, refusal, draft, status).await
             }
             None => Err(error.into()),
         },
@@ -87,16 +87,35 @@ async fn create_device(state: &AppState, payload: CreateDeviceRequest) -> Result
         .await
 }
 
+fn refused_device_field(error: &DomainError) -> Option<DeviceField> {
+    match error {
+        DomainError::InvalidInput(invalid) => match invalid.field {
+            InputField::DeviceName => Some(DeviceField::Name),
+            InputField::EmailAddress => Some(DeviceField::Email),
+            InputField::BookTitle
+            | InputField::Author
+            | InputField::BookDescription
+            | InputField::SenderEmail
+            | InputField::SmtpHost
+            | InputField::SmtpPort
+            | InputField::SmtpUsername
+            | InputField::SmtpPassword => None,
+        },
+        DomainError::ValidationError(_) => Some(DeviceField::Kind),
+        _ => None,
+    }
+}
+
 async fn devices_page_with_error(
     state: &AppState,
     lang: Language,
-    message: String,
+    refusal: FormRefusal<DeviceField>,
     draft: DeviceDraft,
     status: StatusCode,
 ) -> Result<Response, AppError> {
     let devices = state.list_devices_use_case.execute().await?;
     let html = view! {
-        <DevicesPage devices=devices lang=lang error=Some(message) draft=draft />
+        <DevicesPage devices=devices lang=lang error=Some(refusal) draft=draft />
     }
     .to_html();
     Ok((status, Html(html)).into_response())

@@ -3,7 +3,7 @@ use crate::components::settings_header::{SettingsHeader, SettingsTab};
 use crate::i18n::Language;
 use domain::{Device, DeviceKind};
 use islands::DeleteButton;
-use crate::components::form_notice::ErrorNotice;
+use crate::components::form_notice::{ErrorNotice, FormRefusal, FORM_ERROR_ID};
 use leptos::prelude::*;
 
 pub const DEVICES_SETTINGS_PATH: &str = "/settings/devices";
@@ -15,15 +15,24 @@ pub struct DeviceDraft {
     pub kind: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeviceField {
+    Name,
+    Email,
+    Kind,
+}
+
 #[component]
 pub fn DevicesPage(
     devices: Vec<Device>,
     #[prop(default = Language::Fr)] lang: Language,
     #[prop(default = DEVICES_SETTINGS_PATH.to_string())] return_to: String,
-    #[prop(default = None)] error: Option<String>,
+    #[prop(default = None)] error: Option<FormRefusal<DeviceField>>,
     #[prop(default = DeviceDraft::default())] draft: DeviceDraft,
 ) -> impl IntoView {
     let device_count = devices.len();
+    let marks = |field| FormRefusal::marks(error.as_ref(), field, FORM_ERROR_ID);
+    let (name_marks, email_marks, kind_marks) = (marks(DeviceField::Name), marks(DeviceField::Email), marks(DeviceField::Kind));
 
     let empty_title = if lang == Language::Fr {
         "Aucune liseuse enregistrée"
@@ -132,7 +141,7 @@ pub fn DevicesPage(
                                 {section_add_title}
                             </h2>
 
-                            {error.map(|message| view! { <ErrorNotice message=message /> })}
+                            {error.map(|refusal| view! { <ErrorNotice message=refusal.message id=FORM_ERROR_ID /> })}
                             <form action=DEVICES_SETTINGS_PATH method="post">
                                 <div class="form-grid">
                                     <div class="form-group">
@@ -143,6 +152,9 @@ pub fn DevicesPage(
                                             name="name"
                                             value=draft.name.clone()
                                             required
+                                            aria-invalid=name_marks.aria_invalid()
+                                            aria-describedby=name_marks.described_by()
+                                            autofocus=name_marks.autofocus()
                                             placeholder="Ex: Kindle Paperwhite"
                                             class="form-control"
                                         />
@@ -155,13 +167,23 @@ pub fn DevicesPage(
                                             name="email"
                                             value=draft.email.clone()
                                             required
+                                            aria-invalid=email_marks.aria_invalid()
+                                            aria-describedby=email_marks.described_by()
+                                            autofocus=email_marks.autofocus()
                                             placeholder=lang.kindle_address_example()
                                             class="form-control"
                                         />
                                     </div>
                                     <div class="form-group">
                                         <label for="dev-kind">{lang.device_type()}</label>
-                                        <select id="dev-kind" name="kind" class="form-control">
+                                        <select
+                                            id="dev-kind"
+                                            name="kind"
+                                            class="form-control"
+                                            aria-invalid=kind_marks.aria_invalid()
+                                            aria-describedby=kind_marks.described_by()
+                                            autofocus=kind_marks.autofocus()
+                                        >
                                             <option value="kindle" selected=draft.kind.is_empty() || draft.kind == "kindle">"Amazon Kindle (@kindle.com)"</option>
                                             <option value="kobo" selected=draft.kind == "kobo">"Kobo / Tolino"</option>
                                             <option value="generic" selected=draft.kind == "generic">"Other"</option>

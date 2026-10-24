@@ -3,7 +3,7 @@ use crate::components::settings_header::{SettingsHeader, SettingsTab};
 use crate::i18n::Language;
 use domain::{SmtpConfig, SmtpEncryption};
 use islands::SmtpTestPanel;
-use crate::components::form_notice::ErrorNotice;
+use crate::components::form_notice::{ErrorNotice, FieldMarks, FormRefusal, FORM_ERROR_ID};
 use leptos::prelude::*;
 use std::str::FromStr;
 
@@ -50,16 +50,33 @@ impl SmtpFormValues {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SmtpField {
+    Host,
+    Port,
+    Encryption,
+    Username,
+    Password,
+    SenderEmail,
+}
+
 #[component]
 pub fn SmtpPage(
     config: Option<SmtpConfig>,
     saved: bool,
     #[prop(default = Language::Fr)] lang: Language,
     #[prop(default = "/settings/smtp".to_string())] return_to: String,
-    #[prop(default = None)] error: Option<String>,
+    #[prop(default = None)] error: Option<FormRefusal<SmtpField>>,
     #[prop(default = None)] draft: Option<SmtpDraft>,
 ) -> impl IntoView {
     let has_stored_password = config.is_some();
+    let marks = |field| -> FieldMarks { FormRefusal::marks(error.as_ref(), field, FORM_ERROR_ID) };
+    let host_marks = marks(SmtpField::Host);
+    let port_marks = marks(SmtpField::Port);
+    let encryption_marks = marks(SmtpField::Encryption);
+    let username_marks = marks(SmtpField::Username);
+    let password_marks = marks(SmtpField::Password);
+    let sender_email_marks = marks(SmtpField::SenderEmail);
     let SmtpFormValues {
         host: host_val,
         port: port_val,
@@ -113,7 +130,7 @@ pub fn SmtpPage(
                     <SettingsHeader lang=lang heading=lang.settings().to_string() active=SettingsTab::Smtp return_to=return_to />
 
                     {saved_banner}
-                    {error.map(|message| view! { <ErrorNotice message=message /> })}
+                    {error.map(|refusal| view! { <ErrorNotice message=refusal.message id=FORM_ERROR_ID /> })}
 
                     <details class="guide-details">
                         <summary class="guide-summary">
@@ -154,6 +171,9 @@ pub fn SmtpPage(
                                         <input
                                             type="text"
                                             id="smtp_host"
+                                            aria-invalid=host_marks.aria_invalid()
+                                            aria-describedby=host_marks.described_by()
+                                            autofocus=host_marks.autofocus()
                                             name="host"
                                             value={host_val}
                                             class="form-control"
@@ -167,6 +187,9 @@ pub fn SmtpPage(
                                         <input
                                             type="number"
                                             id="smtp_port"
+                                            aria-invalid=port_marks.aria_invalid()
+                                            aria-describedby=port_marks.described_by()
+                                            autofocus=port_marks.autofocus()
                                             name="port"
                                             value={port_val}
                                             class="form-control"
@@ -179,7 +202,14 @@ pub fn SmtpPage(
 
                                     <div class="form-group">
                                         <label for="smtp_encryption">{lang.smtp_encryption()}</label>
-                                        <select id="smtp_encryption" name="encryption" class="form-control">
+                                        <select
+                                            id="smtp_encryption"
+                                            name="encryption"
+                                            class="form-control"
+                                            aria-invalid=encryption_marks.aria_invalid()
+                                            aria-describedby=encryption_marks.described_by()
+                                            autofocus=encryption_marks.autofocus()
+                                        >
                                             <option value="StartTls" selected=starttls_selected>"STARTTLS (Port 587)"</option>
                                             <option value="Tls" selected=tls_selected>"SSL / TLS (Port 465)"</option>
                                             <option value="None" selected=none_selected>{lang.smtp_encryption_none()}</option>
@@ -191,6 +221,9 @@ pub fn SmtpPage(
                                         <input
                                             type="text"
                                             id="smtp_username"
+                                            aria-invalid=username_marks.aria_invalid()
+                                            aria-describedby=username_marks.described_by()
+                                            autofocus=username_marks.autofocus()
                                             name="username"
                                             value={username_val}
                                             class="form-control"
@@ -204,6 +237,9 @@ pub fn SmtpPage(
                                         <input
                                             type="password"
                                             id="smtp_password"
+                                            aria-invalid=password_marks.aria_invalid()
+                                            aria-describedby=password_marks.described_by()
+                                            autofocus=password_marks.autofocus()
                                             name="password"
                                             class="form-control"
                                             required=!has_stored_password
@@ -217,6 +253,9 @@ pub fn SmtpPage(
                                         <input
                                             type="email"
                                             id="smtp_sender_email"
+                                            aria-invalid=sender_email_marks.aria_invalid()
+                                            aria-describedby=sender_email_marks.described_by()
+                                            autofocus=sender_email_marks.autofocus()
                                             name="sender_email"
                                             value={sender_email_val}
                                             class="form-control"

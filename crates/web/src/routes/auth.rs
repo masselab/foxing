@@ -1,4 +1,6 @@
 use crate::extract::Checked;
+use crate::components::form_notice::FormRefusal;
+use crate::components::login_page::LoginField;
 use crate::components::LoginPage;
 use crate::error::AppError;
 use crate::i18n::Language;
@@ -72,9 +74,9 @@ pub async fn login(
     with_cookie(response, &state.security.session_cookie(issued.token.as_str(), &headers))
 }
 
-fn render_login(lang: Language, next: &str, error: Option<String>) -> Html<String> {
+fn render_login(lang: Language, next: &str, username: String, error: Option<FormRefusal<LoginField>>) -> Html<String> {
     let next = next.to_string();
-    let rendered = view! { <LoginPage lang=lang next=next error=error /> }.to_html();
+    let rendered = view! { <LoginPage lang=lang next=next error=error username=username /> }.to_html();
     Html(rendered)
 }
 
@@ -82,7 +84,14 @@ pub async fn render_login_page(
     Checked(Query(query)): Checked<Query<LoginPageQuery>>,
     lang: Language,
 ) -> Html<String> {
-    render_login(lang, &safe_next(query.next), None)
+    render_login(lang, &safe_next(query.next), String::new(), None)
+}
+
+fn missing_login_fields(username: &Option<String>, password: &Option<String>) -> Vec<LoginField> {
+    [(LoginField::Username, username.is_none()), (LoginField::Password, password.is_none())]
+        .into_iter()
+        .filter_map(|(field, missing)| missing.then_some(field))
+        .collect()
 }
 
 pub async fn login_form(
@@ -92,17 +101,22 @@ pub async fn login_form(
     form: Result<Form<LoginFormPayload>, FormRejection>,
 ) -> Result<Response, AppError> {
     let Ok(Form(payload)) = form else {
-        let message = lang.login_form_incomplete().to_string();
-        return Ok((StatusCode::BAD_REQUEST, render_login(lang, "/", Some(message))).into_response());
+        let refusal = FormRefusal::new(lang.login_form_incomplete().to_string(), Vec::new());
+        return Ok((StatusCode::BAD_REQUEST, render_login(lang, "/", String::new(), Some(refusal))).into_response());
     };
     let next = safe_next(payload.next);
-    let (Some(username), Some(password)) = (payload.username, payload.password) else {
-        let message = lang.login_form_incomplete().to_string();
-        return Ok((StatusCode::BAD_REQUEST, render_login(lang, &next, Some(message))).into_response());
+    let (Some(username), Some(password)) = (&payload.username, &payload.password) else {
+        let missing = missing_login_fields(&payload.username, &payload.password);
+        let refusal = FormRefusal::new(lang.login_form_incomplete().to_string(), missing);
+        let typed = payload.username.unwrap_or_default();
+        return Ok((StatusCode::BAD_REQUEST, render_login(lang, &next, typed, Some(refusal))).into_response());
+    };
+    let refused = |message: String, fields: Vec<LoginField>| {
+        render_login(lang, &next, username.clone(), Some(FormRefusal::new(message, fields)))
     };
     match state
         .login_use_case
-        .execute(&username, &password)
+        .execute(username, password)
         .await
     {
         Ok(issued) => with_cookie(
@@ -113,7 +127,7 @@ pub async fn login_form(
             let message = lang.login_invalid_credentials().to_string();
             Ok((
                 StatusCode::UNAUTHORIZED,
-                render_login(lang, &next, Some(message)),
+                refused(message, vec![LoginField::Username, LoginField::Password]),
             )
                 .into_response())
         }
@@ -123,7 +137,7 @@ pub async fn login_form(
             let message = lang.login_too_many_attempts(retry_after_seconds.div_ceil(60));
             let mut response = (
                 StatusCode::TOO_MANY_REQUESTS,
-                render_login(lang, &next, Some(message)),
+                refused(message, Vec::new()),
             )
                 .into_response();
             response
@@ -137,7 +151,7 @@ pub async fn login_form(
             let message = lang.login_busy().to_string();
             let mut response = (
                 StatusCode::SERVICE_UNAVAILABLE,
-                render_login(lang, &next, Some(message)),
+                refused(message, Vec::new()),
             )
                 .into_response();
             response
