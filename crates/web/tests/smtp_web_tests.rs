@@ -146,3 +146,26 @@ async fn a_failed_smtp_save_keeps_the_submitted_values_except_the_password() {
     assert!(!page.contains("hunter2-secret"), "the password was echoed back");
     assert!(page.contains("Could not save: the sender email address is not valid."), "{page:.6000}");
 }
+
+#[tokio::test]
+async fn a_failed_smtp_save_with_an_unknown_encryption_preselects_no_encryption() {
+    let test_app = TestApp::new().await;
+    let form = "host=mail.example.org&port=2525&username=keeper&password=hunter2-secret&encryption=Plaintext&sender_email=desk%40example.org&sender_name=Desk+Library";
+    let request = Request::builder()
+        .method("POST")
+        .uri("/settings/smtp")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header(header::ACCEPT, "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+        .header(header::COOKIE, "foxing_lang=en")
+        .body(Body::from(form))
+        .unwrap();
+    let response = test_app.router.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let page = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+
+    assert!(page.contains("value=\"mail.example.org\""), "{page:.6000}");
+    for encryption in ["StartTls", "Tls", "None"] {
+        let preselected = format!("<option value=\"{encryption}\" selected");
+        assert!(!page.contains(&preselected), "{encryption} was preselected for an unknown encryption: {page:.6000}");
+    }
+}
