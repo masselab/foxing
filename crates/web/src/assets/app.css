@@ -937,6 +937,7 @@ a.brand {
     flex-direction: column;
     gap: 0.2rem;
     flex: 1;
+    min-width: 0;
 }
 .device-select-title-row {
     display: flex;
@@ -945,11 +946,14 @@ a.brand {
     gap: 0.5rem;
 }
 .device-select-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-weight: 700;
     font-size: 0.95rem;
     color: var(--md-sys-color-on-surface);
 }
 .device-select-email {
+    overflow-wrap: anywhere;
     font-size: 0.85rem;
     color: var(--md-sys-color-primary);
     font-family: monospace;
@@ -1598,10 +1602,11 @@ footer {
 }
 .devices-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
     gap: 1rem;
 }
 .device-card {
+    min-width: 0;
     background: var(--md-sys-color-surface-container);
     border: 1px solid var(--md-sys-color-outline-variant);
     border-radius: var(--radius-md);
@@ -1619,6 +1624,8 @@ footer {
     margin-bottom: 0.25rem;
 }
 .device-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-size: 1rem;
     font-weight: 700;
     color: var(--text-primary);
