@@ -9,31 +9,43 @@ use std::time::SystemTime;
 use tokio::sync::OnceCell;
 use uuid::Uuid;
 
-const INDEXED_ENTRY_OVERHEAD_BYTES: u64 = 64;
 const MIB: u64 = 1024 * 1024;
+const HEAP_BLOCK_HEADER_BYTES: usize = 8;
+const HEAP_BLOCK_ALIGNMENT: usize = 16;
+const HEAP_BLOCK_MIN_BYTES: usize = 32;
+const MAPPED_BLOCK_MIN_BYTES: usize = 128 * 1024;
+const MAPPED_BLOCK_HEADER_BYTES: usize = 16;
+const PAGE_BYTES: usize = 4096;
+const ARC_COUNTERS_BYTES: usize = 2 * size_of::<usize>();
+
+type ManifestEntry = (Box<str>, &'static str);
 
 pub struct ReaderPackage {
-    title: Option<String>,
-    chapters: Vec<Option<String>>,
-    media_types: HashMap<String, &'static str>,
+    title: Option<Box<str>>,
+    chapters: Box<[Option<Box<str>>]>,
+    media_types: Box<[ManifestEntry]>,
     footprint_bytes: u64,
 }
 
 impl ReaderPackage {
     pub fn index(package: &EpubPackage, served_media_type: fn(&str) -> &'static str) -> Self {
-        let mut media_types = HashMap::new();
-        for (path, media_type) in package.manifest_media_types() {
-            media_types
-                .entry(path.to_string())
-                .or_insert_with(|| served_media_type(media_type));
-        }
-        let chapters: Vec<Option<String>> = (0..package.chapter_count())
-            .map(|index| package.chapter_path(index).map(str::to_string))
+        let mut media_types: Vec<ManifestEntry> = package
+            .manifest_media_types()
+            .map(|(path, media_type)| (Box::from(path), served_media_type(media_type)))
             .collect();
-        let title = package.title().map(str::to_string);
-        let footprint_bytes = indexed_bytes(media_types.keys().map(String::as_str))
-            + indexed_bytes(chapters.iter().flatten().map(String::as_str))
-            + indexed_bytes(title.as_deref());
+        media_types.sort_by(|left, right| left.0.cmp(&right.0));
+        media_types.dedup_by(|later, earlier| later.0 == earlier.0);
+        let media_types = media_types.into_boxed_slice();
+        let chapters: Box<[Option<Box<str>>]> = (0..package.chapter_count())
+            .map(|index| package.chapter_path(index).map(Box::from))
+            .collect();
+        let title = package.title().map(Box::from);
+        let footprint_bytes = heap_block_bytes(size_of::<Self>() + ARC_COUNTERS_BYTES)
+            + slice_bytes(&media_types)
+            + text_bytes(media_types.iter().map(|(path, _)| &**path))
+            + slice_bytes(&chapters)
+            + text_bytes(chapters.iter().flatten().map(|path| &**path))
+            + text_bytes(title.as_deref());
         Self {
             title,
             chapters,
@@ -55,7 +67,10 @@ impl ReaderPackage {
     }
 
     pub fn media_type_of(&self, entry_name: &str) -> Option<&'static str> {
-        self.media_types.get(entry_name).copied()
+        self.media_types
+            .binary_search_by(|(path, _)| (**path).cmp(entry_name))
+            .ok()
+            .map(|found| self.media_types[found].1)
     }
 
     pub fn footprint_bytes(&self) -> u64 {
@@ -63,11 +78,25 @@ impl ReaderPackage {
     }
 }
 
-fn indexed_bytes<'a>(texts: impl IntoIterator<Item = &'a str>) -> u64 {
-    texts
-        .into_iter()
-        .map(|text| text.len() as u64 + INDEXED_ENTRY_OVERHEAD_BYTES)
-        .sum()
+fn heap_block_bytes(requested: usize) -> u64 {
+    let block = if requested == 0 {
+        0
+    } else if requested >= MAPPED_BLOCK_MIN_BYTES {
+        (requested + MAPPED_BLOCK_HEADER_BYTES).next_multiple_of(PAGE_BYTES)
+    } else {
+        (requested + HEAP_BLOCK_HEADER_BYTES)
+            .next_multiple_of(HEAP_BLOCK_ALIGNMENT)
+            .max(HEAP_BLOCK_MIN_BYTES)
+    };
+    block as u64
+}
+
+fn slice_bytes<Item>(items: &[Item]) -> u64 {
+    heap_block_bytes(size_of_val(items))
+}
+
+fn text_bytes<'a>(texts: impl IntoIterator<Item = &'a str>) -> u64 {
+    texts.into_iter().map(|text| heap_block_bytes(text.len())).sum()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
