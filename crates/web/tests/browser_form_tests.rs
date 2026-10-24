@@ -110,7 +110,7 @@ fn html_escaped(text: &str) -> String {
 #[tokio::test]
 async fn failed_device_form_rerenders_the_page_with_the_error_and_the_input() {
     let app = TestApp::new().await;
-    let answer = send(&app, browser_form("/api/devices/form", "name=My+Reader&email=bad&kind=kobo", "en")).await;
+    let answer = send(&app, browser_form("/settings/devices", "name=My+Reader&email=bad&kind=kobo", "en")).await;
     assert_eq!(answer.status, StatusCode::BAD_REQUEST);
     assert!(answer.content_type.starts_with("text/html"));
     assert!(answer.body.contains("role=\"alert\""));
@@ -118,7 +118,7 @@ async fn failed_device_form_rerenders_the_page_with_the_error_and_the_input() {
     assert!(answer.body.contains("value=\"My Reader\""));
     assert!(answer.body.contains("<option value=\"kobo\" selected"));
 
-    let answer = send(&app, browser_form("/api/devices/form", "email=a%40b.co", "fr")).await;
+    let answer = send(&app, browser_form("/settings/devices", "email=a%40b.co", "fr")).await;
     assert_eq!(answer.status, StatusCode::BAD_REQUEST);
     assert!(answer.body.contains("un champ obligatoire est manquant"), "{}", answer.body);
     assert!(app.state.list_devices_use_case.execute().await.unwrap().is_empty());
@@ -173,4 +173,66 @@ async fn malformed_import_path_form_rerenders_the_import_page() {
     assert_eq!(answer.status, StatusCode::BAD_REQUEST);
     assert!(answer.content_type.starts_with("text/html"));
     assert!(answer.body.contains("a required field is missing or invalid"), "{}", answer.body);
+}
+
+fn browser_get(app_router: &axum::Router, uri: &str) -> impl std::future::Future<Output = Answer> {
+    let request = Request::builder()
+        .uri(uri)
+        .header(header::ACCEPT, BROWSER_ACCEPT)
+        .header(header::COOKIE, "foxing_lang=en")
+        .body(Body::empty())
+        .unwrap();
+    let router = app_router.clone();
+    async move {
+        let response = router.oneshot(request).await.unwrap();
+        let status = response.status();
+        let location = response.headers().get(header::LOCATION).map(|value| value.to_str().unwrap().to_string());
+        let content_type = response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .map(|value| value.to_str().unwrap().to_string())
+            .unwrap_or_default();
+        let body = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+        Answer { status, location, content_type, body }
+    }
+}
+
+#[tokio::test]
+async fn refused_device_form_stays_on_the_devices_settings_address() {
+    let app = TestApp::builder().file_database().build().await;
+    app.state
+        .create_device_use_case
+        .execute("Kitchen Kindle", "taken@kindle.com", domain::DeviceKind::Kindle)
+        .await
+        .unwrap();
+
+    let page = browser_get(&app.router, "/settings/devices").await;
+    assert!(page.body.contains("<form action=\"/settings/devices\" method=\"post\""), "{}", page.body);
+
+    let answer = send(&app, browser_form("/settings/devices", "name=Bedroom+Kobo&email=taken%40kindle.com&kind=kobo", "en")).await;
+    assert_eq!(answer.status, StatusCode::CONFLICT, "{}", answer.body);
+    assert!(answer.content_type.starts_with("text/html"));
+    assert!(answer.body.contains("role=\"alert\""));
+    assert!(answer.body.contains("value=\"Bedroom Kobo\""), "{}", answer.body);
+    assert!(answer.body.contains("value=\"taken@kindle.com\""), "{}", answer.body);
+    assert!(answer.body.contains("<option value=\"kobo\" selected"));
+    assert!(answer.body.contains("<form action=\"/settings/devices\" method=\"post\""));
+
+    let saved = send(&app, browser_form("/settings/devices", "name=Bedroom+Kobo&email=free%40kobo.com&kind=kobo", "en")).await;
+    assert_eq!(saved.status, StatusCode::SEE_OTHER);
+    assert_eq!(saved.location.as_deref(), Some("/settings/devices"));
+    assert_eq!(app.state.list_devices_use_case.execute().await.unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn reloading_the_device_form_endpoint_never_answers_a_blank_page() {
+    let app = TestApp::builder().file_database().build().await;
+
+    let signed_in = browser_get(&app.router, "/api/devices/form").await;
+    assert_eq!(signed_in.status, StatusCode::SEE_OTHER, "{}", signed_in.body);
+    assert_eq!(signed_in.location.as_deref(), Some("/settings/devices"));
+
+    let anonymous = browser_get(&app.anonymous_router, "/api/devices/form").await;
+    assert_eq!(anonymous.status, StatusCode::SEE_OTHER, "{}", anonymous.body);
+    assert_eq!(anonymous.location.as_deref(), Some("/login?next=/api/devices/form"));
 }
