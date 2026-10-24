@@ -1,5 +1,5 @@
-use crate::browser::open_modal;
-use crate::http::{get_json, post_empty_ignoring_response, post_json, post_json_ignoring_response};
+use crate::browser::{focus_element, open_modal};
+use crate::http::{get_json, post_empty_ignoring_response, post_json_reporting_failure, Failure};
 use crate::lang::Lang;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -51,6 +51,47 @@ struct Credentials {
     password: String,
 }
 
+
+const USERNAME_INPUT_ID: &str = "auth-username-input";
+const PASSWORD_INPUT_ID: &str = "auth-password-input";
+const ERROR_BANNER_ID: &str = "auth-error-banner";
+const PASSWORD_MIN_CHARS: usize = 6;
+const PASSWORD_MAX_CHARS: usize = 128;
+const BAD_REQUEST: u16 = 400;
+const UNAUTHORIZED: u16 = 401;
+const CONFLICT: u16 = 409;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AuthField {
+    Username,
+    Password,
+}
+
+impl AuthField {
+    fn input_id(self) -> &'static str {
+        match self {
+            Self::Username => USERNAME_INPUT_ID,
+            Self::Password => PASSWORD_INPUT_ID,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AuthRequest {
+    SignIn,
+    Register,
+}
+
+fn refused_fields(request: AuthRequest, status: Option<u16>, password: &str) -> Vec<AuthField> {
+    let password_fits = (PASSWORD_MIN_CHARS..=PASSWORD_MAX_CHARS).contains(&password.chars().count());
+    match (request, status) {
+        (AuthRequest::SignIn, Some(UNAUTHORIZED)) => vec![AuthField::Username, AuthField::Password],
+        (AuthRequest::Register, Some(CONFLICT)) => vec![AuthField::Username],
+        (AuthRequest::Register, Some(BAD_REQUEST)) if !password_fits => vec![AuthField::Password],
+        (AuthRequest::Register, Some(BAD_REQUEST)) => vec![AuthField::Username],
+        _ => Vec::new(),
+    }
+}
 
 #[derive(Clone, Copy)]
 struct AuthText {
@@ -148,6 +189,7 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
     let status = RwSignal::new(AuthStatus::seeded(signed_in));
     let register_mode = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
+    let refused = RwSignal::new(Vec::<AuthField>::new());
     let busy = RwSignal::new(false);
     let username = RwSignal::new(String::new());
     let password = RwSignal::new(String::new());
@@ -172,6 +214,17 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
     let toggle_mode = move |_| {
         register_mode.update(|mode| *mode = !*mode);
         error.set(None);
+        refused.set(Vec::new());
+    };
+
+    let refuse = move |failure: Failure, request: AuthRequest, secret: &str| {
+        let fields = refused_fields(request, failure.status, secret);
+        let first = fields.first().copied();
+        refused.set(fields);
+        error.set(Some(failure.message));
+        if let Some(field) = first {
+            focus_element(field.input_id());
+        }
     };
 
     let submit = move |event: leptos::ev::SubmitEvent| {
@@ -185,16 +238,18 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
         let first_account = status.with_untracked(|s| s.loaded && !s.users_exist);
         busy.set(true);
         error.set(None);
+        refused.set(Vec::new());
         spawn_local(async move {
             let credentials = Credentials { username: name, password: secret };
+            let request = if registering { AuthRequest::Register } else { AuthRequest::SignIn };
             let endpoint = if registering { "/api/auth/register" } else { "/api/auth/login" };
             let request_failed = lang.pick("Erreur lors de la requête", "Request failed");
-            let outcome = match post_json::<_, serde_json::Value>(endpoint, &credentials, request_failed).await {
-                Ok(_) if registering && first_account => {
-                    post_json_ignoring_response("/api/auth/login", &credentials, request_failed).await
-                }
-                Ok(_) => Ok(()),
-                Err(message) => Err(message),
+            let outcome = match post_json_reporting_failure(endpoint, &credentials, request_failed).await {
+                Ok(()) if registering && first_account => post_json_reporting_failure("/api/auth/login", &credentials, request_failed)
+                    .await
+                    .map_err(|failure| (failure, AuthRequest::SignIn)),
+                Ok(()) => Ok(()),
+                Err(failure) => Err((failure, request)),
             };
             match outcome {
                 Ok(()) => {
@@ -204,7 +259,7 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
                         Err(message) => error.set(Some(message)),
                     }
                 }
-                Err(message) => error.set(Some(message)),
+                Err((failure, failed_request)) => refuse(failure, failed_request, &credentials.password),
             }
             busy.set(false);
         });
@@ -234,6 +289,10 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
             close_dialog();
         }
     };
+
+    let is_refused = move |field: AuthField| refused.with(|fields| fields.contains(&field));
+    let aria_invalid = move |field: AuthField| is_refused(field).then_some("true");
+    let described_by = move |field: AuthField| is_refused(field).then_some(ERROR_BANNER_ID);
 
     let signed_in = move || status.with(|s| s.authenticated && s.user.is_some());
     let users_exist = move || status.with(|s| !s.loaded || s.users_exist);
@@ -281,16 +340,18 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
                         </div>
                         <form id="auth-login-form" on:submit=submit>
                             <div class="auth-field">
-                                <label for="auth-username-input" class="meta-label">
+                                <label for=USERNAME_INPUT_ID class="meta-label">
                                     {lang.pick("Nom d'utilisateur :", "Username:")}
                                 </label>
                                 <input
                                     type="text"
-                                    id="auth-username-input"
+                                    id=USERNAME_INPUT_ID
                                     class="sort-select"
                                     required=true
                                     minlength="3"
                                     maxlength="50"
+                                    aria-invalid=move || aria_invalid(AuthField::Username)
+                                    aria-describedby=move || described_by(AuthField::Username)
                                     autocomplete="username"
                                     placeholder=lang.pick("Ex. lecteur_alpha", "e.g. reader_alpha")
                                     prop:value=move || username.get()
@@ -298,15 +359,18 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
                                 />
                             </div>
                             <div class="auth-field">
-                                <label for="auth-password-input" class="meta-label">
+                                <label for=PASSWORD_INPUT_ID class="meta-label">
                                     {lang.pick("Mot de passe :", "Password:")}
                                 </label>
                                 <input
                                     type="password"
-                                    id="auth-password-input"
+                                    id=PASSWORD_INPUT_ID
                                     class="sort-select"
                                     required=true
-                                    minlength="6"
+                                    minlength=PASSWORD_MIN_CHARS.to_string()
+                                    maxlength=PASSWORD_MAX_CHARS.to_string()
+                                    aria-invalid=move || aria_invalid(AuthField::Password)
+                                    aria-describedby=move || described_by(AuthField::Password)
                                     autocomplete=move || if register_mode.get() { "new-password" } else { "current-password" }
                                     placeholder="••••••••"
                                     prop:value=move || password.get()
@@ -314,7 +378,7 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
                                 />
                             </div>
                             <div
-                                id="auth-error-banner"
+                                id=ERROR_BANNER_ID
                                 role="alert"
                                 class="form-error-banner"
                                 style:display=move || if error.with(Option::is_some) { "block" } else { "none" }
@@ -378,5 +442,22 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
                 </div>
             </div>
         </dialog>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{refused_fields, AuthField, AuthRequest};
+
+    #[test]
+    fn refusals_point_at_the_field_the_server_rejected() {
+        assert_eq!(refused_fields(AuthRequest::SignIn, Some(401), "whatever"), vec![AuthField::Username, AuthField::Password]);
+        assert_eq!(refused_fields(AuthRequest::Register, Some(409), "long-enough"), vec![AuthField::Username]);
+        assert_eq!(refused_fields(AuthRequest::Register, Some(400), "short"), vec![AuthField::Password]);
+        assert_eq!(refused_fields(AuthRequest::Register, Some(400), &"x".repeat(129)), vec![AuthField::Password]);
+        assert_eq!(refused_fields(AuthRequest::Register, Some(400), "long-enough"), vec![AuthField::Username]);
+        assert!(refused_fields(AuthRequest::SignIn, Some(429), "whatever").is_empty());
+        assert!(refused_fields(AuthRequest::Register, Some(401), "long-enough").is_empty());
+        assert!(refused_fields(AuthRequest::SignIn, None, "whatever").is_empty());
     }
 }

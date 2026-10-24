@@ -105,24 +105,6 @@ pub async fn get_json<R: DeserializeOwned>(url: &str, fallback: &str) -> Result<
     decode(send(Request::get(url).build().map_err(|e| e.to_string())?, fallback).await?).await
 }
 
-pub async fn post_json<B: Serialize, R: DeserializeOwned>(
-    url: &str,
-    body: &B,
-    fallback: &str,
-) -> Result<R, String> {
-    let request = json_request(Request::post(url), body)?;
-    decode(send(request, fallback).await?).await
-}
-
-pub async fn post_json_ignoring_response<B: Serialize>(
-    url: &str,
-    body: &B,
-    fallback: &str,
-) -> Result<(), String> {
-    let request = json_request(Request::post(url), body)?;
-    send(request, fallback).await.map(|_| ())
-}
-
 pub async fn post_json_reporting_failure<B: Serialize>(
     url: &str,
     body: &B,

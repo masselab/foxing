@@ -577,6 +577,57 @@ const scenarios = [
     },
   },
   {
+    name: "auth menu marks refused credentials and moves focus to the username",
+    async run(page) {
+      const { hostname } = new URL(baseUrl);
+      const fieldState = (id) => `(() => { const el = document.getElementById(${JSON.stringify(id)}); return { invalid: el.getAttribute('aria-invalid'), describedBy: el.getAttribute('aria-describedby') }; })()`;
+      const submitCredentials = (secret) => `(() => {
+        const set = (id, value) => { const el = document.getElementById(id); el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); };
+        set('auth-username-input', ${JSON.stringify(username)});
+        set('auth-password-input', ${JSON.stringify(secret)});
+        document.getElementById('auth-submit-btn').focus();
+        document.getElementById('auth-login-form').requestSubmit();
+      })()`;
+      try {
+        for (const lang of ["en", "fr"]) {
+          await page.send("Network.setCookie", { name: "foxing_lang", value: lang, domain: hostname, path: "/" });
+          await openHydrated(page, `${baseUrl}/`);
+          await evaluate(page, "document.getElementById('global-auth-btn').click()");
+          await waitFor(page, "document.getElementById('auth-modal-dialog').open", `${lang}: auth dialog to open`);
+          if (await evaluate(page, isDisplayed("#auth-logged-in-view"))) {
+            await evaluate(page, "document.querySelector('#auth-logged-in-view button').click()");
+            await waitFor(page, "!document.getElementById('auth-modal-dialog').open", `${lang}: dialog to close after sign out`);
+            await evaluate(page, "document.getElementById('global-auth-btn').click()");
+          }
+          await waitFor(page, isDisplayed("#auth-logged-out-view"), `${lang}: login form`);
+          for (const id of ["auth-username-input", "auth-password-input"]) {
+            const before = await evaluate(page, fieldState(id));
+            if (before.invalid !== null || before.describedBy !== null) throw new Error(`${lang}: ${id} marked before any refusal: ${JSON.stringify(before)}`);
+          }
+
+          await evaluate(page, submitCredentials("wrong-password-value"));
+          await waitFor(page, isDisplayed("#auth-error-banner"), `${lang}: error banner after bad credentials`);
+          await waitFor(page, "document.activeElement?.id === 'auth-username-input'", `${lang}: focus on the username after the refusal`);
+          for (const id of ["auth-username-input", "auth-password-input"]) {
+            const refused = await evaluate(page, fieldState(id));
+            if (refused.invalid !== "true" || refused.describedBy !== "auth-error-banner") throw new Error(`${lang}: ${id} not marked after the refusal: ${JSON.stringify(refused)}`);
+          }
+          const banner = await evaluate(page, "({ role: document.getElementById('auth-error-banner').getAttribute('role'), text: document.getElementById('auth-error-banner').textContent.trim() })");
+          if (banner.role !== "alert" || !banner.text) throw new Error(`${lang}: refusal message not announced: ${JSON.stringify(banner)}`);
+
+          await evaluate(page, submitCredentials(password));
+          await waitFor(page, "!document.getElementById('auth-modal-dialog').open", `${lang}: dialog to close after login`);
+          for (const id of ["auth-username-input", "auth-password-input"]) {
+            const cleared = await evaluate(page, fieldState(id));
+            if (cleared.invalid !== null || cleared.describedBy !== null) throw new Error(`${lang}: ${id} still marked after a successful login: ${JSON.stringify(cleared)}`);
+          }
+        }
+      } finally {
+        await page.send("Network.deleteCookies", { name: "foxing_lang", domain: hostname, path: "/" });
+      }
+    },
+  },
+  {
     name: "theme toggle cycles dark -> light -> black -> dark and persists",
     async run(page) {
       await openHydrated(page, `${baseUrl}/`);
