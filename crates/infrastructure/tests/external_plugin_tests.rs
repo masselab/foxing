@@ -54,6 +54,8 @@ async fn test_external_plugin_execution_flow() {
         formats: vec!["epub".to_string(), "pdf".to_string()],
         entrypoint: Some("run.sh".to_string()),
         config_schema: None,
+        output_format: None,
+        timeout_secs: 30,
     };
 
     let manifest_json = serde_json::to_string(&manifest).unwrap();
@@ -81,7 +83,7 @@ async fn test_external_plugin_execution_flow() {
             let content = fs::read_to_string(&output_path).unwrap();
             assert_eq!(content.trim(), "MODIFIED");
         }
-        BookPreprocessorResult::Untouched => panic!("Expected processed result"),
+        other => panic!("Expected processed result, got {other:?}"),
     }
 
     let pdf_output = dir.path().join("output.pdf");
@@ -115,6 +117,8 @@ async fn external_plugin_runs_with_cleared_environment_outside_its_directory() {
         formats: vec![],
         entrypoint: Some("run.sh".to_string()),
         config_schema: None,
+        output_format: None,
+        timeout_secs: 30,
     };
     fs::write(plugin_dir.join("plugin.json"), serde_json::to_string(&manifest).unwrap()).unwrap();
     let plugin = discover_external_plugins(dir.path()).unwrap().remove(0);
@@ -155,6 +159,8 @@ async fn external_plugin_entrypoint_cannot_escape_its_directory() {
         formats: vec![],
         entrypoint: Some("../outside.sh".to_string()),
         config_schema: None,
+        output_format: None,
+        timeout_secs: 30,
     };
     fs::write(plugin_dir.join("plugin.json"), serde_json::to_string(&manifest).unwrap()).unwrap();
     let plugin = discover_external_plugins(dir.path()).unwrap().remove(0);
@@ -167,4 +173,82 @@ async fn external_plugin_entrypoint_cannot_escape_its_directory() {
 
     assert!(matches!(outcome, Err(domain::DomainError::SecurityError(_))), "{outcome:?}");
     assert!(!dir.path().join("out.epub").exists());
+}
+
+fn write_plugin(root: &std::path::Path, id: &str, script: &str, manifest_fields: &str) {
+    let plugin_dir = root.join(id);
+    fs::create_dir_all(&plugin_dir).unwrap();
+    let script_path = plugin_dir.join("run.sh");
+    fs::write(&script_path, script).unwrap();
+    fs::set_permissions(&script_path, fs::Permissions::from_mode(0o755)).unwrap();
+    let manifest = format!(
+        r#"{{"id": "{id}", "name": "{id}", "version": "0.1.0", "description": "test", "author": "Tester", "formats": ["pdf"], "entrypoint": "run.sh"{manifest_fields}}}"#
+    );
+    fs::write(plugin_dir.join("plugin.json"), manifest).unwrap();
+}
+
+#[tokio::test]
+async fn converter_plugin_reports_the_format_it_wrote() {
+    let dir = tempdir().unwrap();
+    write_plugin(dir.path(), "converter", "#!/bin/sh\nprintf converted > \"$3\"\n", r#", "output_format": "epub""#);
+    let plugin = discover_external_plugins(dir.path()).unwrap().remove(0);
+
+    let input_path = dir.path().join("scan.pdf");
+    fs::write(&input_path, b"%PDF-1.7").unwrap();
+    let output_path = dir.path().join("scan.out");
+    let result = plugin
+        .process(BookFormat::Pdf, &input_path, &output_path, &PluginConfig::default())
+        .await
+        .unwrap();
+
+    assert_eq!(result, BookPreprocessorResult::Converted(output_path, BookFormat::Epub));
+}
+
+#[tokio::test]
+async fn converter_plugin_that_writes_nothing_leaves_the_upload_untouched() {
+    let dir = tempdir().unwrap();
+    write_plugin(dir.path(), "converter", "#!/bin/sh\necho UNTOUCHED\n", r#", "output_format": "epub""#);
+    let plugin = discover_external_plugins(dir.path()).unwrap().remove(0);
+
+    let input_path = dir.path().join("scan.pdf");
+    fs::write(&input_path, b"%PDF-1.7").unwrap();
+    let result = plugin
+        .process(BookFormat::Pdf, &input_path, &dir.path().join("scan.out"), &PluginConfig::default())
+        .await
+        .unwrap();
+
+    assert_eq!(result, BookPreprocessorResult::Untouched);
+}
+
+#[tokio::test]
+async fn plugin_is_stopped_at_its_own_timeout() {
+    let dir = tempdir().unwrap();
+    write_plugin(dir.path(), "sleeper", "#!/bin/sh\nsleep 5\nprintf late > \"$3\"\n", r#", "timeout_secs": 1"#);
+    let plugin = discover_external_plugins(dir.path()).unwrap().remove(0);
+
+    let input_path = dir.path().join("scan.pdf");
+    fs::write(&input_path, b"%PDF-1.7").unwrap();
+    let started = std::time::Instant::now();
+    let outcome = plugin
+        .process(BookFormat::Pdf, &input_path, &dir.path().join("scan.out"), &PluginConfig::default())
+        .await;
+
+    assert!(matches!(&outcome, Err(domain::DomainError::StorageError(message)) if message.contains("1 seconds")), "{outcome:?}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(4));
+}
+
+#[tokio::test]
+async fn discovery_skips_a_plugin_whose_timeout_is_out_of_range() {
+    let dir = tempdir().unwrap();
+    write_plugin(dir.path(), "zero", "#!/bin/sh\n", r#", "timeout_secs": 0"#);
+    write_plugin(dir.path(), "huge", "#!/bin/sh\n", r#", "timeout_secs": 3601"#);
+    write_plugin(dir.path(), "fine", "#!/bin/sh\n", r#", "timeout_secs": 3600"#);
+
+    let ids: Vec<String> = discover_external_plugins(dir.path())
+        .unwrap()
+        .iter()
+        .map(|plugin| plugin.id().to_string())
+        .collect();
+
+    assert_eq!(ids, vec!["fine".to_string()]);
 }

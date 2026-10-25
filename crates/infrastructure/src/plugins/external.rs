@@ -3,7 +3,7 @@ use domain::{
     BookFormat, BookPreprocessorPlugin, BookPreprocessorResult, DomainError, Plugin, PluginConfig,
     PluginConfigSchema, PluginMetadata,
 };
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -12,6 +12,8 @@ use tokio::process::Command;
 use tokio::time::timeout;
 
 const PLUGIN_SEARCH_PATH: &str = "/usr/local/bin:/usr/bin:/bin";
+const DEFAULT_TIMEOUT_SECS: u64 = 30;
+pub const MAX_TIMEOUT_SECS: u64 = 3600;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PluginManifest {
@@ -28,10 +30,39 @@ pub struct PluginManifest {
     pub entrypoint: Option<String>,
     #[serde(default)]
     pub config_schema: Option<PluginConfigSchema>,
+    #[serde(default, deserialize_with = "deserialize_output_format")]
+    pub output_format: Option<BookFormat>,
+    #[serde(default = "default_timeout_secs")]
+    pub timeout_secs: u64,
+}
+
+impl PluginManifest {
+    pub fn validate(&self) -> Result<(), DomainError> {
+        if !(1..=MAX_TIMEOUT_SECS).contains(&self.timeout_secs) {
+            return Err(DomainError::ValidationError(format!(
+                "Plugin '{}' timeout_secs must be between 1 and {MAX_TIMEOUT_SECS}",
+                self.id
+            )));
+        }
+        Ok(())
+    }
 }
 
 fn default_plugin_type() -> String {
     "preprocessor".to_string()
+}
+
+fn default_timeout_secs() -> u64 {
+    DEFAULT_TIMEOUT_SECS
+}
+
+fn deserialize_output_format<'de, D>(deserializer: D) -> Result<Option<BookFormat>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Option::<String>::deserialize(deserializer)?
+        .map(|extension| BookFormat::from_extension(&extension).map_err(serde::de::Error::custom))
+        .transpose()
 }
 
 pub struct ExternalPreprocessorPlugin {
@@ -155,7 +186,7 @@ impl BookPreprocessorPlugin for ExternalPreprocessorPlugin {
             .kill_on_drop(true);
 
         let process_future = cmd.output();
-        let output = match timeout(Duration::from_secs(30), process_future).await {
+        let output = match timeout(Duration::from_secs(self.manifest.timeout_secs), process_future).await {
             Ok(Ok(out)) => out,
             Ok(Err(e)) => {
                 return Err(DomainError::StorageError(format!(
@@ -165,8 +196,8 @@ impl BookPreprocessorPlugin for ExternalPreprocessorPlugin {
             }
             Err(_) => {
                 return Err(DomainError::StorageError(format!(
-                    "External plugin '{}' timed out after 30 seconds",
-                    self.manifest.id
+                    "External plugin '{}' timed out after {} seconds",
+                    self.manifest.id, self.manifest.timeout_secs
                 )))
             }
         };
@@ -189,7 +220,12 @@ impl BookPreprocessorPlugin for ExternalPreprocessorPlugin {
             if metadata.len() == 0 {
                 Ok(BookPreprocessorResult::Untouched)
             } else {
-                Ok(BookPreprocessorResult::Processed(output_path.to_path_buf()))
+                match self.manifest.output_format {
+                    Some(output_format) if output_format != format => Ok(
+                        BookPreprocessorResult::Converted(output_path.to_path_buf(), output_format),
+                    ),
+                    _ => Ok(BookPreprocessorResult::Processed(output_path.to_path_buf())),
+                }
             }
         }
     }
@@ -237,7 +273,8 @@ pub fn discover_external_plugins(
         }
         let manifest = fs::read_to_string(&manifest_path)
             .map_err(|e| e.to_string())
-            .and_then(|content| serde_json::from_str::<PluginManifest>(&content).map_err(|e| e.to_string()));
+            .and_then(|content| serde_json::from_str::<PluginManifest>(&content).map_err(|e| e.to_string()))
+            .and_then(|manifest| manifest.validate().map(|()| manifest).map_err(|e| e.to_string()));
         match manifest {
             Ok(manifest) if manifest.r#type == "preprocessor" => {
                 plugins.push(Arc::new(ExternalPreprocessorPlugin::new(manifest, path)));
