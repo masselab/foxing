@@ -87,6 +87,7 @@ impl FsPluginInstaller {
             .map_err(|e| DomainError::ValidationError(format!("Invalid plugin.json format: {e}")))?;
 
         Self::validate_id(&manifest.id)?;
+        manifest.validate()?;
         if manifest.name.trim().is_empty() {
             return Err(DomainError::ValidationError(
                 "Plugin name cannot be empty".to_string(),

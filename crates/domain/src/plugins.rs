@@ -164,6 +164,7 @@ pub trait Plugin: Send + Sync {
 pub enum BookPreprocessorResult {
     Untouched,
     Processed(PathBuf),
+    Converted(PathBuf, BookFormat),
 }
 
 #[async_trait]

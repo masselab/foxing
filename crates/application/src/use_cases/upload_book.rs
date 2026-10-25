@@ -79,7 +79,7 @@ impl UploadBookUseCase {
             ));
         }
 
-        self.run_preprocessors(format, &temp_path, staged).await?;
+        let (format, temp_path) = self.run_preprocessors(format, temp_path, staged).await?;
 
         let fingerprint = self.file_storage.fingerprint(&temp_path).await?;
         if self
@@ -157,25 +157,25 @@ impl UploadBookUseCase {
 
     async fn run_preprocessors(
         &self,
-        format: BookFormat,
-        temp_path: &str,
+        mut format: BookFormat,
+        mut temp_path: String,
         staged: &mut Vec<StagedPath>,
-    ) -> Result<(), DomainError> {
+    ) -> Result<(BookFormat, String), DomainError> {
         let Some((registry, config_repo)) = &self.plugins else {
-            return Ok(());
+            return Ok((format, temp_path));
         };
-        let local_temp_path = self.file_storage.get_local_path(temp_path)?;
-        let header_sample = read_prefix(self.file_storage.as_ref(), temp_path, HEADER_SAMPLE_BYTES).await?;
 
         for preprocessor in registry.preprocessors()? {
             let (enabled, config) = config_repo
                 .get_config(preprocessor.id())
                 .await?
                 .unwrap_or((true, PluginConfig::default()));
+            let header_sample = read_prefix(self.file_storage.as_ref(), &temp_path, HEADER_SAMPLE_BYTES).await?;
             if !enabled || !preprocessor.can_handle(format, &header_sample) {
                 continue;
             }
 
+            let local_temp_path = self.file_storage.get_local_path(&temp_path)?;
             let processed_path = format!("{temp_path}.processed");
             staged.push(StagedPath::File(processed_path.clone()));
             let local_processed_path = self.file_storage.get_local_path(&processed_path)?;
@@ -184,17 +184,27 @@ impl UploadBookUseCase {
                 .await?
             {
                 BookPreprocessorResult::Processed(_) => {
-                    self.file_storage.delete_file(temp_path).await?;
+                    self.file_storage.delete_file(&temp_path).await?;
                     self.file_storage
-                        .move_file(&processed_path, temp_path)
+                        .move_file(&processed_path, &temp_path)
                         .await?;
+                }
+                BookPreprocessorResult::Converted(_, converted_format) => {
+                    let converted_path = format!("tmp/{}.{}", Uuid::new_v4(), converted_format.extension());
+                    staged.push(StagedPath::File(converted_path.clone()));
+                    self.file_storage
+                        .move_file(&processed_path, &converted_path)
+                        .await?;
+                    self.file_storage.delete_file(&temp_path).await?;
+                    temp_path = converted_path;
+                    format = converted_format;
                 }
                 BookPreprocessorResult::Untouched => {
                     self.file_storage.delete_file(&processed_path).await?;
                 }
             }
         }
-        Ok(())
+        Ok((format, temp_path))
     }
 
     async fn discard(&self, staged: Vec<StagedPath>) {

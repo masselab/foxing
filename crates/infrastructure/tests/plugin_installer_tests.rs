@@ -6,6 +6,10 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
 fn create_valid_plugin_zip(id: &str, in_subfolder: bool) -> Vec<u8> {
+    create_plugin_zip(id, in_subfolder, "")
+}
+
+fn create_plugin_zip(id: &str, in_subfolder: bool, extra_manifest_fields: &str) -> Vec<u8> {
     let mut buf = Vec::new();
     {
         let mut writer = ZipWriter::new(Cursor::new(&mut buf));
@@ -20,7 +24,7 @@ fn create_valid_plugin_zip(id: &str, in_subfolder: bool) -> Vec<u8> {
                 "author": "Tester",
                 "type": "preprocessor",
                 "formats": ["epub"],
-                "entrypoint": "main.sh"
+                "entrypoint": "main.sh"{extra_manifest_fields}
             }}"#
         );
 
@@ -117,6 +121,40 @@ async fn test_install_cannot_overwrite_builtin() {
     let zip_bytes = create_valid_plugin_zip("builtin", false);
     let err = installer.install_from_archive(zip_bytes.clone()).await;
     assert!(err.is_err());
+}
+
+#[tokio::test]
+async fn install_refuses_a_timeout_above_the_limit() {
+    let dir = tempdir().unwrap();
+    let installer = FsPluginInstaller::new(dir.path());
+
+    let zip_bytes = create_plugin_zip("slow_converter", false, r#", "timeout_secs": 3601"#);
+    let outcome = installer.install_from_archive(zip_bytes).await;
+
+    assert!(matches!(outcome, Err(domain::DomainError::ValidationError(_))), "{:?}", outcome.err());
+    assert!(!dir.path().join("slow_converter").exists());
+}
+
+#[tokio::test]
+async fn install_accepts_a_converter_with_its_own_timeout() {
+    let dir = tempdir().unwrap();
+    let installer = FsPluginInstaller::new(dir.path());
+
+    let zip_bytes = create_plugin_zip("converter", false, r#", "output_format": "epub", "timeout_secs": 3600"#);
+    installer.install_from_archive(zip_bytes).await.unwrap();
+
+    assert!(dir.path().join("converter").join("plugin.json").is_file());
+}
+
+#[tokio::test]
+async fn install_refuses_an_unknown_output_format() {
+    let dir = tempdir().unwrap();
+    let installer = FsPluginInstaller::new(dir.path());
+
+    let zip_bytes = create_plugin_zip("mobi_converter", false, r#", "output_format": "mobi""#);
+    let outcome = installer.install_from_archive(zip_bytes).await;
+
+    assert!(matches!(outcome, Err(domain::DomainError::ValidationError(_))), "{:?}", outcome.err());
 }
 
 #[tokio::test]
