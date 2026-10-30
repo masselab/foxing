@@ -15,7 +15,7 @@ DOWNLOAD_PATH="${WORK_DIR}/downloaded.epub"
 SMOKE_USERNAME="smokeadmin"
 SMOKE_PASSWORD="$(openssl rand -hex 12)"
 
-export COMPOSE_PROJECT_NAME="foxing-smoke"
+export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-foxing-smoke}"
 export PORT="${SMOKE_PORT}"
 
 compose() {
