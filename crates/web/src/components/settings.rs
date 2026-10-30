@@ -273,7 +273,7 @@ pub fn SettingsPage(
 
     view! {
         <PageShell lang=lang title=page_title.to_string() body_class="plugins-page">
-                <div class="container">
+                <div class="container container-narrow">
                     <SettingsHeader lang=lang heading=brand_title.to_string() active=SettingsTab::Plugins return_to=return_to />
 
                     <main>

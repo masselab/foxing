@@ -1,4 +1,4 @@
-use crate::components::language_switch::language_switch_href;
+use crate::components::site_header::{NavSection, SiteHeader};
 use crate::i18n::Language;
 use leptos::prelude::*;
 
@@ -68,23 +68,8 @@ pub fn SettingsHeader(
         .collect_view();
 
     view! {
-        <header class="header">
-            <h1 class="brand-title">"⚙️ " {heading}</h1>
-            <div class="header-actions">
-                <a
-                    href=language_switch_href(lang, &return_to)
-                    class="btn btn-ghost"
-                    title=if lang == Language::Fr { "Switch to English" } else { "Passer en Français" }
-                >
-                    <span aria-hidden="true">"🌐 "</span>
-                    <span>{lang.toggle_label()}</span>
-                </a>
-                <a href="/" class="btn btn-ghost">
-                    <span aria-hidden="true">"← "</span>
-                    <span>{lang.reader_back()}</span>
-                </a>
-            </div>
-        </header>
+        <SiteHeader lang=lang return_to=return_to active=NavSection::Settings />
+        <h1 class="page-title">{heading}</h1>
         <nav class="settings-nav-tabs" aria-label=lang.settings()>
             {tabs}
         </nav>

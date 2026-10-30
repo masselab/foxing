@@ -13,6 +13,7 @@ pub mod language_switch;
 pub mod form_notice;
 pub mod page_shell;
 pub mod settings_header;
+pub mod site_header;
 pub mod error_page;
 
 pub use book_card::BookCard;

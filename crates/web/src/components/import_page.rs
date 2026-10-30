@@ -100,7 +100,7 @@ pub fn ImportPage(
 
     view! {
         <PageShell lang=lang title=format!("{brand_title} • {}", lang.settings()) body_class="import-page">
-                <div class="container">
+                <div class="container container-narrow">
                     <SettingsHeader lang=lang heading=brand_title.to_string() active=SettingsTab::Import return_to=return_to />
 
                     <main class="page-main">

@@ -2,10 +2,10 @@ use crate::components::page_shell::PageShell;
 use crate::components::book_grid::BookGrid;
 use crate::components::catalog_nav::{catalog_url, PagerState};
 use crate::components::form_notice::{ErrorNotice, UploadProblem};
-use crate::components::language_switch::LanguageSwitch;
+use crate::components::site_header::{NavSection, SiteHeader};
 use crate::i18n::Language;
 use domain::BookSummary;
-use islands::{AddBookButton, AuthMenu, SignedInUser, DevicePicker, SearchBar, SortOption, SortSelect, ThemeToggle, UploadDropzone};
+use islands::{AddBookButton, SignedInUser, DevicePicker, SearchBar, SortOption, SortSelect, UploadDropzone};
 use leptos::prelude::*;
 
 fn make_catalog_url(q: Option<&str>, format: Option<&str>, sort: Option<&str>) -> String {
@@ -90,34 +90,18 @@ pub fn AppLayout(
                 <UploadDropzone lang=lang.island_lang() />
                 <DevicePicker lang=lang.island_lang() />
                 <div class="container container-catalog">
-                    <header class="app-header">
-                        <div class="brand-row">
-                            <a href="/" class="brand-link" aria-label={if lang == Language::Fr { "Accueil Foxing" } else { "Foxing Home" }}>
-                                <h1 class="brand">"📚 Foxing"</h1>
-                            </a>
-                        </div>
-                        <div class="header-center">
+                    <SiteHeader lang=lang return_to=return_to active=NavSection::Library signed_in=signed_in />
+                    <h1 class="visually-hidden">{lang.brand()}</h1>
+                    <div class="catalog-toolbar">
+                        <div class="catalog-search">
                             <SearchBar initial_query=query.clone() lang=lang.island_lang() />
                         </div>
-                        <div class="header-actions">
-                            <AddBookButton
-                                lang=lang.island_lang()
-                                class="btn btn-primary btn-upload-trigger".to_string()
-                                hint=Some(if lang == Language::Fr { "Formats acceptés : EPUB, PDF" } else { "Accepted formats: EPUB, PDF" }.to_string())
-                            />
-                            <a href="/settings/devices" class="btn btn-ghost btn-settings" aria-label={lang.settings()} title={lang.settings()}>
-                                <span aria-hidden="true">"⚙️"</span>
-                                <span>{lang.settings()}</span>
-                            </a>
-                            <a href="/opds/portal" class="btn btn-ghost btn-settings" aria-label={lang.ereader_kindle()} title={lang.ereader_kindle()}>
-                                <span aria-hidden="true">"📖"</span>
-                                <span>{lang.ereader_kindle()}</span>
-                            </a>
-                            <AuthMenu lang=lang.island_lang() signed_in=signed_in />
-                            <ThemeToggle lang=lang.island_lang() />
-                            <LanguageSwitch lang=lang return_to=return_to />
-                        </div>
-                    </header>
+                        <AddBookButton
+                            lang=lang.island_lang()
+                            class="btn btn-primary btn-upload-trigger".to_string()
+                            hint=Some(if lang == Language::Fr { "Formats acceptés : EPUB, PDF" } else { "Accepted formats: EPUB, PDF" }.to_string())
+                        />
+                    </div>
                     <main>
                         {upload_problem.map(|problem| view! { <ErrorNotice message=lang.upload_problem(problem) /> })}
                         <div class="catalog-controls">
