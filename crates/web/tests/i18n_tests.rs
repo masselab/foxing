@@ -46,7 +46,8 @@ fn test_app_layout_bilingual_rendering() {
     assert!(html_fr.contains("Ajouter un livre"));
     assert!(html_fr.contains("Votre bibliothèque est vide"));
     assert!(html_fr.contains("Paramètres"));
-    assert!(html_fr.contains("Liseuse / Kindle"));
+    assert!(html_fr.contains("Liseuse"));
+    assert!(html_fr.contains("Navigation principale"));
     assert!(html_fr.contains("Tous"));
 
     let html_en = view! {
@@ -58,7 +59,8 @@ fn test_app_layout_bilingual_rendering() {
     assert!(html_en.contains("Add book"));
     assert!(html_en.contains("Your library is empty"));
     assert!(html_en.contains("Settings"));
-    assert!(html_en.contains("E-reader / Kindle"));
+    assert!(html_en.contains("E-reader"));
+    assert!(html_en.contains("Main navigation"));
     assert!(html_en.contains("All"));
 }
 
@@ -199,7 +201,8 @@ fn test_opds_portal_renders_fully_in_english() {
     assert!(html.contains("lang=\"en\""));
     for english in [
         "E-Reader &amp; OPDS Sync — Foxing",
-        "Back to the full catalog",
+        "Main navigation",
+        "E-reader",
         "Library",
         "Amazon Kindle Guide",
         "Method 1: Direct download from the Kindle web browser (Recommended)",

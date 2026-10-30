@@ -124,8 +124,10 @@ async fn every_settings_page_shares_one_header_and_marks_its_tab() {
     let app = TestApp::new().await;
     for path in ["/settings/devices", "/settings/smtp", "/settings/plugins", "/settings/import"] {
         let page = fetch_page(&app.router, path, "en").await;
-        assert_eq!(page.html.matches("<header class=\"header\">").count(), 1, "{path}: {}", page.html);
-        assert_eq!(page.html.matches("aria-current=\"page\"").count(), 1, "{path}");
+        assert_eq!(page.html.matches("<header").count(), 1, "{path}: {}", page.html);
+        assert_eq!(page.html.matches("<header class=\"site-header\">").count(), 1, "{path}: {}", page.html);
+        assert_eq!(page.html.matches("class=\"tab-item active\"").count(), 1, "{path}");
+        assert_eq!(page.html.matches("aria-current=\"page\"").count(), 2, "{path}");
         assert!(
             page.html.contains(&format!("href=\"{path}\" aria-current=\"page\" class=\"tab-item active\"")),
             "{path} does not mark its own tab: {}",
