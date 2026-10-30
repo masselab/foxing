@@ -44,8 +44,8 @@ sha256_of() {
 }
 
 first_file_id() {
-    if command -v python3.13 > /dev/null 2>&1; then
-        python3.13 -c 'import json, sys; print(json.load(sys.stdin)["file_ids"][0])'
+    if command -v python > /dev/null 2>&1; then
+        python -c 'import json, sys; print(json.load(sys.stdin)["file_ids"][0])'
     else
         jq -er '.file_ids[0]'
     fi
