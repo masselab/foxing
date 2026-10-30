@@ -1504,6 +1504,7 @@ footer {
 .error-detail { color: var(--md-sys-color-on-surface-variant); font-size: 15px; line-height: 1.5; margin: 0 0 24px; }
 .error-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .error-actions .btn-primary { flex: 1 1 auto; }
+.error-actions .btn { white-space: normal; text-align: center; min-width: 0; }
 .reader-page {
     height: 100vh;
     overflow: hidden;
