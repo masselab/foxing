@@ -662,6 +662,27 @@ impl Language {
         }
     }
 
+    pub fn nav_ereader(&self) -> &'static str {
+        match self {
+            Self::Fr => "Liseuse",
+            Self::En => "E-reader",
+        }
+    }
+
+    pub fn brand_home_aria(&self) -> &'static str {
+        match self {
+            Self::Fr => "Accueil Foxing",
+            Self::En => "Foxing Home",
+        }
+    }
+
+    pub fn main_navigation_aria(&self) -> &'static str {
+        match self {
+            Self::Fr => "Navigation principale",
+            Self::En => "Main navigation",
+        }
+    }
+
     pub fn ereader_kindle(&self) -> &'static str {
         match self {
             Self::Fr => "Liseuse / Kindle",
@@ -917,13 +938,6 @@ impl Language {
         match self {
             Self::Fr => "Synchronisation Liseuse & OPDS — Foxing",
             Self::En => "E-Reader & OPDS Sync — Foxing",
-        }
-    }
-
-    pub fn opds_back_to_catalog_aria(&self) -> &'static str {
-        match self {
-            Self::Fr => "Retour au catalogue complet",
-            Self::En => "Back to the full catalog",
         }
     }
 

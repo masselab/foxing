@@ -123,7 +123,7 @@ pub fn DevicesPage(
 
     view! {
         <PageShell lang=lang title=format!("{} • {}", lang.devices_page_title(), lang.settings())>
-                <div class="container">
+                <div class="container container-narrow">
                     <SettingsHeader lang=lang heading=lang.settings().to_string() active=SettingsTab::Devices return_to=return_to device_count=device_count />
 
                     <main class="page-main">

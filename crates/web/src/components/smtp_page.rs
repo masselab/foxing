@@ -126,7 +126,7 @@ pub fn SmtpPage(
 
     view! {
         <PageShell lang=lang title=format!("{} • {}", lang.tab_smtp(), lang.settings()) body_class="smtp-page">
-                <div class="container">
+                <div class="container container-narrow">
                     <SettingsHeader lang=lang heading=lang.settings().to_string() active=SettingsTab::Smtp return_to=return_to />
 
                     {saved_banner}
