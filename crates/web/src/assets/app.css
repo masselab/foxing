@@ -143,8 +143,10 @@
     --text-muted: #8f8f8f;
 }
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html {
-    scrollbar-gutter: stable;
+@media (min-width: 641px) {
+    html {
+        scrollbar-gutter: stable;
+    }
 }
 body {
     background-color: var(--md-sys-color-surface);
