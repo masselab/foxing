@@ -1,5 +1,7 @@
 import { defaultChromePath, evaluate, navigate, sleep, waitFor, withChrome } from "./lib/chrome.mjs";
 
+import { compareShell, shellPages, shellProbe, spacingProblems } from "./shell_probe.mjs";
+
 const baseUrl = process.env.UI_CHECK_BASE_URL;
 const sessionCookie = process.env.UI_CHECK_SESSION;
 const readerFileId = process.env.UI_CHECK_READER_FILE_ID;
@@ -22,7 +24,7 @@ const viewports = [
 ];
 const minimumDesktopSearchWidth = 240;
 const searchWidthProbe = `(() => {
-  const center = document.querySelector(".header-center");
+  const center = document.querySelector(".catalog-search");
   const input = document.getElementById("search-input");
   if (!center || !input) return null;
   const natural = Math.round(input.getBoundingClientRect().width);
@@ -535,6 +537,25 @@ async function useLanguage(page, lang) {
   await page.send("Network.setCookie", { name: "foxing_lang", value: lang, domain: hostname, path: "/" });
 }
 
+async function auditShellStability(page, scope, results, failures) {
+  for (const theme of themes) {
+    let reference = null;
+    for (const path of shellPages) {
+      await navigate(page, baseUrl + path);
+      await evaluate(page, applyTheme(theme));
+      const where = `${scope.lang} ${scope.viewport.name} ${theme} ${path}`;
+      const beforeHydration = await evaluate(page, shellProbe);
+      await sleep(1200);
+      const shell = await evaluate(page, shellProbe);
+      results.push({ lang: scope.lang, viewport: scope.viewport.name, theme, path, shell: shell.header });
+      compareShell(beforeHydration, shell).forEach((problem) => failures.push(`${where}: header shifts after hydration: ${problem}`));
+      compareShell(reference, shell).forEach((problem) => failures.push(`${where}: shell differs from ${shellPages[0]}: ${problem}`));
+      spacingProblems(shell).forEach((problem) => failures.push(`${where}: ${problem}`));
+      reference ??= shell;
+    }
+  }
+}
+
 async function main() {
   const failures = [];
   const results = [];
@@ -573,6 +594,7 @@ async function main() {
             await auditSearchWidth(page, scope, path, results, failures);
           }
         }
+        await auditShellStability(page, scope, results, failures);
         await auditRefusedForms(page, scope, results, failures);
         if (readerPath) {
           await navigate(page, baseUrl + readerPath);
