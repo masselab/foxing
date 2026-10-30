@@ -170,6 +170,8 @@ rust-analyzer diagnostics .
 ./scripts/smoke_compose.sh   # builds the image, uploads and downloads an EPUB, compares SHA-256
 ```
 
+CI runs these on the organisation's self-hosted runners, inside the image from `ci/Dockerfile`: `ci/run.sh <command>` builds that image with the local Docker and runs the command in it (`ci/run.sh --docker` also hands it the Docker socket and the host network, for the smoke test). The image carries everything listed below.
+
 The scripts need `python3.13`, `openssl`, `curl`, Node 22 and Chrome or Chromium. `UI_CHECK_CHROME` and `ISLANDS_E2E_CHROME` point to the browser binary, `CHROME_EXTRA_ARGS` adds flags (for example `--no-sandbox` inside a container), and `CARGO_TARGET_DIR` is honoured.
 
 The smoke test uses its own Compose project (`foxing-smoke`), a temporary env file and port `SMOKE_PORT` (default 3900), and removes its volumes when done; it never touches your `.env` or `foxing-data`.
