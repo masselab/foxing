@@ -9,7 +9,7 @@ ARG WASM_BINDGEN_VERSION
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates curl git build-essential pkg-config \
-        python3 chromium fonts-dejavu-core \
+        python3 python-is-python3 chromium fonts-dejavu-core \
         zip unzip openssl jq xz-utils \
     && rm -rf /var/lib/apt/lists/*
 
