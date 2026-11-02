@@ -1,6 +1,31 @@
 import { defaultChromePath, evaluate, navigate, sleep, waitFor, withChrome } from "./lib/chrome.mjs";
 
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { buildInsetProbe, describeInsetProblem } from "./inset_probe.mjs";
 import { compareShell, shellPages, shellProbe, spacingProblems } from "./shell_probe.mjs";
+
+const insetBaselinePath = process.env.UI_CHECK_INSET_BASELINE ?? new URL("./inset_baseline.json", import.meta.url);
+const enforcedInsetKinds = new Set(["inset", "gap"]);
+const insetFindings = new Map();
+
+async function auditInsets(page, scope, path) {
+  const problems = await evaluate(page, buildInsetProbe());
+  for (const problem of problems.filter((candidate) => enforcedInsetKinds.has(candidate.kind))) {
+    const key = [scope.viewport.mobile ? "mobile" : "desktop", path, problem.kind, problem.element, problem.side ?? ""].join(" | ");
+    insetFindings.set(key, describeInsetProblem(problem));
+  }
+}
+
+function settleInsetFindings(failures) {
+  if (process.env.UI_CHECK_UPDATE_INSET_BASELINE === "1") {
+    writeFileSync(insetBaselinePath, JSON.stringify([...insetFindings.keys()].sort(), null, 2) + "\n");
+    return;
+  }
+  const tolerated = new Set(existsSync(insetBaselinePath) ? JSON.parse(readFileSync(insetBaselinePath, "utf8")) : []);
+  for (const [key, text] of insetFindings) {
+    if (!tolerated.has(key)) failures.push(`new inner-margin problem: ${key}: ${text}`);
+  }
+}
 
 const baseUrl = process.env.UI_CHECK_BASE_URL;
 const sessionCookie = process.env.UI_CHECK_SESSION;
@@ -577,6 +602,7 @@ async function main() {
         for (const path of pages) {
           await navigate(page, baseUrl + path);
           await auditThemes(page, scope, path, results, failures);
+          await auditInsets(page, scope, path);
           if (errorPages.includes(path)) {
             await auditErrorPage(page, scope, path, results, failures);
           }
@@ -621,6 +647,7 @@ async function main() {
     }
   });
 
+  settleInsetFindings(failures);
   const modalReport = results.filter((r) => r.modals).map((r) => ({ lang: r.lang, viewport: r.viewport, modals: r.modals }));
   const searchWidths = results.filter((r) => r.searchInputWidth !== undefined).map((r) => `${r.lang} ${r.viewport} ${r.path}: ${JSON.stringify(r.searchInputWidth)}`);
   const refusedChecks = results.filter((r) => r.refused).length;
