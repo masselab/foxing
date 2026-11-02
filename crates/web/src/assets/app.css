@@ -1303,7 +1303,7 @@ a:focus-visible {
     .site-nav-link {
         flex: 1 1 0;
         min-width: 0;
-        padding: 0 0.25rem;
+        padding: 0 var(--space-2);
         font-size: 0.8rem;
         gap: 0.35rem;
     }
