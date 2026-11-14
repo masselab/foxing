@@ -228,7 +228,7 @@ const scenarios = [
 
       await waitFor(page, `${card}.querySelector('.book-title').textContent.trim() === 'Rewritten Tome'`, "card title update");
       await waitFor(page, `${card}.querySelector('.book-author').textContent.trim() === 'Dana Reed'`, "card author update");
-      await waitFor(page, `${card}.querySelector('.book-desc-preview')?.textContent.trim() === 'A freshly written synopsis.'`, "card description preview");
+      await waitFor(page, `${card}.querySelector('.synopsis-text')?.textContent.trim() === 'A freshly written synopsis.'`, "book sheet description");
       await waitFor(page, `${card}.querySelector('.modal-title').textContent.trim() === 'Rewritten Tome'`, "modal title update");
       await waitFor(page, `${card}.querySelector('.synopsis-text')?.textContent.trim() === 'A freshly written synopsis.'`, "modal synopsis update");
       await waitFor(page, `!(${isDisplayed(`#modal-edit-${bookId}`)})`, "edit pane to close after saving");
