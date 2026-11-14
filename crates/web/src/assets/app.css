@@ -323,7 +323,7 @@ a:focus-visible {
 }
 .catalog-search {
     flex: 1 1 auto;
-    min-width: 0;
+    min-width: min(25rem, 100%);
 }
 .page-title {
     font-size: 2.5rem;
@@ -714,6 +714,7 @@ a:focus-visible {
     align-items: center;
     justify-content: center;
     min-height: 44px;
+    min-width: 44px;
     padding: 0 var(--space-4);
     border-radius: var(--radius-full);
     font-size: 0.875rem;
@@ -787,6 +788,7 @@ a:focus-visible {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
+    padding: var(--space-1) var(--space-1) 0;
     min-width: 0;
 }
 .cover-wrapper {
@@ -1267,6 +1269,7 @@ a:focus-visible {
     }
     .catalog-search {
         max-width: 100%;
+        min-width: 0;
     }
     .btn-upload-trigger {
         width: 48px;
