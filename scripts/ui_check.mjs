@@ -2,7 +2,7 @@ import { defaultChromePath, evaluate, navigate, sleep, waitFor, withChrome } fro
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { buildInsetProbe, describeInsetProblem } from "./inset_probe.mjs";
-import { compareShell, shellPages, shellProbe, spacingProblems } from "./shell_probe.mjs";
+import { compareShell, expectedActiveLinks, shellPages, shellProbe, spacingProblems } from "./shell_probe.mjs";
 
 const insetBaselinePath = process.env.UI_CHECK_INSET_BASELINE ?? new URL("./inset_baseline.json", import.meta.url);
 const enforcedInsetKinds = new Set(["inset", "gap"]);
@@ -160,7 +160,7 @@ const errorPageProbe = (lang) => `(() => {
   const main = document.querySelector("main");
   const heading = main && main.querySelector("h1");
   const home = main && main.querySelector('a[href="/"]');
-  const toggle = main && main.querySelector('a[href^="/set-language?lang="]');
+  const toggle = document.querySelector('header.site-header a[href^="/set-language?lang="]');
   const shown = (el) => !!el && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0;
   return {
     lang: document.documentElement.lang,
@@ -573,8 +573,9 @@ async function auditShellStability(page, scope, results, failures) {
       await sleep(1200);
       const shell = await evaluate(page, shellProbe);
       results.push({ lang: scope.lang, viewport: scope.viewport.name, theme, path, shell: shell.header });
-      compareShell(beforeHydration, shell).forEach((problem) => failures.push(`${where}: header shifts after hydration: ${problem}`));
-      compareShell(reference, shell).forEach((problem) => failures.push(`${where}: shell differs from ${shellPages[0]}: ${problem}`));
+      const expectedActive = expectedActiveLinks(path);
+      compareShell(beforeHydration, shell, 1, expectedActive).forEach((problem) => failures.push(`${where}: header shifts after hydration: ${problem}`));
+      compareShell(reference, shell, 1, expectedActive).forEach((problem) => failures.push(`${where}: shell differs from ${shellPages[0]}: ${problem}`));
       spacingProblems(shell).forEach((problem) => failures.push(`${where}: ${problem}`));
       reference ??= shell;
     }
