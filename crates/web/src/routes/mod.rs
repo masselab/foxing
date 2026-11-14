@@ -16,7 +16,9 @@ pub mod reader_frame;
 pub mod smtp;
 pub mod import;
 
-use crate::assets::{APP_CSS_PATH, FAVICON_PATH, ISLANDS_ROUTE, THEME_INIT_PATH};
+use crate::assets::{
+    APP_CSS_PATH, FAVICON_PATH, INTERFACE_FONT_PATH, ISLANDS_ROUTE, THEME_INIT_PATH,
+};
 use crate::state::AppState;
 use axum::extract::DefaultBodyLimit;
 use axum::middleware::{from_fn, from_fn_with_state, map_response};
@@ -34,6 +36,7 @@ pub fn app_router(state: AppState) -> Router {
         .route(APP_CSS_PATH, get(assets::serve_app_css))
         .route(THEME_INIT_PATH, get(assets::serve_theme_init))
         .route(FAVICON_PATH, get(assets::serve_favicon))
+        .route(INTERFACE_FONT_PATH, get(assets::serve_interface_font))
         .route(ISLANDS_ROUTE, get(assets::serve_islands_asset))
         .route("/login", get(auth::render_login_page).post(auth::login_form))
         .route("/fragments/books", get(page::render_catalog_fragment))
