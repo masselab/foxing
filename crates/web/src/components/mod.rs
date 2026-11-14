@@ -14,6 +14,8 @@ pub mod form_notice;
 pub mod page_shell;
 pub mod settings_header;
 pub mod site_header;
+pub mod site_footer;
+pub mod site_frame;
 pub mod error_page;
 
 pub use book_card::BookCard;
@@ -29,6 +31,6 @@ pub use login_page::LoginPage;
 pub use language_switch::LanguageSwitch;
 pub use page_shell::PageShell;
 pub use error_page::{ErrorPage, PageProblem};
-pub use settings_header::{SettingsHeader, SettingsTab};
+pub use settings_header::{SettingsFrame, SettingsTab};
 
 

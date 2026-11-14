@@ -1,6 +1,7 @@
 use crate::components::page_shell::PageShell;
 use crate::components::form_notice::FormRefusal;
 use crate::components::language_switch::LanguageSwitch;
+use crate::components::site_footer::SiteFooter;
 use crate::i18n::Language;
 use crate::security::percent_encode_path;
 use leptos::prelude::*;
@@ -74,6 +75,7 @@ pub fn LoginPage(
                     </form>
                     <LanguageSwitch lang=lang return_to=return_to class="btn btn-ghost" />
                 </main>
+                <SiteFooter lang=lang />
         </PageShell>
     }
 }

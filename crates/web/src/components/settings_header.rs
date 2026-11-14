@@ -1,4 +1,5 @@
-use crate::components::site_header::{NavSection, SiteHeader};
+use crate::components::site_frame::{FrameWidth, SiteFrame};
+use crate::components::site_header::NavSection;
 use crate::i18n::Language;
 use leptos::prelude::*;
 
@@ -42,12 +43,12 @@ impl SettingsTab {
 }
 
 #[component]
-pub fn SettingsHeader(
+pub fn SettingsFrame(
     lang: Language,
-    heading: String,
     active: SettingsTab,
     return_to: String,
     #[prop(optional)] device_count: Option<usize>,
+    children: Children,
 ) -> impl IntoView {
     let tabs = SettingsTab::ALL
         .into_iter()
@@ -68,10 +69,12 @@ pub fn SettingsHeader(
         .collect_view();
 
     view! {
-        <SiteHeader lang=lang return_to=return_to active=NavSection::Settings />
-        <h1 class="page-title">{heading}</h1>
-        <nav class="settings-nav-tabs" aria-label=lang.settings()>
-            {tabs}
-        </nav>
+        <SiteFrame lang=lang return_to=return_to width=FrameWidth::Narrow active=NavSection::Settings>
+            <h1 class="page-title">{lang.settings()}</h1>
+            <nav class="settings-nav-tabs" aria-label=lang.settings()>
+                {tabs}
+            </nav>
+            {children()}
+        </SiteFrame>
     }
 }

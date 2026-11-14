@@ -1,5 +1,5 @@
 use crate::components::page_shell::PageShell;
-use crate::components::settings_header::{SettingsHeader, SettingsTab};
+use crate::components::settings_header::{SettingsFrame, SettingsTab};
 use crate::i18n::Language;
 use domain::CalibreImportReport;
 use leptos::prelude::*;
@@ -100,8 +100,7 @@ pub fn ImportPage(
 
     view! {
         <PageShell lang=lang title=format!("{brand_title} • {}", lang.settings()) body_class="import-page">
-                <div class="container container-narrow">
-                    <SettingsHeader lang=lang heading=brand_title.to_string() active=SettingsTab::Import return_to=return_to />
+                <SettingsFrame lang=lang active=SettingsTab::Import return_to=return_to >
 
                     <main class="page-main">
                         {notification_view}
@@ -165,7 +164,7 @@ pub fn ImportPage(
                             </form>
                         </section>
                     </main>
-                </div>
+                </SettingsFrame>
         </PageShell>
     }
 }

@@ -1,5 +1,5 @@
 use crate::components::page_shell::PageShell;
-use crate::components::settings_header::{SettingsHeader, SettingsTab};
+use crate::components::settings_header::{SettingsFrame, SettingsTab};
 use crate::i18n::Language;
 use domain::{SmtpConfig, SmtpEncryption};
 use islands::SmtpTestPanel;
@@ -126,8 +126,7 @@ pub fn SmtpPage(
 
     view! {
         <PageShell lang=lang title=format!("{} • {}", lang.tab_smtp(), lang.settings()) body_class="smtp-page">
-                <div class="container container-narrow">
-                    <SettingsHeader lang=lang heading=lang.settings().to_string() active=SettingsTab::Smtp return_to=return_to />
+                <SettingsFrame lang=lang active=SettingsTab::Smtp return_to=return_to >
 
                     {saved_banner}
                     {error.map(|refusal| view! { <ErrorNotice message=refusal.message id=FORM_ERROR_ID /> })}
@@ -300,7 +299,7 @@ pub fn SmtpPage(
                             />
                         </section>
                     </main>
-                </div>
+                </SettingsFrame>
 
         </PageShell>
     }

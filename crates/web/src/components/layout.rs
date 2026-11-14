@@ -2,7 +2,8 @@ use crate::components::page_shell::PageShell;
 use crate::components::book_grid::BookGrid;
 use crate::components::catalog_nav::{catalog_url, PagerState};
 use crate::components::form_notice::{ErrorNotice, UploadProblem};
-use crate::components::site_header::{NavSection, SiteHeader};
+use crate::components::site_frame::{FrameWidth, SiteFrame};
+use crate::components::site_header::NavSection;
 use crate::i18n::Language;
 use domain::BookSummary;
 use islands::{AddBookButton, SignedInUser, DevicePicker, SearchBar, SortOption, SortSelect, UploadDropzone};
@@ -89,8 +90,7 @@ pub fn AppLayout(
         <PageShell lang=lang title=page_title.to_string()>
                 <UploadDropzone lang=lang.island_lang() />
                 <DevicePicker lang=lang.island_lang() />
-                <div class="container container-catalog">
-                    <SiteHeader lang=lang return_to=return_to active=NavSection::Library signed_in=signed_in />
+                <SiteFrame lang=lang return_to=return_to width=FrameWidth::Wide active=NavSection::Library signed_in=signed_in>
                     <h1 class="visually-hidden">{lang.brand()}</h1>
                     <div class="catalog-toolbar">
                         <div class="catalog-search">
@@ -121,10 +121,7 @@ pub fn AppLayout(
                         </div>
                         <BookGrid books=books query=query format_filter=current_format lang=lang pager=pager />
                     </main>
-                    <footer>
-                        <p>{lang.footer_text()}</p>
-                    </footer>
-                </div>
+                </SiteFrame>
         </PageShell>
     }
 }
