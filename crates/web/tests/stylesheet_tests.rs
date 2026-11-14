@@ -45,7 +45,7 @@ async fn shared_stylesheet_is_served_publicly_as_cacheable_css() {
 fn shared_stylesheet_carries_every_theme_and_accessibility_rule() {
     assert!(APP_CSS.contains("[data-theme=\"light\"]"));
     assert!(APP_CSS.contains("[data-theme=\"black\"]"));
-    assert!(APP_CSS.contains("--md-sys-color-surface: #05070a;"));
+    assert!(APP_CSS.contains("--md-sys-color-surface: #060606;"));
     assert!(APP_CSS.contains(":focus-visible"));
     assert!(APP_CSS.contains("@media (prefers-reduced-motion: reduce)"));
     assert!(APP_CSS.contains("min-height: 44px;"));
