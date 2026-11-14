@@ -1,5 +1,5 @@
 use crate::extract::Checked;
-use crate::assets::{APP_CSS, FAVICON_SVG, THEME_INIT_JS};
+use crate::assets::{APP_CSS, FAVICON_SVG, INTERFACE_FONT_WOFF2, THEME_INIT_JS};
 use crate::state::AppState;
 use axum::extract::{Path, State};
 use axum::http::header::{
@@ -27,6 +27,16 @@ pub async fn serve_theme_init() -> impl IntoResponse {
             (CACHE_CONTROL, "public, max-age=3600"),
         ],
         THEME_INIT_JS,
+    )
+}
+
+pub async fn serve_interface_font() -> impl IntoResponse {
+    (
+        [
+            (CONTENT_TYPE, "font/woff2"),
+            (CACHE_CONTROL, "public, max-age=604800"),
+        ],
+        INTERFACE_FONT_WOFF2,
     )
 }
 

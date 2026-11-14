@@ -1,6 +1,8 @@
 pub const APP_CSS: &str = include_str!("assets/app.css");
 pub const THEME_INIT_JS: &str = include_str!("assets/theme-init.js");
 pub const FAVICON_SVG: &str = include_str!("assets/favicon.svg");
+pub const INTERFACE_FONT_WOFF2: &[u8] = include_bytes!("assets/fonts/epilogue-latin.woff2");
+pub const INTERFACE_FONT_PATH: &str = "/assets/epilogue-latin.woff2";
 pub const APP_CSS_PATH: &str = "/assets/app.css";
 pub const THEME_INIT_PATH: &str = "/assets/theme-init.js";
 pub const FAVICON_PATH: &str = "/favicon.ico";
