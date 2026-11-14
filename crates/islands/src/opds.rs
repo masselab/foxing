@@ -66,11 +66,9 @@ pub fn OpdsFeedUrl(
                 value=FEED_PATH
             />
             <button type="button" class="btn btn-primary" on:click=copy>
-                <span aria-hidden="true">"📋 "</span>
                 <span>{copy_label}</span>
             </button>
             <a href=FEED_PATH class="btn btn-secondary" title=raw_hint>
-                <span aria-hidden="true">"🔗 "</span>
                 <span>{raw_label}</span>
             </a>
         </div>

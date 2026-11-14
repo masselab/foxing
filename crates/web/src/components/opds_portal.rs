@@ -3,7 +3,7 @@ use crate::components::page_shell::PageShell;
 use crate::components::site_frame::{FrameWidth, SiteFrame};
 use crate::components::site_header::NavSection;
 use crate::i18n::Language;
-use islands::{KindleAddress, OpdsFeedUrl};
+use islands::{Icon, IconName, KindleAddress, OpdsFeedUrl};
 use domain::BookSummary;
 use leptos::prelude::*;
 
@@ -30,7 +30,7 @@ pub fn OpdsPortalPage(
                     let aria = lang.download_book_in_format(&title, &label);
                     view! {
                         <a href={dl_url} class="btn btn-secondary btn-sm kindle-dl-btn" download aria-label={aria}>
-                            <span aria-hidden="true">"📥 "</span>
+                            <Icon name=IconName::Download />
                             {format!("{} {label}", lang.download())}
                         </a>
                     }
@@ -57,7 +57,7 @@ pub fn OpdsPortalPage(
                     <main class="page-main">
                         <section class="section-card section-card-accent">
                             <h2 class="section-title">
-                                <span aria-hidden="true">"📱"</span>
+                                <Icon name=IconName::Device />
                                 {lang.opds_kindle_guide_title()}
                             </h2>
                             <p class="section-desc">
@@ -87,14 +87,13 @@ pub fn OpdsPortalPage(
                                     {lang.opds_method_email_title()}
                                 </h3>
                                 <p class="section-desc section-desc-flush">
-                                    {lang.opds_method_email_prefix()}<strong class="text-strong">{format!("📱 {}", lang.send_to_device())}</strong>{lang.opds_method_email_middle()}<code class="code-badge">{lang.kindle_address_example()}</code>{lang.opds_method_email_suffix()}
+                                    {lang.opds_method_email_prefix()}<strong class="text-strong">{lang.send_to_device()}</strong>{lang.opds_method_email_middle()}<code class="code-badge">{lang.kindle_address_example()}</code>{lang.opds_method_email_suffix()}
                                 </p>
                             </div>
                         </section>
 
                         <section class="section-card">
                             <h2 class="section-title">
-                                <span aria-hidden="true">"📡"</span>
                                 {lang.opds_feed_title()}
                             </h2>
                             <p class="section-desc">
@@ -111,7 +110,7 @@ pub fn OpdsPortalPage(
 
                         <section class="section-card">
                             <h2 class="section-title">
-                                <span aria-hidden="true">"📖"</span>
+                                <Icon name=IconName::Read />
                                 {lang.opds_available_books_title()}
                             </h2>
                             <p class="section-desc">

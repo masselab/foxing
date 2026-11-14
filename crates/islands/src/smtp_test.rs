@@ -1,4 +1,5 @@
 use crate::browser::{alert, field_value, focus_element};
+use crate::icon::{Icon, IconName};
 use crate::http::{post_json_explaining_failure, Failure};
 use crate::lang::Lang;
 use leptos::prelude::*;
@@ -94,9 +95,9 @@ pub fn SmtpTestPanel(lang: Lang, subtitle: String, recipient_label: String, butt
     let running = move || matches!(outcome.get(), Some(TestOutcome::Running));
     let button_text = move || {
         if running() {
-            format!("⏳ {}", lang.pick("Envoi en cours...", "Sending..."))
+            lang.pick("Envoi en cours…", "Sending…").to_string()
         } else {
-            format!("📨 {button_label}")
+            button_label.to_string()
         }
     };
     let status_class = move || match outcome.get() {
@@ -108,14 +109,14 @@ pub fn SmtpTestPanel(lang: Lang, subtitle: String, recipient_label: String, butt
     let status_body = move || match outcome.get() {
         None => ().into_any(),
         Some(TestOutcome::Running) => {
-            view! { <span>{format!("⏳ {}", lang.pick("Connexion SMTP en cours...", "Connecting to the SMTP server..."))}</span> }.into_any()
+            view! { <span>{lang.pick("Connexion SMTP en cours…", "Connecting to the SMTP server…")}</span> }.into_any()
         }
         Some(TestOutcome::Success(message)) => view! {
-            <span>"✅ "<strong>{lang.pick("Succès !", "Success!")}</strong>{format!(" {message}")}</span>
+            <span><Icon name=IconName::Check /><strong>{lang.pick("Succès !", "Success!")}</strong>{format!(" {message}")}</span>
         }
         .into_any(),
         Some(TestOutcome::Failure(message)) => view! {
-            <span>"❌ "<strong>{lang.pick("Échec :", "Failed:")}</strong>{format!(" {message}")}</span>
+            <span><Icon name=IconName::Warning /><strong>{lang.pick("Échec :", "Failed:")}</strong>{format!(" {message}")}</span>
         }
         .into_any(),
     };
@@ -143,6 +144,7 @@ pub fn SmtpTestPanel(lang: Lang, subtitle: String, recipient_label: String, butt
                         prop:disabled=running
                         on:click=run_test
                     >
+                        <Icon name=IconName::Mail />
                         {button_text}
                     </button>
                 </div>

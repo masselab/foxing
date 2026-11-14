@@ -1,7 +1,7 @@
 use crate::components::page_shell::PageShell;
 use crate::i18n::Language;
 use domain::{BookFile, BookSummary};
-use islands::EpubReader;
+use islands::{EpubReader, Icon, IconName};
 use crate::components::language_switch::{language_switch_href, LanguageSwitch};
 use leptos::prelude::*;
 
@@ -40,7 +40,7 @@ pub fn ReaderPage(
                                     <span class="chapter-indicator">"PDF"</span>
                                     <LanguageSwitch lang=lang return_to=return_to.clone() class="btn btn-ghost" />
                                     <a href={download_url.clone()} class="btn btn-primary" download aria-label={lang.download()}>
-                                        <span aria-hidden="true">"📥"</span>
+                                        <Icon name=IconName::Download />
                                         <span class="btn-reader-dl-text">{format!(" {}", lang.download())}</span>
                                     </a>
                                 </div>
