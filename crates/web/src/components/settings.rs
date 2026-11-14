@@ -1,5 +1,5 @@
 use crate::components::page_shell::PageShell;
-use crate::components::settings_header::{SettingsHeader, SettingsTab};
+use crate::components::settings_header::{SettingsFrame, SettingsTab};
 use crate::i18n::Language;
 use application::use_cases::PluginSummary;
 use domain::PluginConfigFieldType;
@@ -19,12 +19,6 @@ pub fn SettingsPage(
         "Configuration des Plugins • Paramètres"
     } else {
         "Plugins Configuration • Settings"
-    };
-
-    let brand_title = if lang == Language::Fr {
-        "Configuration des Plugins"
-    } else {
-        "Plugins Configuration"
     };
 
     let enable_label = if lang == Language::Fr {
@@ -273,15 +267,14 @@ pub fn SettingsPage(
 
     view! {
         <PageShell lang=lang title=page_title.to_string() body_class="plugins-page">
-                <div class="container container-narrow">
-                    <SettingsHeader lang=lang heading=brand_title.to_string() active=SettingsTab::Plugins return_to=return_to />
+                <SettingsFrame lang=lang active=SettingsTab::Plugins return_to=return_to >
 
                     <main>
                         {notification_view}
                         {upload_card}
                         {plugin_cards}
                     </main>
-                </div>
+                </SettingsFrame>
         </PageShell>
     }
 }

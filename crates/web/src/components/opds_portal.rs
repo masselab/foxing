@@ -1,6 +1,7 @@
 use crate::components::catalog_nav::{CatalogPager, PagerState};
 use crate::components::page_shell::PageShell;
-use crate::components::site_header::{NavSection, SiteHeader};
+use crate::components::site_frame::{FrameWidth, SiteFrame};
+use crate::components::site_header::NavSection;
 use crate::i18n::Language;
 use islands::{KindleAddress, OpdsFeedUrl};
 use domain::BookSummary;
@@ -52,9 +53,7 @@ pub fn OpdsPortalPage(
 
     view! {
         <PageShell lang=lang title=lang.opds_portal_page_title().to_string() body_class="portal-page">
-                <div class="container container-narrow">
-                    <SiteHeader lang=lang return_to=return_to active=NavSection::Ereader />
-
+                <SiteFrame lang=lang return_to=return_to width=FrameWidth::Narrow active=NavSection::Ereader>
                     <main class="page-main">
                         <section class="section-card section-card-accent">
                             <h2 class="section-title">
@@ -124,7 +123,7 @@ pub fn OpdsPortalPage(
                             {pager.map(|state| view! { <CatalogPager state=state lang=lang /> })}
                         </section>
                     </main>
-                </div>
+                </SiteFrame>
         </PageShell>
     }
 }

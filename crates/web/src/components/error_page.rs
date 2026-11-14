@@ -1,5 +1,5 @@
-use crate::components::language_switch::LanguageSwitch;
 use crate::components::page_shell::PageShell;
+use crate::components::site_frame::{FrameWidth, SiteFrame};
 use crate::i18n::Language;
 use axum::http::StatusCode;
 use leptos::prelude::*;
@@ -36,18 +36,19 @@ pub fn ErrorPage(lang: Language, status: StatusCode, problem: PageProblem, retur
     let heading = lang.error_page_heading(problem);
     view! {
         <PageShell lang=lang title=format!("{heading} • Foxing") body_class="error-page">
-            <main class="error-card" aria-labelledby="error-heading">
-                <p class="error-status">{lang.error_page_status(status.as_u16())}</p>
-                <h1 id="error-heading">{heading}</h1>
-                <p class="error-detail">{lang.error_page_detail(problem)}</p>
-                <div class="error-actions">
-                    <a href="/" class="btn btn-primary">
-                        <span aria-hidden="true">"← "</span>
-                        <span>{lang.error_page_home()}</span>
-                    </a>
-                    <LanguageSwitch lang=lang return_to=return_to class="btn btn-ghost" />
-                </div>
-            </main>
+            <SiteFrame lang=lang return_to=return_to width=FrameWidth::Narrow>
+                <main class="error-main">
+                    <section class="error-card" aria-labelledby="error-heading">
+                        <p class="error-status">{lang.error_page_status(status.as_u16())}</p>
+                        <h1 id="error-heading">{heading}</h1>
+                        <p class="error-detail">{lang.error_page_detail(problem)}</p>
+                        <a href="/" class="btn btn-primary">
+                            <span aria-hidden="true">"← "</span>
+                            <span>{lang.error_page_home()}</span>
+                        </a>
+                    </section>
+                </main>
+            </SiteFrame>
         </PageShell>
     }
 }

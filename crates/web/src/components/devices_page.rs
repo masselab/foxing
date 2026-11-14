@@ -1,5 +1,5 @@
 use crate::components::page_shell::PageShell;
-use crate::components::settings_header::{SettingsHeader, SettingsTab};
+use crate::components::settings_header::{SettingsFrame, SettingsTab};
 use crate::i18n::Language;
 use domain::{Device, DeviceKind};
 use islands::DeleteButton;
@@ -123,8 +123,7 @@ pub fn DevicesPage(
 
     view! {
         <PageShell lang=lang title=format!("{} • {}", lang.devices_page_title(), lang.settings())>
-                <div class="container container-narrow">
-                    <SettingsHeader lang=lang heading=lang.settings().to_string() active=SettingsTab::Devices return_to=return_to device_count=device_count />
+                <SettingsFrame lang=lang active=SettingsTab::Devices return_to=return_to device_count=device_count >
 
                     <main class="page-main">
                         <section class="section-card">
@@ -213,7 +212,7 @@ pub fn DevicesPage(
                             </details>
                         </section>
                     </main>
-                </div>
+                </SettingsFrame>
         </PageShell>
     }
 }

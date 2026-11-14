@@ -42,7 +42,7 @@ impl NavSection {
 pub fn SiteHeader(
     lang: Language,
     return_to: String,
-    #[prop(optional)] active: Option<NavSection>,
+    active: Option<NavSection>,
     #[prop(default = None)] signed_in: Option<SignedInUser>,
 ) -> impl IntoView {
     let links = NavSection::ALL
