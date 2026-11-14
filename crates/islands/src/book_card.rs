@@ -1,12 +1,11 @@
 use crate::bus;
 use crate::browser::{alert, open_modal};
 use crate::http::{patch_json, post_empty};
+use crate::icon::{Icon, IconName};
 use crate::lang::Lang;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::{Deserialize, Serialize};
-
-const PREVIEW_CHARS: usize = 100;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct BookFileData {
@@ -52,15 +51,6 @@ enum CompressState {
 
 fn non_blank(text: Option<String>) -> Option<String> {
     text.filter(|value| !value.trim().is_empty())
-}
-
-fn preview_of(description: &str) -> String {
-    if description.chars().count() > PREVIEW_CHARS {
-        let head: String = description.chars().take(PREVIEW_CHARS).collect();
-        format!("{head}…")
-    } else {
-        description.to_string()
-    }
 }
 
 fn human_size(bytes: u64) -> String {
@@ -116,9 +106,9 @@ fn FileActionRow(file: BookFileData, title: RwSignal<String>, lang: Lang) -> imp
     };
     let send_label = move || {
         if is_sent() {
-            lang.pick("✅ Envoyé !", "✅ Sent!").to_string()
+            lang.pick("Envoyé", "Sent").to_string()
         } else {
-            format!("📱 {}", lang.pick("Liseuse", "E-Reader"))
+            lang.pick("Envoyer à la liseuse", "Send to e-reader").to_string()
         }
     };
 
@@ -137,20 +127,20 @@ fn FileActionRow(file: BookFileData, title: RwSignal<String>, lang: Lang) -> imp
     };
     let send_aria = move || format!("{send_word} {}", title.get());
     let compress_label = move || match compress.get() {
-        CompressState::Idle => format!("🗜️ {optimize_word}"),
-        CompressState::Working => format!("⏳ {}", lang.pick("Compression...", "Compressing...")),
-        CompressState::Done(saved) => format!("✅ -{saved}"),
+        CompressState::Idle => optimize_word.to_string(),
+        CompressState::Working => lang.pick("Compression…", "Compressing…").to_string(),
+        CompressState::Done(saved) => format!("−{saved}"),
     };
     let compress_succeeded = move || matches!(compress.get(), CompressState::Done(_));
 
     view! {
         <div class="modal-file-action-row">
             <a href=format!("/reader/{file_id}") class="btn btn-primary btn-read-modal" aria-label=read_aria>
-                <span aria-hidden="true">"📖 "</span>
+                <Icon name=IconName::Read />
                 {format!("{read_word} ({format})")}
             </a>
             <a href=format!("/api/books/{file_id}/download") class="btn btn-ghost btn-download-modal" download aria-label=download_aria>
-                <span aria-hidden="true">"📥 "</span>
+                <Icon name=IconName::Download />
                 {format!("{download_word} ({format})")}
             </a>
             <button
@@ -268,8 +258,6 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
         });
     };
 
-    let read_word = lang.pick("Lire", "Read");
-    let details_word = lang.pick("Détails", "Details");
     let details_aria = move || {
         format!("{} {}", lang.pick("Voir les détails de", "View details of"), title.get())
     };
@@ -280,8 +268,8 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
     } else {
         view! {
             <span class="placeholder-cover">
-                <span class="icon" aria-hidden="true">"📖"</span>
-                <span class="format-badge">"EBOOK"</span>
+                <span class="placeholder-title">{move || title.get()}</span>
+                <span class="placeholder-author">{move || author.get()}</span>
             </span>
         }
         .into_any()
@@ -293,67 +281,19 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
     } else {
         view! {
             <div class="modal-placeholder-cover">
-                <span class="icon" aria-hidden="true">"📖"</span>
-                <span class="format-badge">"EBOOK"</span>
+                <span class="placeholder-title">{move || title.get()}</span>
+                <span class="placeholder-author">{move || author.get()}</span>
             </div>
         }
         .into_any()
     };
 
-    let format_tags = book
+    let formats_line = book
         .files
         .iter()
-        .map(|file| view! { <span class="card-format-tag">{file.format.clone()}</span> })
-        .collect_view();
-
-    let primary_actions = match book.files.first() {
-        Some(file) => {
-            let read_url = format!("/reader/{}", file.id);
-            let download_url = format!("/api/books/{}/download", file.id);
-            let format = file.format.clone();
-            let read_aria = move || format!("{read_word} {}", title.get());
-            let download_aria = {
-                let format = format.clone();
-                move || {
-                    format!(
-                        "{} {} {} {format}",
-                        lang.pick("Télécharger", "Download"),
-                        title.get(),
-                        lang.pick("au format", "in")
-                    )
-                }
-            };
-            let download_title = format!("{} ({format})", lang.pick("Télécharger", "Download"));
-            view! {
-                <div class="card-actions">
-                    <a href=read_url class="btn btn-secondary btn-sm btn-read" aria-label=read_aria>
-                        <span aria-hidden="true">"📖 "</span>
-                        {read_word}
-                    </a>
-                    <a href=download_url class="btn btn-secondary btn-sm btn-download" download aria-label=download_aria title=download_title>
-                        <span aria-hidden="true">"📥 "</span>
-                        {format}
-                    </a>
-                </div>
-            }
-            .into_any()
-        }
-        None => view! {
-            <div class="card-actions card-actions-single">
-                <button type="button" class="btn btn-ghost btn-sm btn-details" on:click=open_details aria-label=details_aria>
-                    <span aria-hidden="true">"ℹ️ "</span>
-                    {details_word}
-                </button>
-            </div>
-        }
-        .into_any(),
-    };
-
-    let description_preview = move || {
-        description.get().map(|full| {
-            view! { <p class="book-desc-preview" title=full.clone()>{preview_of(&full)}</p> }
-        })
-    };
+        .map(|file| file.format.clone())
+        .collect::<Vec<_>>()
+        .join(", ");
 
     let synopsis = move || match description.get() {
         Some(text) => view! {
@@ -392,26 +332,13 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                 {cover}
             </button>
             <div class="book-details">
-                <div class="card-meta-row">
-                    <div class="card-format-tags">{format_tags}</div>
-                    <button
-                        type="button"
-                        class="btn-card-info"
-                        on:click=open_details
-                        aria-label=details_aria
-                        title=details_word
-                    >
-                        <span aria-hidden="true">"ℹ️"</span>
-                    </button>
-                </div>
                 <h3 class="book-title" title=move || title.get()>
                     <button type="button" class="book-title-button" on:click=open_details>
                         <span class="book-title-text">{move || title.get()}</span>
                     </button>
                 </h3>
                 <p class="book-author">{move || author.get()}</p>
-                {description_preview}
-                {primary_actions}
+                <p class="book-formats">{formats_line}</p>
             </div>
             <dialog id=modal_id class="book-modal-dialog" aria-labelledby=modal_title_id.clone() node_ref=dialog on:click=close_on_backdrop>
                 <div class="modal-card">
@@ -425,8 +352,8 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                                 aria-label=lang.pick("Éditer", "Edit")
                                 title=lang.pick("Éditer", "Edit")
                             >
-                                <span aria-hidden="true">"✏️ "</span>
-                                {lang.pick("Éditer", "Edit")}
+                                <Icon name=IconName::Edit />
+                                {lang.pick("Modifier", "Edit")}
                             </button>
                             <button
                                 type="button"
@@ -435,7 +362,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                                 aria-label=lang.pick("Fermer", "Close")
                                 title=lang.pick("Fermer", "Close")
                             >
-                                <span aria-hidden="true">"✕"</span>
+                                <Icon name=IconName::Close />
                                 <kbd class="kbd-hint">{lang.pick("Échap", "Esc")}</kbd>
                             </button>
                         </div>
@@ -506,7 +433,6 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                                         prop:disabled=move || saving.get()
                                         on:click=save
                                     >
-                                        <span aria-hidden="true">"💾 "</span>
                                         {lang.pick("Enregistrer", "Save")}
                                     </button>
                                     <button type="button" class="btn btn-ghost" on:click=cancel_edit>

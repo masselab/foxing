@@ -1,5 +1,6 @@
 use crate::browser::{focus_element, open_modal};
 use crate::http::{get_json, post_empty_ignoring_response, post_json_reporting_failure, Failure};
+use crate::icon::{Icon, IconName};
 use crate::lang::Lang;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -315,7 +316,7 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
             aria-label=move || status.with(|s| text.button_name(s))
             title=move || status.with(|s| text.button_name(s))
         >
-            <span id="auth-btn-icon" aria-hidden="true">"👤"</span>
+            <span id="auth-btn-icon"><Icon name=IconName::Account /></span>
             <span id="auth-btn-label">{move || status.with(|s| text.button(s))}</span>
         </button>
         <dialog id="auth-modal-dialog" class="book-modal-dialog" aria-labelledby="auth-modal-title" node_ref=dialog on:click=backdrop_close>
@@ -330,7 +331,7 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
                         on:click=move |_| close_dialog()
                         aria-label=lang.pick("Fermer la boîte de dialogue", "Close dialog")
                     >
-                        <span aria-hidden="true">"✕"</span>
+                        <Icon name=IconName::Close />
                     </button>
                 </div>
                 <div id="auth-modal-content" class="modal-body modal-body-stack">
@@ -418,7 +419,7 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
                         class="auth-profile"
                         style:display=move || if signed_in() { "block" } else { "none" }
                     >
-                        <div class="auth-avatar" aria-hidden="true">"👤"</div>
+                        <div class="auth-avatar"><Icon name=IconName::Account /></div>
                         <h4 id="auth-display-username" class="auth-username">
                             {display_name}
                         </h4>

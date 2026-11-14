@@ -1,5 +1,6 @@
 use crate::browser::{document, window};
 use crate::http::{get_html_fragment, FragmentFailure};
+use crate::icon::{Icon, IconName};
 use crate::lang::Lang;
 use crate::rehydrate::{replace_swapped_islands, CATALOG_SECTION_ID};
 use leptos::prelude::*;
@@ -199,7 +200,7 @@ pub fn SearchBar(initial_query: Option<String>, lang: Lang) -> impl IntoView {
         }
     };
 
-    let placeholder = lang.pick("Rechercher un livre, auteur...", "Search books, authors...");
+    let placeholder = lang.pick("Titre ou auteur", "Title or author");
     let search_aria = lang.pick("Rechercher des ebooks par titre ou auteur", "Search ebooks by title or author");
     let clear_aria = lang.pick("Effacer la recherche", "Clear search");
     let submit_aria = lang.pick("Lancer la recherche", "Submit search");
@@ -207,7 +208,7 @@ pub fn SearchBar(initial_query: Option<String>, lang: Lang) -> impl IntoView {
     view! {
         <div class="search-island">
             <form method="GET" action="/" class="search-form" role="search">
-                <span class="search-icon" aria-hidden="true">"🔍"</span>
+                <span class="search-icon"><Icon name=IconName::Search /></span>
                 <input
                     type="search"
                     name="q"
@@ -231,7 +232,7 @@ pub fn SearchBar(initial_query: Option<String>, lang: Lang) -> impl IntoView {
                     title=clear_aria
                     on:click=on_clear
                 >
-                    <span aria-hidden="true">"✕"</span>
+                    <Icon name=IconName::Close />
                 </button>
                 <button type="submit" class="btn-search" aria-label=submit_aria title=submit_aria>
                     <kbd class="kbd-hint">"↵"</kbd>

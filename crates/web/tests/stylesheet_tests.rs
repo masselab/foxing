@@ -12,8 +12,8 @@ use web::assets::APP_CSS;
 const FAVICON_LINK: &str = "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.ico\"";
 const STYLESHEET_LINK: &str = "<link rel=\"stylesheet\" href=\"/assets/app.css\"";
 const TOKEN_DECLARATION: &str = "--md-sys-color-surface-container-highest:";
-const DESKTOP_GRID_COLUMNS: &str = "grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));";
-const MOBILE_GRID_COLUMNS: &str = "grid-template-columns: repeat(2, minmax(min(140px, 100%), 1fr));";
+const DESKTOP_GRID_COLUMNS: &str = "grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));";
+const MOBILE_GRID_COLUMNS: &str = "grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));";
 
 async fn fetch(router: &Router, uri: &str) -> (StatusCode, axum::http::HeaderMap, String) {
     let response = router
@@ -304,4 +304,16 @@ async fn favicon_is_a_public_svg() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers.get(CONTENT_TYPE).unwrap(), "image/svg+xml");
     assert!(body.starts_with("<svg"));
+}
+
+#[test]
+fn every_declaration_ends_with_a_semicolon() {
+    let unterminated: Vec<(usize, &str)> = APP_CSS
+        .lines()
+        .enumerate()
+        .map(|(index, line)| (index + 1, line.trim()))
+        .filter(|(_, line)| !line.is_empty() && line.contains(':'))
+        .filter(|(_, line)| !line.ends_with(';') && !line.ends_with('{') && !line.ends_with('}') && !line.ends_with(','))
+        .collect();
+    assert!(unterminated.is_empty(), "declarations without a semicolon: {unterminated:?}");
 }
