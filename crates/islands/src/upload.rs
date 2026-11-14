@@ -1,4 +1,5 @@
 use crate::browser::document;
+use crate::icon::{Icon, IconName};
 use crate::lang::Lang;
 use leptos::ev;
 use leptos::prelude::*;
@@ -52,7 +53,7 @@ pub fn UploadDropzone(lang: Lang) -> impl IntoView {
     view! {
         <div id="upload-dropzone" class="dropzone-overlay" style:display=overlay_display>
             <div class="dropzone-modal">
-                <span class="dropzone-icon" aria-hidden="true">"📥"</span>
+                <span class="dropzone-icon"><Icon name=IconName::Upload /></span>
                 <h3 class="dropzone-title">{lang.pick("Déposez vos ebooks ici", "Drop your ebooks here")}</h3>
                 <p class="dropzone-desc">
                     {lang.pick(
@@ -97,8 +98,8 @@ pub fn AddBookButton(lang: Lang, class: String, hint: Option<String>) -> impl In
 
     view! {
         <button type="button" class=class aria-label=label title=hint on:click=open_file_picker>
-            <span aria-hidden="true">"＋"</span>
-            <span>{label}</span>
+            <Icon name=IconName::Add />
+            <span class="add-book-label">{label}</span>
         </button>
     }
 }

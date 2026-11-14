@@ -2,7 +2,7 @@ use crate::components::book_card::BookCard;
 use crate::components::catalog_nav::{CatalogPager, PagerState, CATALOG_PAGER_ID};
 use crate::i18n::Language;
 use domain::BookSummary;
-use islands::AddBookButton;
+use islands::{AddBookButton, Icon, IconName};
 use leptos::prelude::*;
 
 #[component]
@@ -36,7 +36,7 @@ pub fn BookGrid(
             let desc = format!("{}{}{}", lang.empty_search_desc_prefix(), q, lang.empty_search_desc_suffix());
             view! {
                 <div class="empty-state" role="status" aria-live="polite">
-                    <span class="empty-icon" aria-hidden="true">"🔍"</span>
+                    <span class="empty-icon"><Icon name=IconName::Search /></span>
                     <h2>{lang.empty_search_title()}</h2>
                     <p>{desc}</p>
                     <div class="empty-actions">
@@ -55,7 +55,7 @@ pub fn BookGrid(
             let show_all = if lang == Language::Fr { "Afficher tous les formats" } else { "Show all formats" };
             view! {
                 <div class="empty-state" role="status" aria-live="polite">
-                    <span class="empty-icon" aria-hidden="true">"📂"</span>
+                    <span class="empty-icon"><Icon name=IconName::Library /></span>
                     <h2>{format_title}</h2>
                     <p>{format_desc}</p>
                     <div class="empty-actions">
@@ -67,7 +67,7 @@ pub fn BookGrid(
         } else {
             view! {
                 <div class="empty-state" role="status" aria-live="polite">
-                    <span class="empty-icon" aria-hidden="true">"📚"</span>
+                    <span class="empty-icon"><Icon name=IconName::Library /></span>
                     <h2>{lang.empty_library_title()}</h2>
                     <p>{lang.empty_library_desc()}</p>
                     <div class="empty-actions">

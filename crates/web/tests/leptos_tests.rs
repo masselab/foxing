@@ -38,8 +38,9 @@ fn test_leptos_app_layout_ssr_rendering() {
     assert!(html.contains("aria-label=\"Sélectionner un fichier ebook (EPUB ou PDF)\""));
     assert!(html.contains("aria-label=\"Rechercher des ebooks par titre ou auteur\""));
     assert!(html.contains("aria-label=\"Lancer la recherche\""));
-    assert!(html.contains("aria-label=\"Télécharger Le Comte de Monte-Cristo au format EPUB\""));
-    assert!(html.contains("aria-hidden=\"true\">📥 </span>"));
+    assert!(html.contains("aria-label=\"Télécharger Le Comte de Monte-Cristo (EPUB)\""));
+    assert!(html.contains("<svg") && html.contains("class=\"icon\""));
+    assert!(!html.contains("📥"));
     assert!(html.contains("<link rel=\"stylesheet\" href=\"/assets/app.css\""));
     assert!(!html.contains("color: #000;"));
     assert!(APP_CSS.contains("--elevation-1"));
@@ -65,7 +66,8 @@ fn test_leptos_empty_state_rendering() {
     assert!(html.contains("Votre bibliothèque est vide"));
     assert!(html.contains("role=\"status\""));
     assert!(html.contains("aria-live=\"polite\""));
-    assert!(html.contains("aria-hidden=\"true\">📚</span>"));
+    assert!(html.contains("<span class=\"empty-icon\"><svg"));
+    assert!(!html.contains("📚"));
     assert!(html.contains("search-island"));
 }
 
@@ -80,7 +82,8 @@ fn test_leptos_search_empty_state_rendering() {
     assert!(html.contains("Aucun ebook ne correspond à votre recherche « Fondation »."));
     assert!(html.contains("role=\"status\""));
     assert!(html.contains("aria-live=\"polite\""));
-    assert!(html.contains("aria-hidden=\"true\">🔍</span>"));
+    assert!(html.contains("<span class=\"empty-icon\"><svg"));
+    assert!(!html.contains("🔍"));
 }
 
 #[test]
@@ -105,8 +108,8 @@ fn test_leptos_placeholder_cover_rendering() {
     .to_html();
 
     assert!(html.contains("placeholder-cover"));
-    assert!(html.contains("<span class=\"icon\" aria-hidden=\"true\">📖</span>"));
-    assert!(html.contains("aria-label=\"Télécharger Fondation au format PDF\""));
+    assert!(html.contains("<span class=\"placeholder-title\">Fondation</span>"));
+    assert!(html.contains("aria-label=\"Télécharger Fondation (PDF)\""));
 }
 
 #[test]
@@ -141,7 +144,8 @@ fn test_leptos_catalog_controls_and_modal_rendering() {
     assert!(html.contains("EPUB"));
     assert!(html.contains("PDF"));
     assert!(html.contains("id=\"sort-select\""));
-    assert!(html.contains("class=\"btn-card-info\""));
+    assert!(!html.contains("btn-card-info"));
+    assert!(html.contains("class=\"cover-wrapper\""));
     assert!(html.contains("Voir les détails de Dune"));
     assert!(html.contains(&format!("id=\"modal-{book_id}\"")));
     assert!(html.contains("class=\"book-modal-dialog\""));
@@ -209,10 +213,9 @@ fn test_leptos_book_card_balanced_layout() {
     }
     .to_html();
 
-    assert!(html.contains("class=\"card-meta-row\""));
-    assert!(html.contains("class=\"btn-card-info\""));
-    assert!(html.contains("class=\"card-actions\""));
-    assert!(html.contains("class=\"btn btn-secondary btn-sm btn-read\""));
+    assert!(html.contains("<p class=\"book-formats\">EPUB</p>"));
+    assert!(!html.contains("card-actions"));
+    assert!(html.contains("class=\"btn btn-primary btn-read-modal\""));
     assert!(html.contains("<link rel=\"stylesheet\" href=\"/assets/app.css\""));
     assert!(APP_CSS.contains("grid-template-columns: 1fr 1fr;"));
 }

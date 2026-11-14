@@ -1,4 +1,5 @@
 use crate::browser::{document_element, store_value, stored_value};
+use crate::icon::{Icon, IconName};
 use crate::lang::Lang;
 use leptos::prelude::*;
 
@@ -29,11 +30,11 @@ impl Theme {
         }
     }
 
-    fn icon(self) -> &'static str {
+    fn icon(self) -> IconName {
         match self {
-            Self::Dark => "🌙",
-            Self::Light => "☀️",
-            Self::Black => "🌑",
+            Self::Dark => IconName::ThemeDark,
+            Self::Light => IconName::ThemeLight,
+            Self::Black => IconName::ThemeBlack,
         }
     }
 
@@ -86,7 +87,7 @@ pub fn ThemeToggle(lang: Lang) -> impl IntoView {
             title=title
             on:click=cycle
         >
-            <span id="theme-toggle-icon" aria-hidden="true">{move || theme.get().icon()}</span>
+            <span id="theme-toggle-icon">{move || view! { <Icon name=theme.get().icon() /> }}</span>
             <span id="theme-toggle-label">{move || theme.get().label(lang)}</span>
         </button>
     }

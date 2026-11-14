@@ -39,7 +39,6 @@ pub fn LanguageSwitch(
     let label = lang.switch_language_aria();
     view! {
         <a href=href class=class aria-label=label title=label>
-            <span aria-hidden="true">"🌐"</span>
             <span>{lang.toggle_label()}</span>
         </a>
     }

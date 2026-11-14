@@ -718,10 +718,10 @@ impl Language {
         }
     }
 
-    pub fn footer_text(&self) -> &'static str {
+    pub fn footer_opds_catalog(&self) -> &'static str {
         match self {
-            Self::Fr => "Foxing • serveur d'ebooks auto-hébergé • Axum + Leptos",
-            Self::En => "Foxing • self-hosted ebook server • Axum + Leptos",
+            Self::Fr => "Catalogue OPDS",
+            Self::En => "OPDS catalog",
         }
     }
 

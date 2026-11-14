@@ -48,22 +48,9 @@ pub fn AppLayout(
         "chip"
     };
 
-    let label_all_text = lang.filter_all();
-    let label_all = if active_format == "all" || active_format.is_empty() {
-        format!("✓ {label_all_text}")
-    } else {
-        label_all_text.to_string()
-    };
-    let label_epub = if active_format == "epub" {
-        "✓ EPUB"
-    } else {
-        "EPUB"
-    };
-    let label_pdf = if active_format == "pdf" {
-        "✓ PDF"
-    } else {
-        "PDF"
-    };
+    let current_all = (active_format == "all" || active_format.is_empty()).then_some("true");
+    let current_epub = (active_format == "epub").then_some("true");
+    let current_pdf = (active_format == "pdf").then_some("true");
 
     let sort_choices = [
         ("recent", lang.sort_recent()),
@@ -91,7 +78,7 @@ pub fn AppLayout(
                 <UploadDropzone lang=lang.island_lang() />
                 <DevicePicker lang=lang.island_lang() />
                 <SiteFrame lang=lang return_to=return_to width=FrameWidth::Wide active=NavSection::Library signed_in=signed_in>
-                    <h1 class="visually-hidden">{lang.brand()}</h1>
+                    <h1 class="page-title catalog-title">{lang.brand()}</h1>
                     <div class="catalog-toolbar">
                         <div class="catalog-search">
                             <SearchBar initial_query=query.clone() lang=lang.island_lang() />
@@ -106,11 +93,11 @@ pub fn AppLayout(
                         {upload_problem.map(|problem| view! { <ErrorNotice message=lang.upload_problem(problem) /> })}
                         <div class="catalog-controls">
                             <div class="filter-group" role="group" aria-label={lang.filter_format()}>
-                                <span class="filter-label">{lang.filter_format_label()}</span>
+                                <span class="filter-label visually-hidden">{lang.filter_format_label()}</span>
                                 <div class="filter-chips">
-                                    <a href={url_all} class={class_all} aria-label={lang.filter_all()}>{label_all}</a>
-                                    <a href={url_epub} class={class_epub} aria-label={lang.format_only_aria("EPUB")}>{label_epub}</a>
-                                    <a href={url_pdf} class={class_pdf} aria-label={lang.format_only_aria("PDF")}>{label_pdf}</a>
+                                    <a href={url_all} class={class_all} aria-current=current_all>{lang.filter_all()}</a>
+                                    <a href={url_epub} class={class_epub} aria-label={lang.format_only_aria("EPUB")} aria-current=current_epub>"EPUB"</a>
+                                    <a href={url_pdf} class={class_pdf} aria-label={lang.format_only_aria("PDF")} aria-current=current_pdf>"PDF"</a>
                                 </div>
                             </div>
                             <div class="sort-group">

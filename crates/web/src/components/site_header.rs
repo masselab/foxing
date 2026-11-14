@@ -1,6 +1,6 @@
 use crate::components::language_switch::LanguageSwitch;
 use crate::i18n::Language;
-use islands::{AuthMenu, SignedInUser, ThemeToggle};
+use islands::{AuthMenu, Icon, IconName, SignedInUser, ThemeToggle};
 use leptos::prelude::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,14 +18,6 @@ impl NavSection {
             Self::Library => "/",
             Self::Ereader => "/opds/portal",
             Self::Settings => "/settings/devices",
-        }
-    }
-
-    fn icon(self) -> &'static str {
-        match self {
-            Self::Library => "📚",
-            Self::Ereader => "📖",
-            Self::Settings => "⚙️",
         }
     }
 
@@ -55,7 +47,6 @@ pub fn SiteHeader(
                     class=if is_active { "site-nav-link active" } else { "site-nav-link" }
                     aria-current=is_active.then_some("page")
                 >
-                    <span aria-hidden="true">{section.icon()}</span>
                     <span class="site-nav-label">{section.label(lang)}</span>
                 </a>
             }
@@ -65,7 +56,7 @@ pub fn SiteHeader(
     view! {
         <header class="site-header">
             <a href="/" class="site-brand" aria-label=lang.brand_home_aria()>
-                <span aria-hidden="true">"📚"</span>
+                <Icon name=IconName::Brand />
                 <span class="site-brand-name">"Foxing"</span>
             </a>
             <nav class="site-nav" aria-label=lang.main_navigation_aria()>{links}</nav>
