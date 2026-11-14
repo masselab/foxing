@@ -267,7 +267,7 @@ const scenarios = [
       const card = `[...document.querySelectorAll('.book-card')].find(c => c.querySelector('.book-title').textContent.trim() === 'Zanzibar Chronicles')`;
       await evaluate(page, `${card}.querySelector('.cover-wrapper').click()`);
       await evaluate(page, `${card}.querySelector('.btn-compress-modal').click()`);
-      await waitFor(page, `${card}.querySelector('.btn-compress-modal').textContent.includes('✅')`, "compression result", 15000);
+      await waitFor(page, `${card}.querySelector('.btn-compress-modal').classList.contains('is-success')`, "compression result", 15000);
       if (!(await evaluate(page, `${card}.querySelector('.btn-compress-modal').disabled`))) throw new Error("compress button not disabled after completion");
     },
   },

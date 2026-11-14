@@ -2,6 +2,7 @@ use crate::components::page_shell::PageShell;
 use crate::components::settings_header::{SettingsFrame, SettingsTab};
 use crate::i18n::Language;
 use domain::CalibreImportReport;
+use islands::{Icon, IconName};
 use leptos::prelude::*;
 
 #[component]
@@ -17,7 +18,7 @@ pub fn ImportPage(
     let notification_view = if let Some(ref err) = error_msg {
         Some(view! {
             <div class="alert alert-error" role="alert">
-                <span aria-hidden="true">"⚠️ "</span>
+                <Icon name=IconName::Warning />
                 <span>{err.clone()}</span>
             </div>
         }.into_any())
@@ -25,13 +26,13 @@ pub fn ImportPage(
         match status.as_deref() {
             Some("success") => Some(view! {
                 <div class="alert alert-success" role="alert">
-                    <span aria-hidden="true">"✅ "</span>
+                    <Icon name=IconName::Check />
                     <span>{lang.import_status_success().to_string()}</span>
                 </div>
             }.into_any()),
             Some("error") => Some(view! {
                 <div class="alert alert-error" role="alert">
-                    <span aria-hidden="true">"❌ "</span>
+                    <Icon name=IconName::Warning />
                     <span>{lang.import_status_error().to_string()}</span>
                 </div>
             }.into_any()),
@@ -49,7 +50,6 @@ pub fn ImportPage(
         let errors_section = if error_items.is_empty() {
             view! {
                 <div class="notice-box notice-success">
-                    <span aria-hidden="true">"✨ "</span>
                     <span>{lang.import_no_errors()}</span>
                 </div>
             }.into_any()
@@ -57,7 +57,7 @@ pub fn ImportPage(
             view! {
                 <div class="notice-box notice-warning">
                     <h4 class="notice-title">
-                        <span aria-hidden="true">"⚠️ "</span>
+                        <Icon name=IconName::Warning />
                         {lang.import_stat_errors()}
                     </h4>
                     <ul class="error-list">
@@ -70,7 +70,6 @@ pub fn ImportPage(
         view! {
             <section class="section-card report-card">
                 <h2 class="section-title">
-                    <span aria-hidden="true">"📊 "</span>
                     {lang.import_results_title()}
                 </h2>
 
@@ -108,7 +107,6 @@ pub fn ImportPage(
 
                         <section class="section-card">
                             <h2 class="section-title">
-                                <span aria-hidden="true">"📁 "</span>
                                 {lang.import_tab_path()}
                             </h2>
                             <p class="section-desc">{lang.import_desc()}</p>
@@ -129,7 +127,6 @@ pub fn ImportPage(
 
                                 <div class="form-submit-row">
                                     <button type="submit" class="btn btn-primary">
-                                        <span aria-hidden="true">"🚀 "</span>
                                         <span>{lang.import_btn_path()}</span>
                                     </button>
                                 </div>
@@ -138,7 +135,7 @@ pub fn ImportPage(
 
                         <section class="section-card">
                             <h2 class="section-title">
-                                <span aria-hidden="true">"📦 "</span>
+                                <Icon name=IconName::Package />
                                 {lang.import_tab_upload()}
                             </h2>
                             <p class="section-desc">{lang.import_file_label()}</p>
@@ -157,7 +154,7 @@ pub fn ImportPage(
 
                                 <div class="form-submit-row">
                                     <button type="submit" class="btn btn-primary">
-                                        <span aria-hidden="true">"📤 "</span>
+                                        <Icon name=IconName::Upload />
                                         <span>{lang.import_btn_file()}</span>
                                     </button>
                                 </div>

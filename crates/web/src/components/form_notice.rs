@@ -1,6 +1,7 @@
 use crate::error::input_problem;
 use crate::i18n::Language;
 use domain::DomainError;
+use islands::{Icon, IconName};
 use leptos::prelude::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,7 +96,7 @@ impl FieldMarks {
 pub fn ErrorNotice(message: String, #[prop(optional)] id: Option<&'static str>) -> impl IntoView {
     view! {
         <div class="alert alert-error" role="alert" id=id>
-            <span aria-hidden="true">"❌"</span>
+            <Icon name=IconName::Warning />
             <span>{message}</span>
         </div>
     }

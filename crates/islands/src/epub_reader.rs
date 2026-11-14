@@ -1,5 +1,6 @@
 use crate::browser::{store_value, stored_value};
 use crate::http::get_json;
+use crate::icon::{Icon, IconName};
 use crate::lang::Lang;
 use leptos::ev;
 use leptos::prelude::*;
@@ -220,7 +221,7 @@ pub fn EpubReader(
                 <button type="button" id="prev-btn" class="btn btn-ghost" aria-label=previous_word title=previous_word on:click=previous_chapter>"←"</button>
                 <span id="chapter-label" class="chapter-indicator">{position}</span>
                 <button type="button" id="next-btn" class="btn btn-ghost" aria-label=next_word title=next_word on:click=next_chapter>"→"</button>
-                <button type="button" id="theme-btn" class="btn btn-ghost" aria-label=lang.pick("Thème", "Theme") title=lang.pick("Thème", "Theme") on:click=cycle_theme>"🎨"</button>
+                <button type="button" id="theme-btn" class="btn btn-ghost" aria-label=lang.pick("Thème", "Theme") title=lang.pick("Thème", "Theme") on:click=cycle_theme><Icon name=IconName::ThemeDark /></button>
                 <button type="button" id="zoom-out-btn" class="btn btn-ghost" aria-label="A-" on:click=zoom_out>"A-"</button>
                 <button type="button" id="zoom-in-btn" class="btn btn-ghost" aria-label="A+" on:click=zoom_in>"A+"</button>
                 <a
@@ -230,11 +231,10 @@ pub fn EpubReader(
                     aria-label=lang.pick("Passer en anglais", "Switch to French")
                     title=lang.pick("Passer en anglais", "Switch to French")
                 >
-                    <span aria-hidden="true">"🌐"</span>
                     <span>{lang.pick("EN", "FR")}</span>
                 </a>
                 <a href=download_url class="btn btn-primary" download aria-label=download_word>
-                    <span aria-hidden="true">"📥"</span>
+                    <Icon name=IconName::Download />
                     <span class="btn-reader-dl-text">{format!(" {download_word}")}</span>
                 </a>
             </div>

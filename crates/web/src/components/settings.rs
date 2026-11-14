@@ -3,7 +3,7 @@ use crate::components::settings_header::{SettingsFrame, SettingsTab};
 use crate::i18n::Language;
 use application::use_cases::PluginSummary;
 use domain::PluginConfigFieldType;
-use islands::DeleteButton;
+use islands::{DeleteButton, Icon, IconName};
 use leptos::prelude::*;
 
 #[component]
@@ -30,13 +30,13 @@ pub fn SettingsPage(
     let notification_view = match status.as_deref() {
         Some("installed") => Some(view! {
             <div class="alert alert-success" role="alert">
-                <span aria-hidden="true">"✅ "</span>
+                <Icon name=IconName::Check />
                 <span>{lang.plugins_success_installed()}</span>
             </div>
         }),
         Some("deleted") => Some(view! {
             <div class="alert alert-success" role="alert">
-                <span aria-hidden="true">"🗑️ "</span>
+                <Icon name=IconName::Trash />
                 <span>{lang.plugins_success_deleted()}</span>
             </div>
         }),
@@ -47,7 +47,7 @@ pub fn SettingsPage(
         <div class="plugin-card upload-card">
             <div class="plugin-header">
                 <div class="plugin-title-row">
-                    <h2 class="plugin-name">"📦 " {lang.plugins_upload_title()}</h2>
+                    <h2 class="plugin-name"><Icon name=IconName::Package />{lang.plugins_upload_title()}</h2>
                 </div>
                 <p class="plugin-desc">{lang.plugins_upload_desc()}</p>
             </div>
@@ -62,7 +62,7 @@ pub fn SettingsPage(
                         class="form-control file-input"
                     />
                     <button type="submit" class="btn btn-primary btn-upload">
-                        <span aria-hidden="true">"⬆️ "</span>
+                        <Icon name=IconName::Upload />
                         {lang.plugins_upload_btn()}
                     </button>
                 </div>
@@ -255,7 +255,6 @@ pub fn SettingsPage(
 
                         <div class="plugin-actions">
                             <button type="submit" class="btn btn-primary btn-save">
-                                <span aria-hidden="true">"💾 "</span>
                                 {save_btn_label}
                             </button>
                         </div>

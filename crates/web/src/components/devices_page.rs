@@ -2,7 +2,7 @@ use crate::components::page_shell::PageShell;
 use crate::components::settings_header::{SettingsFrame, SettingsTab};
 use crate::i18n::Language;
 use domain::{Device, DeviceKind};
-use islands::DeleteButton;
+use islands::{DeleteButton, Icon, IconName};
 use crate::components::form_notice::{ErrorNotice, FormRefusal, FORM_ERROR_ID};
 use leptos::prelude::*;
 
@@ -68,7 +68,7 @@ pub fn DevicesPage(
     let devices_list_view = if devices.is_empty() {
         view! {
             <div class="empty-state-card">
-                <span class="empty-state-icon" aria-hidden="true">"📱"</span>
+                <span class="empty-state-icon"><Icon name=IconName::Device /></span>
                 <h3>{empty_title}</h3>
                 <p>{empty_desc}</p>
             </div>
@@ -128,7 +128,7 @@ pub fn DevicesPage(
                     <main class="page-main">
                         <section class="section-card">
                             <h2 class="section-title">
-                                <span aria-hidden="true">"📱 "</span>
+                                <Icon name=IconName::Device />
                                 {section_list_title}
                             </h2>
                             {devices_list_view}
@@ -191,14 +191,14 @@ pub fn DevicesPage(
                                 </div>
 
                                 <button type="submit" class="btn btn-primary">
-                                    <span aria-hidden="true">"✓ "</span>
+                                    <Icon name=IconName::Check />
                                     {lang.add_device_btn()}
                                 </button>
                             </form>
 
                             <details class="guide-details guide-details-spaced">
                                 <summary class="guide-summary">
-                                    <span aria-hidden="true">"💡 "</span>
+                                    <Icon name=IconName::Info />
                                     <span>{if lang == Language::Fr { "Astuce pour Amazon Kindle" } else { "Amazon Kindle Tip" }}</span>
                                     <span class="guide-summary-arrow" aria-hidden="true">"▾"</span>
                                 </summary>

@@ -2,7 +2,7 @@ use crate::components::page_shell::PageShell;
 use crate::components::settings_header::{SettingsFrame, SettingsTab};
 use crate::i18n::Language;
 use domain::{SmtpConfig, SmtpEncryption};
-use islands::SmtpTestPanel;
+use islands::{Icon, IconName, SmtpTestPanel};
 use crate::components::form_notice::{ErrorNotice, FieldMarks, FormRefusal, FORM_ERROR_ID};
 use leptos::prelude::*;
 use std::str::FromStr;
@@ -92,7 +92,7 @@ pub fn SmtpPage(
     let saved_banner = if saved {
         view! {
             <div class="alert-banner alert-success" role="status">
-                <span aria-hidden="true">"✅ "</span>
+                <Icon name=IconName::Check />
                 <span>{lang.smtp_saved_alert()}</span>
             </div>
         }
@@ -133,7 +133,7 @@ pub fn SmtpPage(
 
                     <details class="guide-details">
                         <summary class="guide-summary">
-                            <span aria-hidden="true">"ℹ️ "</span>
+                            <Icon name=IconName::Info />
                             <span>{guide_summary_title}</span>
                             <span class="guide-summary-arrow" aria-hidden="true">"▾"</span>
                         </summary>
@@ -159,7 +159,7 @@ pub fn SmtpPage(
                     <main class="page-main">
                         <section class="section-card">
                             <h2 class="section-title">
-                                <span aria-hidden="true">"⚙️ "</span>
+                                <Icon name=IconName::Settings />
                                 {lang.smtp_title()}
                             </h2>
 
@@ -278,7 +278,6 @@ pub fn SmtpPage(
 
                                 <div class="form-submit-row form-submit-row-end">
                                     <button type="submit" class="btn btn-primary btn-wide">
-                                        <span aria-hidden="true">"💾 "</span>
                                         {lang.smtp_save_btn()}
                                     </button>
                                 </div>
@@ -287,7 +286,6 @@ pub fn SmtpPage(
 
                         <section class="section-card">
                             <h2 class="section-title">
-                                <span aria-hidden="true">"🧪 "</span>
                                 {lang.smtp_test_title()}
                             </h2>
 

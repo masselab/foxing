@@ -1,5 +1,6 @@
 use crate::browser::{alert, open_modal, store_value, stored_value};
 use crate::bus;
+use crate::icon::{Icon, IconName};
 use crate::http::{get_json, post_json_reporting_failure};
 use crate::lang::Lang;
 use leptos::prelude::*;
@@ -140,11 +141,11 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
 
     let sending = move || matches!(status.get(), Some(SendStatus::Sending(_)));
     let submit_label = move |idle: &'static str| match status.get() {
-        Some(SendStatus::Sending(_)) => format!("⏳ {}", lang.pick("Envoi en cours...", "Sending...")),
+        Some(SendStatus::Sending(_)) => lang.pick("Envoi en cours…", "Sending…").to_string(),
         Some(SendStatus::Failed(_) | SendStatus::SmtpMissing) => {
-            format!("📤 {}", lang.pick("Réessayer l'envoi", "Retry sending"))
+            lang.pick("Réessayer l'envoi", "Retry sending").to_string()
         }
-        _ => format!("📤 {idle}"),
+        _ => idle.to_string(),
     };
 
     let content = move || match state.get() {
@@ -157,7 +158,7 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
         .into_any(),
         PickerState::Ready(devices) if devices.is_empty() => view! {
             <div class="empty-state-card picker-empty">
-                <span class="picker-empty-icon" aria-hidden="true">"📱"</span>
+                <span class="picker-empty-icon"><Icon name=IconName::Device /></span>
                 <h4>
                     {lang.pick("Aucune liseuse configurée", "No e-reader configured")}
                 </h4>
@@ -168,7 +169,8 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                     )}
                 </p>
                 <a href="/settings/devices" class="btn btn-primary picker-empty-cta">
-                    {lang.pick("⚙️ Configurer mes liseuses", "⚙️ Configure e-readers")}
+                    <Icon name=IconName::Settings />
+                    {lang.pick("Configurer mes liseuses", "Configure e-readers")}
                 </a>
                 <div class="picker-one-off">
                     <label for="one-off-device-email">
@@ -189,6 +191,7 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                         prop:disabled=sending
                         on:click=move |_| submit(true)
                     >
+                        <Icon name=IconName::Upload />
                         {move || submit_label(lang.pick("Envoyer à cette adresse", "Send to this address"))}
                     </button>
                 </div>
@@ -235,7 +238,8 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                         />
                         <div class="device-select-info">
                             <span class="device-select-name">
-                                {lang.pick("✏️ Autre adresse e-mail...", "✏️ Other email address...")}
+                                <Icon name=IconName::Edit />
+                                {lang.pick("Autre adresse e-mail...", "Other email address...")}
                             </span>
                         </div>
                     </label>
@@ -256,7 +260,8 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                 </div>
                 <div class="picker-footer">
                     <a href="/settings/devices" class="btn btn-ghost btn-compact-text">
-                        {lang.pick("⚙️ Gérer les liseuses", "⚙️ Manage e-readers")}
+                        <Icon name=IconName::Settings />
+                        {lang.pick("Gérer les liseuses", "Manage e-readers")}
                     </a>
                     <button
                         type="button"
@@ -265,6 +270,7 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                         prop:disabled=sending
                         on:click=move |_| submit(false)
                     >
+                        <Icon name=IconName::Upload />
                         {move || submit_label(lang.pick("Envoyer vers la liseuse", "Send to e-reader"))}
                     </button>
                 </div>
@@ -280,12 +286,12 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
     };
     let status_text = move || match status.get() {
         Some(SendStatus::Sending(email)) => {
-            format!("⏳ {} {email}...", lang.pick("Envoi de l'ebook vers", "Sending ebook to"))
+            format!("{} {email}…", lang.pick("Envoi de l'ebook vers", "Sending ebook to"))
         }
         Some(SendStatus::Sent(email)) => {
-            format!("✅ {} {email} !", lang.pick("Envoyé avec succès vers", "Sent successfully to"))
+            format!("{} {email} !", lang.pick("Envoyé avec succès vers", "Sent successfully to"))
         }
-        Some(SendStatus::Failed(message)) => format!("❌ {} {message}", lang.pick("Échec :", "Failed:")),
+        Some(SendStatus::Failed(message)) => format!("{} {message}", lang.pick("Échec :", "Failed:")),
         Some(SendStatus::SmtpMissing) | None => String::new(),
     };
     let smtp_missing = move || matches!(status.get(), Some(SendStatus::SmtpMissing));
@@ -306,7 +312,8 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                 <div class="modal-header">
                     <div>
                         <h3 id="device-picker-title" class="modal-title">
-                            {lang.pick("📱 Envoyer vers une liseuse", "📱 Send to E-reader")}
+                            <Icon name=IconName::Device />
+                            {lang.pick("Envoyer vers une liseuse", "Send to E-reader")}
                         </h3>
                         <span id="device-picker-book-title" class="modal-subtitle">
                             {move || book_title.get()}
@@ -318,7 +325,7 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                         on:click=move |_| close()
                         aria-label=lang.pick("Fermer la boîte de dialogue", "Close dialog")
                     >
-                        <span aria-hidden="true">"✕"</span>
+                        <Icon name=IconName::Close />
                     </button>
                 </div>
                 <div class="modal-body modal-body-stack">
@@ -327,7 +334,7 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                         class="picker-loading"
                         style:display=move || if matches!(state.get(), PickerState::Loading) { "block" } else { "none" }
                     >
-                        <span class="picker-loading-icon" aria-hidden="true">"⏳"</span>
+                        
                         <span>{lang.pick("Chargement des liseuses...", "Loading e-readers...")}</span>
                     </div>
                     <div
@@ -346,7 +353,7 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                         {status_text}
                         <span id="device-picker-smtp-missing" style:display=move || if smtp_missing() { "inline" } else { "none" }>
                             {format!(
-                                "❌ {} ",
+                                "{} ",
                                 lang.pick(
                                     "Rien n'a été envoyé : aucun serveur d'e-mail (SMTP) n'est configuré.",
                                     "Nothing was sent: no email (SMTP) server is configured.",

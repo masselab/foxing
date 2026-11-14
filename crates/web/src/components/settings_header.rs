@@ -1,6 +1,7 @@
 use crate::components::site_frame::{FrameWidth, SiteFrame};
 use crate::components::site_header::NavSection;
 use crate::i18n::Language;
+use islands::{Icon, IconName};
 use leptos::prelude::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,12 +24,12 @@ impl SettingsTab {
         }
     }
 
-    fn icon(self) -> &'static str {
+    fn icon(self) -> IconName {
         match self {
-            Self::Devices => "📱 ",
-            Self::Smtp => "✉️ ",
-            Self::Plugins => "🔌 ",
-            Self::Import => "📚 ",
+            Self::Devices => IconName::Device,
+            Self::Smtp => IconName::Mail,
+            Self::Plugins => IconName::Package,
+            Self::Import => IconName::Library,
         }
     }
 
@@ -61,7 +62,7 @@ pub fn SettingsFrame(
             let class = if is_active { "tab-item active" } else { "tab-item" };
             view! {
                 <a href=tab.href() class=class aria-current=is_active.then_some("page")>
-                    <span aria-hidden="true">{tab.icon()}</span>
+                    <Icon name=tab.icon() />
                     <span>{label}</span>
                 </a>
             }

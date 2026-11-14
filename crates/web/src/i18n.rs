@@ -1083,8 +1083,8 @@ impl Language {
 
     pub fn opds_feed_url_copied(&self) -> &'static str {
         match self {
-            Self::Fr => "✅ URL copiée dans le presse-papier !",
-            Self::En => "✅ URL copied to the clipboard!",
+            Self::Fr => "URL copiée dans le presse-papier !",
+            Self::En => "URL copied to the clipboard!",
         }
     }
 

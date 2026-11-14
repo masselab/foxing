@@ -22,7 +22,7 @@ pub fn BookGrid(
         let last_page = state.link(state.page_count);
         view! {
             <div class="empty-state" role="status" aria-live="polite">
-                <span class="empty-icon" aria-hidden="true">"📄"</span>
+                <span class="empty-icon"><Icon name=IconName::Info /></span>
                 <h2>{lang.page_out_of_range_title()}</h2>
                 <p>{lang.page_out_of_range_desc(state.page, state.page_count)}</p>
                 <div class="empty-actions">
