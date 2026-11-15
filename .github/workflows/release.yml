@@ -55,7 +55,7 @@ jobs:
 
   publish:
     name: Publish manifest
-    runs-on: [self-hosted, X64]
+    runs-on: [self-hosted, oracle]
     needs: build
     steps:
       - uses: actions/download-artifact@v4

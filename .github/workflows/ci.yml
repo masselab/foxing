@@ -17,7 +17,7 @@ env:
 jobs:
   gates:
     name: Lint, build and test
-    runs-on: [self-hosted, X64]
+    runs-on: [self-hosted, oracle]
     steps:
       - uses: actions/checkout@v4
       - run: ci/run.sh ./scripts/lint_no_comments.sh
@@ -33,7 +33,7 @@ jobs:
 
   browser:
     name: Islands and browser checks
-    runs-on: [self-hosted, X64]
+    runs-on: [self-hosted, oracle]
     steps:
       - uses: actions/checkout@v4
       - run: ci/run.sh ./scripts/build_islands.sh --clippy
@@ -44,14 +44,14 @@ jobs:
 
   compose:
     name: Docker Compose smoke test
-    runs-on: [self-hosted, X64]
+    runs-on: [self-hosted, oracle]
     steps:
       - uses: actions/checkout@v4
       - name: Name the smoke stack after the runner
         run: |
           echo "COMPOSE_PROJECT_NAME=foxing-smoke-$RUNNER_NAME" >> "$GITHUB_ENV"
           echo "FOXING_IMAGE=foxing-smoke:$RUNNER_NAME" >> "$GITHUB_ENV"
-          echo "SMOKE_PORT=$((3900 + ${RUNNER_NAME##*[!0-9]}))" >> "$GITHUB_ENV"
+          echo "SMOKE_PORT=$((3900 + $(printf '%s' "$RUNNER_NAME" | cksum | cut -d' ' -f1) % 100))" >> "$GITHUB_ENV"
       - run: ci/run.sh --docker ./scripts/smoke_compose.sh
       - if: always()
         run: ci/cleanup.sh
