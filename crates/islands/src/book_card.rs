@@ -22,6 +22,8 @@ pub struct BookCardData {
     pub has_cover: bool,
     pub added_on: String,
     pub files: Vec<BookFileData>,
+    #[serde(default)]
+    pub can_delete: bool,
 }
 
 #[derive(Serialize)]
@@ -179,7 +181,13 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
     let edit_description = RwSignal::new(non_blank(book.description.clone()).unwrap_or_default());
     let dialog = NodeRef::<leptos::html::Dialog>::new();
     let title_input = NodeRef::<leptos::html::Input>::new();
+    let delete_disclosure = NodeRef::<leptos::html::Details>::new();
 
+    let close_delete_confirm = move || {
+        if let Some(details) = delete_disclosure.get_untracked() {
+            details.set_open(false);
+        }
+    };
     let open_details = move |_: leptos::ev::MouseEvent| {
         if let Some(dialog) = dialog.get_untracked() {
             open_modal(&dialog);
@@ -196,6 +204,12 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                 dialog.close();
             }
         }
+    };
+    let on_dialog_close = move |_: leptos::ev::Event| {
+        close_delete_confirm();
+    };
+    let cancel_delete = move |_: leptos::ev::MouseEvent| {
+        close_delete_confirm();
     };
 
     let toggle_edit = move |_| {
@@ -326,6 +340,40 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
     let author_field_id = format!("edit-author-{}", book.id);
     let description_field_id = format!("edit-desc-{}", book.id);
 
+    let delete_section = book.can_delete.then(|| {
+        let delete_action = format!("/api/books/{}/delete", book.id);
+        let confirm_aria = lang.pick("Confirmer la suppression du livre", "Confirm book deletion");
+        view! {
+            <div class="modal-danger-zone">
+                <details class="modal-delete-disclosure" node_ref=delete_disclosure>
+                    <summary class="btn btn-ghost btn-sm btn-delete-book">
+                        <Icon name=IconName::Trash />
+                        {lang.pick("Supprimer ce livre", "Delete this book")}
+                    </summary>
+                    <div class="modal-delete-confirm" role="group" aria-label=confirm_aria>
+                        <p class="modal-delete-message">
+                            {move || format!(
+                                "{}{}{}",
+                                lang.pick("Supprimer définitivement « ", "Permanently delete \""),
+                                title.get(),
+                                lang.pick(" » et ses fichiers ?", "\" and its files?")
+                            )}
+                        </p>
+                        <form action=delete_action method="post" class="modal-delete-actions">
+                            <button type="submit" class="btn btn-danger btn-sm btn-confirm-delete">
+                                <Icon name=IconName::Trash />
+                                {lang.pick("Confirmer la suppression", "Confirm deletion")}
+                            </button>
+                            <button type="button" class="btn btn-ghost btn-sm btn-cancel-delete" on:click=cancel_delete>
+                                {lang.pick("Annuler", "Cancel")}
+                            </button>
+                        </form>
+                    </div>
+                </details>
+            </div>
+        }
+    });
+
     view! {
         <article class="book-card" data-book-id=book.id.clone()>
             <button type="button" class="cover-wrapper" on:click=open_details aria-label=details_aria>
@@ -340,7 +388,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                 <p class="book-author">{move || author.get()}</p>
                 <p class="book-formats">{formats_line}</p>
             </div>
-            <dialog id=modal_id class="book-modal-dialog" aria-labelledby=modal_title_id.clone() node_ref=dialog on:click=close_on_backdrop>
+            <dialog id=modal_id class="book-modal-dialog" aria-labelledby=modal_title_id.clone() node_ref=dialog on:click=close_on_backdrop on:close=on_dialog_close>
                 <div class="modal-card">
                     <div class="modal-header">
                         <h3 id=modal_title_id.clone() class="modal-title">{move || title.get()}</h3>
@@ -381,6 +429,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                                 </p>
                                 {synopsis}
                                 <div class="modal-actions">{file_rows}</div>
+                                {delete_section}
                             </div>
                             <div
                                 id=edit_id

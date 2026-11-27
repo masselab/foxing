@@ -17,12 +17,14 @@ pub mod send_book_to_device;
 pub mod manage_devices;
 pub mod manage_smtp;
 pub mod install_plugin;
+pub mod delete_book;
 pub mod delete_plugin;
 pub mod import_calibre;
 pub mod get_book_resource;
 pub mod backfill_content_digests;
 
 pub use backfill_content_digests::{BackfillContentDigestsUseCase, DigestBackfillReport};
+pub use delete_book::DeleteBookUseCase;
 pub use download_book::{DownloadBookUseCase, OpenedBookFile};
 pub use get_book_cover::GetBookCoverUseCase;
 pub use get_plugin_config::{GetPluginConfigUseCase, PluginConfigDetail};

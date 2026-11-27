@@ -54,6 +54,12 @@ impl ReaderPositions {
         self.table().pages.get(view).copied()
     }
 
+    pub fn remove_file(&self, file_id: Uuid) {
+        let mut table = self.table();
+        table.pages.retain(|view, _| view.file_id != file_id);
+        table.arrivals.retain(|view| view.file_id != file_id);
+    }
+
     pub fn len(&self) -> usize {
         self.table().pages.len()
     }

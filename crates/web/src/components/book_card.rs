@@ -3,7 +3,7 @@ use domain::BookSummary;
 use islands::{BookCardData, BookCardIsland, BookFileData};
 use leptos::prelude::*;
 
-fn card_data(book: &BookSummary) -> BookCardData {
+fn card_data(book: &BookSummary, can_delete: bool) -> BookCardData {
     BookCardData {
         id: book.id.to_string(),
         title: book.title.clone(),
@@ -20,6 +20,7 @@ fn card_data(book: &BookSummary) -> BookCardData {
                 format: format.to_string(),
             })
             .collect(),
+        can_delete,
     }
 }
 
@@ -27,6 +28,7 @@ fn card_data(book: &BookSummary) -> BookCardData {
 pub fn BookCard(
     book: BookSummary,
     #[prop(default = Language::Fr)] lang: Language,
+    #[prop(default = false)] can_delete: bool,
 ) -> impl IntoView {
-    view! { <BookCardIsland book=card_data(&book) lang=lang.island_lang() /> }
+    view! { <BookCardIsland book=card_data(&book, can_delete) lang=lang.island_lang() /> }
 }

@@ -77,6 +77,8 @@ pub const ROUTE_POLICIES: &[RoutePolicy] = &[
     rule("POST", "/api/books/:file_id/compress", Member),
     rule("POST", "/api/books/:file_id/send-to-device", Member),
     rule("GET", "/api/devices", Member),
+    rule("DELETE", "/api/books/:id", Admin),
+    rule("POST", "/api/books/:id/delete", Admin),
     rule("GET", "/settings", Admin),
     rule("GET", "/settings/devices", Admin),
     rule("POST", "/settings/devices", Admin),

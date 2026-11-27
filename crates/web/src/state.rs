@@ -1,10 +1,11 @@
 use application::{
     AuthenticateUserUseCase, CompressBookUseCase, CreateDeviceUseCase, CreateUserUseCase,
-    DeleteDeviceUseCase, DeletePluginUseCase, DownloadBookUseCase, GenerateOpdsFeedUseCase,
-    GetBookCoverUseCase, GetPluginConfigUseCase, GetSmtpConfigUseCase, ImportCalibreUseCase,
-    InstallPluginUseCase, ListDevicesUseCase, ListPluginsUseCase, ReadBookChapterUseCase,
-    SavePluginConfigUseCase, SaveSmtpConfigUseCase, SearchBooksUseCase, SendBookToDeviceUseCase,
-    TestSmtpConnectionUseCase, UpdateBookMetadataUseCase, UploadBookUseCase, GetBookResourceUseCase,
+    DeleteBookUseCase, DeleteDeviceUseCase, DeletePluginUseCase, DownloadBookUseCase,
+    GenerateOpdsFeedUseCase, GetBookCoverUseCase, GetBookResourceUseCase, GetPluginConfigUseCase,
+    GetSmtpConfigUseCase, ImportCalibreUseCase, InstallPluginUseCase, ListDevicesUseCase,
+    ListPluginsUseCase, ReadBookChapterUseCase, SavePluginConfigUseCase, SaveSmtpConfigUseCase,
+    SearchBooksUseCase, SendBookToDeviceUseCase, TestSmtpConnectionUseCase,
+    UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
     MessageSigner,
@@ -32,6 +33,7 @@ pub struct AppState {
     pub read_book_chapter_use_case: Arc<ReadBookChapterUseCase>,
     pub compress_book_use_case: Arc<CompressBookUseCase>,
     pub update_book_metadata_use_case: Arc<UpdateBookMetadataUseCase>,
+    pub delete_book_use_case: Arc<DeleteBookUseCase>,
     pub generate_opds_feed_use_case: Arc<GenerateOpdsFeedUseCase>,
     pub authenticate_user_use_case: Arc<AuthenticateUserUseCase>,
     pub create_user_use_case: Arc<CreateUserUseCase>,

@@ -1,6 +1,7 @@
 use crate::entities::{Author, Book, BookFile, BookFormat};
 use crate::errors::DomainError;
 use async_trait::async_trait;
+use uuid::Uuid;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContentDigest(String);
@@ -52,6 +53,14 @@ pub struct RegisteredBook {
     pub files: Vec<BookFile>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeletedBook {
+    pub book_id: Uuid,
+    pub cover_path: Option<String>,
+    pub file_paths: Vec<String>,
+    pub file_ids: Vec<Uuid>,
+}
+
 #[async_trait]
 pub trait LibraryUnitOfWork: Send + Sync {
     async fn register_book(
@@ -60,4 +69,6 @@ pub trait LibraryUnitOfWork: Send + Sync {
     ) -> Result<RegisteredBook, DomainError>;
 
     async fn revise_book(&self, book: Book, author_name: &str) -> Result<Book, DomainError>;
+
+    async fn delete_book(&self, book_id: Uuid) -> Result<DeletedBook, DomainError>;
 }
