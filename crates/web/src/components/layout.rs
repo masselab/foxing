@@ -1,7 +1,7 @@
 use crate::components::page_shell::PageShell;
 use crate::components::book_grid::BookGrid;
 use crate::components::catalog_nav::{catalog_url, PagerState};
-use crate::components::form_notice::{ErrorNotice, UploadProblem};
+use crate::components::form_notice::{CatalogNotice, ErrorNotice, SuccessNotice, UploadProblem};
 use crate::components::site_frame::{FrameWidth, SiteFrame};
 use crate::components::site_header::NavSection;
 use crate::i18n::Language;
@@ -24,6 +24,8 @@ pub fn AppLayout(
     #[prop(default = "/".to_string())] return_to: String,
     #[prop(default = None)] signed_in: Option<SignedInUser>,
     #[prop(default = None)] upload_problem: Option<UploadProblem>,
+    #[prop(default = None)] catalog_notice: Option<CatalogNotice>,
+    #[prop(default = false)] can_delete: bool,
 ) -> impl IntoView {
     let active_format = current_format.as_deref().unwrap_or("all");
     let active_sort = current_sort.as_deref().unwrap_or("recent");
@@ -91,6 +93,7 @@ pub fn AppLayout(
                     </div>
                     <main>
                         {upload_problem.map(|problem| view! { <ErrorNotice message=lang.upload_problem(problem) /> })}
+                        {catalog_notice.map(|notice| view! { <SuccessNotice message=lang.catalog_notice(notice).to_string() /> })}
                         <div class="catalog-controls">
                             <div class="filter-group" role="group" aria-label={lang.filter_format()}>
                                 <span class="filter-label visually-hidden">{lang.filter_format_label()}</span>
@@ -106,7 +109,7 @@ pub fn AppLayout(
 
                             </div>
                         </div>
-                        <BookGrid books=books query=query format_filter=current_format lang=lang pager=pager />
+                        <BookGrid books=books query=query format_filter=current_format lang=lang pager=pager can_delete=can_delete />
                     </main>
                 </SiteFrame>
         </PageShell>

@@ -284,3 +284,44 @@ async fn deleting_the_last_book_of_an_author_removes_that_author() {
     books.delete(second.book.id).await.unwrap();
     assert!(author_names(&pool).await.is_empty());
 }
+
+#[tokio::test]
+async fn unit_of_work_delete_book_removes_files_and_orphan_author_and_rejects_second_delete() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = init_sqlite_pool(&format!("sqlite://{}?mode=rwc", dir.path().join("delete.db").display()))
+        .await
+        .unwrap();
+    let catalog = SqliteLibraryUnitOfWork::new(pool.clone());
+    let books = SqliteBookRepository::new(pool.clone());
+
+    let mut first_reg = registration("The Dispossessed", vec![file("library/a/1/book.epub", 'a')]);
+    first_reg.cover_path = Some("library/a/1/cover.png".to_string());
+    let first = catalog.register_book(first_reg).await.unwrap();
+    let second = catalog
+        .register_book(registration("The Left Hand of Darkness", vec![file("library/a/2/book.epub", 'b')]))
+        .await
+        .unwrap();
+
+    let deleted_first = catalog.delete_book(first.book.id).await.unwrap();
+    assert_eq!(deleted_first.book_id, first.book.id);
+    assert_eq!(deleted_first.cover_path.as_deref(), Some("library/a/1/cover.png"));
+    assert_eq!(deleted_first.file_paths, vec!["library/a/1/book.epub".to_string()]);
+    assert_eq!(deleted_first.file_ids, vec![first.files[0].id]);
+    assert!(books.get_by_id(first.book.id).await.unwrap().is_none());
+    assert_eq!(author_names(&pool).await, vec!["Ursula K. Le Guin".to_string()]);
+
+    let second_attempt = catalog.delete_book(first.book.id).await;
+    assert!(matches!(second_attempt, Err(DomainError::NotFound(_))), "{second_attempt:?}");
+
+    let missing = catalog.delete_book(uuid::Uuid::new_v4()).await;
+    assert!(matches!(missing, Err(DomainError::NotFound(_))), "{missing:?}");
+
+    let deleted_second = catalog.delete_book(second.book.id).await.unwrap();
+    assert_eq!(deleted_second.file_paths, vec!["library/a/2/book.epub".to_string()]);
+    assert!(author_names(&pool).await.is_empty());
+    let remaining_files: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM book_files")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(remaining_files, 0);
+}

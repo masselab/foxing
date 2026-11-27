@@ -79,6 +79,14 @@ impl Language {
         message.to_string()
     }
 
+    pub fn catalog_notice(&self, notice: crate::components::form_notice::CatalogNotice) -> &'static str {
+        use crate::components::form_notice::CatalogNotice;
+        match (self, notice) {
+            (Self::Fr, CatalogNotice::BookDeleted) => "Le livre a été supprimé de la bibliothèque.",
+            (Self::En, CatalogNotice::BookDeleted) => "Book removed from the library.",
+        }
+    }
+
     pub fn form_rejected(&self) -> &'static str {
         match self {
             Self::Fr => "Enregistrement impossible : une valeur du formulaire a été refusée. Vérifiez les champs et réessayez.",

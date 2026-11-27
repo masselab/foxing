@@ -63,8 +63,11 @@ pub fn app_router(state: AppState) -> Router {
         .route("/api/books", get(books::list_or_search_books))
         .route(
             "/api/books/:id",
-            patch(books::update_book_metadata).layer(DefaultBodyLimit::max(METADATA_EDIT_BODY_LIMIT_BYTES)),
+            patch(books::update_book_metadata)
+                .delete(books::delete_book_api)
+                .layer(DefaultBodyLimit::max(METADATA_EDIT_BODY_LIMIT_BYTES)),
         )
+        .route("/api/books/:id/delete", post(books::delete_book_form))
         .route(
             "/api/books/upload",
             post(books::upload_book).layer(DefaultBodyLimit::max(UPLOAD_BODY_LIMIT_BYTES)),

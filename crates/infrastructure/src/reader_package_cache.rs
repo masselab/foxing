@@ -199,6 +199,10 @@ impl PackageCache {
         }
     }
 
+    pub fn evict(&self, file_id: Uuid) {
+        self.locked().remove(&file_id);
+    }
+
     pub async fn package<Parse, Parsed>(
         &self,
         epub: &StoredEpub,

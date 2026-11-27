@@ -285,3 +285,33 @@ pub async fn send_book_to_device(
         .await?;
     Ok(Json(summary))
 }
+
+async fn remove_book_and_caches(state: &AppState, book_id: Uuid) -> Result<(), DomainError> {
+    let deleted = state.delete_book_use_case.execute(book_id).await?;
+    for file_id in deleted.file_ids {
+        state.reader_positions.remove_file(file_id);
+        state.content_reader.evict_file(file_id);
+    }
+    Ok(())
+}
+
+pub async fn delete_book_api(
+    State(state): State<AppState>,
+    Checked(Path(book_id)): Checked<Path<Uuid>>,
+) -> Result<impl IntoResponse, AppError> {
+    remove_book_and_caches(&state, book_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn delete_book_form(
+    State(state): State<AppState>,
+    Checked(Path(book_id)): Checked<Path<Uuid>>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    remove_book_and_caches(&state, book_id).await?;
+    if prefers_html(&headers) {
+        Ok(Redirect::to("/?status=deleted").into_response())
+    } else {
+        Ok(StatusCode::NO_CONTENT.into_response())
+    }
+}

@@ -41,7 +41,7 @@ const themes = ["dark", "light", "black"];
 const languages = ["en", "fr"];
 const errorPages = ["/?page=abc", "/reader/not-a-book", "/does-not-exist"];
 const pagedCatalog = "/?per_page=1";
-const pages = ["/", pagedCatalog, "/?q=Fixture", "/login", "/settings/devices", "/settings/smtp", "/settings/import", "/settings/plugins", "/kindle", "/opds/portal", ...errorPages];
+const pages = ["/", "/?status=deleted", pagedCatalog, "/?q=Fixture", "/login", "/settings/devices", "/settings/smtp", "/settings/import", "/settings/plugins", "/kindle", "/opds/portal", ...errorPages];
 const viewports = [
   { name: "mobile-320", width: 320, height: 640, mobile: true },
   { name: "mobile-375", width: 375, height: 812, mobile: true },
@@ -254,6 +254,19 @@ async function auditModals(page, scope, results, failures) {
   if (process.env.UI_CHECK_LONG_TITLE && !(await evaluate(page, longTitleProbe))) {
     failures.push(`${where}: long-title fixture is missing from the catalog`);
   }
+  const hasDeleteDisclosure = await evaluate(
+    page,
+    "(() => { const d = document.querySelector('.book-card dialog.book-modal-dialog'); if (!d) return false; d.showModal(); const det = d.querySelector('.modal-delete-disclosure'); if (!det) { d.close(); return false; } det.open = true; return true; })()",
+  );
+  if (!hasDeleteDisclosure) {
+    failures.push(`${where}: book modal has no delete confirmation disclosure`);
+    return;
+  }
+  await auditThemes(page, scope, "/ (book modal delete confirm)", results, failures);
+  await evaluate(
+    page,
+    "(() => { const d = document.querySelector('.book-card dialog.book-modal-dialog[open]'); if (d) { const det = d.querySelector('.modal-delete-disclosure'); if (det) det.open = false; d.close(); } })()",
+  );
 }
 
 const longDeviceName = process.env.UI_CHECK_LONG_DEVICE_NAME ?? "";

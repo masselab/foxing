@@ -122,6 +122,7 @@ pub trait BookContentReader: Send + Sync {
     }
     async fn open_resource(&self, epub: &StoredEpub, resource_path: &str) -> Result<BookResource, DomainError>;
     fn package_cache_usage(&self) -> PackageCacheUsage;
+    fn evict_file(&self, _file_id: Uuid) {}
 }
 
 #[async_trait]

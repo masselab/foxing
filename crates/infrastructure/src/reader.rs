@@ -231,6 +231,10 @@ impl BookContentReader for EpubContentReader {
     fn package_cache_usage(&self) -> PackageCacheUsage {
         self.packages.usage()
     }
+
+    fn evict_file(&self, file_id: uuid::Uuid) {
+        self.packages.evict(file_id);
+    }
 }
 
 fn readable_chapter_count(package: &ReaderPackage) -> Result<usize, DomainError> {

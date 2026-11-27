@@ -442,6 +442,46 @@ impl LibraryUnitOfWork for MockCatalog {
         self.books.update(&book).await?;
         Ok(book)
     }
+
+    async fn delete_book(&self, book_id: Uuid) -> Result<domain::DeletedBook, DomainError> {
+        if *self.fail_on_register.lock().unwrap() {
+            return Err(DomainError::RepositoryError(
+                "Simulated catalog transaction failure".to_string(),
+            ));
+        }
+        let book = self
+            .books
+            .books
+            .lock()
+            .unwrap()
+            .remove(&book_id)
+            .ok_or_else(|| DomainError::NotFound(format!("Book '{book_id}' not found")))?;
+        let mut files_map = self.files.files.lock().unwrap();
+        let removed_files: Vec<BookFile> = files_map
+            .values()
+            .filter(|file| file.book_id == book_id)
+            .cloned()
+            .collect();
+        for file in &removed_files {
+            files_map.remove(&file.id);
+        }
+        let author_still_used = self
+            .books
+            .books
+            .lock()
+            .unwrap()
+            .values()
+            .any(|remaining| remaining.author_id == book.author_id);
+        if !author_still_used {
+            self.authors.authors.lock().unwrap().remove(&book.author_id);
+        }
+        Ok(domain::DeletedBook {
+            book_id,
+            cover_path: book.cover_path,
+            file_paths: removed_files.iter().map(|file| file.file_path.clone()).collect(),
+            file_ids: removed_files.iter().map(|file| file.id).collect(),
+        })
+    }
 }
 
 struct UploadFixture {
@@ -1161,6 +1201,193 @@ async fn test_import_calibre_use_case() {
         .import_from_upload("metadata.db", stream::iter(Vec::<Result<Bytes, std::io::Error>>::new()).boxed())
         .await;
     assert!(matches!(empty, Err(DomainError::ValidationError(_))), "{empty:?}");
+}
+
+struct RecordingStorage {
+    inner: MockStorage,
+    events: Arc<Mutex<Vec<String>>>,
+    fail_delete_path: Option<String>,
+}
+
+impl RecordingStorage {
+    fn new(events: Arc<Mutex<Vec<String>>>, fail_delete_path: Option<&str>) -> Self {
+        Self {
+            inner: MockStorage::default(),
+            events,
+            fail_delete_path: fail_delete_path.map(str::to_string),
+        }
+    }
+}
+
+#[async_trait]
+impl FileStorage for RecordingStorage {
+    async fn save_file(&self, relative_path: &str, stream: ByteStream<'_>) -> Result<u64, DomainError> {
+        self.inner.save_file(relative_path, stream).await
+    }
+
+    async fn save_bytes(&self, relative_path: &str, data: &[u8]) -> Result<u64, DomainError> {
+        self.inner.save_bytes(relative_path, data).await
+    }
+
+    async fn get_file_stream(&self, relative_path: &str) -> Result<StaticByteStream, DomainError> {
+        self.inner.get_file_stream(relative_path).await
+    }
+
+    async fn open_file(&self, relative_path: &str) -> Result<Box<dyn StoredFile>, DomainError> {
+        self.inner.open_file(relative_path).await
+    }
+
+    async fn move_file(&self, from: &str, to: &str) -> Result<(), DomainError> {
+        self.inner.move_file(from, to).await
+    }
+
+    async fn replace_file(&self, from: &str, to: &str) -> Result<(), DomainError> {
+        self.inner.replace_file(from, to).await
+    }
+
+    async fn delete_file(&self, relative_path: &str) -> Result<(), DomainError> {
+        self.events.lock().unwrap().push(format!("delete:{relative_path}"));
+        if self.fail_delete_path.as_deref() == Some(relative_path) {
+            return Err(DomainError::StorageError("simulated disk error".to_string()));
+        }
+        self.inner.delete_file(relative_path).await
+    }
+
+    async fn fingerprint(&self, relative_path: &str) -> Result<FileFingerprint, DomainError> {
+        self.inner.fingerprint(relative_path).await
+    }
+
+    async fn claim_unique_directory(&self, relative_base: &str) -> Result<String, DomainError> {
+        self.inner.claim_unique_directory(relative_base).await
+    }
+
+    async fn remove_empty_directory(&self, relative_path: &str) -> Result<(), DomainError> {
+        self.inner.remove_empty_directory(relative_path).await
+    }
+
+    async fn prune_directory_if_empty(&self, relative_path: &str) -> Result<(), DomainError> {
+        self.events.lock().unwrap().push(format!("prune:{relative_path}"));
+        self.inner.prune_directory_if_empty(relative_path).await
+    }
+
+    fn sanitize_path_component(&self, name: &str) -> Result<String, DomainError> {
+        self.inner.sanitize_path_component(name)
+    }
+
+    fn get_local_path(&self, relative_path: &str) -> Result<PathBuf, DomainError> {
+        self.inner.get_local_path(relative_path)
+    }
+}
+
+struct RecordingCatalog {
+    inner: Arc<MockCatalog>,
+    events: Arc<Mutex<Vec<String>>>,
+}
+
+#[async_trait]
+impl LibraryUnitOfWork for RecordingCatalog {
+    async fn register_book(&self, registration: BookRegistration) -> Result<RegisteredBook, DomainError> {
+        self.inner.register_book(registration).await
+    }
+
+    async fn revise_book(&self, book: Book, author_name: &str) -> Result<Book, DomainError> {
+        self.inner.revise_book(book, author_name).await
+    }
+
+    async fn delete_book(&self, book_id: Uuid) -> Result<domain::DeletedBook, DomainError> {
+        let deleted = self.inner.delete_book(book_id).await?;
+        self.events.lock().unwrap().push(format!("db:{book_id}"));
+        Ok(deleted)
+    }
+}
+
+#[tokio::test]
+async fn delete_book_use_case_commits_db_before_removing_files_and_prunes_directories() {
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let authors = Arc::new(MockAuthorRepo::default());
+    let books = Arc::new(MockBookRepo::default());
+    let files = Arc::new(MockBookFileRepo::default());
+    let catalog = Arc::new(MockCatalog::new(authors, books.clone(), files.clone()));
+    let recording_catalog = Arc::new(RecordingCatalog {
+        inner: catalog.clone(),
+        events: events.clone(),
+    });
+    let storage = Arc::new(RecordingStorage::new(events.clone(), None));
+    storage.save_bytes("library/Ada/Volume/Volume.epub", b"epub").await.unwrap();
+    storage.save_bytes("library/Ada/Volume/cover.png", b"png").await.unwrap();
+
+    let registered = catalog
+        .register_book(BookRegistration {
+            author_name: "Ada".to_string(),
+            title: "Volume".to_string(),
+            description: None,
+            cover_path: Some("library/Ada/Volume/cover.png".to_string()),
+            files: vec![domain::NewBookFile {
+                format: BookFormat::Epub,
+                file_path: "library/Ada/Volume/Volume.epub".to_string(),
+                size_bytes: 4,
+                digest: ContentDigest::from_hex("a".repeat(64)).unwrap(),
+            }],
+        })
+        .await
+        .unwrap();
+
+    let use_case = application::DeleteBookUseCase::new(recording_catalog, storage.clone());
+    use_case.execute(registered.book.id).await.unwrap();
+
+    let recorded = events.lock().unwrap().clone();
+    assert_eq!(recorded[0], format!("db:{}", registered.book.id));
+    assert!(recorded.contains(&"delete:library/Ada/Volume/Volume.epub".to_string()));
+    assert!(recorded.contains(&"delete:library/Ada/Volume/cover.png".to_string()));
+    assert_eq!(
+        recorded.iter().filter(|e| e.starts_with("prune:")).cloned().collect::<Vec<_>>(),
+        vec!["prune:library/Ada/Volume".to_string(), "prune:library/Ada".to_string()]
+    );
+    assert!(storage.inner.files.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn delete_book_use_case_keeps_files_when_db_fails_and_continues_on_single_file_error() {
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let authors = Arc::new(MockAuthorRepo::default());
+    let books = Arc::new(MockBookRepo::default());
+    let files = Arc::new(MockBookFileRepo::default());
+    let catalog = Arc::new(MockCatalog::new(authors, books.clone(), files.clone()));
+    let storage = Arc::new(RecordingStorage::new(
+        events.clone(),
+        Some("library/Ada/Volume/Volume.epub"),
+    ));
+    storage.save_bytes("library/Ada/Volume/Volume.epub", b"epub").await.unwrap();
+    storage.save_bytes("library/Ada/Volume/cover.png", b"png").await.unwrap();
+
+    let registered = catalog
+        .register_book(BookRegistration {
+            author_name: "Ada".to_string(),
+            title: "Volume".to_string(),
+            description: None,
+            cover_path: Some("library/Ada/Volume/cover.png".to_string()),
+            files: vec![domain::NewBookFile {
+                format: BookFormat::Epub,
+                file_path: "library/Ada/Volume/Volume.epub".to_string(),
+                size_bytes: 4,
+                digest: ContentDigest::from_hex("b".repeat(64)).unwrap(),
+            }],
+        })
+        .await
+        .unwrap();
+
+    *catalog.fail_on_register.lock().unwrap() = true;
+    let use_case = application::DeleteBookUseCase::new(catalog.clone(), storage.clone());
+    let failed = use_case.execute(registered.book.id).await;
+    assert!(matches!(failed, Err(DomainError::RepositoryError(_))));
+    assert!(events.lock().unwrap().is_empty());
+    assert_eq!(storage.inner.files.lock().unwrap().len(), 2);
+
+    *catalog.fail_on_register.lock().unwrap() = false;
+    let deleted = use_case.execute(registered.book.id).await.unwrap();
+    assert_eq!(deleted.book_id, registered.book.id);
+    assert!(storage.inner.files.lock().unwrap().contains_key("library/Ada/Volume/Volume.epub"));
+    assert!(!storage.inner.files.lock().unwrap().contains_key("library/Ada/Volume/cover.png"));
 }
 
 

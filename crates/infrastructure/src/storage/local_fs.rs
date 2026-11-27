@@ -241,13 +241,13 @@ impl FileStorage for LocalFileStorage {
     async fn delete_file(&self, relative_path: &str) -> Result<(), DomainError> {
         let full_path = self.resolve_safe_path(relative_path)?;
 
-        if full_path.exists() {
-            fs::remove_file(&full_path)
-                .await
-                .map_err(|e| DomainError::StorageError(format!("Failed to delete file: {e}")))?;
+        match fs::remove_file(&full_path).await {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(DomainError::StorageError(format!(
+                "Failed to delete file '{relative_path}': {error}"
+            ))),
         }
-
-        Ok(())
     }
 
     async fn fingerprint(&self, relative_path: &str) -> Result<FileFingerprint, DomainError> {

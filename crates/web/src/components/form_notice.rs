@@ -92,11 +92,40 @@ impl FieldMarks {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CatalogNotice {
+    BookDeleted,
+}
+
+impl CatalogNotice {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::BookDeleted => "deleted",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        [Self::BookDeleted]
+            .into_iter()
+            .find(|notice| notice.code() == code)
+    }
+}
+
 #[component]
 pub fn ErrorNotice(message: String, #[prop(optional)] id: Option<&'static str>) -> impl IntoView {
     view! {
         <div class="alert alert-error" role="alert" id=id>
             <Icon name=IconName::Warning />
+            <span>{message}</span>
+        </div>
+    }
+}
+
+#[component]
+pub fn SuccessNotice(message: String) -> impl IntoView {
+    view! {
+        <div class="alert alert-success" role="status">
+            <Icon name=IconName::Check />
             <span>{message}</span>
         </div>
     }
