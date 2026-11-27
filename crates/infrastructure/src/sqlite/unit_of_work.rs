@@ -3,7 +3,8 @@ use super::{
 };
 use async_trait::async_trait;
 use domain::{
-    Author, Book, BookFile, BookRegistration, DomainError, LibraryUnitOfWork, RegisteredBook,
+    Author, Book, BookFile, BookRegistration, DeletedBook, DomainError, LibraryUnitOfWork,
+    RegisteredBook,
 };
 use sqlx::sqlite::SqliteConnection;
 use sqlx::{Row, SqlitePool};
@@ -141,5 +142,54 @@ impl LibraryUnitOfWork for SqliteLibraryUnitOfWork {
         remove_author_without_books(&mut transaction, &previous_author_id).await?;
         transaction.commit().await.map_err(repository_error)?;
         Ok(revised)
+    }
+
+    async fn delete_book(&self, book_id: Uuid) -> Result<DeletedBook, DomainError> {
+        let mut transaction = begin_write_transaction(&self.pool)
+            .await
+            .map_err(repository_error)?;
+        let book_id_text = book_id.to_string();
+        let book_row = sqlx::query("SELECT author_id, cover_path FROM books WHERE id = ?")
+            .bind(&book_id_text)
+            .fetch_optional(&mut *transaction)
+            .await
+            .map_err(repository_error)?
+            .ok_or_else(|| DomainError::NotFound(format!("Book '{book_id}' not found")))?;
+        let author_id: String = book_row.get("author_id");
+        let cover_path: Option<String> = book_row.get("cover_path");
+
+        let file_rows = sqlx::query("SELECT id, file_path FROM book_files WHERE book_id = ?")
+            .bind(&book_id_text)
+            .fetch_all(&mut *transaction)
+            .await
+            .map_err(repository_error)?;
+        let mut file_ids = Vec::with_capacity(file_rows.len());
+        let mut file_paths = Vec::with_capacity(file_rows.len());
+        for row in file_rows {
+            let id_str: String = row.get("id");
+            let file_id = Uuid::parse_str(&id_str)
+                .map_err(|e| DomainError::RepositoryError(format!("Invalid file UUID: {e}")))?;
+            file_ids.push(file_id);
+            file_paths.push(row.get("file_path"));
+        }
+
+        let deleted = sqlx::query("DELETE FROM books WHERE id = ?")
+            .bind(&book_id_text)
+            .execute(&mut *transaction)
+            .await
+            .map_err(repository_error)?;
+        if deleted.rows_affected() == 0 {
+            return Err(DomainError::NotFound(format!("Book '{book_id}' not found")));
+        }
+
+        remove_author_without_books(&mut transaction, &author_id).await?;
+        transaction.commit().await.map_err(repository_error)?;
+
+        Ok(DeletedBook {
+            book_id,
+            cover_path,
+            file_paths,
+            file_ids,
+        })
     }
 }

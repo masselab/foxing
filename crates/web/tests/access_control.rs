@@ -152,6 +152,22 @@ fn unclassified_routes_fail_closed_to_admin() {
         policy_for(&Method::DELETE, "/api/books"),
         AccessPolicy::Admin
     );
+    assert!(
+        ROUTE_POLICIES.iter().any(|route| {
+            route.method == "DELETE"
+                && route.path == "/api/books/:id"
+                && route.policy == AccessPolicy::Admin
+        }),
+        "DELETE /api/books/:id must be explicitly classified as Admin"
+    );
+    assert!(
+        ROUTE_POLICIES.iter().any(|route| {
+            route.method == "POST"
+                && route.path == "/api/books/:id/delete"
+                && route.policy == AccessPolicy::Admin
+        }),
+        "POST /api/books/:id/delete must be explicitly classified as Admin"
+    );
     assert_eq!(
         policy_for(&Method::HEAD, "/api/books"),
         AccessPolicy::Reader

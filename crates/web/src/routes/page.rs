@@ -10,11 +10,11 @@ use axum::http::Uri;
 use axum::Extension;
 use crate::security::CurrentUser;
 use islands::SignedInUser;
-use crate::components::form_notice::UploadProblem;
+use crate::components::form_notice::{CatalogNotice, UploadProblem};
 use axum::response::{Html, IntoResponse, Response};
 use crate::routes::paging::stale_anchor_redirect;
 use crate::components::language_switch::return_target;
-use domain::BookSummary;
+use domain::{BookSummary, UserRole};
 use leptos::prelude::*;
 
 enum CatalogPage {
@@ -54,6 +54,7 @@ async fn catalog_page(state: &AppState, params: &SearchQuery, uri: &Uri) -> Resu
 #[derive(serde::Deserialize, Default)]
 pub struct CatalogNoticeQuery {
     pub upload_error: Option<String>,
+    pub status: Option<String>,
 }
 
 pub async fn render_index_page(
@@ -68,6 +69,9 @@ pub async fn render_index_page(
         CatalogPage::Listed(books, pager) => (books, pager),
         CatalogPage::Moved(redirect) => return Ok(redirect),
     };
+    let can_delete = viewer
+        .as_ref()
+        .is_some_and(|user| user.role == UserRole::Admin);
     let rendered_html = view! {
         <AppLayout
             books=books
@@ -78,6 +82,8 @@ pub async fn render_index_page(
             pager=Some(pager)
             return_to=return_target(&uri)
             upload_problem=notice.upload_error.as_deref().and_then(UploadProblem::from_code)
+            catalog_notice=notice.status.as_deref().and_then(CatalogNotice::from_code)
+            can_delete=can_delete
             signed_in=viewer.map(|user| SignedInUser {
                 username: user.username,
                 role: user.role.to_string(),
@@ -90,6 +96,7 @@ pub async fn render_index_page(
 
 pub async fn render_catalog_fragment(
     State(state): State<AppState>,
+    Extension(CurrentUser(viewer)): Extension<CurrentUser>,
     uri: Uri,
     Checked(Query(params)): Checked<Query<SearchQuery>>,
     lang: Language,
@@ -98,6 +105,9 @@ pub async fn render_catalog_fragment(
         CatalogPage::Listed(books, pager) => (books, pager),
         CatalogPage::Moved(redirect) => return Ok(redirect),
     };
+    let can_delete = viewer
+        .as_ref()
+        .is_some_and(|user| user.role == UserRole::Admin);
     let fragment = view! {
         <BookGrid
             books=books
@@ -105,6 +115,7 @@ pub async fn render_catalog_fragment(
             format_filter=params.format.clone()
             lang=lang
             pager=Some(pager)
+            can_delete=can_delete
         />
     }
     .to_html();

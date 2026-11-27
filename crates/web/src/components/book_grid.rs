@@ -12,6 +12,7 @@ pub fn BookGrid(
     #[prop(default = None)] format_filter: Option<String>,
     #[prop(default = Language::Fr)] lang: Language,
     #[prop(default = None)] pager: Option<PagerState>,
+    #[prop(default = false)] can_delete: bool,
 ) -> impl IntoView {
     let past_the_end = pager.clone().filter(|state| books.is_empty() && state.is_past_the_end());
     let shown_pager = pager.filter(|state| !state.is_past_the_end() && state.page_count > 1);
@@ -80,7 +81,7 @@ pub fn BookGrid(
     } else {
         let cards = books
             .into_iter()
-            .map(|book| view! { <BookCard book=book lang=lang /> })
+            .map(|book| view! { <BookCard book=book lang=lang can_delete=can_delete /> })
             .collect::<Vec<_>>();
         view! {
             <div class="book-grid">

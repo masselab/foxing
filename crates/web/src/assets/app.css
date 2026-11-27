@@ -1151,6 +1151,47 @@ a:focus-visible {
 .modal-file-action-row .btn.is-success {
     color: var(--success);
 }
+.modal-danger-zone {
+    margin-top: var(--space-4);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--border-subtle);
+}
+.modal-delete-disclosure > summary {
+    list-style: none;
+    width: fit-content;
+}
+.modal-delete-disclosure > summary::-webkit-details-marker {
+    display: none;
+}
+.btn-delete-book {
+    color: var(--danger);
+    border-color: var(--danger-border);
+}
+.btn-delete-book:hover {
+    background: var(--danger-subtle);
+    border-color: var(--danger);
+}
+.modal-delete-confirm {
+    margin-top: var(--space-3);
+    padding: var(--space-3);
+    border-radius: var(--radius-control);
+    background: var(--bg-surface);
+    border: 1px solid var(--danger-border);
+}
+.modal-delete-message {
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+.modal-delete-actions {
+    margin-top: var(--space-3);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: center;
+}
 .btn-compress-modal, .btn-edit-toggle {
     font-size: 0.85rem;
     display: inline-flex;

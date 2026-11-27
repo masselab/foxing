@@ -8,11 +8,11 @@ use application::{
 };
 use application::{
     AuthenticateUserUseCase, CompressBookUseCase, CreateDeviceUseCase, CreateUserUseCase,
-    DeleteDeviceUseCase, DeletePluginUseCase, DownloadBookUseCase, GenerateOpdsFeedUseCase,
-    GetBookCoverUseCase, GetBookResourceUseCase, GetPluginConfigUseCase, GetSmtpConfigUseCase,
-    ImportCalibreUseCase, InstallPluginUseCase, ListDevicesUseCase, ListPluginsUseCase,
-    PluginRegistry, ReadBookChapterUseCase, SavePluginConfigUseCase, SaveSmtpConfigUseCase,
-    SearchBooksUseCase, SendBookToDeviceUseCase, TestSmtpConnectionUseCase,
+    DeleteBookUseCase, DeleteDeviceUseCase, DeletePluginUseCase, DownloadBookUseCase,
+    GenerateOpdsFeedUseCase, GetBookCoverUseCase, GetBookResourceUseCase, GetPluginConfigUseCase,
+    GetSmtpConfigUseCase, ImportCalibreUseCase, InstallPluginUseCase, ListDevicesUseCase,
+    ListPluginsUseCase, PluginRegistry, ReadBookChapterUseCase, SavePluginConfigUseCase,
+    SaveSmtpConfigUseCase, SearchBooksUseCase, SendBookToDeviceUseCase, TestSmtpConnectionUseCase,
     UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
@@ -184,6 +184,10 @@ pub fn build_app_state(
         update_book_metadata_use_case: Arc::new(UpdateBookMetadataUseCase::new(
             library_catalog.clone(),
             book_repo.clone(),
+        )),
+        delete_book_use_case: Arc::new(DeleteBookUseCase::new(
+            library_catalog.clone(),
+            file_storage.clone(),
         )),
         generate_opds_feed_use_case: Arc::new(GenerateOpdsFeedUseCase::new(book_repo.clone())),
         authenticate_user_use_case: authenticate_user_use_case.clone(),
