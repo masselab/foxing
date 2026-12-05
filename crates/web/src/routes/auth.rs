@@ -6,7 +6,6 @@ use crate::error::AppError;
 use crate::i18n::Language;
 use crate::security::{is_safe_redirect_target, session_token_from, CurrentUser};
 use crate::state::AppState;
-use application::AdminBootstrapOutcome;
 use axum::extract::rejection::FormRejection;
 use axum::extract::{Form, Query, State};
 use axum::http::header::{RETRY_AFTER, SET_COOKIE};
@@ -46,7 +45,6 @@ pub struct RegisterPayload {
 pub struct AuthStatusResponse {
     pub authenticated: bool,
     pub user: Option<UserPublicProfile>,
-    pub users_exist: bool,
 }
 
 fn with_cookie(mut response: Response, cookie: &str) -> Result<Response, AppError> {
@@ -171,43 +169,17 @@ pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result
     with_cookie(response, &state.security.expired_session_cookie(&headers))
 }
 
-pub async fn current_user(
-    State(state): State<AppState>,
-    Extension(CurrentUser(user)): Extension<CurrentUser>,
-) -> Result<impl IntoResponse, AppError> {
-    let users_exist = state.account_directory_use_case.has_accounts().await?;
-    Ok(Json(AuthStatusResponse {
+pub async fn current_user(Extension(CurrentUser(user)): Extension<CurrentUser>) -> Json<AuthStatusResponse> {
+    Json(AuthStatusResponse {
         authenticated: user.is_some(),
         user: user.as_ref().map(UserPublicProfile::from),
-        users_exist,
-    }))
+    })
 }
 
 pub async fn register(
     State(state): State<AppState>,
-    Extension(CurrentUser(caller)): Extension<CurrentUser>,
     Checked(Json(payload)): Checked<Json<RegisterPayload>>,
 ) -> Result<impl IntoResponse, AppError> {
-    if !state.account_directory_use_case.has_accounts().await? {
-        let outcome = state
-            .bootstrap_admin_use_case
-            .execute(&payload.username, &payload.password)
-            .await?;
-        if let AdminBootstrapOutcome::Created(admin) = outcome {
-            return Ok((StatusCode::CREATED, Json(UserPublicProfile::from(&admin))));
-        }
-    }
-
-    let caller = caller.ok_or_else(|| {
-        DomainError::AuthenticationError("Authentication required to register users".to_string())
-    })?;
-    if caller.role != UserRole::Admin {
-        return Err(DomainError::AuthorizationError(
-            "Only administrators can register users".to_string(),
-        )
-        .into());
-    }
-
     let user = state
         .create_user_use_case
         .execute(

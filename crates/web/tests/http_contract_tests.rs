@@ -148,13 +148,14 @@ async fn auth_menu_server_render_shows_the_signed_in_user() {
 
 #[tokio::test]
 async fn auth_menu_server_render_stays_signed_out_without_a_session() {
-    let app = TestApp::builder().without_admin().build().await;
+    let app = TestApp::new().await;
     let response = app
         .anonymous_router
         .clone()
-        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
+        .oneshot(Request::builder().uri("/does-not-exist").header(header::ACCEPT, "text/html").body(Body::empty()).unwrap())
         .await
         .unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
     let page = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
     let label_start = page.find("id=\"auth-btn-label\"").expect("auth label rendered");
     assert!(!page[label_start..label_start + 80].contains(TEST_ADMIN_USERNAME));
