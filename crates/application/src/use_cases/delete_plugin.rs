@@ -22,12 +22,6 @@ impl DeletePluginUseCase {
     }
 
     pub async fn execute(&self, plugin_id: &str) -> Result<(), DomainError> {
-        if plugin_id == "dedrm" {
-            return Err(DomainError::ValidationError(
-                "Cannot delete built-in system plugin".to_string(),
-            ));
-        }
-
         self.installer.uninstall_plugin(plugin_id).await?;
         self.registry.unregister(plugin_id)?;
         self.repo.delete_config(plugin_id).await?;
