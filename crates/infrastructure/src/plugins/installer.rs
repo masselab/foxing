@@ -28,11 +28,6 @@ impl FsPluginInstaller {
                 "Plugin ID must be between 1 and 64 characters".to_string(),
             ));
         }
-        if id == "builtin" {
-            return Err(DomainError::ValidationError(
-                "Cannot modify or overwrite built-in system plugin".to_string(),
-            ));
-        }
         if !id
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')

@@ -114,16 +114,6 @@ async fn test_install_zip_slip_rejected() {
 }
 
 #[tokio::test]
-async fn test_install_cannot_overwrite_builtin() {
-    let dir = tempdir().unwrap();
-    let installer = FsPluginInstaller::new(dir.path());
-
-    let zip_bytes = create_valid_plugin_zip("builtin", false);
-    let err = installer.install_from_archive(zip_bytes.clone()).await;
-    assert!(err.is_err());
-}
-
-#[tokio::test]
 async fn install_refuses_a_timeout_above_the_limit() {
     let dir = tempdir().unwrap();
     let installer = FsPluginInstaller::new(dir.path());
@@ -168,9 +158,6 @@ async fn test_uninstall_plugin_lifecycle() {
 
     installer.uninstall_plugin("custom_to_delete").await.unwrap();
     assert!(!dir.path().join("custom_to_delete").exists());
-
-    let builtin_err = installer.uninstall_plugin("builtin").await;
-    assert!(builtin_err.is_err());
 }
 
 #[tokio::test]

@@ -79,7 +79,6 @@ async fn test_plugin_use_cases_lifecycle() {
     assert_eq!(initial_list.len(), 1);
     assert_eq!(initial_list[0].metadata.id, "test_plugin");
     assert!(!initial_list[0].is_configured);
-    assert!(initial_list[0].can_delete);
 
     let mut invalid_values = HashMap::new();
     invalid_values.insert("api_url".to_string(), serde_json::json!("invalid_url"));
@@ -224,10 +223,6 @@ async fn test_install_and_delete_plugin_use_cases() {
     let list = list_use_case.execute().await.unwrap();
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].metadata.id, "custom_dynamic");
-    assert!(list[0].can_delete);
-
-    let delete_builtin_err = delete_use_case.execute("builtin").await;
-    assert!(delete_builtin_err.is_err());
 
     delete_use_case.execute("custom_dynamic").await.unwrap();
     assert_eq!(registry.list().unwrap().len(), 0);

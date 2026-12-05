@@ -5,6 +5,5 @@
 !rust-toolchain.toml
 !crates/
 !migrations/
-!plugins/
 !scripts/build_islands.sh
 **/.DS_Store
