@@ -91,15 +91,12 @@ RUN apt-get update \
 
 RUN groupadd --system --gid 10001 foxing \
     && useradd --system --uid 10001 --gid foxing --home-dir /data --shell /usr/sbin/nologin foxing \
-    && mkdir -p /data/library /data/plugins /import /opt/foxing \
+    && mkdir -p /data/library /data/plugins /import /opt/foxing/plugins-default \
     && chown -R foxing:foxing /data
 
 COPY --from=builder /app/target/release/web /usr/local/bin/foxing
 COPY --from=islands /islands-out /opt/foxing/islands
 COPY LICENSE NOTICE /usr/share/doc/foxing/
-COPY --chown=root:root plugins /opt/foxing/plugins-default
-RUN chmod -R a+rX /opt/foxing/plugins-default \
-    && find /opt/foxing/plugins-default -name '*.sh' -exec chmod a+x {} +
 
 ENV DATABASE_URL="sqlite:///data/library.db?mode=rwc" \
     LIBRARY_PATH="/data/library" \

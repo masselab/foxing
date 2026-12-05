@@ -754,20 +754,6 @@ impl Language {
         }
     }
 
-    pub fn plugins_badge_system(&self) -> &'static str {
-        match self {
-            Self::Fr => "Système",
-            Self::En => "System",
-        }
-    }
-
-    pub fn plugins_badge_custom(&self) -> &'static str {
-        match self {
-            Self::Fr => "Installé",
-            Self::En => "Installed",
-        }
-    }
-
     pub fn plugins_delete_btn(&self) -> &'static str {
         match self {
             Self::Fr => "Supprimer",
