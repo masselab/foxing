@@ -23,7 +23,6 @@ impl AuthStatus {
         match signed_in {
             Some(user) => Self {
                 authenticated: true,
-                users_exist: true,
                 user: Some(AuthUser {
                     username: user.username,
                     role: user.role,
@@ -39,8 +38,6 @@ impl AuthStatus {
 struct AuthStatus {
     #[serde(default)]
     authenticated: bool,
-    #[serde(default)]
-    users_exist: bool,
     user: Option<AuthUser>,
     #[serde(skip)]
     loaded: bool,
@@ -104,8 +101,7 @@ impl AuthText {
         match &status.user {
             _ if !status.loaded => self.lang.pick("Connexion", "Login").to_string(),
             Some(user) if status.authenticated => user.username.clone(),
-            _ if status.users_exist => self.lang.pick("Connexion", "Sign in").to_string(),
-            _ => self.lang.pick("Initialiser", "Initialize").to_string(),
+            _ => self.lang.pick("Connexion", "Sign in").to_string(),
         }
     }
 
@@ -118,46 +114,42 @@ impl AuthText {
         }
     }
 
-    fn title(self, register: bool, users_exist: bool) -> &'static str {
-        match (register, users_exist) {
-            (false, _) => self.lang.pick("Espace Utilisateur", "User Account"),
-            (true, true) => self.lang.pick("Créer un compte", "Create an account"),
-            (true, false) => self.lang.pick("Initialiser l'administrateur", "Initialize Admin"),
+    fn title(self, register: bool) -> &'static str {
+        if register {
+            self.lang.pick("Créer un compte", "Create an account")
+        } else {
+            self.lang.pick("Espace Utilisateur", "User Account")
         }
     }
 
-    fn submit(self, register: bool, users_exist: bool) -> &'static str {
-        match (register, users_exist) {
-            (false, _) => self.lang.pick("Se connecter", "Sign in"),
-            (true, true) => self.lang.pick("Créer le compte", "Create account"),
-            (true, false) => self.lang.pick("Créer l'administrateur", "Create Admin"),
+    fn submit(self, register: bool) -> &'static str {
+        if register {
+            self.lang.pick("Créer le compte", "Create account")
+        } else {
+            self.lang.pick("Se connecter", "Sign in")
         }
     }
 
-    fn toggle(self, register: bool, users_exist: bool) -> &'static str {
-        match (register, users_exist) {
-            (true, _) => self
-                .lang
-                .pick("Se connecter à un compte existant", "Sign in to existing account"),
-            (false, true) => self.lang.pick("Créer un compte", "Create an account"),
-            (false, false) => self.lang.pick("Initialiser l'administrateur", "Initialize Admin"),
+    fn toggle(self, register: bool) -> &'static str {
+        if register {
+            self.lang
+                .pick("Se connecter à un compte existant", "Sign in to existing account")
+        } else {
+            self.lang.pick("Créer un compte", "Create an account")
         }
     }
 
-    fn indicator(self, register: bool, users_exist: bool) -> &'static str {
-        match (register, users_exist) {
-            (false, _) => self.lang.pick(
-                "Connectez-vous pour gérer votre bibliothèque et synchroniser vos liseuses.",
-                "Sign in to manage your library and sync your e-readers.",
-            ),
-            (true, true) => self.lang.pick(
+    fn indicator(self, register: bool) -> &'static str {
+        if register {
+            self.lang.pick(
                 "Créez un nouveau profil de lecture pour votre bibliothèque.",
                 "Create a new reading profile for your library.",
-            ),
-            (true, false) => self.lang.pick(
-                "Aucun utilisateur configuré. Créez le compte administrateur initial.",
-                "No users configured. Create the initial administrator account.",
-            ),
+            )
+        } else {
+            self.lang.pick(
+                "Connectez-vous pour gérer votre bibliothèque et synchroniser vos liseuses.",
+                "Sign in to manage your library and sync your e-readers.",
+            )
         }
     }
 
@@ -170,16 +162,9 @@ impl AuthText {
     }
 }
 
-async fn refresh_status(
-    status: RwSignal<AuthStatus>,
-    register_mode: RwSignal<bool>,
-    failure: &str,
-) -> Result<(), String> {
+async fn refresh_status(status: RwSignal<AuthStatus>, failure: &str) -> Result<(), String> {
     let mut fresh = get_json::<AuthStatus>("/api/auth/me", failure).await?;
     fresh.loaded = true;
-    if !fresh.authenticated && !fresh.users_exist {
-        register_mode.set(true);
-    }
     status.set(fresh);
     Ok(())
 }
@@ -200,7 +185,7 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
 
     Effect::new(move |_| {
         spawn_local(async move {
-            if let Err(message) = refresh_status(status, register_mode, status_failure).await {
+            if let Err(message) = refresh_status(status, status_failure).await {
                 error.set(Some(message));
             }
         });
@@ -236,7 +221,6 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
             return;
         }
         let registering = register_mode.get_untracked();
-        let first_account = status.with_untracked(|s| s.loaded && !s.users_exist);
         busy.set(true);
         error.set(None);
         refused.set(Vec::new());
@@ -245,22 +229,15 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
             let request = if registering { AuthRequest::Register } else { AuthRequest::SignIn };
             let endpoint = if registering { "/api/auth/register" } else { "/api/auth/login" };
             let request_failed = lang.pick("Erreur lors de la requête", "Request failed");
-            let outcome = match post_json_reporting_failure(endpoint, &credentials, request_failed).await {
-                Ok(()) if registering && first_account => post_json_reporting_failure("/api/auth/login", &credentials, request_failed)
-                    .await
-                    .map_err(|failure| (failure, AuthRequest::SignIn)),
-                Ok(()) => Ok(()),
-                Err(failure) => Err((failure, request)),
-            };
-            match outcome {
+            match post_json_reporting_failure(endpoint, &credentials, request_failed).await {
                 Ok(()) => {
                     password.set(String::new());
-                    match refresh_status(status, register_mode, status_failure).await {
+                    match refresh_status(status, status_failure).await {
                         Ok(()) => close_dialog(),
                         Err(message) => error.set(Some(message)),
                     }
                 }
-                Err((failure, failed_request)) => refuse(failure, failed_request, &credentials.password),
+                Err(failure) => refuse(failure, request, &credentials.password),
             }
             busy.set(false);
         });
@@ -270,7 +247,7 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
         spawn_local(async move {
             let failure = lang.pick("Déconnexion impossible", "Sign out failed");
             match post_empty_ignoring_response("/api/auth/logout", failure).await {
-                Ok(()) => match refresh_status(status, register_mode, status_failure).await {
+                Ok(()) => match refresh_status(status, status_failure).await {
                     Ok(()) => close_dialog(),
                     Err(message) => error.set(Some(message)),
                 },
@@ -296,7 +273,6 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
     let described_by = move |field: AuthField| is_refused(field).then_some(ERROR_BANNER_ID);
 
     let signed_in = move || status.with(|s| s.authenticated && s.user.is_some());
-    let users_exist = move || status.with(|s| !s.loaded || s.users_exist);
     let display_name = move || status.with(|s| s.user.as_ref().map(|u| u.username.clone()).unwrap_or_default());
     let display_role = move || {
         status.with(|s| {
@@ -323,7 +299,7 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
             <div class="modal-card modal-card-narrow">
                 <div class="modal-header">
                     <h3 id="auth-modal-title" class="modal-title">
-                        {move || text.title(register_mode.get(), users_exist())}
+                        {move || text.title(register_mode.get())}
                     </h3>
                     <button
                         type="button"
@@ -337,7 +313,7 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
                 <div id="auth-modal-content" class="modal-body modal-body-stack">
                     <div id="auth-logged-out-view" style:display=move || if signed_in() { "none" } else { "block" }>
                         <div id="auth-mode-indicator" class="auth-mode-indicator">
-                            {move || text.indicator(register_mode.get(), users_exist())}
+                            {move || text.indicator(register_mode.get())}
                         </div>
                         <form id="auth-login-form" on:submit=submit>
                             <div class="auth-field">
@@ -393,7 +369,7 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
                                     class="btn btn-ghost btn-compact-text"
                                     on:click=toggle_mode
                                 >
-                                    <span>{move || text.toggle(register_mode.get(), users_exist())}</span>
+                                    <span>{move || text.toggle(register_mode.get())}</span>
                                 </button>
                                 <button
                                     type="submit"
@@ -406,7 +382,7 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
                                             if busy.get() {
                                                 lang.pick("Chargement...", "Loading...")
                                             } else {
-                                                text.submit(register_mode.get(), users_exist())
+                                                text.submit(register_mode.get())
                                             }
                                         }}
                                     </span>

@@ -8,7 +8,11 @@ use tower::ServiceExt;
 const OVERSIZED_JSON_BYTES: usize = 200 * 1024;
 
 async fn post_json(app: &TestApp, uri: &str, body: String) -> StatusCode {
-    app.anonymous_router
+    post_json_through(&app.anonymous_router, uri, body).await
+}
+
+async fn post_json_through(router: &axum::Router, uri: &str, body: String) -> StatusCode {
+    router
         .clone()
         .oneshot(
             Request::builder()
@@ -24,11 +28,11 @@ async fn post_json(app: &TestApp, uri: &str, body: String) -> StatusCode {
 }
 
 #[tokio::test]
-async fn anonymous_auth_routes_reject_oversized_bodies() {
+async fn auth_routes_reject_oversized_bodies() {
     let app = TestApp::new().await;
     let padding = "a".repeat(OVERSIZED_JSON_BYTES);
-    for uri in ["/api/auth/login", "/api/auth/register"] {
-        let status = post_json(&app, uri, format!("{{\"username\":\"{padding}\",\"password\":\"x\"}}")).await;
+    for (router, uri) in [(&app.anonymous_router, "/api/auth/login"), (&app.router, "/api/auth/register")] {
+        let status = post_json_through(router, uri, format!("{{\"username\":\"{padding}\",\"password\":\"x\"}}")).await;
         assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{uri} must cap request bodies");
     }
 }

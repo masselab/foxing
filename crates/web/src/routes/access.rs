@@ -53,7 +53,6 @@ pub const ROUTE_POLICIES: &[RoutePolicy] = &[
     rule("POST", "/api/auth/login", Public),
     rule("POST", "/api/auth/logout", Public),
     rule("GET", "/api/auth/me", Public),
-    rule("POST", "/api/auth/register", Public),
     rule("GET", "/reader-content/:grant/:prefs/*path", Public),
     rule("GET", "/", Reader),
     rule("GET", "/fragments/books", Reader),
@@ -90,6 +89,7 @@ pub const ROUTE_POLICIES: &[RoutePolicy] = &[
     rule("POST", "/api/import/calibre/upload", Admin),
     rule("GET", "/api/settings/smtp", Admin),
     rule("POST", "/api/settings/smtp/test", Admin),
+    rule("POST", "/api/auth/register", Admin),
     rule("POST", "/api/devices", Admin),
     rule("GET", "/api/devices/form", Admin),
     rule("POST", "/api/devices/form", Admin),
@@ -148,11 +148,7 @@ pub async fn access_guard(
         Err(other) => return AppError(other).into_response(),
     };
 
-    let verdict = match evaluate(policy, user.as_ref(), &state).await {
-        Ok(verdict) => verdict,
-        Err(error) => return AppError(error).into_response(),
-    };
-    if let Err(denial) = verdict {
+    if let Err(denial) = evaluate(policy, user.as_ref()) {
         return deny(&request, denial);
     }
 
@@ -161,20 +157,14 @@ pub async fn access_guard(
     next.run(request).await
 }
 
-async fn evaluate(
-    policy: AccessPolicy,
-    user: Option<&User>,
-    state: &AppState,
-) -> Result<Result<(), Denial>, DomainError> {
-    let verdict = match (policy, user) {
+fn evaluate(policy: AccessPolicy, user: Option<&User>) -> Result<(), Denial> {
+    match (policy, user) {
         (Public, _) => Ok(()),
         (Reader, Some(_)) | (Member, Some(_)) => Ok(()),
-        (Reader, None) if !state.account_directory_use_case.has_accounts().await? => Ok(()),
         (Reader, None) | (Member, None) | (Admin, None) => Err(Denial::Unauthenticated),
         (Admin, Some(user)) if user.role == UserRole::Admin => Ok(()),
         (Admin, Some(_)) => Err(Denial::Forbidden("Administrator role required")),
-    };
-    Ok(verdict)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

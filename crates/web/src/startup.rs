@@ -15,8 +15,22 @@ pub struct RuntimeSettings {
     pub database_url: String,
     pub port: u16,
     pub app: AppConfig,
-    pub admin_credentials: Option<(String, String)>,
+    pub admin_credentials: AdminCredentials,
 }
+
+#[derive(Clone, Debug, Default)]
+pub struct AdminCredentials {
+    pub username: Option<String>,
+    pub password: Option<String>,
+}
+
+impl AdminCredentials {
+    fn is_empty(&self) -> bool {
+        self.username.is_none() && self.password.is_none()
+    }
+}
+
+const FIRST_ADMIN_RULES: &str = "no account exists yet: set both ADMIN_USERNAME (3 to 50 characters: letters, digits, '_' or '-') and ADMIN_PASSWORD (6 to 128 characters) to create the first administrator";
 
 fn env_flag(name: &str) -> Result<bool, DomainError> {
     match env::var(name) {
@@ -47,13 +61,14 @@ fn load_app_secret(library_dir: &str) -> Result<AppSecret, DomainError> {
     AppSecret::load_or_create(&secret_path)
 }
 
-fn admin_credentials() -> Result<Option<(String, String)>, DomainError> {
-    match (env::var("ADMIN_USERNAME"), env::var("ADMIN_PASSWORD")) {
-        (Ok(username), Ok(password)) => Ok(Some((username, password))),
-        (Err(_), Err(_)) => Ok(None),
-        _ => Err(DomainError::ValidationError(
-            "ADMIN_USERNAME and ADMIN_PASSWORD must be set together".to_string(),
-        )),
+fn non_blank_env(name: &str) -> Option<String> {
+    env::var(name).ok().filter(|value| !value.trim().is_empty())
+}
+
+fn admin_credentials() -> AdminCredentials {
+    AdminCredentials {
+        username: non_blank_env("ADMIN_USERNAME"),
+        password: non_blank_env("ADMIN_PASSWORD"),
     }
 }
 
@@ -77,7 +92,7 @@ pub fn settings_from_env() -> Result<RuntimeSettings, DomainError> {
     Ok(RuntimeSettings {
         database_url: env_or("DATABASE_URL", "sqlite://library.db?mode=rwc"),
         port,
-        admin_credentials: admin_credentials()?,
+        admin_credentials: admin_credentials(),
         app: AppConfig {
             app_secret: load_app_secret(&library_dir)?,
             library_dir: PathBuf::from(library_dir),
@@ -156,31 +171,40 @@ pub async fn backfill_content_digests(state: &AppState) {
     }
 }
 
+fn first_admin_refusal(detail: &str) -> DomainError {
+    DomainError::ValidationError(format!("{FIRST_ADMIN_RULES} ({detail})"))
+}
+
 pub async fn bootstrap_admin(
     state: &AppState,
-    credentials: Option<(String, String)>,
+    credentials: AdminCredentials,
 ) -> Result<(), DomainError> {
-    match credentials {
-        Some((username, password)) => {
-            match state
-                .bootstrap_admin_use_case
-                .execute(&username, &password)
-                .await?
-            {
-                AdminBootstrapOutcome::Created(admin) => {
-                    tracing::info!("Bootstrapped administrator account '{}'.", admin.username);
-                }
-                AdminBootstrapOutcome::UsersAlreadyExist => {
-                    tracing::info!("Users already exist; ADMIN_USERNAME/ADMIN_PASSWORD ignored.");
-                }
-            }
+    if state.account_directory_use_case.has_accounts().await? {
+        if !credentials.is_empty() {
+            tracing::info!("Accounts already exist; ADMIN_USERNAME/ADMIN_PASSWORD ignored.");
         }
-        None if !state.account_directory_use_case.has_accounts().await? => {
-            tracing::warn!(
-                "No user account exists: the catalog is readable anonymously and every write is refused until an administrator is created at /api/auth/register or via ADMIN_USERNAME/ADMIN_PASSWORD."
-            );
-        }
-        None => {}
+        return Ok(());
     }
-    Ok(())
+    let (username, password) = match (credentials.username, credentials.password) {
+        (Some(username), Some(password)) => (username, password),
+        (Some(_), None) => return Err(first_admin_refusal("ADMIN_PASSWORD is empty")),
+        (None, Some(_)) => return Err(first_admin_refusal("ADMIN_USERNAME is empty")),
+        (None, None) => return Err(first_admin_refusal("both are empty")),
+    };
+    match state
+        .bootstrap_admin_use_case
+        .execute(&username, &password)
+        .await
+    {
+        Ok(AdminBootstrapOutcome::Created(admin)) => {
+            tracing::info!("Bootstrapped administrator account '{}'.", admin.username);
+            Ok(())
+        }
+        Ok(AdminBootstrapOutcome::UsersAlreadyExist) => {
+            tracing::info!("Accounts already exist; ADMIN_USERNAME/ADMIN_PASSWORD ignored.");
+            Ok(())
+        }
+        Err(DomainError::ValidationError(reason)) => Err(first_admin_refusal(&reason)),
+        Err(other) => Err(other),
+    }
 }

@@ -1,5 +1,6 @@
 use infrastructure::sqlite::init_sqlite_pool;
 use std::net::SocketAddr;
+use std::process::ExitCode;
 use tokio::net::TcpListener;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 use web::bootstrap::build_app_state;
@@ -58,7 +59,7 @@ async fn shutdown_signal() {
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> ExitCode {
     tracing_subscriber::registry()
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -68,6 +69,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .init();
     return_large_buffers_to_the_system_on_free();
 
+    match serve().await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("Foxing failed: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     let settings = settings_from_env()?;
 
     tracing::info!("Initializing SQLite database at '{}'...", settings.database_url);

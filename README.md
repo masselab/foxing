@@ -6,11 +6,11 @@ A self-hosted ebook server written in Rust (Axum + Leptos islands + SQLite). Upl
 
 ```sh
 cp .env.example .env
-$EDITOR .env            # set APP_SECRET (openssl rand -hex 32) and ADMIN_PASSWORD
-docker compose up -d
+$EDITOR .env            # set APP_SECRET (openssl rand -hex 32), ADMIN_USERNAME and ADMIN_PASSWORD
+docker compose up -d --wait
 ```
 
-Open <http://localhost:3000> and sign in with `ADMIN_USERNAME` / `ADMIN_PASSWORD`. The admin account is created on first start, only when no user exists yet; change or remove `ADMIN_PASSWORD` from `.env` afterwards.
+Open <http://localhost:3000> and sign in with `ADMIN_USERNAME` / `ADMIN_PASSWORD`. The admin account is created on first start, only when no account exists yet. On an empty database the server refuses to start until both are set and valid: `--wait` then exits with an error and `docker compose logs foxing` shows the reason. Once an account exists the pair is ignored, so you can remove `ADMIN_PASSWORD` from `.env`.
 
 All state (SQLite database and book files) lives in the `foxing-data` named volume, mounted at `/data`.
 
@@ -20,7 +20,7 @@ All state (SQLite database and book files) lives in the `foxing-data` named volu
 |---|---|---|
 | `PORT` | `3000` | Host port published by Compose |
 | `APP_SECRET` | required | At least 32 characters. Encrypts the stored SMTP password and signs reader grants. Keep it stable: changing it invalidates those values. |
-| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | empty | Bootstraps the first admin (password at least 6 characters) |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | required on first start | Creates the first admin when the database has no account: username 3 to 50 characters (letters, digits, `_` or `-`), password 6 to 128 characters. Ignored once an account exists. |
 | `ALLOW_PLUGIN_UPLOAD` | `false` | Allow admins to upload plugin archives |
 | `COOKIE_SECURE` | `false` | Mark session cookies `Secure`; must be `true` behind HTTPS |
 | `FOXING_IMAGE` | `foxing:latest` | Image name, see [Publishing the image](#publishing-the-image) |
