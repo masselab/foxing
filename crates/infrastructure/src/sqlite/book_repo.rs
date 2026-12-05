@@ -7,7 +7,7 @@ use domain::{
     Book, BookFormat, BookPage, BookRepository, BookSortOrder, BookSummary, DomainError, PageAnchor,
     PageRequest,
 };
-use sqlx::{Row, SqlitePool};
+use sqlx::{AssertSqlSafe, Row, SqlitePool};
 use uuid::Uuid;
 
 #[derive(Clone)]
@@ -100,7 +100,7 @@ impl BookRepository for SqliteBookRepository {
             CatalogSortKey::of(sort).order_sql(ScanDirection::Forward)
         );
         let rows = filter
-            .bind_all(sqlx::query(&sql))
+            .bind_all(sqlx::query(AssertSqlSafe(sql)))
             .fetch_all(&self.pool)
             .await
             .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
@@ -120,7 +120,7 @@ impl BookRepository for SqliteBookRepository {
             filter.where_sql()
         );
         let total: i64 = filter
-            .bind_all(sqlx::query(&count_sql))
+            .bind_all(sqlx::query(AssertSqlSafe(count_sql)))
             .fetch_one(&self.pool)
             .await
             .map_err(repository_error)?
@@ -146,7 +146,7 @@ impl BookRepository for SqliteBookRepository {
             "{} WHERE b.id = (SELECT book_id FROM book_files WHERE id = ?) GROUP BY b.id",
             summary_select()
         );
-        let rows = sqlx::query(&sql)
+        let rows = sqlx::query(AssertSqlSafe(sql))
             .bind(file_id.to_string())
             .fetch_all(&self.pool)
             .await
@@ -258,7 +258,7 @@ impl SqliteBookRepository {
         };
         let sql = catalog_page_sql(sort, filter, PageWindow::Offset(direction));
         let rows = filter
-            .bind_all(sqlx::query(&sql))
+            .bind_all(sqlx::query(AssertSqlSafe(sql)))
             .bind(sql_count(end - start)?)
             .bind(sql_count(skipped)?)
             .fetch_all(&self.pool)
@@ -286,7 +286,7 @@ impl SqliteBookRepository {
             return Err(DomainError::MisplacedPageAnchor { page: corrected });
         }
         let sql = catalog_page_sql(sort, filter, PageWindow::Seek(direction));
-        let mut statement = filter.bind_all(sqlx::query(&sql)).bind(&anchor_key[0]);
+        let mut statement = filter.bind_all(sqlx::query(AssertSqlSafe(sql))).bind(&anchor_key[0]);
         for value in &anchor_key {
             statement = statement.bind(value);
         }
@@ -312,7 +312,7 @@ impl SqliteBookRepository {
         anchor_key: &[String],
     ) -> Result<u64, DomainError> {
         let sql = catalog_seek_count_sql(sort, filter, direction);
-        let mut statement = filter.bind_all(sqlx::query(&sql)).bind(&anchor_key[0]);
+        let mut statement = filter.bind_all(sqlx::query(AssertSqlSafe(sql))).bind(&anchor_key[0]);
         for value in anchor_key {
             statement = statement.bind(value);
         }
@@ -325,7 +325,7 @@ impl SqliteBookRepository {
             "SELECT {} FROM books b JOIN authors a ON b.author_id = a.id WHERE b.id = ?",
             key.stored_columns.join(", ")
         );
-        let row = sqlx::query(&sql)
+        let row = sqlx::query(AssertSqlSafe(sql))
             .bind(anchor_id.to_string())
             .fetch_optional(&self.pool)
             .await
@@ -561,8 +561,8 @@ impl CatalogFilter {
 
     fn bind_all<'q>(
         &'q self,
-        mut query: sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>,
-    ) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>> {
+        mut query: sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments>,
+    ) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments> {
         for binding in &self.bindings {
             query = query.bind(binding);
         }
