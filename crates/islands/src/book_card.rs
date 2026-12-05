@@ -189,6 +189,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
         }
     };
     let open_details = move |_: leptos::ev::MouseEvent| {
+        close_delete_confirm();
         if let Some(dialog) = dialog.get_untracked() {
             open_modal(&dialog);
         }
