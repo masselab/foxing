@@ -199,3 +199,7 @@ On another machine, copy `compose.yaml`, `Caddyfile` and `.env`, set `FOXING_IMA
 docker compose pull
 docker compose up -d --no-build
 ```
+
+## License
+
+Foxing is licensed under the [Apache License, Version 2.0](LICENSE).

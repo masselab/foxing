@@ -72,6 +72,9 @@ RUN find crates migrations -type f -exec touch {} + \
 
 FROM debian:bookworm-slim AS runtime
 
+LABEL org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.source="https://github.com/masselab/foxing"
+
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl zip unzip bash \
     && rm -rf /var/lib/apt/lists/*
@@ -83,6 +86,7 @@ RUN groupadd --system --gid 10001 foxing \
 
 COPY --from=builder /app/target/release/web /usr/local/bin/foxing
 COPY --from=islands /islands-out /opt/foxing/islands
+COPY LICENSE /usr/share/doc/foxing/
 COPY --chown=root:root plugins /opt/foxing/plugins-default
 RUN chmod -R a+rX /opt/foxing/plugins-default \
     && find /opt/foxing/plugins-default -name '*.sh' -exec chmod a+x {} +
