@@ -1,5 +1,7 @@
 *
 !Cargo.toml
+!LICENSE
+!NOTICE
 !Cargo.lock
 !rust-toolchain.toml
 !crates/
