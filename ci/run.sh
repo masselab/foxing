@@ -32,5 +32,5 @@ exec docker run --rm --init --label "foxing-ci=$runner" --shm-size=1g \
     -e CARGO_INCREMENTAL=0 \
     -e CARGO_TERM_COLOR -e CARGO_PROFILE_DEV_DEBUG -e CARGO_PROFILE_TEST_DEBUG \
     -e RUNNER_NAME -e SMOKE_PORT -e COMPOSE_PROJECT_NAME -e FOXING_IMAGE \
-    "${extra[@]}" \
+    ${extra[@]+"${extra[@]}"} \
     "$image" "$@"
