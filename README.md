@@ -2,6 +2,17 @@
 
 A self-hosted ebook server written in Rust (Axum + Leptos islands + SQLite). Upload EPUB and PDF files, browse and read your library in the browser, send books to e-readers, import an existing Calibre library, and serve an OPDS catalog to reading apps.
 
+## Features
+
+- **Library**: upload EPUB and PDF by drag and drop; metadata is read from the file (EPUB OPF, PDF Info and XMP); duplicates are detected by SHA-256; edit title, author and description.
+- **Catalog**: server-rendered grid with live search, sort, format filter and paging; works without JavaScript, from 320 px phones to desktop; dark, light and black themes; English and French.
+- **Reader**: in-browser EPUB reader with sandboxed book content.
+- **E-readers**: OPDS 1.2 catalog for reading apps, a browser portal with a Kindle guide, and send-to-device by email.
+- **Calibre import**: from a `metadata.db` upload, a zipped library or a folder on the server.
+- **Accounts**: admin and member roles, Argon2id passwords, sign-in lockout, CSRF checks.
+- **Plugins**: external programs that can convert uploads (disabled for upload by default).
+- **Deployment**: one Docker image for linux/amd64 and linux/arm64, Docker Compose, all data in one volume.
+
 ## Quick start (Docker Compose)
 
 ```sh
@@ -23,7 +34,7 @@ All state (SQLite database and book files) lives in the `foxing-data` named volu
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | required on first start | Creates the first admin when the database has no account: username 3 to 50 characters (letters, digits, `_` or `-`), password 6 to 128 characters. Ignored once an account exists. |
 | `ALLOW_PLUGIN_UPLOAD` | `false` | Allow admins to upload plugin archives |
 | `COOKIE_SECURE` | `false` | Mark session cookies `Secure`; must be `true` behind HTTPS |
-| `FOXING_IMAGE` | `foxing:latest` | Image name, see [Publishing the image](#publishing-the-image) |
+| `FOXING_IMAGE` | `foxing:latest` | Image to run; set `ghcr.io/masselab/foxing:<version>` to use a published image instead of building |
 
 ### Importing a Calibre library
 
@@ -65,19 +76,17 @@ docker compose up -d
 
 Compose prefixes volume names with the project name (`foxing`, set in `compose.yaml`), so the volume is `foxing_foxing-data`; check with `docker volume ls`. Keep your `.env` (especially `APP_SECRET`) with the backup.
 
-### Upgrading from the `calibre-rs` name
+## Upgrading
 
-The app was called `calibre-rs` before it became Foxing. The Compose project, service and volume were renamed too, so an existing install starts on an empty `foxing_foxing-data` volume until you copy the old one over (the old volume is left untouched):
+1. Back up the data volume (see above) and keep your `.env`.
+2. Pull or rebuild, then restart:
 
-```sh
-docker compose -p calibre down
-docker volume create foxing_foxing-data
-docker run --rm -v calibre_calibre-data:/from:ro -v foxing_foxing-data:/to debian:bookworm-slim \
-  sh -c 'cp -a /from/. /to/ && chown -R 10001:10001 /to'
-docker compose up -d
-```
+   ```sh
+   docker compose pull        # with a prebuilt FOXING_IMAGE
+   docker compose up -d --build
+   ```
 
-Keep the same `APP_SECRET`: it still decrypts the stored SMTP password. Everyone signs in again once (the session cookie is now `foxing_session`), and the theme and reader preferences saved in the browser reset once. Plugins now receive `FOXING_PLUGIN_*` environment variables instead of `CALIBRE_PLUGIN_*`, and `CALIBRE_IMAGE` in `.env` becomes `FOXING_IMAGE`.
+Database migrations run automatically at startup. They are not reversible: to go back to an older version, restore the backup taken before the upgrade. Pin `FOXING_IMAGE` to a version tag (for example `ghcr.io/masselab/foxing:0.2`) rather than `latest` to choose when you upgrade. Release notes are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Security notes
 
@@ -163,49 +172,7 @@ Real-browser check of every island (needs Chrome, Node 22 and `zip`; builds ever
 ISLANDS_E2E_ONLY="live search" ./scripts/islands_e2e.sh
 ```
 
-Quality gates (the CI workflow runs all of them on every push and pull request):
-
-```sh
-./scripts/lint_no_comments.sh
-cargo check --workspace --all-targets
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-rust-analyzer diagnostics .
-./scripts/build_islands.sh --clippy
-./scripts/islands_e2e.sh
-./scripts/eval_ui_harmony.sh # 375 px and 1280 px: overflow, 44 px targets, WCAG AA contrast, reader iframe
-./scripts/smoke_compose.sh   # builds the image, uploads and downloads an EPUB, compares SHA-256
-```
-
-CI runs these on the organisation's self-hosted runners, inside the image from `ci/Dockerfile`: `ci/run.sh <command>` builds that image with the local Docker and runs the command in it (`ci/run.sh --docker` also hands it the Docker socket and the host network, for the smoke test). The image carries everything listed below.
-
-The scripts need `python3.13`, `openssl`, `curl`, Node 22 and Chrome or Chromium. `UI_CHECK_CHROME` and `ISLANDS_E2E_CHROME` point to the browser binary, `CHROME_EXTRA_ARGS` adds flags (for example `--no-sandbox` inside a container), and `CARGO_TARGET_DIR` is honoured.
-
-The smoke test uses its own Compose project (`foxing-smoke`), a temporary env file and port `SMOKE_PORT` (default 3900), and removes its volumes when done; it never touches your `.env` or `foxing-data`.
-
-## Publishing the image
-
-Pushing a `v*` tag runs the **Release image** workflow. It builds `linux/amd64` and `linux/arm64` natively and publishes `ghcr.io/<owner>/foxing` with the tags `X.Y.Z`, `X.Y` and `latest`:
-
-```sh
-git tag v0.1.0
-git push origin v0.1.0
-```
-
-Running the workflow by hand (Actions → Release image → Run workflow) publishes a `sha-<commit>` tag only.
-
-To pull a private image, sign in first with a token that has `read:packages`:
-
-```sh
-echo "$TOKEN" | docker login ghcr.io -u <owner> --password-stdin
-```
-
-On another machine, copy `compose.yaml` and `.env`, set `FOXING_IMAGE=ghcr.io/<owner>/foxing:latest` in `.env`, create an empty `calibre-import/` directory, then:
-
-```sh
-docker compose pull
-docker compose up -d --no-build
-```
+To build, test and contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

@@ -1,0 +1,41 @@
+# Changelog
+
+## 0.2.0 — 2026-11-15
+
+### Interface
+- New plain "ink on paper" look across the library, settings, e-reader page and book sheet, with the Epilogue interface font.
+- One shared header and footer on every page; navigation fits 320 px phones.
+- Translated error pages for browsers; HTML error page for unknown addresses.
+- Forms mark refused fields, focus the first one and explain errors in the page language.
+- Book details open from the keyboard; skip link from the grid to the pager.
+
+### Catalog and OPDS
+- Faster paging: pages are sought through sort-key indexes, and only the summaries of the page are loaded.
+- OPDS acquisition feeds and the browser portal are paged; OPDS responses send `Vary` and a short private `Cache-Control`.
+- An author is removed once their last book moves away or is deleted.
+
+### Reader
+- Parsed packages are cached per stored file; resources keep their manifest media type.
+- The chapter counter follows links opened inside a chapter.
+- A translated page is shown when a chapter cannot be read; a missing stored file answers 404.
+
+### E-readers and email
+- Delivery and SMTP test emails are written in the sender's language.
+- The same e-reader address cannot be registered twice; long device names wrap.
+
+### Plugins
+- A plugin can convert an upload to another format (`output_format`) and set its own timeout (`timeout_secs`).
+
+## 0.1.0 — 2026-10-13
+
+First release.
+
+- Upload EPUB and PDF; metadata from EPUB OPF and PDF Info/XMP; duplicate detection by SHA-256; metadata editing.
+- Server-rendered catalog with live search, sort, format filter and paging; dark, light and black themes; English and French.
+- In-browser EPUB reader with sandboxed content.
+- OPDS 1.2 catalog, browser portal with a Kindle guide, send-to-device by email.
+- Calibre library import.
+- EPUB compression.
+- Accounts with Argon2id, admin and member roles, sign-in lockout and CSRF checks.
+- External process plugins, upload disabled by default.
+- Docker image for linux/amd64 and linux/arm64, Compose with an optional Caddy profile.
