@@ -4,7 +4,7 @@ use application::plugins::PluginRegistry;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use infrastructure::plugins::DeDrmPlugin;
+use infrastructure::plugins::{ExternalPreprocessorPlugin, PluginManifest};
 use std::sync::{Arc, Mutex};
 use support::{minimal_epub, upload_epub, TestApp};
 use web::security::SecurityConfig;
@@ -14,9 +14,54 @@ async fn setup_test_app() -> TestApp {
     setup_test_app_with(SecurityConfig::default()).await
 }
 
+fn sample_tagger_plugin() -> Arc<ExternalPreprocessorPlugin> {
+    let manifest: PluginManifest = serde_json::from_str(
+        r#"{
+            "id": "sample-tagger",
+            "name": "Sample Tagger",
+            "version": "1.0.0",
+            "description": "Adds tags to uploaded books",
+            "author": "Tester",
+            "type": "preprocessor",
+            "formats": ["epub"],
+            "entrypoint": "run.sh",
+            "config_schema": {
+                "fields": [
+                    {
+                        "name": "auto_tag",
+                        "label": "Étiquetage automatique",
+                        "description": "Ajoute les étiquettes au téléversement",
+                        "field_type": "Boolean",
+                        "required": false,
+                        "default_value": true
+                    },
+                    {
+                        "name": "extra_tags",
+                        "label": "Étiquettes supplémentaires",
+                        "description": "Étiquettes ajoutées à chaque livre",
+                        "field_type": "StringList",
+                        "required": false,
+                        "default_value": []
+                    },
+                    {
+                        "name": "tag_rules",
+                        "label": "Fichier de règles",
+                        "description": "Règles d'étiquetage",
+                        "field_type": "File",
+                        "required": false,
+                        "default_value": null
+                    }
+                ]
+            }
+        }"#,
+    )
+    .unwrap();
+    Arc::new(ExternalPreprocessorPlugin::new(manifest, std::path::PathBuf::from("sample-tagger")))
+}
+
 async fn setup_test_app_with(security: SecurityConfig) -> TestApp {
     let plugin_registry = PluginRegistry::new();
-    plugin_registry.register_preprocessor(Arc::new(DeDrmPlugin::new())).unwrap();
+    plugin_registry.register_preprocessor(sample_tagger_plugin()).unwrap();
     TestApp::builder()
         .plugin_registry(plugin_registry)
         .security(security)
@@ -71,11 +116,11 @@ async fn test_plugin_config_api_lifecycle() {
     let list_json: serde_json::Value = serde_json::from_slice(&list_bytes).unwrap();
     let plugins = list_json.as_array().unwrap();
     assert_eq!(plugins.len(), 1);
-    assert_eq!(plugins[0]["metadata"]["id"], "dedrm");
+    assert_eq!(plugins[0]["metadata"]["id"], "sample-tagger");
 
     let mut new_config = std::collections::HashMap::new();
-    new_config.insert("kindle_serials".to_string(), serde_json::json!(["B001122334455667"]));
-    new_config.insert("auto_decrypt".to_string(), serde_json::json!(true));
+    new_config.insert("extra_tags".to_string(), serde_json::json!(["fiction"]));
+    new_config.insert("auto_tag".to_string(), serde_json::json!(true));
 
     let save_payload = serde_json::json!({
         "enabled": true,
@@ -83,7 +128,7 @@ async fn test_plugin_config_api_lifecycle() {
     });
 
     let put_req = Request::builder()
-        .uri("/api/plugins/dedrm/config")
+        .uri("/api/plugins/sample-tagger/config")
         .method("PUT")
         .header("Content-Type", "application/json")
         .body(Body::from(serde_json::to_vec(&save_payload).unwrap()))
@@ -93,7 +138,7 @@ async fn test_plugin_config_api_lifecycle() {
     assert_eq!(put_res.status(), StatusCode::NO_CONTENT);
 
     let get_req = Request::builder()
-        .uri("/api/plugins/dedrm/config")
+        .uri("/api/plugins/sample-tagger/config")
         .method("GET")
         .body(Body::empty())
         .unwrap();
@@ -103,7 +148,7 @@ async fn test_plugin_config_api_lifecycle() {
     let get_bytes = get_res.into_body().collect().await.unwrap().to_bytes();
     let get_json: serde_json::Value = serde_json::from_slice(&get_bytes).unwrap();
     assert_eq!(get_json["enabled"], true);
-    assert_eq!(get_json["config"]["values"]["kindle_serials"], serde_json::json!(["B001122334455667"]));
+    assert_eq!(get_json["config"]["values"]["extra_tags"], serde_json::json!(["fiction"]));
 }
 
 #[tokio::test]
@@ -120,10 +165,11 @@ async fn test_settings_page_ssr_rendering() {
     assert_eq!(res.status(), StatusCode::OK);
     let body = String::from_utf8(res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
     assert!(body.contains("Configuration des Plugins"));
-    assert!(body.contains("DeDRM Plugin"));
-    assert!(body.contains("Déchiffrement automatique"));
-    assert!(body.contains("Numéros de série Kindle"));
-    assert!(body.contains("Clé privée Adobe Adept"));
+    assert!(body.contains("Sample Tagger"));
+    assert!(body.contains("Étiquetage automatique"));
+    assert!(body.contains("Étiquettes supplémentaires"));
+    assert!(body.contains("Fichier de règles"));
+    assert!(body.contains("/api/plugins/sample-tagger/delete"));
     assert!(body.contains("Installer un plugin"));
 }
 
@@ -337,7 +383,7 @@ impl domain::BookPreprocessorPlugin for PanickingIdPreprocessor {
 
 async fn app_with_a_poisoned_plugin_registry() -> TestApp {
     let plugin_registry = PluginRegistry::new();
-    let _ = plugin_registry.register_preprocessor(Arc::new(DeDrmPlugin::new()));
+    let _ = plugin_registry.register_preprocessor(sample_tagger_plugin());
     let poisoning = plugin_registry.clone();
     let preprocessor_registration = std::thread::spawn(move || {
         let _ = poisoning.register_preprocessor(Arc::new(PanickingIdPreprocessor));

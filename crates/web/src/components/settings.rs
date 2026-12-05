@@ -146,7 +146,7 @@ pub fn SettingsPage(
                                         name={field_name.clone()}
                                         class="form-control textarea"
                                         rows="4"
-                                        placeholder="Contenu de la clé / Key content..."
+                                        placeholder="Contenu du fichier / File content..."
                                     ></textarea>
                                     <span class="field-desc">{field_desc}</span>
                                 </div>
@@ -193,31 +193,17 @@ pub fn SettingsPage(
                 })
                 .collect::<Vec<_>>();
 
-            let badge_element = if !plugin.can_delete {
-                view! {
-                    <span class="plugin-badge badge-system">{lang.plugins_badge_system()}</span>
-                }
-            } else {
-                view! {
-                    <span class="plugin-badge badge-custom">{lang.plugins_badge_custom()}</span>
-                }
-            };
-
-            let delete_button = if plugin.can_delete {
-                let delete_action = format!("/api/plugins/{id}/delete");
-                let confirm_msg = lang.plugins_delete_confirm();
-                Some(view! {
-                    <form action={delete_action} method="post">
-                        <DeleteButton
-                            message=confirm_msg.to_string()
-                            label=lang.plugins_delete_btn().to_string()
-                            class="btn btn-danger btn-delete".to_string()
-                            aria_label=None
-                        />
-                    </form>
-                })
-            } else {
-                None
+            let delete_action = format!("/api/plugins/{id}/delete");
+            let confirm_msg = lang.plugins_delete_confirm();
+            let delete_button = view! {
+                <form action={delete_action} method="post">
+                    <DeleteButton
+                        message=confirm_msg.to_string()
+                        label=lang.plugins_delete_btn().to_string()
+                        class="btn btn-danger btn-delete".to_string()
+                        aria_label=None
+                    />
+                </form>
             };
 
             view! {
@@ -226,7 +212,6 @@ pub fn SettingsPage(
                         <div class="plugin-title-row">
                             <h2 class="plugin-name">{plugin.metadata.name}</h2>
                             <span class="plugin-version">{format!("v{}", plugin.metadata.version)}</span>
-                            {badge_element}
                             <div class="header-spacer"></div>
                             {delete_button}
                         </div>

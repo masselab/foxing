@@ -1967,22 +1967,6 @@ a:focus-visible {
     display: flex;
     justify-content: flex-end;
 }
-.plugin-badge {
-    font-size: 0.875rem;
-    padding: 2px var(--space-3);
-    border-radius: var(--radius-full);
-    font-weight: 600;
-}
-.badge-system {
-    background: var(--md-sys-color-secondary-container);
-    color: var(--md-sys-color-on-secondary-container);
-    border: 1px solid var(--accent-border);
-}
-.badge-custom {
-    background: var(--success-subtle);
-    color: var(--success);
-    border: 1px solid var(--success-border);
-}
 .header-spacer {
     flex: 1;
 }
