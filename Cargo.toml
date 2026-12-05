@@ -30,7 +30,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 sha2 = "0.10"
 html-escape = "0.2"
 
-sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "sqlite", "uuid", "chrono", "migrate"] }
+sqlx = { version = "0.9.1", features = ["runtime-tokio", "sqlite-bundled", "sqlite-unlock-notify", "uuid", "chrono", "migrate"] }
 
 axum = { version = "0.7", features = ["multipart"] }
 tower = "0.5"
