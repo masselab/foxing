@@ -575,15 +575,34 @@ async function useLanguage(page, lang) {
   await page.send("Network.setCookie", { name: "foxing_lang", value: lang, domain: hostname, path: "/" });
 }
 
+const cspViolationRecorder = `window.__cspViolations = [];
+document.addEventListener("securitypolicyviolation", (event) => {
+  window.__cspViolations.push(\`\${event.effectiveDirective} blocked \${event.blockedURI || "inline"} at \${event.sourceFile}:\${event.lineNumber}\`);
+});`;
+const islandsReady = "document.documentElement.dataset.islands === 'ready'";
+const storeTheme = (theme) => `localStorage.setItem("foxing-theme", ${JSON.stringify(theme)})`;
+
+async function auditCspViolations(page, where, failures) {
+  try {
+    await waitFor(page, islandsReady, "islands to hydrate");
+  } catch {
+    failures.push(`${where}: islands never hydrated`);
+  }
+  const violations = await evaluate(page, "window.__cspViolations ?? []");
+  violations.forEach((violation) => failures.push(`${where}: content security policy violation: ${violation}`));
+}
+
 async function auditShellStability(page, scope, results, failures) {
   for (const theme of themes) {
     let reference = null;
     for (const path of shellPages) {
+      await evaluate(page, storeTheme(theme));
       await navigate(page, baseUrl + path);
       await evaluate(page, applyTheme(theme));
       const where = `${scope.lang} ${scope.viewport.name} ${theme} ${path}`;
       const beforeHydration = await evaluate(page, shellProbe);
       await sleep(1200);
+      await auditCspViolations(page, where, failures);
       const shell = await evaluate(page, shellProbe);
       results.push({ lang: scope.lang, viewport: scope.viewport.name, theme, path, shell: shell.header });
       const expectedActive = expectedActiveLinks(path);
@@ -593,6 +612,7 @@ async function auditShellStability(page, scope, results, failures) {
       reference ??= shell;
     }
   }
+  await evaluate(page, 'localStorage.removeItem("foxing-theme")');
 }
 
 async function main() {
@@ -600,6 +620,7 @@ async function main() {
   const results = [];
   await withChrome({ chromePath, sessionCookie, baseUrl }, async (page) => {
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    await page.send("Page.addScriptToEvaluateOnNewDocument", { source: cspViolationRecorder });
     const readerResponses = [];
     page.on((m) => {
       if (m.method === "Network.responseReceived" && m.params.response.url.includes("/reader-content/")) {
@@ -639,6 +660,7 @@ async function main() {
         if (readerPath) {
           await navigate(page, baseUrl + readerPath);
           await sleep(1500);
+          await auditCspViolations(page, `${scope.lang} ${scope.viewport.name} ${readerPath}`, failures);
           await auditThemes(page, scope, readerPath, results, failures);
         }
       }
