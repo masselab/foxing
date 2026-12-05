@@ -7,13 +7,10 @@ use serde_json::Value;
 use support::{TestApp, TEST_ADMIN_PASSWORD, TEST_ADMIN_USERNAME};
 use tower::ServiceExt;
 
-async fn setup_app() -> axum::Router {
-    TestApp::builder().without_admin().build().await.anonymous_router
-}
-
 #[tokio::test]
 async fn test_auth_full_lifecycle() {
-    let app = setup_app().await;
+    let test_app = TestApp::new().await;
+    let app = test_app.anonymous_router.clone();
 
     let res_me_unauth = app
         .clone()
@@ -29,13 +26,13 @@ async fn test_auth_full_lifecycle() {
     let me_bytes = res_me_unauth.into_body().collect().await.unwrap().to_bytes();
     let me_json: Value = serde_json::from_slice(&me_bytes).unwrap();
     assert_eq!(me_json["authenticated"], false);
-    assert_eq!(me_json["users_exist"], false);
 
     let reg_body = serde_json::json!({
-        "username": "admin_boss",
+        "username": "reader_boss",
         "password": "strongpassword123"
     });
-    let res_reg = app
+    let res_reg = test_app
+        .router
         .clone()
         .oneshot(
             Request::builder()
@@ -50,11 +47,11 @@ async fn test_auth_full_lifecycle() {
     assert_eq!(res_reg.status(), StatusCode::CREATED);
     let reg_resp_bytes = res_reg.into_body().collect().await.unwrap().to_bytes();
     let reg_json: Value = serde_json::from_slice(&reg_resp_bytes).unwrap();
-    assert_eq!(reg_json["username"], "admin_boss");
-    assert_eq!(reg_json["role"], "admin");
+    assert_eq!(reg_json["username"], "reader_boss");
+    assert_eq!(reg_json["role"], "member");
 
     let login_body = serde_json::json!({
-        "username": "admin_boss",
+        "username": "reader_boss",
         "password": "wrongpassword"
     });
     let res_fail_login = app
@@ -72,7 +69,7 @@ async fn test_auth_full_lifecycle() {
     assert_eq!(res_fail_login.status(), StatusCode::UNAUTHORIZED);
 
     let success_login_body = serde_json::json!({
-        "username": "admin_boss",
+        "username": "reader_boss",
         "password": "strongpassword123"
     });
     let res_login = app
@@ -97,7 +94,7 @@ async fn test_auth_full_lifecycle() {
     assert!(set_cookie.starts_with("foxing_session="));
     assert!(set_cookie.contains("HttpOnly"));
     assert!(set_cookie.contains("SameSite=Lax"));
-    assert!(!set_cookie.contains("admin_boss"));
+    assert!(!set_cookie.contains("reader_boss"));
     let session_pair = set_cookie.split(';').next().unwrap().to_string();
 
     let res_me_auth = app
@@ -115,8 +112,7 @@ async fn test_auth_full_lifecycle() {
     let me_auth_bytes = res_me_auth.into_body().collect().await.unwrap().to_bytes();
     let me_auth_json: Value = serde_json::from_slice(&me_auth_bytes).unwrap();
     assert_eq!(me_auth_json["authenticated"], true);
-    assert_eq!(me_auth_json["user"]["username"], "admin_boss");
-    assert_eq!(me_auth_json["users_exist"], true);
+    assert_eq!(me_auth_json["user"]["username"], "reader_boss");
 
     let res_logout = app
         .clone()
