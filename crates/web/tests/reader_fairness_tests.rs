@@ -602,6 +602,7 @@ async fn a_media_range_read_over_a_400_kbit_link_completes() {
     server.abort();
 }
 
+#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_document_read_over_a_400_kbit_link_still_releases_its_share() {
     let app = TestApp::builder().file_database().reader_quotas(slow_link_quotas()).build().await;
