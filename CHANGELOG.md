@@ -26,7 +26,7 @@
 ### Plugins
 - A plugin can convert an upload to another format (`output_format`) and set its own timeout (`timeout_secs`).
 
-## 0.1.0 — 2026-10-13
+## 0.1.0 — 2026-10-12
 
 First release.
 

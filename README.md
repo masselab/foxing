@@ -79,12 +79,21 @@ Compose prefixes volume names with the project name (`foxing`, set in `compose.y
 ## Upgrading
 
 1. Back up the data volume (see above) and keep your `.env`.
-2. Pull or rebuild, then restart:
+2. Update and restart, depending on how you run Foxing:
 
-   ```sh
-   docker compose pull        # with a prebuilt FOXING_IMAGE
-   docker compose up -d --build
-   ```
+   - **Published image** (`FOXING_IMAGE` set to `ghcr.io/masselab/foxing:<version>`): change the tag in `.env` if you pin one, then
+
+     ```sh
+     docker compose pull
+     docker compose up -d --no-build
+     ```
+
+   - **Built from this repository**:
+
+     ```sh
+     git pull
+     docker compose up -d --build
+     ```
 
 Database migrations run automatically at startup. They are not reversible: to go back to an older version, restore the backup taken before the upgrade. Pin `FOXING_IMAGE` to a version tag (for example `ghcr.io/masselab/foxing:0.2`) rather than `latest` to choose when you upgrade. Release notes are in [CHANGELOG.md](CHANGELOG.md).
 
