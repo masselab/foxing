@@ -4,7 +4,7 @@ use infrastructure::sqlite::book_repo::{
     catalog_page_query, catalog_seek_count_query, PageWindow, ScanDirection, FORMAT_FILTER_CLAUSE,
 };
 use infrastructure::sqlite::init_sqlite_pool;
-use sqlx::Row;
+use sqlx::{AssertSqlSafe, Row};
 
 #[tokio::test]
 async fn format_filter_looks_up_files_by_book_and_format_together() {
@@ -16,9 +16,9 @@ async fn format_filter_looks_up_files_by_book_and_format_together() {
     .await
     .unwrap();
 
-    let plan = sqlx::query(&format!(
+    let plan = sqlx::query(AssertSqlSafe(format!(
         "EXPLAIN QUERY PLAN SELECT b.id FROM books b WHERE {FORMAT_FILTER_CLAUSE}"
-    ))
+    )))
     .bind("epub")
     .fetch_all(&pool)
     .await
@@ -67,7 +67,7 @@ async fn files_of_a_book_are_found_through_the_composite_index_alone() {
     .unwrap();
     assert!(!indexes.contains(&"idx_book_files_book_id".to_string()), "{indexes:?}");
 
-    let plan = sqlx::query(&format!("EXPLAIN QUERY PLAN {FILES_OF_BOOK_QUERY}"))
+    let plan = sqlx::query(AssertSqlSafe(format!("EXPLAIN QUERY PLAN {FILES_OF_BOOK_QUERY}")))
         .bind("book")
         .fetch_all(&pool)
         .await
@@ -99,7 +99,7 @@ struct PagePlan {
 }
 
 async fn page_plan(pool: &sqlx::SqlitePool, sql: &str) -> PagePlan {
-    let rows = sqlx::query(&format!("EXPLAIN QUERY PLAN {sql}"))
+    let rows = sqlx::query(AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}")))
         .fetch_all(pool)
         .await
         .unwrap();
@@ -190,7 +190,7 @@ async fn counting_the_books_past_an_anchor_seeks_into_its_sort_key_index() {
     for sort in sorts {
         for direction in [ScanDirection::Forward, ScanDirection::Backward] {
             let sql = catalog_seek_count_query(sort, None, None, direction);
-            let details: Vec<String> = sqlx::query(&format!("EXPLAIN QUERY PLAN {sql}"))
+            let details: Vec<String> = sqlx::query(AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}")))
                 .fetch_all(&pool)
                 .await
                 .unwrap()

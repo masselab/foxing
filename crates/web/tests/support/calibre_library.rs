@@ -1,6 +1,7 @@
 use axum::body::Body;
 use axum::http::{header, Request};
 use sqlx::sqlite::SqlitePoolOptions;
+use sqlx::AssertSqlSafe;
 use std::io::Write;
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
@@ -55,7 +56,7 @@ async fn metadata_db(books: &[CalibreBook<'_>]) -> Vec<u8> {
         }
     }
     for statement in statements {
-        sqlx::query(&statement).execute(&pool).await.unwrap();
+        sqlx::query(AssertSqlSafe(statement)).execute(&pool).await.unwrap();
     }
     pool.close().await;
     std::fs::read(path).unwrap()
