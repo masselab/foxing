@@ -1,0 +1,69 @@
+# Contributing to Foxing
+
+Thanks for your interest. Bug reports, fixes and small focused features are welcome. For a larger change, open an issue first so we can agree on the approach.
+
+By contributing, you agree that your contribution is licensed under the [Apache License 2.0](LICENSE), like the rest of the project.
+
+## Development setup
+
+Requires the Rust toolchain pinned in `rust-toolchain.toml` (rustup installs it, with the `wasm32-unknown-unknown` target). Run the server from the repository root:
+
+```sh
+APP_SECRET=$(openssl rand -hex 32) ADMIN_USERNAME=admin ADMIN_PASSWORD=changeme cargo run -p web
+```
+
+The interactive parts of the pages are Leptos islands in `crates/islands`, compiled to WebAssembly. See [Interactive islands](README.md#interactive-islands-webassembly) in the README to build them.
+
+## Architecture
+
+The workspace follows a hexagonal layout:
+
+- `crates/domain`: entities, value types, repository traits and errors. No I/O.
+- `crates/application`: use cases. Depends only on `domain` traits.
+- `crates/infrastructure`: SQLite (sqlx), file storage, parsers, SMTP, plugins. Implements the `domain` traits.
+- `crates/web`: Axum routes and server-rendered Leptos pages.
+- `crates/islands`: the WebAssembly islands.
+
+## Code rules
+
+- **No comments** in Rust or SQL (`//`, `/* */`, `///`). Names and types carry the meaning; `./scripts/lint_no_comments.sh` enforces it.
+- **Fail fast**: constructors return `Result` and refuse empty or invalid values. No silent fallbacks such as "Unknown Author".
+- **One shared page chrome**: the header comes from the `SiteHeader` component only (`./scripts/lint_ui_structure.sh`).
+- **Spacing scale**: CSS `padding`, `margin` and `gap` use `--space-1` to `--space-8` (`./scripts/lint_css_spacing.sh`).
+- **Tests on the real path**: file-backed SQLite, the real local storage and HTTP requests through the app. A fix comes with a test that fails without it.
+- UI changes must work from 320 px to 1280 px in the dark, light and black themes, with 44 px touch targets and WCAG AA contrast.
+
+## Quality gates
+
+CI runs all of these on every push and pull request from a branch of this repository:
+
+```sh
+./scripts/lint_no_comments.sh
+./scripts/lint_ui_structure.sh
+./scripts/lint_css_spacing.sh
+cargo check --workspace --all-targets
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo test -p web --test access_control
+rust-analyzer diagnostics .
+./scripts/build_islands.sh --clippy
+./scripts/islands_e2e.sh
+./scripts/eval_ui_harmony.sh # 320 to 1280 px, three themes: overflow, touch targets, contrast, shared header
+./scripts/smoke_compose.sh   # builds the image, uploads and downloads an EPUB, compares SHA-256
+```
+
+`cargo test -p web --test access_control` fails when a route answers without a session and is not explicitly public: classify every new route in `crates/web/src/routes/access.rs`.
+
+The scripts need `python3`, `openssl`, `curl`, `zip`, Node 22 and Chrome or Chromium. `UI_CHECK_CHROME` and `ISLANDS_E2E_CHROME` point to the browser binary, `CHROME_EXTRA_ARGS` adds flags (for example `--no-sandbox` inside a container), and `CARGO_TARGET_DIR` is honoured. A few memory tests read `/proc/self/status`, so they need Linux.
+
+CI runs inside the image from `ci/Dockerfile`: `ci/run.sh <command>` builds it with the local Docker and runs the command in it (`ci/run.sh --docker` also passes the Docker socket and the host network, for the smoke test). The smoke test uses its own Compose project (`foxing-smoke`), a temporary env file and port `SMOKE_PORT` (default 3900), and removes its volumes when done.
+
+## Commits and pull requests
+
+- Commit messages: `type(scope): description`, for example `fix(reader): keep the chapter counter in step`.
+- One logical change per commit; keep pull requests focused.
+- Describe what you verified in the pull request.
+
+## Releases (maintainers)
+
+Pushing a `v*` tag runs the **Release image** workflow, which builds `linux/amd64` and `linux/arm64` and publishes `ghcr.io/masselab/foxing` with the tags `X.Y.Z`, `X.Y` and `latest`. Running it by hand (Actions → Release image → Run workflow) publishes a `sha-<commit>` tag only. Add the release notes to `CHANGELOG.md` before tagging.
