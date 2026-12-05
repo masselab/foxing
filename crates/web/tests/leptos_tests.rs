@@ -41,7 +41,7 @@ fn test_leptos_app_layout_ssr_rendering() {
     assert!(html.contains("aria-label=\"Télécharger Le Comte de Monte-Cristo (EPUB)\""));
     assert!(html.contains("<svg") && html.contains("class=\"icon\""));
     assert!(!html.contains("📥"));
-    assert!(html.contains("<link rel=\"stylesheet\" href=\"/assets/app.css\""));
+    assert!(html.contains("<link rel=\"stylesheet\" href=\"/assets/app.css?v="));
     assert!(!html.contains("color: #000;"));
     assert!(APP_CSS.contains("--elevation-1"));
     assert!(APP_CSS.contains("--elevation-2"));
@@ -222,7 +222,7 @@ fn test_leptos_book_card_balanced_layout() {
     assert!(html.contains("<p class=\"book-formats\">EPUB</p>"));
     assert!(!html.contains("card-actions"));
     assert!(html.contains("class=\"btn btn-primary btn-read-modal\""));
-    assert!(html.contains("<link rel=\"stylesheet\" href=\"/assets/app.css\""));
+    assert!(html.contains("<link rel=\"stylesheet\" href=\"/assets/app.css?v="));
     assert!(APP_CSS.contains("grid-template-columns: 1fr 1fr;"));
 }
 

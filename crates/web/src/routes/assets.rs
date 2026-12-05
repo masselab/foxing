@@ -1,7 +1,7 @@
 use crate::extract::Checked;
-use crate::assets::{APP_CSS, FAVICON_SVG, INTERFACE_FONT_WOFF2, THEME_INIT_JS};
+use crate::assets::{APP_CSS, APP_CSS_VERSION, FAVICON_SVG, INTERFACE_FONT_WOFF2, THEME_INIT_JS};
 use crate::state::AppState;
-use axum::extract::{Path, State};
+use axum::extract::{Path, RawQuery, State};
 use axum::http::header::{
     ACCEPT_ENCODING, CACHE_CONTROL, CONTENT_ENCODING, CONTENT_TYPE, ETAG, IF_NONE_MATCH, VARY,
 };
@@ -10,14 +10,32 @@ use axum::response::{IntoResponse, Response};
 use std::fs::Metadata;
 use std::time::UNIX_EPOCH;
 
-pub async fn serve_app_css() -> impl IntoResponse {
+pub async fn serve_app_css(RawQuery(query): RawQuery, headers: HeaderMap) -> Response {
+    let version = APP_CSS_VERSION.as_str();
+    let requested_version = query.as_deref().and_then(|query| query.strip_prefix("v="));
+    if requested_version == Some(version) {
+        return (
+            [
+                (CONTENT_TYPE, "text/css; charset=utf-8"),
+                (CACHE_CONTROL, "public, max-age=31536000, immutable"),
+            ],
+            APP_CSS,
+        )
+            .into_response();
+    }
+    let tag = format!("\"{version}\"");
+    if matches_entity_tag(&headers, &tag) {
+        return (StatusCode::NOT_MODIFIED, [(ETAG, tag), (CACHE_CONTROL, "no-cache".to_string())]).into_response();
+    }
     (
         [
-            (CONTENT_TYPE, "text/css; charset=utf-8"),
-            (CACHE_CONTROL, "public, max-age=3600"),
+            (CONTENT_TYPE, "text/css; charset=utf-8".to_string()),
+            (CACHE_CONTROL, "no-cache".to_string()),
+            (ETAG, tag),
         ],
         APP_CSS,
     )
+        .into_response()
 }
 
 pub async fn serve_theme_init() -> impl IntoResponse {

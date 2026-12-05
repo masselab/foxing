@@ -1,4 +1,4 @@
-use crate::assets::{APP_CSS_PATH, FAVICON_PATH, ISLANDS_BOOT_PATH, THEME_INIT_PATH};
+use crate::assets::{APP_CSS_HREF, FAVICON_PATH, ISLANDS_BOOT_PATH, THEME_INIT_PATH};
 use crate::i18n::Language;
 use leptos::prelude::*;
 
@@ -17,7 +17,7 @@ pub fn PageShell(
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <title>{title}</title>
                 <script src=THEME_INIT_PATH></script>
-                <link rel="stylesheet" href=APP_CSS_PATH />
+                <link rel="stylesheet" href=APP_CSS_HREF.as_str() />
                 <link rel="icon" type="image/svg+xml" href=FAVICON_PATH />
                 <script type="module" src=ISLANDS_BOOT_PATH></script>
             </head>

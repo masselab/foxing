@@ -165,7 +165,7 @@ const errorPageProbe = (lang) => `(() => {
   return {
     lang: document.documentElement.lang,
     expectedLang: ${JSON.stringify(lang)},
-    stylesheet: !!document.querySelector('link[rel="stylesheet"][href="/assets/app.css"]'),
+    stylesheet: !!document.querySelector('link[rel="stylesheet"][href^="/assets/app.css?v="]'),
     heading: shown(heading) ? heading.textContent.trim() : null,
     home: shown(home),
     languageSwitch: shown(toggle),
