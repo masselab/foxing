@@ -54,7 +54,7 @@ LONG_TITLE="Donaudampfschifffahrtsgesellschaftskapitänswitwenrentenversicherung
 LONG_AUTHOR="Rindfleischetikettierungsüberwachungsaufgabenübertragungsgesetzbeauftragter"
 
 make_fixture() {
-python -I - "$1" "$2" "$3" "$4" <<'PY'
+python3 -I - "$1" "$2" "$3" "$4" <<'PY'
 import sys, zipfile, base64
 from xml.sax.saxutils import escape
 path, title, author, identifier = sys.argv[1:5]
@@ -71,7 +71,7 @@ PY
 upload_fixture() {
   curl -fsS -b "${WORK_DIR}/jar" -H "Accept: application/json" -H "Origin: ${BASE_URL}" \
     -F "file=@$1;type=application/epub+zip" \
-    "${BASE_URL}/api/books/upload" | python -I -c 'import json,sys; print(json.load(sys.stdin)["file_ids"][0])'
+    "${BASE_URL}/api/books/upload" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["file_ids"][0])'
 }
 
 make_fixture "${WORK_DIR}/fixture.epub" "UI Fixture" "UI Check" "ui-check"
