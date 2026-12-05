@@ -90,7 +90,7 @@ async fn admin_login(app: &TestApp) -> String {
     let issued = app
         .state
         .login_use_case
-        .execute(TEST_ADMIN_USERNAME, TEST_ADMIN_PASSWORD)
+        .execute(TEST_ADMIN_USERNAME, TEST_ADMIN_PASSWORD, support::test_client())
         .await
         .unwrap();
     session_cookie(issued.token.as_str())
@@ -102,7 +102,7 @@ async fn other_account(app: &TestApp) -> String {
         .execute(OTHER_USERNAME, OTHER_PASSWORD, UserRole::Member)
         .await
         .unwrap();
-    let issued = app.state.login_use_case.execute(OTHER_USERNAME, OTHER_PASSWORD).await.unwrap();
+    let issued = app.state.login_use_case.execute(OTHER_USERNAME, OTHER_PASSWORD, support::test_client()).await.unwrap();
     session_cookie(issued.token.as_str())
 }
 

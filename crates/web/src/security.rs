@@ -1,3 +1,5 @@
+use crate::client_address::{ClientSignInLimit, NetworkGateways, TrustedProxies, UnknownClientNotice};
+use application::LoginThrottlePolicy;
 use axum::http::header::{ACCEPT, AUTHORIZATION, COOKIE};
 use axum::http::HeaderMap;
 use base64::prelude::*;
@@ -13,6 +15,11 @@ pub struct SecurityConfig {
     pub import_root: Option<PathBuf>,
     pub secure_cookies: bool,
     pub session_ttl: Duration,
+    pub trusted_proxies: TrustedProxies,
+    pub network_gateways: NetworkGateways,
+    pub client_signin_limit: ClientSignInLimit,
+    pub unknown_client_notice: UnknownClientNotice,
+    pub login_throttle: LoginThrottlePolicy,
 }
 
 impl Default for SecurityConfig {
@@ -22,6 +29,11 @@ impl Default for SecurityConfig {
             import_root: None,
             secure_cookies: false,
             session_ttl: Duration::days(30),
+            trusted_proxies: TrustedProxies::default(),
+            network_gateways: NetworkGateways::default(),
+            client_signin_limit: ClientSignInLimit::On,
+            unknown_client_notice: UnknownClientNotice::default(),
+            login_throttle: LoginThrottlePolicy::STANDARD,
         }
     }
 }

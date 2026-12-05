@@ -118,9 +118,10 @@ pub fn build_app_state(
             }
         };
 
-    let authenticate_user_use_case = Arc::new(AuthenticateUserUseCase::new(
+    let authenticate_user_use_case = Arc::new(AuthenticateUserUseCase::with_throttle_policy(
         user_repo.clone(),
         password_hasher.clone(),
+        config.security.login_throttle,
     ));
     let create_user_use_case = Arc::new(CreateUserUseCase::new(user_repo.clone(), password_hasher));
 

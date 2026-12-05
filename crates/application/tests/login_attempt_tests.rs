@@ -1,12 +1,13 @@
-use application::{LoginAttemptLimiter, LoginAttemptPolicy};
+use application::{ClientAdmission, ClientAttemptLimiter, ClientNetwork, LoginAttemptLimiter, LoginAttemptPolicy};
 use chrono::{DateTime, Duration, TimeZone, Utc};
 use domain::DomainError;
+use std::net::{IpAddr, Ipv4Addr};
 
 const POLICY: LoginAttemptPolicy = LoginAttemptPolicy {
     max_failures: 3,
     window: Duration::minutes(10),
     lockout: Duration::minutes(5),
-    max_tracked_usernames: 2,
+    max_tracked_keys: 2,
 };
 
 fn start() -> DateTime<Utc> {
@@ -95,4 +96,72 @@ fn when_every_tracked_username_is_locked_the_newest_lock_is_evicted_first() {
     assert!(retry_after(limiter.begin_attempt("victim", now)).is_some());
     assert!(retry_after(limiter.begin_attempt("attacker-2", now)).is_some());
     assert!(limiter.begin_attempt("attacker-1", now).is_ok());
+}
+
+fn client(last: u8) -> ClientNetwork {
+    ClientNetwork::V4(Ipv4Addr::new(198, 51, 100, last))
+}
+
+fn fail_client(limiter: &ClientAttemptLimiter, network: ClientNetwork, at: DateTime<Utc>, times: u32) {
+    for _ in 0..times {
+        assert_eq!(limiter.begin_attempt(network, at).unwrap(), ClientAdmission::Tracked(network));
+    }
+}
+
+fn client_retry_after(outcome: Result<ClientAdmission, DomainError>) -> Option<u64> {
+    retry_after(outcome.map(|_| ()))
+}
+
+#[test]
+fn a_full_client_table_refuses_to_track_new_clients_and_keeps_every_live_window() {
+    let limiter = ClientAttemptLimiter::new(POLICY);
+    fail_client(&limiter, client(1), start(), 3);
+    fail_client(&limiter, client(2), start(), 1);
+    let later = start() + Duration::seconds(30);
+    for _ in 0..10 {
+        assert_eq!(limiter.begin_attempt(client(3), later).unwrap(), ClientAdmission::Untracked);
+    }
+    assert!(client_retry_after(limiter.begin_attempt(client(1), later)).is_some());
+    fail_client(&limiter, client(2), later, 1);
+    assert!(limiter.begin_attempt(client(2), later).is_ok());
+    assert!(client_retry_after(limiter.begin_attempt(client(2), later)).is_some());
+}
+
+#[test]
+fn a_full_client_table_drops_expired_windows_to_track_a_new_client() {
+    let limiter = ClientAttemptLimiter::new(POLICY);
+    fail_client(&limiter, client(1), start(), 3);
+    fail_client(&limiter, client(2), start(), 1);
+    let after_window = start() + POLICY.window;
+    fail_client(&limiter, client(3), after_window, 3);
+    assert!(client_retry_after(limiter.begin_attempt(client(3), after_window)).is_some());
+    assert_eq!(limiter.begin_attempt(client(1), after_window).unwrap(), ClientAdmission::Tracked(client(1)));
+}
+
+#[test]
+fn forgiving_a_client_gives_back_one_slot_without_clearing_earlier_failures() {
+    let limiter = ClientAttemptLimiter::new(POLICY);
+    fail_client(&limiter, client(1), start(), 2);
+    let admission = limiter.begin_attempt(client(1), start()).unwrap();
+    assert!(client_retry_after(limiter.begin_attempt(client(1), start())).is_some());
+    limiter.forgive_attempt(admission).unwrap();
+    assert!(limiter.begin_attempt(client(1), start()).is_ok());
+    assert!(client_retry_after(limiter.begin_attempt(client(1), start())).is_some());
+}
+
+#[test]
+fn forgiving_an_untracked_admission_changes_nothing() {
+    let limiter = ClientAttemptLimiter::new(POLICY);
+    fail_client(&limiter, client(1), start(), 3);
+    limiter.forgive_attempt(ClientAdmission::Untracked).unwrap();
+    assert!(client_retry_after(limiter.begin_attempt(client(1), start())).is_some());
+}
+
+#[test]
+fn ipv6_clients_are_grouped_by_their_64_bit_prefix_and_mapped_ipv4_is_ipv4() {
+    let host = |raw: &str| ClientNetwork::from(raw.parse::<IpAddr>().unwrap());
+    assert_eq!(host("2001:db8:1:2::1"), host("2001:db8:1:2:ffff:ffff:ffff:ffff"));
+    assert_ne!(host("2001:db8:1:2::1"), host("2001:db8:1:3::1"));
+    assert_eq!(host("::ffff:198.51.100.7"), host("198.51.100.7"));
+    assert_eq!(host("198.51.100.7"), client(7));
 }

@@ -1,6 +1,7 @@
 use crate::assets::{
     APP_CSS_PATH, FAVICON_PATH, INTERFACE_FONT_PATH, ISLANDS_ROUTE, THEME_INIT_PATH,
 };
+use crate::client_address::sign_in_client_from;
 use crate::error::AppError;
 use crate::reader_limits::ReaderClient;
 use crate::security::{
@@ -9,7 +10,7 @@ use crate::security::{
 use crate::state::AppState;
 use axum::extract::{MatchedPath, Request, State};
 use axum::http::header::{HOST, ORIGIN, REFERER, WWW_AUTHENTICATE};
-use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
+use axum::http::{Extensions, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::Json;
@@ -137,7 +138,7 @@ pub async fn access_guard(
     } else {
         CredentialSources::SessionOrBasic
     };
-    let (user, reader_client) = match resolve_caller(&state, request.headers(), credentials).await {
+    let (user, reader_client) = match resolve_caller(&state, request.headers(), request.extensions(), credentials).await {
         Ok(Some((user, reader_client))) => (Some(user), reader_client),
         Ok(None) => (None, ReaderClient::Anonymous),
         Err(DomainError::AuthenticationError(_)) => {
@@ -184,6 +185,7 @@ enum CredentialSources {
 async fn resolve_caller(
     state: &AppState,
     headers: &HeaderMap,
+    extensions: &Extensions,
     sources: CredentialSources,
 ) -> Result<Option<(User, ReaderClient)>, DomainError> {
     if let Some(token) = session_token_from(headers) {
@@ -197,9 +199,10 @@ async fn resolve_caller(
     }
     match basic_credentials_from(headers) {
         Some(credentials) => {
+            let client = sign_in_client_from(extensions, headers, &state.security)?;
             let user = state
                 .authenticate_user_use_case
-                .execute(&credentials.username, &credentials.password)
+                .execute(&credentials.username, &credentials.password, client)
                 .await?;
             let reader_client = ReaderClient::Account(user.id);
             Ok(Some((user, reader_client)))

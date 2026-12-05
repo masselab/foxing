@@ -2,6 +2,7 @@
 
 pub mod assets;
 pub mod bootstrap;
+pub mod client_address;
 pub mod components;
 pub mod error;
 pub mod extract;

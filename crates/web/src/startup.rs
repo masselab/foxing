@@ -1,4 +1,7 @@
 use crate::bootstrap::{AppConfig, DeliveryBackend};
+use crate::client_address::{
+    ClientSignInLimit, NetworkGateways, TrustedProxies, CLIENT_SIGNIN_LIMIT_SETTING, TRUSTED_PROXIES_SETTING,
+};
 use crate::reader_limits::ReaderQuotas;
 use crate::security::SecurityConfig;
 use crate::state::AppState;
@@ -72,8 +75,12 @@ pub fn settings_from_env() -> Result<RuntimeSettings, DomainError> {
             .filter(|root| !root.trim().is_empty())
             .map(PathBuf::from),
         secure_cookies: env_flag("COOKIE_SECURE")?,
+        trusted_proxies: TrustedProxies::parse(&env::var(TRUSTED_PROXIES_SETTING).unwrap_or_default())?,
+        network_gateways: NetworkGateways::read_from_host()?,
+        client_signin_limit: ClientSignInLimit::parse(env::var(CLIENT_SIGNIN_LIMIT_SETTING).ok().as_deref())?,
         ..SecurityConfig::default()
     };
+    announce_client_identification(&security);
     Ok(RuntimeSettings {
         database_url: env_or("DATABASE_URL", "sqlite://library.db?mode=rwc"),
         port,
@@ -88,6 +95,18 @@ pub fn settings_from_env() -> Result<RuntimeSettings, DomainError> {
             reader_quotas: ReaderQuotas::DEFAULT,
         },
     })
+}
+
+fn announce_client_identification(security: &SecurityConfig) {
+    if security.client_signin_limit == ClientSignInLimit::Off {
+        tracing::warn!("{CLIENT_SIGNIN_LIMIT_SETTING}=off: failed sign-ins are limited per username only, not per client");
+    }
+    if !security.network_gateways.addresses().is_empty() {
+        tracing::info!(
+            "Network gateways {:?}: sign-ins resolved to these addresses are limited per username only",
+            security.network_gateways.addresses()
+        );
+    }
 }
 
 pub fn islands_bundle_present(config: &AppConfig) -> bool {

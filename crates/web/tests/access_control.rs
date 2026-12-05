@@ -77,7 +77,7 @@ async fn admin_routes_reject_member_sessions() {
     let issued = app
         .state
         .login_use_case
-        .execute("plain_member", "member-password")
+        .execute("plain_member", "member-password", support::test_client())
         .await
         .unwrap();
     let cookie = session_cookie(issued.token.as_str());

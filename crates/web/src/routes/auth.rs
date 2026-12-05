@@ -1,3 +1,4 @@
+use crate::client_address::SignInSource;
 use crate::extract::Checked;
 use crate::components::form_notice::FormRefusal;
 use crate::components::login_page::LoginField;
@@ -64,11 +65,12 @@ fn safe_next(next: Option<String>) -> String {
 pub async fn login(
     State(state): State<AppState>,
     headers: HeaderMap,
+    SignInSource(client): SignInSource,
     Checked(Json(payload)): Checked<Json<LoginPayload>>,
 ) -> Result<Response, AppError> {
     let issued = state
         .login_use_case
-        .execute(&payload.username, &payload.password)
+        .execute(&payload.username, &payload.password, client)
         .await?;
     let response = Json(UserPublicProfile::from(&issued.user)).into_response();
     with_cookie(response, &state.security.session_cookie(issued.token.as_str(), &headers))
@@ -98,6 +100,7 @@ pub async fn login_form(
     State(state): State<AppState>,
     headers: HeaderMap,
     lang: Language,
+    SignInSource(client): SignInSource,
     form: Result<Form<LoginFormPayload>, FormRejection>,
 ) -> Result<Response, AppError> {
     let Ok(Form(payload)) = form else {
@@ -116,7 +119,7 @@ pub async fn login_form(
     };
     match state
         .login_use_case
-        .execute(username, password)
+        .execute(username, password, client)
         .await
     {
         Ok(issued) => with_cookie(

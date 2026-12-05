@@ -5,8 +5,9 @@ pub mod hostile_packages;
 pub mod reader_fixtures;
 pub mod smtp_sink;
 
-use application::PluginRegistry;
+use application::{ClientNetwork, PluginRegistry};
 use axum::body::Body;
+use axum::extract::ConnectInfo;
 use axum::http::header::{COOKIE, HOST};
 use axum::http::{HeaderValue, Request};
 use axum::middleware::map_request;
@@ -16,6 +17,7 @@ use infrastructure::crypto::AppSecret;
 use infrastructure::sqlite::init_sqlite_pool;
 use infrastructure::sqlite::SqliteAuthorRepository;
 use sqlx::SqlitePool;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use tempfile::TempDir;
 use web::bootstrap::{build_app_state, AppConfig, DeliveryBackend};
@@ -69,6 +71,21 @@ fn with_default_host(router: Router) -> Router {
     router.layer(map_request(|mut request: Request<Body>| async move {
         if !request.headers().contains_key(HOST) {
             request.headers_mut().insert(HOST, HeaderValue::from_static(TEST_HOST));
+        }
+        request
+    }))
+}
+
+pub const TEST_PEER: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 40000);
+
+pub fn test_client() -> ClientNetwork {
+    ClientNetwork::from(TEST_PEER.ip())
+}
+
+fn with_default_peer(router: Router) -> Router {
+    router.layer(map_request(|mut request: Request<Body>| async move {
+        if request.extensions().get::<ConnectInfo<SocketAddr>>().is_none() {
+            request.extensions_mut().insert(ConnectInfo(TEST_PEER));
         }
         request
     }))
@@ -145,7 +162,7 @@ impl TestAppBuilder {
             &config,
             self.plugin_registry.unwrap_or_default(),
         );
-        let anonymous_router = with_default_host(app_router(state.clone()));
+        let anonymous_router = with_default_peer(with_default_host(app_router(state.clone())));
         let admin_session = if self.without_admin {
             None
         } else {
@@ -156,7 +173,7 @@ impl TestAppBuilder {
                 .expect("create test admin");
             let issued = state
                 .login_use_case
-                .execute(TEST_ADMIN_USERNAME, TEST_ADMIN_PASSWORD)
+                .execute(TEST_ADMIN_USERNAME, TEST_ADMIN_PASSWORD, test_client())
                 .await
                 .expect("log test admin in");
             Some(issued.token.as_str().to_string())

@@ -35,7 +35,10 @@ pub use compress_book::CompressBookUseCase;
 pub use update_book_metadata::UpdateBookMetadataUseCase;
 pub use generate_opds_feed::{GenerateOpdsFeedUseCase, OpdsFeedLabels, OpdsFeedType, OPDS_PAGE_SIZE};
 pub use authenticate_user::AuthenticateUserUseCase;
-pub use login_attempts::{LoginAttemptLimiter, LoginAttemptPolicy};
+pub use login_attempts::{
+    ClientAdmission, ClientAttemptLimiter, ClientNetwork, LoginAttemptLimiter, LoginAttemptPolicy, LoginThrottlePolicy,
+    SignInClient,
+};
 pub use create_user::CreateUserUseCase;
 pub use manage_sessions::{
     AccountDirectoryUseCase, AdminBootstrapOutcome, BootstrapAdminUseCase, IssuedSession, LoginUseCase, LogoutUseCase,

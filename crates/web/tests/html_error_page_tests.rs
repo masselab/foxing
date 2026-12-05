@@ -113,7 +113,7 @@ async fn member_cookie(app: &TestApp) -> String {
     let issued = app
         .state
         .login_use_case
-        .execute("plain_member", "member-password")
+        .execute("plain_member", "member-password", support::test_client())
         .await
         .unwrap();
     session_cookie(issued.token.as_str())

@@ -23,12 +23,18 @@ use crate::state::AppState;
 use axum::extract::DefaultBodyLimit;
 use axum::middleware::{from_fn, from_fn_with_state, map_response};
 use axum::routing::{delete, get, patch, post};
+use axum::extract::connect_info::IntoMakeServiceWithConnectInfo;
 use axum::Router;
+use std::net::SocketAddr;
 
 const DEFAULT_BODY_LIMIT_BYTES: usize = 64 * 1024;
 const METADATA_EDIT_BODY_LIMIT_BYTES: usize = 512 * 1024;
 const UPLOAD_BODY_LIMIT_BYTES: usize = 1024 * 1024 * 1024;
 pub const PLUGIN_UPLOAD_BODY_LIMIT_BYTES: usize = 51 * 1024 * 1024;
+
+pub fn app_service(state: AppState) -> IntoMakeServiceWithConnectInfo<Router, SocketAddr> {
+    app_router(state).into_make_service_with_connect_info::<SocketAddr>()
+}
 
 pub fn app_router(state: AppState) -> Router {
     Router::new()

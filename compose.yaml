@@ -16,6 +16,8 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ALLOW_PLUGIN_UPLOAD: ${ALLOW_PLUGIN_UPLOAD:-false}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      CLIENT_SIGNIN_LIMIT: ${CLIENT_SIGNIN_LIMIT:-on}
       IMPORT_ROOT: /import
     volumes:
       - foxing-data:/data

@@ -3,7 +3,7 @@ use std::net::SocketAddr;
 use tokio::net::TcpListener;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 use web::bootstrap::build_app_state;
-use web::routes::app_router;
+use web::routes::app_service;
 use web::startup::{
     backfill_content_digests, bootstrap_admin, discover_plugins, encrypt_legacy_secrets, islands_bundle_present, settings_from_env,
     warn_about_stored_text_above_limits,
@@ -94,7 +94,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     let backfill_state = state.clone();
     tokio::spawn(async move { backfill_content_digests(&backfill_state).await });
-    axum::serve(listener, app_router(state))
+    axum::serve(listener, app_service(state))
         .with_graceful_shutdown(shutdown_signal())
         .await?;
 

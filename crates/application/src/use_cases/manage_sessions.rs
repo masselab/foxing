@@ -1,4 +1,4 @@
-use crate::use_cases::{AuthenticateUserUseCase, CreateUserUseCase};
+use crate::use_cases::{AuthenticateUserUseCase, CreateUserUseCase, SignInClient};
 use chrono::{DateTime, Duration, Utc};
 use domain::{
     DomainError, Session, SessionId, SessionRepository, SessionToken, SessionTokenService, User,
@@ -38,8 +38,9 @@ impl LoginUseCase {
         &self,
         username: &str,
         password: &str,
+        client: impl Into<SignInClient>,
     ) -> Result<IssuedSession, DomainError> {
-        let user = self.authenticate.execute(username, password).await?;
+        let user = self.authenticate.execute(username, password, client).await?;
         let token = self.tokens.generate();
         let session = Session::new(self.tokens.digest(&token), user.id, self.ttl)?;
         self.sessions.delete_expired(Utc::now()).await?;
