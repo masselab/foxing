@@ -1,7 +1,7 @@
 mod support;
 
 use axum::body::Body;
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH};
 use axum::http::{Request, StatusCode};
 use axum::Router;
 use http_body_util::BodyExt;
@@ -10,7 +10,8 @@ use tower::ServiceExt;
 use web::assets::APP_CSS;
 
 const FAVICON_LINK: &str = "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.ico\"";
-const STYLESHEET_LINK: &str = "<link rel=\"stylesheet\" href=\"/assets/app.css\"";
+const STYLESHEET_HREF_PREFIX: &str = "<link rel=\"stylesheet\" href=\"";
+const STYLESHEET_LINK: &str = "<link rel=\"stylesheet\" href=\"/assets/app.css?v=";
 const TOKEN_DECLARATION: &str = "--md-sys-color-surface-container-highest:";
 const DESKTOP_GRID_COLUMNS: &str = "grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));";
 const MOBILE_GRID_COLUMNS: &str = "grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));";
@@ -35,10 +36,59 @@ async fn shared_stylesheet_is_served_publicly_as_cacheable_css() {
 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers.get(CONTENT_TYPE).unwrap(), "text/css; charset=utf-8");
-    assert_eq!(headers.get(CACHE_CONTROL).unwrap(), "public, max-age=3600");
+    assert_eq!(headers.get(CACHE_CONTROL).unwrap(), "no-cache");
     assert!(body.contains("--md-sys-color-primary"));
     assert!(body.contains(TOKEN_DECLARATION));
     assert_eq!(body, APP_CSS);
+}
+
+fn linked_stylesheet_href(html: &str) -> &str {
+    let start = html.find(STYLESHEET_HREF_PREFIX).expect("stylesheet link") + STYLESHEET_HREF_PREFIX.len();
+    let length = html[start..].find('"').expect("stylesheet href end");
+    &html[start..start + length]
+}
+
+#[tokio::test]
+async fn pages_link_a_stylesheet_url_that_changes_with_its_content_and_is_cached_for_good() {
+    let app = TestApp::new().await;
+    let (status, _, login_html) = fetch(&app.anonymous_router, "/login").await;
+    assert_eq!(status, StatusCode::OK);
+    let href = linked_stylesheet_href(&login_html).to_string();
+    let version = href.strip_prefix("/assets/app.css?v=").expect("versioned stylesheet href");
+    assert_eq!(version.len(), 16, "{href}");
+    assert!(version.chars().all(|c| c.is_ascii_hexdigit()), "{href}");
+
+    let (status, _, page_html) = fetch(&app.router, "/settings/devices").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(linked_stylesheet_href(&page_html), href);
+
+    let (status, headers, body) = fetch(&app.anonymous_router, &href).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers.get(CONTENT_TYPE).unwrap(), "text/css; charset=utf-8");
+    assert_eq!(headers.get(CACHE_CONTROL).unwrap(), "public, max-age=31536000, immutable");
+    assert_eq!(body, APP_CSS);
+
+    for stale in ["/assets/app.css", "/assets/app.css?v=0000000000000000"] {
+        let (status, headers, body) = fetch(&app.anonymous_router, stale).await;
+        assert_eq!(status, StatusCode::OK, "{stale}");
+        assert_eq!(headers.get(CACHE_CONTROL).unwrap(), "no-cache", "{stale}");
+        assert_eq!(headers.get(ETAG).unwrap().to_str().unwrap(), format!("\"{version}\""), "{stale}");
+        assert_eq!(body, APP_CSS, "{stale}");
+    }
+
+    let revalidation = app
+        .anonymous_router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/assets/app.css")
+                .header(IF_NONE_MATCH, format!("\"{version}\""))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(revalidation.status(), StatusCode::NOT_MODIFIED);
 }
 
 #[test]

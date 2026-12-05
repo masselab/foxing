@@ -18,7 +18,7 @@ const SHELL_HEAD_ORDER: [&str; 7] = [
     "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\"",
     "<title>",
     "<script src=\"/assets/theme-init.js\"></script>",
-    "<link rel=\"stylesheet\" href=\"/assets/app.css\"",
+    "<link rel=\"stylesheet\" href=\"/assets/app.css?v=",
     "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.ico\"",
     "<script type=\"module\" src=\"/islands/boot.js\"></script>",
 ];
