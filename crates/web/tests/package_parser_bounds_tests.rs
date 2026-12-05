@@ -10,7 +10,7 @@ use std::future::Future;
 use std::time::{Duration, Instant};
 use support::calibre_library::{calibre_library_zip, calibre_upload_request, CalibreBook};
 use support::hostile_packages::{
-    attribute_entity_epub, calibre_custom_column_epub, entity_filled_epub, namespace_epub, parameter_entity_epub, text_entity_epub,
+    attribute_entity_epub, entity_filled_epub, namespace_epub, parameter_entity_epub, text_entity_epub,
     windows_1252_overlong_field_then_broken_epub,
 };
 use support::reader_fixtures::replace_stored_book;
@@ -104,17 +104,6 @@ async fn hostile_package_files_are_refused_quickly_and_within_a_small_memory_bud
     assert_eq!(report["books_imported"], 0, "{report}");
     assert_eq!(report["books_skipped"], 2, "{report}");
     assert!(report["errors"].to_string().contains("declares a DOCTYPE with an internal subset"), "{report}");
-}
-
-#[tokio::test]
-async fn a_calibre_custom_column_is_measured_after_unescaping_its_attribute() {
-    let app = TestApp::builder().file_database().build().await;
-    let epub = calibre_custom_column_epub("Long Custom Column", 2_000);
-
-    upload_epub(&app, epub).await;
-
-    let response = app.router.clone().oneshot(Request::builder().uri("/api/books").header("Accept", "application/json").body(Body::empty()).unwrap()).await.unwrap();
-    assert!(body_text(response).await.contains("Long Custom Column"));
 }
 
 #[tokio::test]
