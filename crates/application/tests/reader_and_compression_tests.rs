@@ -169,6 +169,8 @@ impl BookContentReader for MockContentReader {
     fn package_cache_usage(&self) -> PackageCacheUsage {
         PackageCacheUsage::default()
     }
+
+    fn evict_file(&self, _file_id: Uuid) {}
 }
 
 struct MockCompressor {
