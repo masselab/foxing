@@ -27,6 +27,9 @@ RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile min
         --target wasm32-unknown-unknown \
     && chmod -R a+w "$RUSTUP_HOME" "$CARGO_HOME"
 
+RUN cargo install --locked cargo-audit --version 0.22.2 \
+    && rm -rf "$CARGO_HOME/registry" "$CARGO_HOME/git"
+
 RUN curl -fsSL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${WASM_BINDGEN_VERSION}/wasm-bindgen-${WASM_BINDGEN_VERSION}-$(uname -m)-unknown-linux-musl.tar.gz" \
         | tar -xz --strip-components=1 -C /usr/local/bin \
             "wasm-bindgen-${WASM_BINDGEN_VERSION}-$(uname -m)-unknown-linux-musl/wasm-bindgen" \
