@@ -13,6 +13,7 @@ pub mod paging;
 pub mod plugins;
 pub mod reader_content;
 pub mod reader_frame;
+pub mod security_headers;
 pub mod smtp;
 pub mod import;
 
@@ -104,6 +105,7 @@ pub fn app_router(state: AppState) -> Router {
         .merge(reader_content_router(state.clone()))
         .fallback(error_pages::unknown_route)
         .layer(DefaultBodyLimit::max(DEFAULT_BODY_LIMIT_BYTES))
+        .layer(map_response(security_headers::add_security_headers))
         .with_state(state)
 }
 
