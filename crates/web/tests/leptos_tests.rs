@@ -170,6 +170,12 @@ fn clear_button_markup(html: &str) -> &str {
     &html[start..start + end]
 }
 
+fn carries_hidden_attribute(markup: &str) -> bool {
+    markup
+        .split(|c: char| c.is_whitespace() || c == '>')
+        .any(|token| token == "hidden" || token.starts_with("hidden="))
+}
+
 #[test]
 fn test_leptos_live_search_markup_rendering() {
     let html_empty = view! {
@@ -181,14 +187,14 @@ fn test_leptos_live_search_markup_rendering() {
     assert!(html_empty.contains("id=\"search-clear-btn\""));
     assert!(html_empty.contains("id=\"catalog-section\""));
     assert!(html_empty.contains("class=\"btn-search-clear\""));
-    assert!(clear_button_markup(&html_empty).contains("display:none;"));
+    assert!(carries_hidden_attribute(clear_button_markup(&html_empty)), "{}", clear_button_markup(&html_empty));
 
     let html_with_query = view! {
         <AppLayout books=vec![] query=Some("test".to_string()) />
     }
     .to_html();
 
-    assert!(clear_button_markup(&html_with_query).contains("display:inline-flex;"));
+    assert!(!carries_hidden_attribute(clear_button_markup(&html_with_query)), "{}", clear_button_markup(&html_with_query));
     assert!(html_with_query.contains("value=\"test\""));
 }
 

@@ -5,6 +5,10 @@
     font-display: swap;
     src: url("/assets/epilogue-latin.woff2") format("woff2");
 }
+[hidden] {
+    display: none !important;
+}
+
 :root {
     --space-1: 0.25rem;
     --space-2: 0.5rem;
@@ -640,6 +644,7 @@ a:focus-visible {
     outline: none;
 }
 .btn-search-clear {
+    display: inline-flex;
     background: transparent;
     border: none;
     padding: 0 var(--space-2);
@@ -1210,6 +1215,7 @@ a:focus-visible {
     transition: border-color 120ms ease;
 }
 .modal-edit-pane {
+    display: flex;
     flex-direction: column;
     gap: 0.85rem;
 }
@@ -1611,6 +1617,9 @@ a:focus-visible {
     display: block;
     background: transparent;
     transition: opacity 0.2s ease-in-out;
+}
+.reader-viewer-frame.is-dimmed {
+    opacity: 0.35;
 }
 .epub-viewport {
     flex: 1;
@@ -2120,7 +2129,6 @@ a:focus-visible {
     min-height: 44px;
 }
 .copy-toast {
-    display: none;
     color: var(--success);
     font-size: 0.875rem;
     font-weight: 600;
@@ -2319,6 +2327,7 @@ a:focus-visible {
     gap: 0.6rem;
 }
 .picker-custom-email {
+    display: flex;
     flex-direction: column;
     gap: 0.35rem;
     margin-top: 0.25rem;
@@ -2342,6 +2351,7 @@ a:focus-visible {
     margin-bottom: 0.5rem;
 }
 .picker-content {
+    display: flex;
     flex-direction: column;
     gap: 1rem;
 }

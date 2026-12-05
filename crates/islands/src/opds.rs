@@ -72,7 +72,7 @@ pub fn OpdsFeedUrl(
                 <span>{raw_label}</span>
             </a>
         </div>
-        <span id="copy-toast" class="copy-toast" style:display=move || if copied.get() { "inline" } else { "none" }>
+        <span id="copy-toast" class="copy-toast" hidden=move || !copied.get()>
             {copied_label}
         </span>
     }

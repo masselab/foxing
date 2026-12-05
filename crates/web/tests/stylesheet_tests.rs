@@ -287,7 +287,7 @@ fn markup_carries_no_inline_styles_or_colour_literals() {
     for (name, source) in MARKUP_SOURCES {
         assert!(!source.contains("style="), "{name} has an inline style attribute");
         assert!(!source.contains("<style"), "{name} embeds a stylesheet");
-        assert!(!source.contains("style:color"), "{name} sets a colour inline");
+        assert!(!source.contains("style:"), "{name} renders an inline style the content security policy blocks");
         assert!(!source.contains("rgb(") && !source.contains("rgba("), "{name} hard-codes a colour");
         let hex_literal = source.match_indices("\"#").any(|(index, _)| {
             let digits: String = source[index + 2..].chars().take_while(char::is_ascii_hexdigit).collect();

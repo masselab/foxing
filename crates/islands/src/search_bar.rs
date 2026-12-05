@@ -227,7 +227,7 @@ pub fn SearchBar(initial_query: Option<String>, lang: Lang) -> impl IntoView {
                     type="button"
                     id="search-clear-btn"
                     class="btn-search-clear"
-                    style:display=move || if query.with(|text| text.is_empty()) { "none" } else { "inline-flex" }
+                    hidden=move || query.with(|text| text.is_empty())
                     aria-label=clear_aria
                     title=clear_aria
                     on:click=on_clear
