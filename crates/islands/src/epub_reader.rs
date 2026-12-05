@@ -199,7 +199,6 @@ pub fn EpubReader(
 
     let position = move || format!("{} / {}", page.get() + 1, total_pages);
     let viewport_class = move || format!("epub-viewport theme-{}", theme.get().code());
-    let frame_opacity = move || if dimmed.get() { "0.35" } else { "1" };
 
     let back = lang.pick("Bibliothèque", "Library");
     let previous_word = lang.pick("Précédent", "Previous");
@@ -251,7 +250,7 @@ pub fn EpubReader(
                     title=lang.pick("Lecteur EPUB", "EPUB reader")
                     sandbox=""
                     referrerpolicy="no-referrer"
-                    style:opacity=frame_opacity
+                    class:is-dimmed=move || dimmed.get()
                     on:load=follow_frame
                 ></iframe>
             </div>

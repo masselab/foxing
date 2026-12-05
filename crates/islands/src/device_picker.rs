@@ -246,7 +246,7 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                     <div
                         id="custom-email-wrapper"
                         class="picker-custom-email"
-                        style:display=move || if selection.get() == CUSTOM_CHOICE { "flex" } else { "none" }
+                        hidden=move || selection.get() != CUSTOM_CHOICE
                     >
                         <input
                             type="email"
@@ -332,7 +332,7 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                     <div
                         id="device-picker-loading"
                         class="picker-loading"
-                        style:display=move || if matches!(state.get(), PickerState::Loading) { "block" } else { "none" }
+                        hidden=move || !matches!(state.get(), PickerState::Loading)
                     >
                         
                         <span>{lang.pick("Chargement des liseuses...", "Loading e-readers...")}</span>
@@ -340,7 +340,7 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                     <div
                         id="device-picker-content"
                         class="picker-content"
-                        style:display=move || if matches!(state.get(), PickerState::Loading) { "none" } else { "flex" }
+                        hidden=move || matches!(state.get(), PickerState::Loading)
                     >
                         {content}
                     </div>
@@ -348,10 +348,10 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                         id="device-picker-status"
                         role="status"
                         class=status_class
-                        style:display=move || if status.with(Option::is_some) { "block" } else { "none" }
+                        hidden=move || status.with(Option::is_none)
                     >
                         {status_text}
-                        <span id="device-picker-smtp-missing" style:display=move || if smtp_missing() { "inline" } else { "none" }>
+                        <span id="device-picker-smtp-missing" hidden=move || !smtp_missing()>
                             {format!(
                                 "{} ",
                                 lang.pick(

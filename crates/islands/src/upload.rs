@@ -48,10 +48,10 @@ pub fn UploadDropzone(lang: Lang) -> impl IntoView {
         });
     });
 
-    let overlay_display = move || if drag_depth.get() > 0 { "flex" } else { "none" };
+    let overlay_hidden = move || drag_depth.get() == 0;
 
     view! {
-        <div id="upload-dropzone" class="dropzone-overlay" style:display=overlay_display>
+        <div id="upload-dropzone" class="dropzone-overlay" hidden=overlay_hidden>
             <div class="dropzone-modal">
                 <span class="dropzone-icon"><Icon name=IconName::Upload /></span>
                 <h3 class="dropzone-title">{lang.pick("Déposez vos ebooks ici", "Drop your ebooks here")}</h3>
