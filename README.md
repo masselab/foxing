@@ -23,8 +23,11 @@ All state (SQLite database and book files) lives in the `foxing-data` named volu
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | empty | Bootstraps the first admin (password at least 6 characters) |
 | `ALLOW_PLUGIN_UPLOAD` | `false` | Allow admins to upload plugin archives |
 | `COOKIE_SECURE` | `false` | Mark session cookies `Secure`; must be `true` behind HTTPS |
-| `TRUSTED_PROXIES` | empty | Comma-separated IPs or CIDR ranges of reverse proxies allowed to report the client address in `X-Forwarded-For` (see [Security notes](#security-notes)); `compose.public.yaml` sets Caddy's address |
+| `TRUSTED_PROXIES` | empty | Comma-separated IPs or CIDR ranges of reverse proxies allowed to report the client address in `X-Forwarded-For` (see [Security notes](#security-notes)); `compose.public.yaml` puts Caddy's address first and keeps the addresses set here after it |
 | `CLIENT_SIGNIN_LIMIT` | `on` | `off` turns off the per-client sign-in limit; the per-username limit stays (see [Security notes](#security-notes)) |
+| `COMPOSE_FILE` / `COMPOSE_PROFILES` | empty | `compose.yaml:compose.public.yaml` and `public` for the [Caddy setup](#on-the-internet-with-automatic-https-caddy), so that every `docker compose` command uses it |
+| `CADDY_ADDRESS` | `10.203.57.10` | Caddy's fixed address in the public profile; Foxing trusts it as a proxy there, in addition to `TRUSTED_PROXIES` |
+| `FOXING_PUBLIC_SUBNET` / `FOXING_PUBLIC_IP_RANGE` | `10.203.57.0/24` / `10.203.57.128/25` | Compose network of the public profile, and the part of it from which other containers get their addresses |
 | `DOMAIN` | empty | Public hostname for the `public` profile |
 | `FOXING_IMAGE` | `foxing:latest` | Image name, see [Publishing the image](#publishing-the-image) |
 
@@ -40,17 +43,38 @@ Put (or symlink) your Calibre library under `./calibre-import/` next to `compose
 
 ### On the Internet with automatic HTTPS (Caddy)
 
-Point a DNS record for your domain to the machine, open ports 80 and 443, set `DOMAIN` in `.env`, then start with the `public` profile and the override file that forces `COOKIE_SECURE=true`:
+Point a DNS record for your domain to the machine, open ports 80 and 443, set `DOMAIN` in `.env`, and add these two lines to `.env`:
 
 ```sh
-docker compose -f compose.yaml -f compose.public.yaml --profile public up -d
+COMPOSE_FILE=compose.yaml:compose.public.yaml
+COMPOSE_PROFILES=public
+```
+
+Every `docker compose` command run in this directory (start, stop, backup, restore, upgrade) then uses the `public` profile and the override file that forces `COOKIE_SECURE=true`. On Windows, separate the files with `;` instead of `:`. Start as usual:
+
+```sh
+docker compose up -d
 ```
 
 Caddy obtains and renews certificates automatically (state kept in the `caddy-data` and `caddy-config` volumes) and proxies to `foxing:3000`. Port 3000 is still published for LAN use; set `PORT=127.0.0.1:3000` in `.env` to keep it local to the host only.
 
+The override gives the Compose network the fixed subnet `10.203.57.0/24` (`FOXING_PUBLIC_SUBNET`) and Caddy the fixed address `10.203.57.10` (`CADDY_ADDRESS`), which Foxing trusts for `X-Forwarded-For`, together with any address set in `TRUSTED_PROXIES` (for example the gateway of a tunnel on the host, see [Without opening ports](#without-opening-ports)). Other containers get addresses from the upper half of the subnet (`FOXING_PUBLIC_IP_RANGE`, `10.203.57.128/25`), so none of them can take Caddy's address. If the subnet clashes with your LAN or another Docker network, set all three in `.env`, with `CADDY_ADDRESS` inside the subnet and outside the range. After changing them, or on a stack started before this override existed, run `docker compose down` once so the network is recreated.
+
+The per-client sign-in limit needs each visitor's own address. Some setups hide it, and those visitors then reach Caddy from the Docker network gateway: visitors over IPv6 (the network is IPv4 only), connections from the host itself or to its own public address, rootless Docker or Podman port forwarding, and Docker Desktop. Foxing reads the gateway addresses at startup and turns the per-client limit off for sign-ins from them, so one visitor cannot block sign-in for all the others; the per-username limit still applies, and a warning is logged at most once every 15 minutes (see [Security notes](#security-notes)). Rootless Docker keeps client addresses with `DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER=slirp4netns`.
+
 ### Without opening ports
 
 Use [Tailscale](https://tailscale.com/) (reach `http://<tailscale-ip>:3000` from your tailnet, or `tailscale serve` / `tailscale funnel` for HTTPS) or a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) pointing at `http://localhost:3000`. When the tunnel terminates HTTPS, set `COOKIE_SECURE=true`.
+
+A tunnel that runs on the host and points at `localhost:3000` reaches Foxing from the Docker network gateway, not from each visitor. With the default empty `TRUSTED_PROXIES`, Foxing cannot tell those visitors apart: the per-client sign-in limit is off for them and only the per-username limit applies (see [Security notes](#security-notes)). To give each visitor their own limit, when the tunnel sends `X-Forwarded-For` (check its documentation):
+
+1. Set `PORT=127.0.0.1:3000` in `.env`, so that only processes on the host can reach the port. This is required: anything that can reach the gateway address could otherwise send a forged `X-Forwarded-For`.
+2. Start the stack, then read the gateway address: `docker network inspect foxing_default --format '{{range .IPAM.Config}}{{.Gateway}} {{end}}'`.
+3. Set `TRUSTED_PROXIES` in `.env` to that address and run `docker compose up -d` again. Check it again after `docker compose down`, because the network can get a different subnet when it is recreated.
+
+Foxing then trusts the gateway as a proxy and takes each visitor's address from `X-Forwarded-For`. A request from the gateway without that header still has no known client and gets the per-username limit only.
+
+Reaching `http://<tailscale-ip>:3000` directly keeps each device's own address and needs none of this.
 
 ## OPDS for e-readers
 
@@ -201,7 +225,7 @@ To pull a private image, sign in first with a token that has `read:packages`:
 echo "$TOKEN" | docker login ghcr.io -u <owner> --password-stdin
 ```
 
-On another machine, copy `compose.yaml`, `Caddyfile` and `.env`, set `FOXING_IMAGE=ghcr.io/<owner>/foxing:latest` in `.env`, create empty `plugins/` and `calibre-import/` directories (or copy the repository's `plugins/`), then:
+On another machine, copy `compose.yaml`, `compose.public.yaml`, `Caddyfile` and `.env`, set `FOXING_IMAGE=ghcr.io/<owner>/foxing:latest` in `.env`, create empty `plugins/` and `calibre-import/` directories (or copy the repository's `plugins/`), then:
 
 ```sh
 docker compose pull

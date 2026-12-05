@@ -43,6 +43,39 @@ sha256_of() {
     fi
 }
 
+public_override_problems() {
+    env "${@:2}" docker compose --env-file "$PUBLIC_ENV_FILE" config --format json | python3 -I -c '
+import ipaddress, json, sys
+config = json.load(sys.stdin)
+extra_proxies = sys.argv[1]
+network = config["networks"]["default"]
+caddy = config["services"]["caddy"]["networks"]["default"]
+trusted = config["services"]["foxing"]["environment"]["TRUSTED_PROXIES"]
+pools = network["ipam"]["config"]
+address = caddy.get("ipv4_address", "")
+problems = []
+if not address:
+    problems.append("Caddy has no fixed IPv4 address")
+elif trusted != ",".join(part for part in (address, extra_proxies) if part):
+    problems.append(f"TRUSTED_PROXIES is {trusted!r}, expected Caddy {address!r} followed by {extra_proxies!r}")
+if network.get("enable_ipv6", False) or "ipv6_address" in caddy or any(":" in pool.get("subnet", "") for pool in pools):
+    problems.append("IPv6 is configured: IPv6 visitors reach Foxing from the gateway and are handled as unknown clients")
+if address and len(pools) == 1:
+    subnet = ipaddress.ip_network(pools[0]["subnet"])
+    ip_range = ipaddress.ip_network(pools[0]["ip_range"])
+    caddy_ip = ipaddress.ip_address(address)
+    if caddy_ip not in subnet:
+        problems.append(f"CADDY_ADDRESS {address} is outside FOXING_PUBLIC_SUBNET {subnet}")
+    if caddy_ip in ip_range:
+        problems.append(f"CADDY_ADDRESS {address} is inside FOXING_PUBLIC_IP_RANGE {ip_range}")
+    if not ip_range.subnet_of(subnet):
+        problems.append(f"FOXING_PUBLIC_IP_RANGE {ip_range} is outside FOXING_PUBLIC_SUBNET {subnet}")
+elif address:
+    problems.append(f"expected exactly one IPAM pool, found {len(pools)}")
+print("; ".join(problems))
+' "$1"
+}
+
 first_file_id() {
     if command -v python > /dev/null 2>&1; then
         python -c 'import json, sys; print(json.load(sys.stdin)["file_ids"][0])'
@@ -51,7 +84,7 @@ first_file_id() {
     fi
 }
 
-for tool in docker curl zip openssl; do
+for tool in docker curl zip openssl python3; do
     if ! command -v "$tool" > /dev/null 2>&1; then
         echo "Missing required tool: ${tool}" >&2
         exit 1
@@ -67,6 +100,30 @@ ADMIN_PASSWORD=${SMOKE_PASSWORD}
 ALLOW_PLUGIN_UPLOAD=false
 COOKIE_SECURE=false
 ENVEOF
+
+echo "Checking the public override network and the proxies it trusts for X-Forwarded-For..."
+PUBLIC_ENV_FILE="${WORK_DIR}/public.env"
+cp "$ENV_FILE" "$PUBLIC_ENV_FILE"
+printf 'COMPOSE_FILE=compose.yaml:compose.public.yaml\nCOMPOSE_PROFILES=public\n' >> "$PUBLIC_ENV_FILE"
+check_public_override() {
+    local expectation="$1" label="$2" extra_proxies="$3"
+    local problems
+    problems="$(public_override_problems "$extra_proxies" "${@:4}")"
+    if [ "$expectation" = valid ] && [ -n "$problems" ]; then
+        echo "compose.public.yaml is wrong (${label}): ${problems}" >&2
+        exit 1
+    fi
+    if [ "$expectation" = invalid ] && [ -z "$problems" ]; then
+        echo "The public override check accepted an inconsistent network (${label})" >&2
+        exit 1
+    fi
+    echo "Public override ${expectation} as expected (${label})${problems:+: ${problems}}"
+}
+check_public_override valid defaults ""
+check_public_override valid "moved network" "" CADDY_ADDRESS=10.203.58.10 FOXING_PUBLIC_SUBNET=10.203.58.0/24 FOXING_PUBLIC_IP_RANGE=10.203.58.128/25
+check_public_override valid "extra trusted proxy" "172.18.0.1" TRUSTED_PROXIES=172.18.0.1
+check_public_override invalid "Caddy outside the subnet" "" CADDY_ADDRESS=10.203.58.10
+check_public_override invalid "Caddy inside the dynamic range" "" CADDY_ADDRESS=10.203.57.200
 
 echo "Generating a minimal EPUB at ${EPUB_PATH}"
 BOOK_ID="urn:uuid:$(openssl rand -hex 16)"
