@@ -79,7 +79,7 @@ fn assert_error_page(answer: &Answer, status: StatusCode, lang: &str) {
     let html = &answer.body;
     assert!(html.starts_with("<!DOCTYPE html>"), "{uri} ({lang}) is not a full page: {html}");
     assert!(html.contains(&format!("<html lang=\"{lang}\"")), "{uri} ({lang}) has the wrong page language");
-    assert!(html.contains("<link rel=\"stylesheet\" href=\"/assets/app.css\""), "{uri} ({lang}) is not in the page shell");
+    assert!(html.contains("<link rel=\"stylesheet\" href=\"/assets/app.css?v="), "{uri} ({lang}) is not in the page shell");
     assert!(html.contains("<main"), "{uri} ({lang}) has no main landmark");
     let heading = heading_for(status, lang);
     assert!(html.contains("<h1"), "{uri} ({lang}) has no heading");
