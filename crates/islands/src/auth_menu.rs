@@ -311,7 +311,7 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
                     </button>
                 </div>
                 <div id="auth-modal-content" class="modal-body modal-body-stack">
-                    <div id="auth-logged-out-view" style:display=move || if signed_in() { "none" } else { "block" }>
+                    <div id="auth-logged-out-view" hidden=signed_in>
                         <div id="auth-mode-indicator" class="auth-mode-indicator">
                             {move || text.indicator(register_mode.get())}
                         </div>
@@ -358,7 +358,7 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
                                 id=ERROR_BANNER_ID
                                 role="alert"
                                 class="form-error-banner"
-                                style:display=move || if error.with(Option::is_some) { "block" } else { "none" }
+                                hidden=move || error.with(Option::is_none)
                             >
                                 {move || error.get().unwrap_or_default()}
                             </div>
@@ -393,7 +393,7 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
                     <div
                         id="auth-logged-in-view"
                         class="auth-profile"
-                        style:display=move || if signed_in() { "block" } else { "none" }
+                        hidden=move || !signed_in()
                     >
                         <div class="auth-avatar"><Icon name=IconName::Account /></div>
                         <h4 id="auth-display-username" class="auth-username">

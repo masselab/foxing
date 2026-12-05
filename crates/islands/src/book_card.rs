@@ -419,7 +419,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                     <div class="modal-body">
                         <div class="modal-media">{modal_cover}</div>
                         <div class="modal-info">
-                            <div id=view_id class="modal-view-pane" style:display=move || if editing.get() { "none" } else { "block" }>
+                            <div id=view_id class="modal-view-pane" hidden=move || editing.get()>
                                 <p class="modal-meta">
                                     <span class="meta-label">{lang.pick("Auteur : ", "Author: ")}</span>
                                     <span class="meta-value">{move || author.get()}</span>
@@ -435,7 +435,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                             <div
                                 id=edit_id
                                 class="modal-edit-pane"
-                                style:display=move || if editing.get() { "flex" } else { "none" }
+                                hidden=move || !editing.get()
                             >
                                 <div class="form-group">
                                     <label for=title_field_id.clone() class="form-label">
