@@ -13,7 +13,7 @@ fi
 
 toolchain="$(awk -F'"' '/^channel/ {print $2}' "$root/rust-toolchain.toml")"
 wasm_bindgen="$(awk '/^name = "wasm-bindgen"$/ {getline; gsub(/[^0-9.]/, ""); print; exit}' "$root/Cargo.lock")"
-min_free_gb="${CI_MIN_FREE_GB:-25}"
+min_free_gb="${CI_MIN_FREE_GB:-12}"
 target_reset_gb="${CI_TARGET_RESET_GB:-8}"
 free_gb() { df -Pk "$cache" | awk 'NR == 2 { print int($4 / 1048576) }'; }
 
@@ -23,10 +23,12 @@ if [ "$(free_gb)" -lt "$min_free_gb" ]; then
     docker builder prune -f --min-free-space "${min_free_gb}gb" > /dev/null
 fi
 
-image="$(docker build -q \
+image="foxing-ci:$runner"
+docker build -q -t "$image" --label foxing-ci-image="$runner" \
     --build-arg RUST_TOOLCHAIN="$toolchain" \
     --build-arg WASM_BINDGEN_VERSION="$wasm_bindgen" \
-    "$root/ci")"
+    "$root/ci" > /dev/null
+docker image prune -f --filter "label=foxing-ci-image=$runner" > /dev/null
 
 for dir in registry git target; do
     mkdir -p "$cache/cargo-$dir-foxing-$runner"
