@@ -79,11 +79,18 @@ export async function evaluate(page, expression) {
 
 export async function waitFor(page, expression, description, timeoutMs = 8000) {
   const deadline = Date.now() + timeoutMs;
+  let lastEvaluationError = null;
   while (Date.now() < deadline) {
-    if (await evaluate(page, expression)) return;
+    try {
+      if (await evaluate(page, expression)) return;
+      lastEvaluationError = null;
+    } catch (error) {
+      lastEvaluationError = error;
+    }
     await sleep(100);
   }
-  throw new Error(`timed out waiting for ${description}`);
+  const cause = lastEvaluationError ? ` (${lastEvaluationError.message})` : "";
+  throw new Error(`timed out waiting for ${description}${cause}`);
 }
 
 export async function withChrome({ chromePath = defaultChromePath, sessionCookie, baseUrl }, run) {
