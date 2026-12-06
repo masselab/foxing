@@ -13,6 +13,16 @@ fi
 
 toolchain="$(awk -F'"' '/^channel/ {print $2}' "$root/rust-toolchain.toml")"
 wasm_bindgen="$(awk '/^name = "wasm-bindgen"$/ {getline; gsub(/[^0-9.]/, ""); print; exit}' "$root/Cargo.lock")"
+min_free_gb="${CI_MIN_FREE_GB:-25}"
+target_reset_gb="${CI_TARGET_RESET_GB:-8}"
+free_gb() { df -Pk "$cache" | awk 'NR == 2 { print int($4 / 1048576) }'; }
+
+mkdir -p "$cache"
+if [ "$(free_gb)" -lt "$min_free_gb" ]; then
+    echo "ci/run.sh: $(free_gb) GB free under $cache, trimming the Docker build cache to reach ${min_free_gb} GB" >&2
+    docker builder prune -f --min-free-space "${min_free_gb}gb" > /dev/null
+fi
+
 image="$(docker build -q \
     --build-arg RUST_TOOLCHAIN="$toolchain" \
     --build-arg WASM_BINDGEN_VERSION="$wasm_bindgen" \
@@ -21,6 +31,11 @@ image="$(docker build -q \
 for dir in registry git target; do
     mkdir -p "$cache/cargo-$dir-foxing-$runner"
 done
+
+if [ "$(free_gb)" -lt "$target_reset_gb" ]; then
+    echo "ci/run.sh: only $(free_gb) GB free, clearing the cargo target cache" >&2
+    docker run --rm -v "$cache/cargo-target-foxing-$runner:/target" "$image" find /target -mindepth 1 -delete
+fi
 
 exec docker run --rm --init --label "foxing-ci=$runner" --shm-size=1g \
     -v "$root:$root" -w "$root" \
