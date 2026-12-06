@@ -8,3 +8,5 @@ if [ -n "${COMPOSE_PROJECT_NAME:-}" ]; then
     docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" | xargs -r docker rm -f
     docker volume ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" | xargs -r docker volume rm
 fi
+
+docker builder prune -f --max-used-space "${CI_BUILD_CACHE_MAX:-6gb}" > /dev/null
