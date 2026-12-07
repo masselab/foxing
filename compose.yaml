@@ -30,25 +30,5 @@ services:
       start_period: 20s
       retries: 3
 
-  caddy:
-    image: caddy:2
-    profiles: ["public"]
-    depends_on:
-      foxing:
-        condition: service_healthy
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    environment:
-      DOMAIN: ${DOMAIN:-localhost}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
-      - caddy-config:/config
-    restart: unless-stopped
-
 volumes:
   foxing-data:
-  caddy-data:
-  caddy-config:
