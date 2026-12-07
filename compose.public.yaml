@@ -1,4 +1,0 @@
-services:
-  foxing:
-    environment:
-      COOKIE_SECURE: "true"
