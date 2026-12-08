@@ -1,0 +1,35 @@
+name: Dependency audit
+
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: dependency-audit
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Audit the dependencies on main
+    runs-on: [self-hosted, oracle]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: audit
+        shell: bash
+        run: ci/run.sh cargo audit --color never --deny warnings 2>&1 | tee audit-report.txt
+      - name: Report the advisories in an issue
+        if: failure() && steps.audit.outcome == 'failure'
+        run: ci/report_audit.sh failed audit-report.txt
+      - name: Close the issue once the advisories are gone
+        if: success()
+        run: ci/report_audit.sh passed audit-report.txt
+      - if: always()
+        run: ci/cleanup.sh
