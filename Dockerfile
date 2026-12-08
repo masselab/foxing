@@ -1,9 +1,19 @@
+FROM debian:bookworm-slim AS wasm-bindgen
+
+ARG WASM_BINDGEN_VERSION=0.2.127
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && release="wasm-bindgen-${WASM_BINDGEN_VERSION}-$(uname -m)-unknown-linux-musl" \
+    && curl -fsSL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${WASM_BINDGEN_VERSION}/${release}.tar.gz" \
+        | tar -xz --strip-components=1 -C /usr/local/bin "${release}/wasm-bindgen" \
+    && wasm-bindgen --version
+
 FROM rust:1.98.1-slim-bookworm AS islands
 
 WORKDIR /app
 
-ARG WASM_BINDGEN_VERSION=0.2.127
-RUN cargo install wasm-bindgen-cli --version "${WASM_BINDGEN_VERSION}" --locked
+COPY --from=wasm-bindgen /usr/local/bin/wasm-bindgen /usr/local/bin/wasm-bindgen
 
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY crates/domain/Cargo.toml crates/domain/Cargo.toml
