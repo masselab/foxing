@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
+  checks: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -18,9 +20,28 @@ env:
   CARGO_PROFILE_TEST_DEBUG: "0"
 
 jobs:
+  changes:
+    name: Changed areas
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, oracle]
+    outputs:
+      code: ${{ steps.areas.outputs.code }}
+      image: ${{ steps.areas.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: areas
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: ci/changes.sh | tee -a "$GITHUB_OUTPUT"
+
   gates:
     name: Lint, build and test
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: [self-hosted, oracle]
     steps:
       - uses: actions/checkout@v4
@@ -38,7 +59,8 @@ jobs:
 
   browser:
     name: Islands and browser checks
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: [self-hosted, oracle]
     steps:
       - uses: actions/checkout@v4
@@ -50,7 +72,8 @@ jobs:
 
   compose:
     name: Docker Compose smoke test
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: changes
+    if: needs.changes.outputs.image == 'true'
     runs-on: [self-hosted, oracle]
     steps:
       - uses: actions/checkout@v4
