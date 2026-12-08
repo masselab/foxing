@@ -2,13 +2,18 @@
 set -euo pipefail
 
 classify() {
-    local code=false image=false path
+    local code=false image=false deps=false path
     while IFS= read -r path; do
         case "$path" in
             "") ;;
             *.md | LICENSE | .gitignore | .env.example) ;;
             Dockerfile | .dockerignore | compose.yaml | scripts/smoke_compose.sh | plugins/*) image=true ;;
-            Cargo.lock | Cargo.toml | crates/*/Cargo.toml | rust-toolchain.toml | migrations/* | scripts/build_islands.sh | ci/* | .github/*)
+            Cargo.lock | Cargo.toml | crates/*/Cargo.toml | .cargo/audit.toml | ci/* | .github/*)
+                code=true
+                image=true
+                deps=true
+                ;;
+            rust-toolchain.toml | migrations/* | scripts/build_islands.sh)
                 code=true
                 image=true
                 ;;
@@ -17,6 +22,7 @@ classify() {
     done
     echo "code=$code"
     echo "image=$image"
+    echo "deps=$deps"
 }
 
 latest_conclusion() {
@@ -38,12 +44,12 @@ merged_tree_already_passed() {
 changed_areas() {
     local files areas code image
     if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-        files="$(git diff --name-only HEAD^1 HEAD)" || { printf 'code=true\nimage=true\n'; return; }
+        files="$(git diff --name-only HEAD^1 HEAD)" || { printf 'code=true\nimage=true\ndeps=true\n'; return; }
         classify <<< "$files"
         return
     fi
     if ! files="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" 2> /dev/null)"; then
-        printf 'code=true\nimage=true\n'
+        printf 'code=true\nimage=true\ndeps=true\n'
         return
     fi
     areas="$(classify <<< "$files")"
@@ -53,6 +59,7 @@ changed_areas() {
     if grep -qx code=true <<< "$areas" && ! merged_tree_already_passed "$GITHUB_SHA"; then code=true; fi
     echo "code=$code"
     echo "image=$image"
+    grep -x 'deps=.*' <<< "$areas"
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
