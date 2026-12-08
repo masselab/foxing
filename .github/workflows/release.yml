@@ -13,8 +13,18 @@ env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/foxing
 
 jobs:
+  audit:
+    name: Dependency audit
+    runs-on: [self-hosted, oracle]
+    steps:
+      - uses: actions/checkout@v4
+      - run: ci/run.sh cargo audit --deny warnings
+      - if: always()
+        run: ci/cleanup.sh
+
   build:
     name: Build ${{ matrix.platform }}
+    needs: audit
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: true
