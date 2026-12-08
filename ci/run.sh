@@ -24,11 +24,15 @@ if [ "$(free_gb)" -lt "$min_free_gb" ]; then
 fi
 
 image="foxing-ci:$runner"
-docker build -q -t "$image" --label foxing-ci-image="$runner" \
-    --build-arg RUST_TOOLCHAIN="$toolchain" \
-    --build-arg WASM_BINDGEN_VERSION="$wasm_bindgen" \
-    "$root/ci" > /dev/null
-docker image prune -f --filter "label=foxing-ci-image=$runner" > /dev/null
+recipe="$(printf '%s\n%s\n' "$toolchain" "$wasm_bindgen" | cat - "$root/ci/Dockerfile" | sha256sum | cut -c1-16)"
+built_recipe="$(docker image inspect -f '{{ index .Config.Labels "foxing-ci-recipe" }}' "$image" 2> /dev/null || true)"
+if [ "$built_recipe" != "$recipe" ]; then
+    docker build -q -t "$image" --label foxing-ci-image="$runner" --label foxing-ci-recipe="$recipe" \
+        --build-arg RUST_TOOLCHAIN="$toolchain" \
+        --build-arg WASM_BINDGEN_VERSION="$wasm_bindgen" \
+        "$root/ci" > /dev/null
+    docker image prune -f --filter "label=foxing-ci-image=$runner" > /dev/null
+fi
 
 for dir in registry git target; do
     mkdir -p "$cache/cargo-$dir-foxing-$runner"
