@@ -27,6 +27,7 @@ jobs:
     outputs:
       code: ${{ steps.areas.outputs.code }}
       image: ${{ steps.areas.outputs.image }}
+      deps: ${{ steps.areas.outputs.deps }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,6 +39,17 @@ jobs:
           BEFORE_SHA: ${{ github.event.before }}
         run: ci/changes.sh | tee -a "$GITHUB_OUTPUT"
 
+  audit:
+    name: Dependency audit
+    needs: changes
+    if: needs.changes.outputs.deps == 'true'
+    runs-on: [self-hosted, oracle]
+    steps:
+      - uses: actions/checkout@v4
+      - run: ci/audit.sh
+      - if: always()
+        run: ci/cleanup.sh
+
   gates:
     name: Lint, build and test
     needs: changes
@@ -48,7 +60,6 @@ jobs:
       - run: ci/run.sh ./scripts/lint_no_comments.sh
       - run: ci/run.sh ./scripts/lint_ui_structure.sh
       - run: ci/run.sh ./scripts/lint_css_spacing.sh
-      - run: ci/audit.sh
       - run: ci/run.sh cargo check --workspace --all-targets
       - run: ci/run.sh cargo clippy --workspace --all-targets -- -D warnings
       - run: ci/run.sh cargo test --workspace
