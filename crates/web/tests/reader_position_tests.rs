@@ -12,7 +12,7 @@ use tower::ServiceExt;
 use url::Url;
 use uuid::Uuid;
 use web::reader_limits::ReaderClient;
-use web::reader_positions::{ReaderPositions, ReaderView};
+use web::reader_positions::{ReaderNavigation, ReaderPositions, ReaderView};
 use zip::CompressionMethod;
 
 const BROWSER_DOCUMENT_ACCEPT: &str =
@@ -119,6 +119,49 @@ async fn links_followed_inside_the_frame_move_the_reader_position() {
     assert_eq!(position(&app, file_id, Uuid::new_v4()).await, None);
 }
 
+async fn open_chapter(app: &TestApp, file_id: Uuid, view_id: Uuid, page: usize, turn: u64) -> Url {
+    let redirect = get(
+        &app.router,
+        &format!("/api/books/{file_id}/chapter-html/{page}?theme=dark&font=18&view={view_id}&turn={turn}"),
+        BROWSER_DOCUMENT_ACCEPT,
+    )
+    .await;
+    assert_eq!(redirect.status(), StatusCode::TEMPORARY_REDIRECT);
+    Url::parse("http://localhost/")
+        .unwrap()
+        .join(redirect.headers()[LOCATION].to_str().unwrap())
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_late_answer_to_an_earlier_navigation_does_not_move_the_position_back() {
+    let app = TestApp::builder().file_database().build().await;
+    let file_id = upload_epub(&app, cross_linked_book()).await;
+    let view_id = Uuid::new_v4();
+
+    let earlier_url = open_chapter(&app, file_id, view_id, 1, 1).await;
+    let later_url = open_chapter(&app, file_id, view_id, 0, 2).await;
+    let later = get(&app.anonymous_router, later_url.path(), BROWSER_DOCUMENT_ACCEPT).await;
+    assert_eq!(later.status(), StatusCode::OK);
+    let later_document = text_of(later).await;
+    assert!(later_document.contains("first chapter"));
+
+    let earlier = get(&app.anonymous_router, earlier_url.path(), BROWSER_DOCUMENT_ACCEPT).await;
+    assert_eq!(earlier.status(), StatusCode::OK);
+    assert!(text_of(earlier).await.contains("second chapter"));
+    assert_eq!(position(&app, file_id, view_id).await, Some(0));
+
+    open_chapter(&app, file_id, view_id, 2, 1).await;
+    assert_eq!(position(&app, file_id, view_id).await, Some(0));
+
+    let (_, second) = follow_link(&app, &later_url, &later_document, "to-second").await;
+    assert!(second.contains("second chapter"), "{second}");
+    assert_eq!(position(&app, file_id, view_id).await, Some(1));
+
+    open_chapter(&app, file_id, view_id, 2, 3).await;
+    assert_eq!(position(&app, file_id, view_id).await, Some(2));
+}
+
 #[tokio::test]
 async fn another_reader_cannot_read_or_move_a_foreign_position() {
     let app = TestApp::builder().file_database().build().await;
@@ -153,9 +196,9 @@ fn remembered_positions_stay_bounded_and_forget_the_oldest_reader_first() {
         })
         .collect();
     for (page, view) in views.iter().enumerate() {
-        positions.record(view.clone(), page);
+        positions.record(ReaderNavigation { view: view.clone(), turn: 0 }, page);
     }
-    positions.record(views[4].clone(), 9);
+    positions.record(ReaderNavigation { view: views[4].clone(), turn: 0 }, 9);
     assert_eq!(positions.len(), 3);
     assert_eq!(positions.current(&views[0]), None);
     assert_eq!(positions.current(&views[1]), None);
