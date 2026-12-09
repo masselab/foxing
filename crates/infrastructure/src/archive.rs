@@ -7,6 +7,24 @@ use zip::ZipArchive;
 
 const COPY_BUFFER_BYTES: usize = 64 * 1024;
 
+fn inflate_error(name: &str, error: &std::io::Error) -> DomainError {
+    if error.kind() == std::io::ErrorKind::InvalidData
+        && error.to_string().contains("larger than its declared uncompressed size")
+    {
+        return DomainError::SecurityError(format!(
+            "Archive entry '{name}' inflates beyond its declared size"
+        ));
+    }
+    DomainError::ExtractionError(format!("Cannot inflate '{name}': {error}"))
+}
+
+pub fn entry_name<R: Read + ?Sized>(entry: &ZipFile<'_, R>) -> String {
+    match entry.name() {
+        Ok(name) => name.into_owned(),
+        Err(_) => String::from_utf8_lossy(entry.name_raw()).into_owned(),
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ArchiveLimits {
     pub max_entries: usize,
@@ -47,36 +65,34 @@ impl DecompressionBudget {
         }
     }
 
-    pub fn read_entry(&mut self, entry: &mut ZipFile<'_>) -> Result<Vec<u8>, DomainError> {
+    pub fn read_entry<R: Read + ?Sized>(&mut self, entry: &mut ZipFile<'_, R>) -> Result<Vec<u8>, DomainError> {
         let mut buffer = Vec::new();
         self.copy_entry(entry, &mut buffer)?;
         Ok(buffer)
     }
 
-    pub fn copy_entry(
+    pub fn copy_entry<R: Read + ?Sized>(
         &mut self,
-        entry: &mut ZipFile<'_>,
+        entry: &mut ZipFile<'_, R>,
         sink: &mut impl Write,
     ) -> Result<u64, DomainError> {
         self.copy_entry_window(entry, 0, u64::MAX, sink)
     }
 
-    pub fn copy_entry_window(
+    pub fn copy_entry_window<R: Read + ?Sized>(
         &mut self,
-        entry: &mut ZipFile<'_>,
+        entry: &mut ZipFile<'_, R>,
         start: u64,
         length: u64,
         sink: &mut impl Write,
     ) -> Result<u64, DomainError> {
-        let name = entry.name().to_string();
+        let name = entry_name(entry);
         let window_end = start.saturating_add(length);
         let mut chunk = vec![0u8; COPY_BUFFER_BYTES];
         let mut entry_bytes = 0u64;
         let mut written = 0u64;
         while entry_bytes < window_end {
-            let read = entry.read(&mut chunk).map_err(|e| {
-                DomainError::ExtractionError(format!("Cannot inflate '{name}': {e}"))
-            })?;
+            let read = entry.read(&mut chunk).map_err(|e| inflate_error(&name, &e))?;
             if read == 0 {
                 break;
             }
@@ -128,19 +144,19 @@ pub fn open_bounded<R: Read + Seek>(
         if entry.enclosed_name().is_none() {
             return Err(DomainError::SecurityError(format!(
                 "Suspicious archive entry path: {}",
-                entry.name()
+                entry_name(&entry)
             )));
         }
         if entry.is_symlink() {
             return Err(DomainError::SecurityError(format!(
                 "Symbolic link entries are not allowed: {}",
-                entry.name()
+                entry_name(&entry)
             )));
         }
         if entry.size() > limits.max_entry_bytes {
             return Err(DomainError::SecurityError(format!(
                 "Archive entry '{}' declares {} bytes (limit {})",
-                entry.name(),
+                entry_name(&entry),
                 entry.size(),
                 limits.max_entry_bytes
             )));
@@ -192,7 +208,7 @@ pub fn verify_inflated_sizes<R: Read + Seek>(
         if inflated != declared {
             return Err(DomainError::SecurityError(format!(
                 "Archive entry '{}' declares {declared} bytes but inflates to {inflated}",
-                entry.name()
+                entry_name(&entry)
             )));
         }
     }
@@ -211,7 +227,7 @@ pub fn extract_bounded<R: Read + Seek>(
             .by_index(index)
             .map_err(|e| DomainError::ExtractionError(format!("Cannot read archive entry: {e}")))?;
         let relative = entry.enclosed_name().ok_or_else(|| {
-            DomainError::SecurityError(format!("Suspicious archive entry path: {}", entry.name()))
+            DomainError::SecurityError(format!("Suspicious archive entry path: {}", entry_name(&entry)))
         })?;
         let destination = target_dir.join(relative);
         if entry.is_dir() {
