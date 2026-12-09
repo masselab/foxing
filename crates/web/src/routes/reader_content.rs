@@ -1,6 +1,6 @@
 use crate::extract::Checked;
 use crate::reader_limits::{deadline_body, detached_chunks, ReaderClient};
-use crate::reader_positions::ReaderView;
+use crate::reader_positions::{ReaderNavigation, ReaderView};
 use crate::error::{AppError, ErrorResponse};
 use crate::routes::file_response::{content_range, parse_range, unsatisfiable_range, RangeRequest};
 use crate::security::percent_encode_path;
@@ -137,10 +137,11 @@ pub fn issue_grant(
     file_id: Uuid,
     holder: &ReaderClient,
     view_id: Uuid,
+    turn: u64,
     now_unix: i64,
 ) -> String {
     let payload = format!(
-        "{}.{}.{}.{}",
+        "{}.{}.{}.{}.{turn}",
         file_id.simple(),
         holder_segment(holder),
         now_unix + READER_GRANT_TTL_SECONDS,
@@ -155,14 +156,18 @@ pub struct ReaderGrant {
     pub holder: ReaderClient,
     pub expires_at: i64,
     pub view_id: Uuid,
+    pub turn: u64,
 }
 
 impl ReaderGrant {
-    fn view(&self) -> ReaderView {
-        ReaderView {
-            holder: self.holder.clone(),
-            file_id: self.file_id,
-            view_id: self.view_id,
+    fn navigation(&self) -> ReaderNavigation {
+        ReaderNavigation {
+            view: ReaderView {
+                holder: self.holder.clone(),
+                file_id: self.file_id,
+                view_id: self.view_id,
+            },
+            turn: self.turn,
         }
     }
 }
@@ -175,9 +180,14 @@ pub fn verify_grant(signer: &dyn MessageSigner, grant: &str, now_unix: i64) -> R
         return Err(rejected());
     }
     let mut fields = payload.split('.');
-    let (Some(file_id), Some(holder), Some(expires_at), Some(view_id), None) =
-        (fields.next(), fields.next(), fields.next(), fields.next(), fields.next())
-    else {
+    let (Some(file_id), Some(holder), Some(expires_at), Some(view_id), Some(turn), None) = (
+        fields.next(),
+        fields.next(),
+        fields.next(),
+        fields.next(),
+        fields.next(),
+        fields.next(),
+    ) else {
         return Err(rejected());
     };
     let expires_at: i64 = expires_at.parse().map_err(|_| rejected())?;
@@ -189,6 +199,7 @@ pub fn verify_grant(signer: &dyn MessageSigner, grant: &str, now_unix: i64) -> R
         holder: parse_holder(holder).ok_or_else(rejected)?,
         expires_at,
         view_id: Uuid::try_parse(view_id).map_err(|_| rejected())?,
+        turn: turn.parse().map_err(|_| rejected())?,
     })
 }
 
@@ -322,7 +333,7 @@ struct ResourceRequest<'a> {
     prefs: ReaderPrefs,
     allow_anonymous_fetch: bool,
     request_headers: &'a HeaderMap,
-    view: Option<ReaderView>,
+    navigation: Option<ReaderNavigation>,
 }
 
 async fn collect_document(
@@ -354,8 +365,8 @@ async fn isolated_resource(state: &AppState, request: ResourceRequest<'_>) -> Re
     let mut headers = isolation_headers(&resource.mime, request.allow_anonymous_fetch)?;
     let total = resource.content.size_bytes();
     if is_html_mime(&resource.mime) {
-        if let (Some(view), Some(page)) = (request.view, resource.spine_index) {
-            state.reader_positions.record(view, page);
+        if let (Some(navigation), Some(page)) = (request.navigation, resource.spine_index) {
+            state.reader_positions.record(navigation, page);
         }
         headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
         ensure_reader_document_fits(request.resource_path, total)?;
@@ -401,6 +412,7 @@ pub struct ReaderPrefsQuery {
     pub theme: Option<String>,
     pub font: Option<u8>,
     pub view: Option<Uuid>,
+    pub turn: Option<u64>,
 }
 
 impl ReaderPrefsQuery {
@@ -427,15 +439,26 @@ pub async fn redirect_to_chapter(
         .location
         .chapter_path;
     let view_id = query.view.unwrap_or_else(Uuid::new_v4);
+    let turn = query.turn.unwrap_or_default();
     state.reader_positions.record(
-        ReaderView {
-            holder: client.clone(),
-            file_id,
-            view_id,
+        ReaderNavigation {
+            view: ReaderView {
+                holder: client.clone(),
+                file_id,
+                view_id,
+            },
+            turn,
         },
         page,
     );
-    let grant = issue_grant(state.reader_grant_signer.as_ref(), file_id, &client, view_id, Utc::now().timestamp());
+    let grant = issue_grant(
+        state.reader_grant_signer.as_ref(),
+        file_id,
+        &client,
+        view_id,
+        turn,
+        Utc::now().timestamp(),
+    );
     let target = format!(
         "/reader-content/{grant}/{}/{}",
         prefs.segment(),
@@ -460,7 +483,7 @@ pub async fn serve_granted_content(
             prefs,
             allow_anonymous_fetch: true,
             request_headers: &request_headers,
-            view: Some(grant.view()),
+            navigation: Some(grant.navigation()),
         },
     )
     .await
@@ -481,7 +504,7 @@ pub async fn serve_authenticated_content(
             prefs: ReaderPrefs::default(),
             allow_anonymous_fetch: false,
             request_headers: &request_headers,
-            view: None,
+            navigation: None,
         },
     )
     .await

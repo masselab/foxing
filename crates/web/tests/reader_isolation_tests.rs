@@ -101,7 +101,7 @@ async fn tampered_or_foreign_grants_are_refused() {
         &AppSecret::from_passphrase("a-completely-different-app-secret-value").unwrap(),
         "reader-grant",
     );
-    let forged = issue_grant(&foreign_signer, file_id, &ReaderClient::Anonymous, Uuid::new_v4(), chrono::Utc::now().timestamp());
+    let forged = issue_grant(&foreign_signer, file_id, &ReaderClient::Anonymous, Uuid::new_v4(), 0, chrono::Utc::now().timestamp());
 
     let response = app
         .anonymous_router
@@ -150,12 +150,13 @@ fn grants_expire_and_bind_to_their_file() {
     let issued_at = 1_800_000_000;
     let holder = ReaderClient::Account(Uuid::new_v4());
     let view_id = Uuid::new_v4();
-    let grant = issue_grant(&signer, file_id, &holder, view_id, issued_at);
+    let grant = issue_grant(&signer, file_id, &holder, view_id, 7, issued_at);
 
     let verified = verify_grant(&signer, &grant, issued_at + 60).unwrap();
     assert_eq!(verified.file_id, file_id);
     assert_eq!(verified.holder, holder);
     assert_eq!(verified.view_id, view_id);
+    assert_eq!(verified.turn, 7);
     assert!(verify_grant(&signer, &grant, issued_at + READER_GRANT_TTL_SECONDS).is_err());
 
     let other_file = Uuid::new_v4().simple().to_string();
@@ -167,10 +168,15 @@ fn grants_expire_and_bind_to_their_file() {
     assert!(verify_grant(&signer, &unbound, issued_at + 60).is_err());
 
     let other_view = Uuid::new_v4().simple().to_string();
-    let (payload, _) = grant.rsplit_once('.').unwrap();
-    let (unsigned_prefix, _) = payload.rsplit_once('.').unwrap();
-    let (_, signature) = grant.rsplit_once('.').unwrap();
-    assert!(verify_grant(&signer, &format!("{unsigned_prefix}.{other_view}.{signature}"), issued_at + 60).is_err());
+    let (payload, signature) = grant.rsplit_once('.').unwrap();
+    let (before_turn, turn) = payload.rsplit_once('.').unwrap();
+    let (before_view, _) = before_turn.rsplit_once('.').unwrap();
+    assert!(verify_grant(&signer, &format!("{before_view}.{other_view}.{turn}.{signature}"), issued_at + 60).is_err());
+    assert!(verify_grant(&signer, &format!("{before_turn}.8.{signature}"), issued_at + 60).is_err());
+
+    let without_turn = before_turn;
+    let unturned = format!("{without_turn}.{}", signer.sign(without_turn));
+    assert!(verify_grant(&signer, &unturned, issued_at + 60).is_err());
 }
 
 #[test]
