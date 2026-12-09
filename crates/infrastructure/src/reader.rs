@@ -10,6 +10,7 @@ use domain::{
 use flate2::read::DeflateDecoder;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
@@ -136,8 +137,9 @@ pub fn oversized_document_in<R: Read + Seek>(
 ) -> Option<OversizedReaderDocument> {
     let mut documents: BTreeSet<String> = archive
         .file_names()
+        .filter_map(Result::ok)
         .filter(|name| is_reader_document_name(name))
-        .map(str::to_string)
+        .map(Cow::into_owned)
         .collect();
     documents.extend(package.document_paths());
     documents
@@ -407,17 +409,21 @@ fn open_resource_blocking(
     let mut archive = open_bounded_file(local_path, ArchiveLimits::EPUB)?;
     let target_name = archive
         .file_names()
+        .filter_map(Result::ok)
         .find(|name| entry_matches(name, requested_name))
-        .map(str::to_string)
+        .map(Cow::into_owned)
         .ok_or_else(|| DomainError::NotFound(format!("Resource '{requested_name}' not found in EPUB")))?;
 
     let (size_bytes, layout) = {
         let zip_entry = archive
             .by_name(&target_name)
             .map_err(|e| DomainError::NotFound(format!("Resource '{target_name}' not found: {e}")))?;
+        let data_start = zip_entry.data_start().ok_or_else(|| {
+            DomainError::ExtractionError(format!("Cannot locate the data of entry '{target_name}'"))
+        })?;
         let layout = match zip_entry.compression() {
             CompressionMethod::Stored if zip_entry.compressed_size() == zip_entry.size() => EntryLayout::Stored {
-                data_start: zip_entry.data_start(),
+                data_start,
             },
             CompressionMethod::Stored => {
                 return Err(DomainError::SecurityError(format!(
@@ -427,7 +433,7 @@ fn open_resource_blocking(
                 )));
             }
             CompressionMethod::Deflated => EntryLayout::Deflated {
-                data_start: zip_entry.data_start(),
+                data_start,
                 compressed_size: zip_entry.compressed_size(),
             },
             other => {

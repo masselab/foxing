@@ -1,4 +1,4 @@
-use crate::archive::{open_bounded_file, ArchiveLimits, DecompressionBudget};
+use crate::archive::{entry_name, open_bounded_file, ArchiveLimits, DecompressionBudget};
 use async_trait::async_trait;
 use domain::{BookCompressor, DomainError};
 use std::fs::{self, File};
@@ -50,7 +50,7 @@ fn write_recompressed_copy(source: &Path, destination: &Path) -> Result<u64, Dom
         let mut entry = archive.by_index(index).map_err(|e| {
             DomainError::ExtractionError(format!("Failed to read archive entry: {e}"))
         })?;
-        let name = entry.name().to_string();
+        let name = entry_name(&entry);
         let options = if name == "mimetype" { stored } else { deflated };
         writer
             .start_file(name, options)
