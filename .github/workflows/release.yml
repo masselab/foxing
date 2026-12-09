@@ -18,7 +18,7 @@ jobs:
     runs-on: [self-hosted, oracle]
     steps:
       - uses: actions/checkout@v4
-      - run: ci/run.sh cargo audit --deny warnings
+      - run: ci/audit.sh
       - if: always()
         run: ci/cleanup.sh
 
