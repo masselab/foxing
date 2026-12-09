@@ -12,6 +12,7 @@ pub fn SettingsPage(
     #[prop(default = Language::Fr)] lang: Language,
     #[prop(default = "/settings/plugins".to_string())] return_to: String,
     #[prop(default = None)] status: Option<String>,
+    #[prop(default = false)] upload_allowed: bool,
 ) -> impl IntoView {
     let save_btn_label = lang.save();
 
@@ -49,8 +50,11 @@ pub fn SettingsPage(
                 <div class="plugin-title-row">
                     <h2 class="plugin-name"><Icon name=IconName::Package />{lang.plugins_upload_title()}</h2>
                 </div>
-                <p class="plugin-desc">{lang.plugins_upload_desc()}</p>
+                <p class="plugin-desc">
+                    {if upload_allowed { lang.plugins_upload_desc() } else { lang.plugins_upload_disabled() }}
+                </p>
             </div>
+            {upload_allowed.then(|| view! {
             <form action="/api/plugins/upload" method="post" enctype="multipart/form-data">
                 <div class="upload-row">
                     <input
@@ -67,6 +71,7 @@ pub fn SettingsPage(
                     </button>
                 </div>
             </form>
+            })}
         </div>
     };
 

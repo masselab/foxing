@@ -740,6 +740,13 @@ impl Language {
         }
     }
 
+    pub fn plugins_upload_disabled(&self) -> &'static str {
+        match self {
+            Self::Fr => "Le téléversement de plugins est désactivé sur ce serveur. Définissez ALLOW_PLUGIN_UPLOAD=true pour l'activer.",
+            Self::En => "Plugin upload is disabled on this server. Set ALLOW_PLUGIN_UPLOAD=true to enable it.",
+        }
+    }
+
     pub fn plugins_upload_desc(&self) -> &'static str {
         match self {
             Self::Fr => "Téléversez une archive .zip contenant un fichier plugin.json valide.",
