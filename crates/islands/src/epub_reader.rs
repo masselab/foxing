@@ -98,19 +98,21 @@ pub fn EpubReader(
     let chapter_url = StoredValue::new({
         let file_id = file_id.clone();
         let view_id = view_id.clone();
-        move |chapter: usize, chosen_theme: ReaderTheme, size: u32| {
+        move |chapter: usize, chosen_theme: ReaderTheme, size: u32, turn: u64| {
             format!(
-                "/api/books/{file_id}/chapter-html/{chapter}?theme={}&font={size}&view={view_id}",
+                "/api/books/{file_id}/chapter-html/{chapter}?theme={}&font={size}&view={view_id}&turn={turn}",
                 chosen_theme.code()
             )
         }
     });
-    let initial_frame_src = chapter_url.with_value(|url| url(initial_page, ReaderTheme::Dark, DEFAULT_FONT));
+    let initial_frame_src = chapter_url.with_value(|url| url(initial_page, ReaderTheme::Dark, DEFAULT_FONT, 0));
     let position_url = format!("/api/books/{file_id}/reader-position/{view_id}");
 
     let show_chapter = move || {
-        let url = chapter_url.with_value(|url| url(page.get_untracked(), theme.get_untracked(), font.get_untracked()));
         frame_generation.update_value(|generation| *generation += 1);
+        let turn = frame_generation.get_value();
+        let url =
+            chapter_url.with_value(|url| url(page.get_untracked(), theme.get_untracked(), font.get_untracked(), turn));
         dimmed.set(true);
         if let Some(element) = frame.get_untracked() {
             element.set_src(&url);
