@@ -14,7 +14,7 @@ pub fn epub_with_extra(entries: &[(&str, CompressionMethod, &[u8])]) -> Vec<u8> 
     let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
     for index in 0..source.len() {
         let mut entry = source.by_index(index).unwrap();
-        let name = entry.name().to_string();
+        let name = entry.name().unwrap().into_owned();
         if entries.iter().any(|(replaced, _, _)| *replaced == name) {
             continue;
         }

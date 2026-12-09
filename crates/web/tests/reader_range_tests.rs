@@ -27,7 +27,7 @@ fn epub_with_entry(media: Vec<u8>, method: zip::CompressionMethod) -> Vec<u8> {
     let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
     for index in 0..source.len() {
         let mut entry = source.by_index(index).unwrap();
-        let name = entry.name().to_string();
+        let name = entry.name().unwrap().into_owned();
         let mut content = Vec::new();
         entry.read_to_end(&mut content).unwrap();
         writer.start_file(name, options).unwrap();
