@@ -252,3 +252,26 @@ async fn discovery_skips_a_plugin_whose_timeout_is_out_of_range() {
 
     assert_eq!(ids, vec!["fine".to_string()]);
 }
+
+#[tokio::test]
+async fn plugin_runs_once_its_entrypoint_is_no_longer_open_for_writing() {
+    let dir = tempdir().unwrap();
+    write_plugin(dir.path(), "busy", "#!/bin/sh\ncp \"$2\" \"$3\"\n", "");
+    let plugin = discover_external_plugins(dir.path()).unwrap().remove(0);
+    let input_path = dir.path().join("scan.pdf");
+    fs::write(&input_path, b"%PDF-1.7").unwrap();
+    let output_path = dir.path().join("scan.out");
+
+    let writer = fs::OpenOptions::new().write(true).open(dir.path().join("busy").join("run.sh")).unwrap();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        drop(writer);
+    });
+    let outcome = plugin
+        .process(BookFormat::Pdf, &input_path, &output_path, &PluginConfig::default())
+        .await;
+    release.join().unwrap();
+
+    assert!(outcome.is_ok(), "{outcome:?}");
+    assert_eq!(fs::read(&output_path).unwrap(), b"%PDF-1.7");
+}
