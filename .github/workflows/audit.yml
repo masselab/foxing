@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
       - id: audit
         shell: bash
-        run: ci/run.sh cargo audit --color never --deny warnings 2>&1 | tee audit-report.txt
+        run: ci/audit.sh --color never 2>&1 | tee audit-report.txt
       - name: Report the advisories in an issue
         if: failure() && steps.audit.outcome == 'failure'
         run: ci/report_audit.sh failed audit-report.txt
