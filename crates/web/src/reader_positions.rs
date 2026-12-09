@@ -12,9 +12,20 @@ pub struct ReaderView {
     pub view_id: Uuid,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReaderNavigation {
+    pub view: ReaderView,
+    pub turn: u64,
+}
+
+struct ReaderPlace {
+    turn: u64,
+    page: usize,
+}
+
 #[derive(Default)]
 struct PositionTable {
-    pages: HashMap<ReaderView, usize>,
+    pages: HashMap<ReaderView, ReaderPlace>,
     arrivals: VecDeque<ReaderView>,
 }
 
@@ -35,14 +46,17 @@ impl ReaderPositions {
         self.table.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub fn record(&self, view: ReaderView, page: usize) {
+    pub fn record(&self, navigation: ReaderNavigation, page: usize) {
+        let ReaderNavigation { view, turn } = navigation;
         let mut table = self.table();
         if let Some(known) = table.pages.get_mut(&view) {
-            *known = page;
+            if turn >= known.turn {
+                *known = ReaderPlace { turn, page };
+            }
             return;
         }
         table.arrivals.push_back(view.clone());
-        table.pages.insert(view, page);
+        table.pages.insert(view, ReaderPlace { turn, page });
         while table.arrivals.len() > self.capacity {
             if let Some(oldest) = table.arrivals.pop_front() {
                 table.pages.remove(&oldest);
@@ -51,7 +65,7 @@ impl ReaderPositions {
     }
 
     pub fn current(&self, view: &ReaderView) -> Option<usize> {
-        self.table().pages.get(view).copied()
+        self.table().pages.get(view).map(|place| place.page)
     }
 
     pub fn remove_file(&self, file_id: Uuid) {
