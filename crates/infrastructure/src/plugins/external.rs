@@ -204,7 +204,7 @@ impl BookPreprocessorPlugin for ExternalPreprocessorPlugin {
 
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
-            return Err(DomainError::DrmError(format!(
+            return Err(DomainError::PluginError(format!(
                 "Plugin '{}' failed: {}",
                 self.manifest.id,
                 stderr.trim()

@@ -33,8 +33,8 @@ pub enum DomainError {
     #[error("Metadata extraction failed: {0}")]
     UnusableMetadata(String),
 
-    #[error("DRM protection error: {0}")]
-    DrmError(String),
+    #[error("Plugin error: {0}")]
+    PluginError(String),
 
     #[error("Authentication failed: {0}")]
     AuthenticationError(String),

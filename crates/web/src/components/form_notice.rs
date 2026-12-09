@@ -17,7 +17,7 @@ impl UploadProblem {
     pub fn from_error(error: &DomainError) -> Option<Self> {
         match error {
             DomainError::Conflict(_) => Some(Self::Duplicate),
-            DomainError::ExtractionError(_) | DomainError::DrmError(_) => Some(Self::Unreadable),
+            DomainError::ExtractionError(_) | DomainError::PluginError(_) => Some(Self::Unreadable),
             DomainError::UnsupportedFormat(_) => Some(Self::Unsupported),
             DomainError::ValidationError(_) | DomainError::InvalidInput(_) => Some(Self::Invalid),
             DomainError::UnusableMetadata(_) => Some(Self::UnusableMetadata),

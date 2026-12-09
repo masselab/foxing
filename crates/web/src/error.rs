@@ -66,7 +66,7 @@ pub fn client_error_status(error: &DomainError) -> Option<StatusCode> {
         }
         DomainError::Conflict(_) => Some(StatusCode::CONFLICT),
         DomainError::TooLarge(_) => Some(StatusCode::PAYLOAD_TOO_LARGE),
-        DomainError::ExtractionError(_) | DomainError::UnusableMetadata(_) | DomainError::DrmError(_) => {
+        DomainError::ExtractionError(_) | DomainError::UnusableMetadata(_) | DomainError::PluginError(_) => {
             Some(StatusCode::UNPROCESSABLE_ENTITY)
         }
         DomainError::NotFound(_) | DomainError::MisplacedPageAnchor { .. } => Some(StatusCode::NOT_FOUND),
@@ -105,7 +105,7 @@ impl IntoResponse for AppError {
             DomainError::AuthenticationError(msg) => (StatusCode::UNAUTHORIZED, msg),
             DomainError::AuthorizationError(msg) => (StatusCode::FORBIDDEN, msg),
             DomainError::ExtractionError(msg) => (StatusCode::UNPROCESSABLE_ENTITY, msg),
-            DomainError::DrmError(msg) => (StatusCode::UNPROCESSABLE_ENTITY, msg),
+            DomainError::PluginError(msg) => (StatusCode::UNPROCESSABLE_ENTITY, msg),
             DomainError::DeliveryError(msg) => (StatusCode::BAD_GATEWAY, msg),
             DomainError::Conflict(msg) => (StatusCode::CONFLICT, msg),
             DomainError::TooLarge(msg) => (StatusCode::PAYLOAD_TOO_LARGE, msg),
