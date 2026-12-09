@@ -10,6 +10,9 @@ if [ "${1:-}" = "--docker" ]; then
     shift
     extra=(--network host -v /var/run/docker.sock:/var/run/docker.sock)
 fi
+if [ -n "${CI_EXTRA_MOUNT:-}" ]; then
+    extra+=(-v "$CI_EXTRA_MOUNT")
+fi
 
 toolchain="$(awk -F'"' '/^channel/ {print $2}' "$root/rust-toolchain.toml")"
 wasm_bindgen="$(awk '/^name = "wasm-bindgen"$/ {getline; gsub(/[^0-9.]/, ""); print; exit}' "$root/Cargo.lock")"
