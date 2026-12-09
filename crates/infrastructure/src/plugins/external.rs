@@ -5,7 +5,9 @@ use domain::{
 };
 use serde::{Deserialize, Deserializer, Serialize};
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
+use std::process::Output;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::process::Command;
@@ -14,6 +16,20 @@ use tokio::time::timeout;
 const PLUGIN_SEARCH_PATH: &str = "/usr/local/bin:/usr/bin:/bin";
 const DEFAULT_TIMEOUT_SECS: u64 = 30;
 pub const MAX_TIMEOUT_SECS: u64 = 3600;
+const BUSY_EXECUTABLE_ATTEMPTS: u32 = 40;
+const BUSY_EXECUTABLE_PAUSE: Duration = Duration::from_millis(25);
+
+async fn output_once_executable_is_free(command: &mut Command) -> io::Result<Output> {
+    for _ in 1..BUSY_EXECUTABLE_ATTEMPTS {
+        match command.output().await {
+            Err(error) if error.kind() == io::ErrorKind::ExecutableFileBusy => {
+                tokio::time::sleep(BUSY_EXECUTABLE_PAUSE).await;
+            }
+            outcome => return outcome,
+        }
+    }
+    command.output().await
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PluginManifest {
@@ -185,7 +201,7 @@ impl BookPreprocessorPlugin for ExternalPreprocessorPlugin {
             .stdin(std::process::Stdio::null())
             .kill_on_drop(true);
 
-        let process_future = cmd.output();
+        let process_future = output_once_executable_is_free(&mut cmd);
         let output = match timeout(Duration::from_secs(self.manifest.timeout_secs), process_future).await {
             Ok(Ok(out)) => out,
             Ok(Err(e)) => {
