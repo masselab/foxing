@@ -76,20 +76,6 @@ docker compose up -d
 
 Compose prefixes volume names with the project name (`foxing`, set in `compose.yaml`), so the volume is `foxing_foxing-data`; check with `docker volume ls`. Keep your `.env` (especially `APP_SECRET`) with the backup.
 
-### Upgrading from the `calibre-rs` name
-
-The app was called `calibre-rs` before it became Foxing. The Compose project, service and volume were renamed too, so an existing install starts on an empty `foxing_foxing-data` volume until you copy the old one over (the old volume is left untouched):
-
-```sh
-docker compose -p calibre down
-docker volume create foxing_foxing-data
-docker run --rm -v calibre_calibre-data:/from:ro -v foxing_foxing-data:/to debian:bookworm-slim \
-  sh -c 'cp -a /from/. /to/ && chown -R 10001:10001 /to'
-docker compose up -d
-```
-
-Keep the same `APP_SECRET`: it still decrypts the stored SMTP password. Everyone signs in again once (the session cookie is now `foxing_session`), and the theme and reader preferences saved in the browser reset once. Plugins now receive `FOXING_PLUGIN_*` environment variables instead of `CALIBRE_PLUGIN_*`, and `CALIBRE_IMAGE` in `.env` becomes `FOXING_IMAGE`.
-
 ## Security notes
 
 - The container runs as the non-root user `foxing` (uid 10001).
@@ -178,7 +164,7 @@ The smoke test uses its own Compose project (`foxing-smoke`), a temporary env fi
 
 ## Publishing the image
 
-Pushing a `v*` tag runs the **Release image** workflow. It builds `linux/amd64` and `linux/arm64` natively and publishes `ghcr.io/<owner>/foxing` with the tags `X.Y.Z`, `X.Y` and `latest`:
+Pushing a `v*` tag runs the **Release image** workflow. It builds `linux/amd64` and `linux/arm64` natively and publishes `ghcr.io/masselab/foxing` with the tags `X.Y.Z`, `X.Y` and `latest`:
 
 ```sh
 git tag v0.1.0
@@ -187,13 +173,7 @@ git push origin v0.1.0
 
 Running the workflow by hand (Actions → Release image → Run workflow) publishes a `sha-<commit>` tag only.
 
-To pull a private image, sign in first with a token that has `read:packages`:
-
-```sh
-echo "$TOKEN" | docker login ghcr.io -u <owner> --password-stdin
-```
-
-On another machine, copy `compose.yaml`, `Caddyfile` and `.env`, set `FOXING_IMAGE=ghcr.io/<owner>/foxing:latest` in `.env`, create empty `plugins/` and `calibre-import/` directories (or copy the repository's `plugins/`), then:
+On another machine, copy `compose.yaml`, `Caddyfile` and `.env`, set `FOXING_IMAGE=ghcr.io/masselab/foxing:latest` in `.env`, create empty `plugins/` and `calibre-import/` directories (or copy the repository's `plugins/`), then:
 
 ```sh
 docker compose pull
