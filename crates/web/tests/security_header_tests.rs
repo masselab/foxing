@@ -109,7 +109,8 @@ async fn reader_content_keeps_its_own_stricter_policy() {
     let (status, headers) = fetch(&app.anonymous_router, &location, BROWSER_DOCUMENT_ACCEPT).await;
     assert_eq!(status, StatusCode::OK, "{location}");
     let policy = header(&headers, &CONTENT_SECURITY_POLICY);
-    assert!(policy.starts_with("sandbox;"), "{policy}");
+    assert!(policy.starts_with("sandbox allow-same-origin;"), "{policy}");
+    assert!(!policy.contains("allow-scripts"), "{policy}");
     assert!(policy.contains("default-src 'none'"), "{policy}");
     assert_eq!(header(&headers, &X_CONTENT_TYPE_OPTIONS), "nosniff");
     assert_eq!(header(&headers, &REFERRER_POLICY), "no-referrer");

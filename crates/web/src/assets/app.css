@@ -298,7 +298,7 @@ a:focus-visible {
     gap: 0.5rem;
     flex: 0 0 auto;
 }
-.site-tools .btn {
+.site-tools .btn:not(dialog .btn) {
     width: var(--touch-target);
     min-width: var(--touch-target);
     height: var(--touch-target);
@@ -557,8 +557,6 @@ a:focus-visible {
     left: 0;
     right: 0;
     bottom: 0;
-    width: 100vw;
-    height: 100vh;
     background: var(--scrim);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
@@ -689,6 +687,11 @@ a:focus-visible {
     min-width: 20px;
     height: 20px;
     line-height: 1;
+}
+@media (hover: none), (pointer: coarse) {
+    .kbd-hint, .btn-search {
+        display: none;
+    }
 }
 .catalog-controls {
     display: flex;
@@ -1376,10 +1379,12 @@ a:focus-visible {
     .book-modal-dialog {
         width: 95%;
         max-height: 92vh;
+        max-height: 92dvh;
         margin: auto;
     }
     .modal-card {
         max-height: 92vh;
+        max-height: 92dvh;
         display: flex;
         flex-direction: column;
     }
@@ -1539,6 +1544,7 @@ a:focus-visible {
 .error-card .btn { white-space: normal; text-align: center; min-width: 0; width: 100%; }
 .reader-page {
     height: 100vh;
+    height: 100dvh;
     overflow: hidden;
     padding: 0;
     line-height: normal;
@@ -1686,8 +1692,13 @@ a:focus-visible {
     min-height: 56px;
     gap: 0.75rem;
 }
-@media (min-width: 601px) {
+@media (min-width: 601px) and (hover: hover) and (pointer: fine) {
     .reader-bottom-bar {
+        display: none;
+    }
+}
+@media (pointer: coarse) {
+    #prev-btn, #next-btn, #chapter-label {
         display: none;
     }
 }

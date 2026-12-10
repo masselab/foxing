@@ -30,7 +30,8 @@ use uuid::Uuid;
 
 pub const READER_GRANT_TTL_SECONDS: i64 = 12 * 60 * 60;
 
-pub(crate) const CONTENT_POLICY: &str = "sandbox; default-src 'none'; img-src 'self' data:; \
+pub(crate) const CONTENT_POLICY: &str =
+    "sandbox allow-same-origin; default-src 'none'; img-src 'self' data:; \
 style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self'; \
 form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 

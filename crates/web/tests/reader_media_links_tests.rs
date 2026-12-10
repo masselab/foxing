@@ -394,7 +394,8 @@ async fn a_manifest_type_never_lifts_the_sandbox_from_a_script() {
                 .unwrap()
                 .to_string();
             assert!(
-                policy.starts_with("sandbox;") && policy.contains("default-src 'none'"),
+                policy.starts_with("sandbox allow-same-origin;")
+                    && policy.contains("default-src 'none'"),
                 "{uri}: {policy}"
             );
             assert!(
