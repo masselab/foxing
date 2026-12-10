@@ -130,7 +130,6 @@ A plugin is a folder, or a `.zip` of it (the folder may be at the root of the ar
 }
 ```
 
-- `output_format` (optional, `epub` or `pdf`): the format the plugin writes. Without it, the output is read as the upload's format. With it, the converted file replaces the upload: the book is stored and read as that format.
 - `id`: 1 to 64 letters, digits, `_` or `-`. It names the plugin's folder.
 - `entrypoint`: a file inside the plugin folder. Foxing marks it executable on upload. It runs with `PATH=/usr/local/bin:/usr/bin:/bin`, so a script needs an interpreter that exists in the image (the image has `bash`, `zip`, `unzip` and `curl`; anything else, such as Python, has to come with the plugin or a derived image).
 - `output_format` (optional, `epub` or `pdf`): the format the plugin writes. Without it, the output is read as the upload's format. With it, the converted file replaces the upload: the book is stored and read as that format.
