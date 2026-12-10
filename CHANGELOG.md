@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Breaking changes
+- On an empty database the server refuses to start unless `ADMIN_USERNAME` and `ADMIN_PASSWORD` are both set.
+- The bundled Caddy reverse proxy, `Caddyfile`, `compose.public.yaml` and the `DOMAIN` setting are gone: put Foxing behind your own reverse proxy or tunnel and set `COOKIE_SECURE=true` behind HTTPS.
+- Foxing no longer ships any plugin. Plugins live in the `foxing-data` volume: copy anything kept in `./plugins` into it.
+
+### Security
+- Every response sends a content security policy and `X-Content-Type-Options: nosniff`.
+- The stylesheet link is versioned by its content hash.
+
+### Plugins
+- Plugin uploads work with Docker Compose: plugins are stored in the `foxing-data` volume instead of a read-only `./plugins` mount.
+
 ## 0.2.0 — 2026-11-15
 
 ### Interface
