@@ -10,8 +10,8 @@ use application::{
     DeleteBookUseCase, DeleteDeviceUseCase, DeletePluginUseCase, DownloadBookUseCase,
     GenerateOpdsFeedUseCase, GetBookCoverUseCase, GetBookResourceUseCase, GetPluginConfigUseCase,
     GetSmtpConfigUseCase, ImportCalibreUseCase, InstallPluginUseCase, ListDevicesUseCase,
-    ListPluginsUseCase, ReadBookChapterUseCase, SavePluginConfigUseCase, SaveSmtpConfigUseCase,
-    SearchBooksUseCase, SendBookToDeviceUseCase, TestSmtpConnectionUseCase,
+    ListPluginsUseCase, ReadBookChapterUseCase, ReadPdfPageUseCase, SavePluginConfigUseCase,
+    SaveSmtpConfigUseCase, SearchBooksUseCase, SendBookToDeviceUseCase, TestSmtpConnectionUseCase,
     UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
@@ -33,6 +33,7 @@ pub struct AppState {
     pub install_plugin_use_case: Arc<InstallPluginUseCase>,
     pub delete_plugin_use_case: Arc<DeletePluginUseCase>,
     pub read_book_chapter_use_case: Arc<ReadBookChapterUseCase>,
+    pub read_pdf_page_use_case: Arc<ReadPdfPageUseCase>,
     pub compress_book_use_case: Arc<CompressBookUseCase>,
     pub update_book_metadata_use_case: Arc<UpdateBookMetadataUseCase>,
     pub delete_book_use_case: Arc<DeleteBookUseCase>,

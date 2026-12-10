@@ -1,7 +1,8 @@
 use crate::components::language_switch::{language_switch_href, LanguageSwitch};
 use crate::components::page_shell::PageShell;
 use crate::i18n::Language;
-use domain::{BookFile, BookSummary};
+use application::PDF_PAGE_WIDTHS;
+use domain::{BookFile, BookSummary, PdfPageSize};
 use islands::{EpubReader, Icon, IconName};
 use leptos::prelude::*;
 
@@ -10,6 +11,7 @@ pub fn ReaderPage(
     book: BookSummary,
     file: BookFile,
     epub_chapters: Option<usize>,
+    #[prop(default = None)] pdf_pages: Option<Vec<PdfPageSize>>,
     #[prop(default = Language::Fr)] lang: Language,
     #[prop(default = "/".to_string())] return_to: String,
 ) -> impl IntoView {
@@ -38,6 +40,9 @@ pub fn ReaderPage(
                                 </div>
                                 <div class="reader-controls">
                                     <span class="chapter-indicator">"PDF"</span>
+                                    <a href={stream_url.clone()} class="btn btn-ghost" target="_blank" rel="noopener" aria-label={lang.pdf_open_original()} title={lang.pdf_open_original()}>
+                                        <Icon name=IconName::External />
+                                    </a>
                                     <LanguageSwitch lang=lang return_to=return_to.clone() class="btn btn-ghost" />
                                     <a href={download_url.clone()} class="btn btn-primary" download aria-label={lang.download()}>
                                         <Icon name=IconName::Download />
@@ -45,9 +50,14 @@ pub fn ReaderPage(
                                     </a>
                                 </div>
                             </header>
-                            <main class="reader-main">
-                                <iframe src={stream_url.clone()} class="reader-viewer-frame" title="PDF Viewer"></iframe>
-                            </main>
+                            {match pdf_pages.clone() {
+                                Some(pages) => view! { <PdfPages file_id=file_id.to_string() pages=pages lang=lang /> }.into_any(),
+                                None => view! {
+                                    <main class="reader-main">
+                                        <iframe src={stream_url.clone()} class="reader-viewer-frame" title="PDF Viewer"></iframe>
+                                    </main>
+                                }.into_any(),
+                            }}
                         }.into_any()
                     }
                     Some(total_pages) => {
@@ -66,5 +76,43 @@ pub fn ReaderPage(
                     }
                 }}
         </PageShell>
+    }
+}
+
+#[component]
+fn PdfPages(file_id: String, pages: Vec<PdfPageSize>, lang: Language) -> impl IntoView {
+    let total = pages.len();
+    let page_views = pages
+        .into_iter()
+        .enumerate()
+        .map(|(index, size)| {
+            let source =
+                |width: u32| format!("/api/books/{file_id}/pdf-page/{index}?width={width}");
+            let srcset = PDF_PAGE_WIDTHS
+                .iter()
+                .map(|width| format!("{} {width}w", source(*width)))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let display_width = PDF_PAGE_WIDTHS[1];
+            let display_height = (size.height / size.width * display_width as f32).round() as u32;
+            view! {
+                <img
+                    class="pdf-page"
+                    src=source(display_width)
+                    srcset=srcset
+                    sizes="(max-width: 960px) 100vw, 960px"
+                    width=display_width
+                    height=display_height
+                    loading=if index < 2 { "eager" } else { "lazy" }
+                    decoding="async"
+                    alt=lang.pdf_page_alt(index + 1, total)
+                />
+            }
+        })
+        .collect_view();
+    view! {
+        <main class="reader-main pdf-scroller">
+            <div class="pdf-pages">{page_views}</div>
+        </main>
     }
 }
