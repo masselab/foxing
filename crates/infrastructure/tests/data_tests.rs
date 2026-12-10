@@ -6,11 +6,11 @@ use domain::{
 };
 use futures_util::stream;
 use futures_util::StreamExt;
+use infrastructure::crypto::{AppSecret, SecretCipher};
 use infrastructure::sqlite::{
     init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
     SqliteDeviceRepository, SqliteSmtpConfigRepository,
 };
-use infrastructure::crypto::{AppSecret, SecretCipher};
 use infrastructure::storage::LocalFileStorage;
 use sqlx::Row;
 use tempfile::tempdir;
@@ -30,30 +30,51 @@ async fn store_book_file(pool: &sqlx::SqlitePool, file: &BookFile) {
 
 #[tokio::test]
 async fn test_sqlite_repositories_full_flow() {
-    let pool = init_sqlite_pool("sqlite::memory:").await.expect("Failed to init in-memory sqlite");
+    let pool = init_sqlite_pool("sqlite::memory:")
+        .await
+        .expect("Failed to init in-memory sqlite");
 
     let author_repo = SqliteAuthorRepository::new(pool.clone());
     let book_repo = SqliteBookRepository::new(pool.clone());
     let file_repo = SqliteBookFileRepository::new(pool.clone());
 
-    let author1 = author_repo.get_or_create("Victor Hugo").await.expect("Create author");
-    let author2 = author_repo.get_or_create("Victor Hugo").await.expect("Get existing author");
+    let author1 = author_repo
+        .get_or_create("Victor Hugo")
+        .await
+        .expect("Create author");
+    let author2 = author_repo
+        .get_or_create("Victor Hugo")
+        .await
+        .expect("Get existing author");
     assert_eq!(author1.id, author2.id);
     assert_eq!(author1.name, "Victor Hugo");
 
-    let book = Book::new("Les Misérables", author1.id, Some("Un chef d'oeuvre".into()), None)
-        .expect("Valid book creation");
+    let book = Book::new(
+        "Les Misérables",
+        author1.id,
+        Some("Un chef d'oeuvre".into()),
+        None,
+    )
+    .expect("Valid book creation");
     book_repo.insert(&book).await.expect("Insert book");
 
     let fetched = book_repo.get_by_id(book.id).await.expect("Get book");
     assert!(fetched.is_some());
     assert_eq!(fetched.unwrap().title, "Les Misérables");
 
-    let book_file = BookFile::new(book.id, BookFormat::Epub, "Victor Hugo/Les Miserables/book.epub", 1024)
-        .expect("Valid book file creation");
+    let book_file = BookFile::new(
+        book.id,
+        BookFormat::Epub,
+        "Victor Hugo/Les Miserables/book.epub",
+        1024,
+    )
+    .expect("Valid book file creation");
     store_book_file(&pool, &book_file).await;
 
-    let files = file_repo.get_by_book_id(book.id).await.expect("Get files by book id");
+    let files = file_repo
+        .get_by_book_id(book.id)
+        .await
+        .expect("Get files by book id");
     assert_eq!(files.len(), 1);
     assert_eq!(files[0].format, BookFormat::Epub);
 
@@ -66,18 +87,37 @@ async fn test_sqlite_repositories_full_flow() {
     let search_res = book_repo.search("Hugo").await.expect("Search by author");
     assert_eq!(search_res.len(), 1);
 
-    let search_title = book_repo.search("Misérables").await.expect("Search by title");
+    let search_title = book_repo
+        .search("Misérables")
+        .await
+        .expect("Search by title");
     assert_eq!(search_title.len(), 1);
 
     let search_none = book_repo.search("Zola").await.expect("Search no match");
     assert_eq!(search_none.len(), 0);
 
     let mut updated_book = book.clone();
-    let author_zola = author_repo.get_or_create("Émile Zola").await.expect("Create Zola");
-    updated_book.update_metadata("Germinal", author_zola.id, Some("Roman naturaliste".to_string())).expect("Update valid");
-    book_repo.update(&updated_book).await.expect("Persist update");
+    let author_zola = author_repo
+        .get_or_create("Émile Zola")
+        .await
+        .expect("Create Zola");
+    updated_book
+        .update_metadata(
+            "Germinal",
+            author_zola.id,
+            Some("Roman naturaliste".to_string()),
+        )
+        .expect("Update valid");
+    book_repo
+        .update(&updated_book)
+        .await
+        .expect("Persist update");
 
-    let reloaded = book_repo.get_by_id(book.id).await.expect("Get book").expect("Book exists");
+    let reloaded = book_repo
+        .get_by_id(book.id)
+        .await
+        .expect("Get book")
+        .expect("Book exists");
     assert_eq!(reloaded.title, "Germinal");
     assert_eq!(reloaded.author_id, author_zola.id);
     assert_eq!(reloaded.description, Some("Roman naturaliste".to_string()));
@@ -88,7 +128,9 @@ async fn test_local_file_storage_streaming_and_security() {
     let dir = tempdir().expect("Create temp dir");
     let storage = LocalFileStorage::new(dir.path());
 
-    let sanitized = storage.sanitize_path_component("Victor / Hugo: The Master?*").expect("Sanitize");
+    let sanitized = storage
+        .sanitize_path_component("Victor / Hugo: The Master?*")
+        .expect("Sanitize");
     assert_eq!(sanitized, "Victor _ Hugo_ The Master");
 
     let invalid_sanitization = storage.sanitize_path_component("...////****");
@@ -98,7 +140,8 @@ async fn test_local_file_storage_streaming_and_security() {
     assert!(traversal.is_err());
 
     let content = b"Sample EPUB binary data stream";
-    let byte_stream = stream::once(async move { Ok::<_, std::io::Error>(Bytes::from_static(content)) }).boxed();
+    let byte_stream =
+        stream::once(async move { Ok::<_, std::io::Error>(Bytes::from_static(content)) }).boxed();
 
     let bytes_saved = storage
         .save_file("authors/test/book.epub", byte_stream)
@@ -156,7 +199,9 @@ async fn test_sqlite_foreign_keys_and_connection_options() {
 
 #[tokio::test]
 async fn test_sqlite_search_with_filter() {
-    let pool = init_sqlite_pool("sqlite::memory:").await.expect("Failed to init in-memory sqlite");
+    let pool = init_sqlite_pool("sqlite::memory:")
+        .await
+        .expect("Failed to init in-memory sqlite");
     let author_repo = SqliteAuthorRepository::new(pool.clone());
     let book_repo = SqliteBookRepository::new(pool.clone());
 
@@ -165,7 +210,13 @@ async fn test_sqlite_search_with_filter() {
 
     let book1 = Book::new("La Peste", author_a.id, Some("Un roman".into()), None).unwrap();
     let book2 = Book::new("L'Étranger", author_a.id, Some("Absurde".into()), None).unwrap();
-    let book3 = Book::new("Le Joueur d'échecs", author_z.id, Some("Échecs".into()), None).unwrap();
+    let book3 = Book::new(
+        "Le Joueur d'échecs",
+        author_z.id,
+        Some("Échecs".into()),
+        None,
+    )
+    .unwrap();
 
     book_repo.insert(&book1).await.unwrap();
     book_repo.insert(&book2).await.unwrap();
@@ -220,7 +271,12 @@ async fn test_sqlite_device_repository_crud() {
     let initial = repo.list_all().await.unwrap();
     assert!(initial.is_empty());
 
-    let device1 = Device::new("Kindle Paperwhite", "vincent@kindle.com", DeviceKind::Kindle).unwrap();
+    let device1 = Device::new(
+        "Kindle Paperwhite",
+        "vincent@kindle.com",
+        DeviceKind::Kindle,
+    )
+    .unwrap();
     let device2 = Device::new("Kobo Clara", "marie@kobo.com", DeviceKind::Kobo).unwrap();
 
     repo.insert(&device1).await.unwrap();
@@ -310,8 +366,6 @@ async fn test_sqlite_smtp_config_repository() {
     assert_eq!(fetched_updated.sender_name, None);
 }
 
-
-
 fn test_cipher() -> SecretCipher {
     let secret = AppSecret::from_passphrase("test-app-secret-with-at-least-32-chars").unwrap();
     SecretCipher::new(&secret, "smtp-password")
@@ -329,7 +383,10 @@ async fn test_legacy_plaintext_smtp_password_is_encrypted_in_place() {
     .unwrap();
     let repo = SqliteSmtpConfigRepository::new(pool.clone(), test_cipher());
 
-    assert_eq!(repo.get_config().await.unwrap().unwrap().password, "legacy-plain");
+    assert_eq!(
+        repo.get_config().await.unwrap().unwrap().password,
+        "legacy-plain"
+    );
     assert_eq!(repo.encrypt_legacy_plaintext_passwords().await.unwrap(), 1);
     assert_eq!(repo.encrypt_legacy_plaintext_passwords().await.unwrap(), 0);
 
@@ -338,7 +395,10 @@ async fn test_legacy_plaintext_smtp_password_is_encrypted_in_place() {
         .await
         .unwrap();
     assert!(stored_password.starts_with("enc:v1:"));
-    assert_eq!(repo.get_config().await.unwrap().unwrap().password, "legacy-plain");
+    assert_eq!(
+        repo.get_config().await.unwrap().unwrap().password,
+        "legacy-plain"
+    );
 }
 
 #[test]
@@ -347,8 +407,11 @@ fn test_secret_cipher_rejects_tampering_and_foreign_keys() {
     let sealed = cipher.encrypt("hunter2").unwrap();
     assert_eq!(cipher.decrypt(&sealed).unwrap(), "hunter2");
 
-    let other_secret = AppSecret::from_passphrase("another-secret-that-is-long-enough-too").unwrap();
-    assert!(SecretCipher::new(&other_secret, "smtp-password").decrypt(&sealed).is_err());
+    let other_secret =
+        AppSecret::from_passphrase("another-secret-that-is-long-enough-too").unwrap();
+    assert!(SecretCipher::new(&other_secret, "smtp-password")
+        .decrypt(&sealed)
+        .is_err());
 
     let mut tampered = sealed.clone();
     tampered.pop();
@@ -365,14 +428,27 @@ fn test_app_secret_file_is_private_and_reused() {
 
     let created = AppSecret::load_or_create(&secret_path).unwrap();
     let reloaded = AppSecret::load_or_create(&secret_path).unwrap();
-    let sealed = SecretCipher::new(&created, "smtp-password").encrypt("value").unwrap();
+    let sealed = SecretCipher::new(&created, "smtp-password")
+        .encrypt("value")
+        .unwrap();
 
-    assert_eq!(SecretCipher::new(&reloaded, "smtp-password").decrypt(&sealed).unwrap(), "value");
-    let mode = std::fs::metadata(&secret_path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(
+        SecretCipher::new(&reloaded, "smtp-password")
+            .decrypt(&sealed)
+            .unwrap(),
+        "value"
+    );
+    let mode = std::fs::metadata(&secret_path)
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o777;
     assert_eq!(mode, 0o600);
 
     std::fs::write(&secret_path, "short").unwrap();
-    let error = AppSecret::load_or_create(&secret_path).unwrap_err().to_string();
+    let error = AppSecret::load_or_create(&secret_path)
+        .unwrap_err()
+        .to_string();
     assert!(error.contains("Secret file"), "{error}");
 }
 
@@ -384,27 +460,62 @@ async fn test_search_page_paginates_counts_and_escapes_wildcards() {
     let books = SqliteBookRepository::new(pool.clone());
     let author = authors.get_or_create("Pagination Author").await.unwrap();
     for title in ["100% Pure", "Alpha", "Beta", "Gamma", "Under_score"] {
-        books.insert(&Book::new(title, author.id, None, None).unwrap()).await.unwrap();
+        books
+            .insert(&Book::new(title, author.id, None, None).unwrap())
+            .await
+            .unwrap();
     }
 
     let first = books
-        .search_page(None, None, BookSortOrder::TitleAsc, PageRequest::new(1, 2).unwrap())
+        .search_page(
+            None,
+            None,
+            BookSortOrder::TitleAsc,
+            PageRequest::new(1, 2).unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(first.total, 5);
     assert_eq!(first.page_count(), 3);
-    assert_eq!(first.items.iter().map(|b| b.title.as_str()).collect::<Vec<_>>(), ["100% Pure", "Alpha"]);
+    assert_eq!(
+        first
+            .items
+            .iter()
+            .map(|b| b.title.as_str())
+            .collect::<Vec<_>>(),
+        ["100% Pure", "Alpha"]
+    );
 
     let last = books
-        .search_page(None, None, BookSortOrder::TitleAsc, PageRequest::new(3, 2).unwrap())
+        .search_page(
+            None,
+            None,
+            BookSortOrder::TitleAsc,
+            PageRequest::new(3, 2).unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(last.items.len(), 1);
 
-    let percent = books.search_with_filter(Some("%"), None, BookSortOrder::TitleAsc).await.unwrap();
-    assert_eq!(percent.iter().map(|b| b.title.as_str()).collect::<Vec<_>>(), ["100% Pure"]);
-    let underscore = books.search_with_filter(Some("_"), None, BookSortOrder::TitleAsc).await.unwrap();
-    assert_eq!(underscore.iter().map(|b| b.title.as_str()).collect::<Vec<_>>(), ["Under_score"]);
+    let percent = books
+        .search_with_filter(Some("%"), None, BookSortOrder::TitleAsc)
+        .await
+        .unwrap();
+    assert_eq!(
+        percent.iter().map(|b| b.title.as_str()).collect::<Vec<_>>(),
+        ["100% Pure"]
+    );
+    let underscore = books
+        .search_with_filter(Some("_"), None, BookSortOrder::TitleAsc)
+        .await
+        .unwrap();
+    assert_eq!(
+        underscore
+            .iter()
+            .map(|b| b.title.as_str())
+            .collect::<Vec<_>>(),
+        ["Under_score"]
+    );
 
     assert!(PageRequest::new(0, 10).is_err());
     assert!(PageRequest::new(1, PageRequest::MAX_PER_PAGE + 1).is_err());
@@ -413,13 +524,34 @@ async fn test_search_page_paginates_counts_and_escapes_wildcards() {
 #[tokio::test]
 async fn stored_text_above_the_length_limits_is_listed_by_id_and_left_unchanged() {
     let dir = tempdir().unwrap();
-    let pool = init_sqlite_pool(&format!("sqlite://{}?mode=rwc", dir.path().join("library.db").display()))
-        .await
-        .unwrap();
+    let pool = init_sqlite_pool(&format!(
+        "sqlite://{}?mode=rwc",
+        dir.path().join("library.db").display()
+    ))
+    .await
+    .unwrap();
     let rows = [
-        ("a-ok", "Short Author".to_string(), "b-ok", "\u{e9}".repeat(512), Some("d".repeat(65_536))),
-        ("a-long", "A".repeat(1025), "b-long-title", "T".repeat(513), None),
-        ("a-ok2", "Other Author".to_string(), "b-long-desc", "Fine".to_string(), Some("d".repeat(65_537))),
+        (
+            "a-ok",
+            "Short Author".to_string(),
+            "b-ok",
+            "\u{e9}".repeat(512),
+            Some("d".repeat(65_536)),
+        ),
+        (
+            "a-long",
+            "A".repeat(1025),
+            "b-long-title",
+            "T".repeat(513),
+            None,
+        ),
+        (
+            "a-ok2",
+            "Other Author".to_string(),
+            "b-long-desc",
+            "Fine".to_string(),
+            Some("d".repeat(65_537)),
+        ),
     ];
     for (author_id, author_name, book_id, title, description) in &rows {
         sqlx::query("INSERT INTO authors (id, name) VALUES (?, ?)")
@@ -438,7 +570,9 @@ async fn stored_text_above_the_length_limits_is_listed_by_id_and_left_unchanged(
             .unwrap();
     }
 
-    let above_limits = infrastructure::sqlite::stored_text_above_limits(&pool).await.unwrap();
+    let above_limits = infrastructure::sqlite::stored_text_above_limits(&pool)
+        .await
+        .unwrap();
 
     let listed: Vec<(&str, &str, usize, Vec<String>)> = above_limits
         .iter()
@@ -448,13 +582,19 @@ async fn stored_text_above_the_length_limits_is_listed_by_id_and_left_unchanged(
         listed,
         vec![
             ("book title", "books", 512, vec!["b-long-title".to_string()]),
-            ("book description", "books", 65_536, vec!["b-long-desc".to_string()]),
+            (
+                "book description",
+                "books",
+                65_536,
+                vec!["b-long-desc".to_string()]
+            ),
             ("author byline", "authors", 1024, vec!["a-long".to_string()]),
         ]
     );
-    let title_chars: i64 = sqlx::query_scalar("SELECT length(title) FROM books WHERE id = 'b-long-title'")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let title_chars: i64 =
+        sqlx::query_scalar("SELECT length(title) FROM books WHERE id = 'b-long-title'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(title_chars, 513);
 }

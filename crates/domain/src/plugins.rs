@@ -36,11 +36,15 @@ impl PluginConfigField {
     ) -> Result<Self, DomainError> {
         let name: String = name.into();
         if name.as_str().trim().is_empty() {
-            return Err(DomainError::ValidationError("Field name cannot be empty".to_string()));
+            return Err(DomainError::ValidationError(
+                "Field name cannot be empty".to_string(),
+            ));
         }
         let label: String = label.into();
         if label.as_str().trim().is_empty() {
-            return Err(DomainError::ValidationError("Field label cannot be empty".to_string()));
+            return Err(DomainError::ValidationError(
+                "Field label cannot be empty".to_string(),
+            ));
         }
         Ok(Self {
             name,
@@ -52,28 +56,101 @@ impl PluginConfigField {
         })
     }
 
-    pub fn text(name: impl Into<String>, label: impl Into<String>, description: impl Into<String>, required: bool) -> Result<Self, DomainError> {
-        Self::new(name, label, description, PluginConfigFieldType::Text, required, None)
+    pub fn text(
+        name: impl Into<String>,
+        label: impl Into<String>,
+        description: impl Into<String>,
+        required: bool,
+    ) -> Result<Self, DomainError> {
+        Self::new(
+            name,
+            label,
+            description,
+            PluginConfigFieldType::Text,
+            required,
+            None,
+        )
     }
 
-    pub fn secret(name: impl Into<String>, label: impl Into<String>, description: impl Into<String>, required: bool) -> Result<Self, DomainError> {
-        Self::new(name, label, description, PluginConfigFieldType::Secret, required, None)
+    pub fn secret(
+        name: impl Into<String>,
+        label: impl Into<String>,
+        description: impl Into<String>,
+        required: bool,
+    ) -> Result<Self, DomainError> {
+        Self::new(
+            name,
+            label,
+            description,
+            PluginConfigFieldType::Secret,
+            required,
+            None,
+        )
     }
 
-    pub fn file(name: impl Into<String>, label: impl Into<String>, description: impl Into<String>, required: bool) -> Result<Self, DomainError> {
-        Self::new(name, label, description, PluginConfigFieldType::File, required, None)
+    pub fn file(
+        name: impl Into<String>,
+        label: impl Into<String>,
+        description: impl Into<String>,
+        required: bool,
+    ) -> Result<Self, DomainError> {
+        Self::new(
+            name,
+            label,
+            description,
+            PluginConfigFieldType::File,
+            required,
+            None,
+        )
     }
 
-    pub fn string_list(name: impl Into<String>, label: impl Into<String>, description: impl Into<String>, required: bool) -> Result<Self, DomainError> {
-        Self::new(name, label, description, PluginConfigFieldType::StringList, required, Some(serde_json::json!([])))
+    pub fn string_list(
+        name: impl Into<String>,
+        label: impl Into<String>,
+        description: impl Into<String>,
+        required: bool,
+    ) -> Result<Self, DomainError> {
+        Self::new(
+            name,
+            label,
+            description,
+            PluginConfigFieldType::StringList,
+            required,
+            Some(serde_json::json!([])),
+        )
     }
 
-    pub fn boolean(name: impl Into<String>, label: impl Into<String>, description: impl Into<String>, default_val: bool) -> Result<Self, DomainError> {
-        Self::new(name, label, description, PluginConfigFieldType::Boolean, false, Some(serde_json::json!(default_val)))
+    pub fn boolean(
+        name: impl Into<String>,
+        label: impl Into<String>,
+        description: impl Into<String>,
+        default_val: bool,
+    ) -> Result<Self, DomainError> {
+        Self::new(
+            name,
+            label,
+            description,
+            PluginConfigFieldType::Boolean,
+            false,
+            Some(serde_json::json!(default_val)),
+        )
     }
 
-    pub fn number(name: impl Into<String>, label: impl Into<String>, description: impl Into<String>, required: bool, default_val: Option<f64>) -> Result<Self, DomainError> {
-        Self::new(name, label, description, PluginConfigFieldType::Number, required, default_val.map(|v| serde_json::json!(v)))
+    pub fn number(
+        name: impl Into<String>,
+        label: impl Into<String>,
+        description: impl Into<String>,
+        required: bool,
+        default_val: Option<f64>,
+    ) -> Result<Self, DomainError> {
+        Self::new(
+            name,
+            label,
+            description,
+            PluginConfigFieldType::Number,
+            required,
+            default_val.map(|v| serde_json::json!(v)),
+        )
     }
 }
 
@@ -104,7 +181,9 @@ impl PluginConfig {
     }
 
     pub fn get_string(&self, key: &str) -> Option<String> {
-        self.values.get(key).and_then(|v| v.as_str().map(|s| s.to_string()))
+        self.values
+            .get(key)
+            .and_then(|v| v.as_str().map(|s| s.to_string()))
     }
 
     pub fn get_secret(&self, key: &str) -> Option<String> {
@@ -181,13 +260,24 @@ pub trait BookPreprocessorPlugin: Plugin {
 
 #[async_trait]
 pub trait PluginConfigRepository: Send + Sync {
-    async fn get_config(&self, plugin_id: &str) -> Result<Option<(bool, PluginConfig)>, DomainError>;
-    async fn save_config(&self, plugin_id: &str, enabled: bool, config: &PluginConfig) -> Result<(), DomainError>;
+    async fn get_config(
+        &self,
+        plugin_id: &str,
+    ) -> Result<Option<(bool, PluginConfig)>, DomainError>;
+    async fn save_config(
+        &self,
+        plugin_id: &str,
+        enabled: bool,
+        config: &PluginConfig,
+    ) -> Result<(), DomainError>;
     async fn delete_config(&self, plugin_id: &str) -> Result<(), DomainError>;
 }
 
 #[async_trait]
 pub trait PluginInstaller: Send + Sync {
-    async fn install_from_archive(&self, archive_bytes: Vec<u8>) -> Result<Arc<dyn BookPreprocessorPlugin>, DomainError>;
+    async fn install_from_archive(
+        &self,
+        archive_bytes: Vec<u8>,
+    ) -> Result<Arc<dyn BookPreprocessorPlugin>, DomainError>;
     async fn uninstall_plugin(&self, plugin_id: &str) -> Result<(), DomainError>;
 }

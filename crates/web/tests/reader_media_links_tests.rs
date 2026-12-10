@@ -13,24 +13,40 @@ use zip::CompressionMethod;
 
 const BROWSER_DOCUMENT_ACCEPT: &str =
     "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8";
-const BROWSER_IMAGE_ACCEPT: &str = "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8";
+const BROWSER_IMAGE_ACCEPT: &str =
+    "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8";
 const BROWSER_STYLE_ACCEPT: &str = "text/css,*/*;q=0.1";
 const MIB: usize = 1024 * 1024;
 
 async fn get(app: &TestApp, uri: &str, accept: &str) -> Response {
     app.router
         .clone()
-        .oneshot(Request::builder().uri(uri).header(ACCEPT, accept).body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri(uri)
+                .header(ACCEPT, accept)
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap()
 }
 
 async fn body_of(response: Response) -> Vec<u8> {
-    response.into_body().collect().await.unwrap().to_bytes().to_vec()
+    response
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes()
+        .to_vec()
 }
 
 fn content_type(response: &Response) -> String {
-    response.headers()[CONTENT_TYPE].to_str().unwrap().to_string()
+    response.headers()[CONTENT_TYPE]
+        .to_str()
+        .unwrap()
+        .to_string()
 }
 
 fn package(manifest: &str, spine: &str) -> String {
@@ -41,9 +57,16 @@ fn package(manifest: &str, spine: &str) -> String {
 
 fn book_with(manifest: &str, spine: &str, entries: &[(&str, &[u8])]) -> Vec<u8> {
     let opf = package(manifest, spine);
-    let mut all: Vec<(&str, CompressionMethod, &[u8])> =
-        vec![("OEBPS/content.opf", CompressionMethod::Deflated, opf.as_bytes())];
-    all.extend(entries.iter().map(|(name, bytes)| (*name, CompressionMethod::Deflated, *bytes)));
+    let mut all: Vec<(&str, CompressionMethod, &[u8])> = vec![(
+        "OEBPS/content.opf",
+        CompressionMethod::Deflated,
+        opf.as_bytes(),
+    )];
+    all.extend(
+        entries
+            .iter()
+            .map(|(name, bytes)| (*name, CompressionMethod::Deflated, *bytes)),
+    );
     epub_with_extra(&all)
 }
 
@@ -61,7 +84,10 @@ fn linked_book() -> Vec<u8> {
         r#"<link rel="stylesheet" type="text/css" href="./style/main.css"/>"#,
         r#"<p>spaced chapter</p><img src="img/a%20b.png" alt=""/>"#,
     );
-    let dotted = chapter("", r#"<p>dotted chapter</p><img src="x/../pic.png" alt=""/>"#);
+    let dotted = chapter(
+        "",
+        r#"<p>dotted chapter</p><img src="x/../pic.png" alt=""/>"#,
+    );
     let climbed = chapter("", "<p>climbed chapter</p>");
     book_with(
         r#"<item id="spaced" href="big%20doc.xhtml" media-type="application/xhtml+xml"/><item id="dotted" href="./dot.xhtml" media-type="application/xhtml+xml"/><item id="climbed" href="x/../up.xhtml" media-type="application/xhtml+xml"/><item id="art" href="img/a%20b.png" media-type="image/png"/><item id="pic" href="x/../pic.png" media-type="image/png"/><item id="css" href="./style/./main.css" media-type="text/css"/>"#,
@@ -112,13 +138,30 @@ async fn chapters_named_by_encoded_or_dotted_hrefs_render_with_their_images_and_
     ];
 
     for (page, (marker, link_count)) in pages.into_iter().enumerate() {
-        let response = get(&app, &format!("/api/books/{file_id}/chapter/{page}"), "application/json").await;
+        let response = get(
+            &app,
+            &format!("/api/books/{file_id}/chapter/{page}"),
+            "application/json",
+        )
+        .await;
         assert_eq!(response.status(), StatusCode::OK, "chapter {page}");
         let json: serde_json::Value = serde_json::from_slice(&body_of(response).await).unwrap();
-        assert!(json["html_content"].as_str().unwrap().contains(marker), "chapter {page}: {json}");
+        assert!(
+            json["html_content"].as_str().unwrap().contains(marker),
+            "chapter {page}: {json}"
+        );
 
-        let redirect = get(&app, &format!("/api/books/{file_id}/chapter-html/{page}"), BROWSER_DOCUMENT_ACCEPT).await;
-        assert_eq!(redirect.status(), StatusCode::TEMPORARY_REDIRECT, "chapter-html {page}");
+        let redirect = get(
+            &app,
+            &format!("/api/books/{file_id}/chapter-html/{page}"),
+            BROWSER_DOCUMENT_ACCEPT,
+        )
+        .await;
+        assert_eq!(
+            redirect.status(),
+            StatusCode::TEMPORARY_REDIRECT,
+            "chapter-html {page}"
+        );
         let location = redirect.headers()[LOCATION].to_str().unwrap().to_string();
         let document = get(&app, &location, BROWSER_DOCUMENT_ACCEPT).await;
         assert_eq!(document.status(), StatusCode::OK, "{location}");
@@ -132,7 +175,12 @@ async fn chapters_named_by_encoded_or_dotted_hrefs_render_with_their_images_and_
             let (mime, bytes, accept) = expected_resource(&link);
             let resolved = document_url.join(&link).unwrap();
             let response = get(&app, resolved.path(), accept).await;
-            assert_eq!(response.status(), StatusCode::OK, "{link} -> {}", resolved.path());
+            assert_eq!(
+                response.status(),
+                StatusCode::OK,
+                "{link} -> {}",
+                resolved.path()
+            );
             assert_eq!(content_type(&response), mime, "{link}");
             assert_eq!(body_of(response).await, bytes, "{link}");
         }
@@ -151,7 +199,10 @@ async fn upload_status(app: &TestApp, epub: Vec<u8>) -> (StatusCode, String) {
             Request::builder()
                 .method("POST")
                 .uri("/api/books/upload")
-                .header(CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"))
+                .header(
+                    CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
                 .header(ACCEPT, "application/json")
                 .body(Body::from(body))
                 .unwrap(),
@@ -179,12 +230,21 @@ async fn an_oversized_document_behind_an_encoded_or_dotted_href_is_refused_at_up
         ("x/../big.xml", "OEBPS/big.xml"),
     ] {
         let epub = book_with(
-            &format!(r#"<item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="big" href="{href}" media-type="application/xhtml+xml"/>"#),
+            &format!(
+                r#"<item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="big" href="{href}" media-type="application/xhtml+xml"/>"#
+            ),
             r#"<itemref idref="ch1"/><itemref idref="big"/>"#,
-            &[("OEBPS/ch1.xhtml", SMALL_CHAPTER.as_bytes()), (entry_name, &oversized)],
+            &[
+                ("OEBPS/ch1.xhtml", SMALL_CHAPTER.as_bytes()),
+                (entry_name, &oversized),
+            ],
         );
         let (status, message) = upload_status(&app, epub).await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{href}: {message}");
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{href}: {message}"
+        );
         assert!(message.contains(entry_name), "{href}: {message}");
     }
 }
@@ -192,27 +252,44 @@ async fn an_oversized_document_behind_an_encoded_or_dotted_href_is_refused_at_up
 #[tokio::test]
 async fn a_manifest_href_that_climbs_out_of_the_archive_is_refused() {
     let app = TestApp::builder().file_database().build().await;
-    for href in ["../../outside.png", "x/../../../outside.png", "%2E%2E/%2E%2E/outside.png"] {
+    for href in [
+        "../../outside.png",
+        "x/../../../outside.png",
+        "%2E%2E/%2E%2E/outside.png",
+    ] {
         let epub = book_with(
-            &format!(r#"<item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="out" href="{href}" media-type="image/png"/>"#),
+            &format!(
+                r#"<item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="out" href="{href}" media-type="image/png"/>"#
+            ),
             r#"<itemref idref="ch1"/>"#,
-            &[("OEBPS/ch1.xhtml", SMALL_CHAPTER.as_bytes()), ("outside.png", CLIMBED_PICTURE)],
+            &[
+                ("OEBPS/ch1.xhtml", SMALL_CHAPTER.as_bytes()),
+                ("outside.png", CLIMBED_PICTURE),
+            ],
         );
         let (status, message) = upload_status(&app, epub).await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{href}: {message}");
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{href}: {message}"
+        );
         assert!(message.contains("outside the archive"), "{href}: {message}");
     }
 }
 
 fn media_bytes(seed: u32, length: usize) -> Vec<u8> {
-    (0..length as u32).map(|i| (i.wrapping_mul(2_654_435_761) ^ seed) as u8).collect()
+    (0..length as u32)
+        .map(|i| (i.wrapping_mul(2_654_435_761) ^ seed) as u8)
+        .collect()
 }
 
 fn media_book(entries: &[(&str, &[u8])], manifest: &str) -> Vec<u8> {
     let mut all = vec![("OEBPS/ch1.xhtml", SMALL_CHAPTER.as_bytes())];
     all.extend_from_slice(entries);
     book_with(
-        &format!(r#"<item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>{manifest}"#),
+        &format!(
+            r#"<item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>{manifest}"#
+        ),
         r#"<itemref idref="ch1"/>"#,
         &all,
     )
@@ -266,7 +343,11 @@ async fn embedded_audio_and_video_are_served_with_their_manifest_media_type() {
             let whole = get(&app, &uri, BROWSER_MEDIA_ACCEPT).await;
             assert_eq!(whole.status(), StatusCode::OK, "{uri}");
             assert_eq!(content_type(&whole), mime, "{uri}");
-            assert_eq!(whole.headers()["x-content-type-options"], "nosniff", "{uri}");
+            assert_eq!(
+                whole.headers()["x-content-type-options"],
+                "nosniff",
+                "{uri}"
+            );
             assert_eq!(&body_of(whole).await, bytes, "{uri}");
 
             let ranged = get_range(&app, &uri, "bytes=1000-").await;
@@ -308,14 +389,30 @@ async fn a_manifest_type_never_lifts_the_sandbox_from_a_script() {
             let response = get(&app, &uri, BROWSER_DOCUMENT_ACCEPT).await;
             assert_eq!(response.status(), StatusCode::OK, "{uri}");
             assert_eq!(content_type(&response), mime, "{uri}");
-            let policy = response.headers()["content-security-policy"].to_str().unwrap().to_string();
-            assert!(policy.starts_with("sandbox;") && policy.contains("default-src 'none'"), "{uri}: {policy}");
-            assert!(!policy.contains("allow-scripts") && !policy.contains("script-src"), "{uri}: {policy}");
-            assert_eq!(response.headers()["x-content-type-options"], "nosniff", "{uri}");
+            let policy = response.headers()["content-security-policy"]
+                .to_str()
+                .unwrap()
+                .to_string();
+            assert!(
+                policy.starts_with("sandbox;") && policy.contains("default-src 'none'"),
+                "{uri}: {policy}"
+            );
+            assert!(
+                !policy.contains("allow-scripts") && !policy.contains("script-src"),
+                "{uri}: {policy}"
+            );
+            assert_eq!(
+                response.headers()["x-content-type-options"],
+                "nosniff",
+                "{uri}"
+            );
             let body = String::from_utf8(body_of(response).await).unwrap();
             if mime.starts_with("text/html") {
                 assert!(body.contains("declared html"), "{uri}: {body}");
-                assert!(!body.contains("<script") && !body.contains("onclick"), "{uri}: {body}");
+                assert!(
+                    !body.contains("<script") && !body.contains("onclick"),
+                    "{uri}: {body}"
+                );
             }
         }
     }

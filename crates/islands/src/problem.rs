@@ -65,8 +65,12 @@ impl InvalidInput {
         match (lang, self.problem) {
             (Lang::Fr, InputProblem::Empty) => format!("le champ {name} est obligatoire."),
             (Lang::En, InputProblem::Empty) => format!("the {name} field is required."),
-            (Lang::Fr, InputProblem::TooLong { limit }) => format!("{subject} dépasse {limit} caractères."),
-            (Lang::En, InputProblem::TooLong { limit }) => format!("{subject} is longer than {limit} characters."),
+            (Lang::Fr, InputProblem::TooLong { limit }) => {
+                format!("{subject} dépasse {limit} caractères.")
+            }
+            (Lang::En, InputProblem::TooLong { limit }) => {
+                format!("{subject} is longer than {limit} characters.")
+            }
             (Lang::Fr, InputProblem::ControlCharacters) => {
                 format!("{subject} contient des caractères de contrôle, qui ne sont pas autorisés.")
             }
@@ -79,7 +83,11 @@ impl InvalidInput {
     }
 
     pub fn rejected_save(self, lang: Lang) -> String {
-        format!("{}{}", lang.pick("Enregistrement impossible : ", "Could not save: "), self.describe(lang))
+        format!(
+            "{}{}",
+            lang.pick("Enregistrement impossible : ", "Could not save: "),
+            self.describe(lang)
+        )
     }
 }
 
@@ -87,12 +95,30 @@ pub fn refusal_for_status(lang: Lang, status: u16) -> Option<&'static str> {
     let message = match status {
         404 | 410 => lang.pick("cet élément n'existe plus.", "this item no longer exists."),
         409 => lang.pick("cet élément existe déjà.", "this item already exists."),
-        413 => lang.pick("le contenu envoyé est trop volumineux.", "the content sent is too large."),
-        422 => lang.pick("le fichier ne peut pas être lu.", "the file cannot be read."),
-        429 | 503 => lang.pick("le serveur est occupé, réessayez dans quelques secondes.", "the server is busy, try again in a few seconds."),
-        502 => lang.pick("le serveur d'e-mail a refusé l'envoi ou ne répond pas.", "the email server refused the message or did not answer."),
-        401 => lang.pick("votre session a expiré, reconnectez-vous.", "your session has expired, sign in again."),
-        403 => lang.pick("cette action n'est pas autorisée.", "this action is not allowed."),
+        413 => lang.pick(
+            "le contenu envoyé est trop volumineux.",
+            "the content sent is too large.",
+        ),
+        422 => lang.pick(
+            "le fichier ne peut pas être lu.",
+            "the file cannot be read.",
+        ),
+        429 | 503 => lang.pick(
+            "le serveur est occupé, réessayez dans quelques secondes.",
+            "the server is busy, try again in a few seconds.",
+        ),
+        502 => lang.pick(
+            "le serveur d'e-mail a refusé l'envoi ou ne répond pas.",
+            "the email server refused the message or did not answer.",
+        ),
+        401 => lang.pick(
+            "votre session a expiré, reconnectez-vous.",
+            "your session has expired, sign in again.",
+        ),
+        403 => lang.pick(
+            "cette action n'est pas autorisée.",
+            "this action is not allowed.",
+        ),
         _ => return None,
     };
     Some(message)

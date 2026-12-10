@@ -19,7 +19,9 @@ impl AuthorRepository for SqliteAuthorRepository {
     async fn get_or_create(&self, name: &str) -> Result<Author, DomainError> {
         let trimmed_name = name.trim();
         if trimmed_name.is_empty() {
-            return Err(DomainError::ValidationError("Author name cannot be empty".into()));
+            return Err(DomainError::ValidationError(
+                "Author name cannot be empty".into(),
+            ));
         }
 
         let existing = sqlx::query("SELECT id, name FROM authors WHERE name = ?")
@@ -30,8 +32,9 @@ impl AuthorRepository for SqliteAuthorRepository {
 
         if let Some(row) = existing {
             let id_str: String = row.get("id");
-            let id = Uuid::parse_str(&id_str)
-                .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID in database: {e}")))?;
+            let id = Uuid::parse_str(&id_str).map_err(|e| {
+                DomainError::RepositoryError(format!("Invalid UUID in database: {e}"))
+            })?;
             let name: String = row.get("name");
             return Ok(Author { id, name });
         }
@@ -55,9 +58,13 @@ impl AuthorRepository for SqliteAuthorRepository {
             .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
         row.map(|r| {
             let id_str: String = r.get("id");
-            let id = Uuid::parse_str(&id_str)
-                .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID in database: {e}")))?;
-            Ok(Author { id, name: r.get("name") })
+            let id = Uuid::parse_str(&id_str).map_err(|e| {
+                DomainError::RepositoryError(format!("Invalid UUID in database: {e}"))
+            })?;
+            Ok(Author {
+                id,
+                name: r.get("name"),
+            })
         })
         .transpose()
     }
@@ -71,8 +78,9 @@ impl AuthorRepository for SqliteAuthorRepository {
 
         row.map(|r| {
             let id_str: String = r.get("id");
-            let id = Uuid::parse_str(&id_str)
-                .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID in database: {e}")))?;
+            let id = Uuid::parse_str(&id_str).map_err(|e| {
+                DomainError::RepositoryError(format!("Invalid UUID in database: {e}"))
+            })?;
             let name: String = r.get("name");
             Ok(Author { id, name })
         })
@@ -88,8 +96,9 @@ impl AuthorRepository for SqliteAuthorRepository {
         let mut authors = Vec::with_capacity(rows.len());
         for r in rows {
             let id_str: String = r.get("id");
-            let id = Uuid::parse_str(&id_str)
-                .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID in database: {e}")))?;
+            let id = Uuid::parse_str(&id_str).map_err(|e| {
+                DomainError::RepositoryError(format!("Invalid UUID in database: {e}"))
+            })?;
             let name: String = r.get("name");
             authors.push(Author { id, name });
         }

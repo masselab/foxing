@@ -105,14 +105,23 @@ fn test_devices_page_bilingual_rendering() {
 
 #[test]
 fn test_delete_buttons_render_disabled_until_the_island_hydrates() {
-    let device = domain::Device::new("Kobo Libra", "libra@kobo.com", domain::DeviceKind::Kobo).unwrap();
+    let device =
+        domain::Device::new("Kobo Libra", "libra@kobo.com", domain::DeviceKind::Kobo).unwrap();
     let html = view! { <DevicesPage devices=vec![device] lang=Language::En /> }.to_html();
 
-    let island_start = html.find("data-component=\"DeleteButton_").expect("delete island rendered");
-    let button_start = island_start + html[island_start..].find("<button").expect("button inside the island");
+    let island_start = html
+        .find("data-component=\"DeleteButton_")
+        .expect("delete island rendered");
+    let button_start = island_start
+        + html[island_start..]
+            .find("<button")
+            .expect("button inside the island");
     let button_end = button_start + html[button_start..].find('>').expect("button tag closed");
     let button_tag = &html[button_start..button_end];
-    assert!(button_tag.contains("disabled"), "delete must stay inert before hydration: {button_tag}");
+    assert!(
+        button_tag.contains("disabled"),
+        "delete must stay inert before hydration: {button_tag}"
+    );
     assert!(button_tag.contains("type=\"submit\""));
     assert!(html.contains("Do you really want to delete this e-reader?"));
 }
@@ -146,10 +155,20 @@ async fn test_set_language_endpoint_and_cookie_negotiation() {
     let res = app.router.clone().oneshot(req).await.unwrap();
     assert_eq!(res.status(), StatusCode::SEE_OTHER);
 
-    let location = res.headers().get(header::LOCATION).unwrap().to_str().unwrap();
+    let location = res
+        .headers()
+        .get(header::LOCATION)
+        .unwrap()
+        .to_str()
+        .unwrap();
     assert_eq!(location, "/settings/devices");
 
-    let set_cookie = res.headers().get(header::SET_COOKIE).unwrap().to_str().unwrap();
+    let set_cookie = res
+        .headers()
+        .get(header::SET_COOKIE)
+        .unwrap()
+        .to_str()
+        .unwrap();
     assert!(set_cookie.contains("foxing_lang=en"));
     assert!(set_cookie.contains("Max-Age=31536000"));
 
@@ -248,7 +267,13 @@ fn soft_breaks_removed(message: &str) -> String {
     message.replace("=\n", "")
 }
 
-async fn post_as(app: &TestApp, uri: &str, language: &str, content_type: &str, body: String) -> StatusCode {
+async fn post_as(
+    app: &TestApp,
+    uri: &str,
+    language: &str,
+    content_type: &str,
+    body: String,
+) -> StatusCode {
     let request = Request::builder()
         .method("POST")
         .uri(uri)
@@ -276,7 +301,14 @@ async fn smtp_test_email_in(language: &str) -> String {
     let sink = support::smtp_sink::SmtpSink::start().await;
     let app = TestApp::builder().smtp_delivery().build().await;
     let payload = serde_json::json!({ "test_recipient": "reader@example.com", "override_config": sink_config(&sink) });
-    let status = post_as(&app, "/api/settings/smtp/test", language, "application/json", payload.to_string()).await;
+    let status = post_as(
+        &app,
+        "/api/settings/smtp/test",
+        language,
+        "application/json",
+        payload.to_string(),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     let messages = sink.messages();
     assert_eq!(messages.len(), 1, "{messages:?}");
@@ -285,16 +317,38 @@ async fn smtp_test_email_in(language: &str) -> String {
 
 async fn delivery_email_in(language: &str) -> String {
     let sink = support::smtp_sink::SmtpSink::start().await;
-    let app = TestApp::builder().smtp_delivery().file_database().build().await;
+    let app = TestApp::builder()
+        .smtp_delivery()
+        .file_database()
+        .build()
+        .await;
     let form = format!(
         "host=127.0.0.1&port={}&username=sink-user&password=sink-pass&encryption=None&sender_email=library%40example.com&sender_name=Foxing",
         sink.port
     );
-    let saved = post_as(&app, "/settings/smtp", language, "application/x-www-form-urlencoded", form).await;
+    let saved = post_as(
+        &app,
+        "/settings/smtp",
+        language,
+        "application/x-www-form-urlencoded",
+        form,
+    )
+    .await;
     assert_eq!(saved, StatusCode::SEE_OTHER);
-    let file_id = support::upload_epub(&app, support::minimal_epub("Harbour Lights", "Ida Bell", "<p>chapter</p>")).await;
+    let file_id = support::upload_epub(
+        &app,
+        support::minimal_epub("Harbour Lights", "Ida Bell", "<p>chapter</p>"),
+    )
+    .await;
     let payload = serde_json::json!({ "recipient_email": "reader@kindle.com" });
-    let status = post_as(&app, &format!("/api/books/{file_id}/send-to-device"), language, "application/json", payload.to_string()).await;
+    let status = post_as(
+        &app,
+        &format!("/api/books/{file_id}/send-to-device"),
+        language,
+        "application/json",
+        payload.to_string(),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     let messages = sink.messages();
     assert_eq!(messages.len(), 1, "{messages:?}");
@@ -304,20 +358,38 @@ async fn delivery_email_in(language: &str) -> String {
 #[tokio::test]
 async fn the_smtp_test_email_is_written_in_the_language_of_the_user_who_sends_it() {
     let english = smtp_test_email_in("en").await;
-    assert!(english.contains("Subject: SMTP configuration test - Foxing"), "{english}");
-    assert!(english.contains("Congratulations! The SMTP connection"), "{english}");
-    assert!(!english.contains("Félicitations") && !english.contains("F=C3=A9licitations"), "{english}");
+    assert!(
+        english.contains("Subject: SMTP configuration test - Foxing"),
+        "{english}"
+    );
+    assert!(
+        english.contains("Congratulations! The SMTP connection"),
+        "{english}"
+    );
+    assert!(
+        !english.contains("Félicitations") && !english.contains("F=C3=A9licitations"),
+        "{english}"
+    );
 
     let french = smtp_test_email_in("fr").await;
-    assert!(french.contains("Subject: Test de configuration SMTP - Foxing"), "{french}");
+    assert!(
+        french.contains("Subject: Test de configuration SMTP - Foxing"),
+        "{french}"
+    );
     assert!(!french.contains("Congratulations"), "{french}");
 }
 
 #[tokio::test]
 async fn the_book_delivery_email_is_written_in_the_language_of_the_user_who_sends_it() {
     let english = delivery_email_in("en").await;
-    assert!(english.contains("Subject: Ebook: Harbour Lights"), "{english}");
-    assert!(english.contains("Please find attached the ebook 'Harbour Lights' sent from Foxing."), "{english}");
+    assert!(
+        english.contains("Subject: Ebook: Harbour Lights"),
+        "{english}"
+    );
+    assert!(
+        english.contains("Please find attached the ebook 'Harbour Lights' sent from Foxing."),
+        "{english}"
+    );
     assert!(!english.contains("Veuillez"), "{english}");
 
     let french = delivery_email_in("fr").await;

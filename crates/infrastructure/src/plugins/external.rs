@@ -162,8 +162,10 @@ impl BookPreprocessorPlugin for ExternalPreprocessorPlugin {
         })?;
 
         let canonical_plugin_dir = canonicalize_existing(&self.plugin_dir, "plugin directory")?;
-        let canonical_executable =
-            canonicalize_existing(&self.plugin_dir.join(entrypoint.trim()), "plugin entrypoint")?;
+        let canonical_executable = canonicalize_existing(
+            &self.plugin_dir.join(entrypoint.trim()),
+            "plugin entrypoint",
+        )?;
         if !canonical_executable.starts_with(&canonical_plugin_dir) {
             return Err(DomainError::SecurityError(format!(
                 "Plugin '{}' entrypoint escapes its directory",
@@ -177,7 +179,8 @@ impl BookPreprocessorPlugin for ExternalPreprocessorPlugin {
         let output_name = output_path.file_name().ok_or_else(|| {
             DomainError::ValidationError("Plugin output path has no file name".to_string())
         })?;
-        let canonical_output = canonicalize_existing(output_parent, "plugin output directory")?.join(output_name);
+        let canonical_output =
+            canonicalize_existing(output_parent, "plugin output directory")?.join(output_name);
 
         let sandbox_dir = tempfile::tempdir().map_err(|e| {
             DomainError::StorageError(format!("Cannot create plugin working directory: {e}"))
@@ -202,7 +205,12 @@ impl BookPreprocessorPlugin for ExternalPreprocessorPlugin {
             .kill_on_drop(true);
 
         let process_future = output_once_executable_is_free(&mut cmd);
-        let output = match timeout(Duration::from_secs(self.manifest.timeout_secs), process_future).await {
+        let output = match timeout(
+            Duration::from_secs(self.manifest.timeout_secs),
+            process_future,
+        )
+        .await
+        {
             Ok(Ok(out)) => out,
             Ok(Err(e)) => {
                 return Err(DomainError::StorageError(format!(
@@ -231,8 +239,9 @@ impl BookPreprocessorPlugin for ExternalPreprocessorPlugin {
         if stdout.contains("UNTOUCHED") || !output_path.exists() {
             Ok(BookPreprocessorResult::Untouched)
         } else {
-            let metadata = fs::metadata(output_path)
-                .map_err(|e| DomainError::StorageError(format!("Cannot read plugin output: {e}")))?;
+            let metadata = fs::metadata(output_path).map_err(|e| {
+                DomainError::StorageError(format!("Cannot read plugin output: {e}"))
+            })?;
             if metadata.len() == 0 {
                 Ok(BookPreprocessorResult::Untouched)
             } else {
@@ -289,8 +298,15 @@ pub fn discover_external_plugins(
         }
         let manifest = fs::read_to_string(&manifest_path)
             .map_err(|e| e.to_string())
-            .and_then(|content| serde_json::from_str::<PluginManifest>(&content).map_err(|e| e.to_string()))
-            .and_then(|manifest| manifest.validate().map(|()| manifest).map_err(|e| e.to_string()));
+            .and_then(|content| {
+                serde_json::from_str::<PluginManifest>(&content).map_err(|e| e.to_string())
+            })
+            .and_then(|manifest| {
+                manifest
+                    .validate()
+                    .map(|()| manifest)
+                    .map_err(|e| e.to_string())
+            });
         match manifest {
             Ok(manifest) if manifest.r#type == "preprocessor" => {
                 plugins.push(Arc::new(ExternalPreprocessorPlugin::new(manifest, path)));
@@ -303,7 +319,10 @@ pub fn discover_external_plugins(
                 );
             }
             Err(error) => {
-                tracing::warn!("Skipping plugin manifest '{}': {error}", manifest_path.display());
+                tracing::warn!(
+                    "Skipping plugin manifest '{}': {error}",
+                    manifest_path.display()
+                );
             }
         }
     }

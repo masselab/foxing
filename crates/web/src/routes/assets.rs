@@ -1,5 +1,5 @@
-use crate::extract::Checked;
 use crate::assets::{APP_CSS, APP_CSS_VERSION, FAVICON_SVG, INTERFACE_FONT_WOFF2, THEME_INIT_JS};
+use crate::extract::Checked;
 use crate::state::AppState;
 use axum::extract::{Path, RawQuery, State};
 use axum::http::header::{
@@ -25,7 +25,11 @@ pub async fn serve_app_css(RawQuery(query): RawQuery, headers: HeaderMap) -> Res
     }
     let tag = format!("\"{version}\"");
     if matches_entity_tag(&headers, &tag) {
-        return (StatusCode::NOT_MODIFIED, [(ETAG, tag), (CACHE_CONTROL, "no-cache".to_string())]).into_response();
+        return (
+            StatusCode::NOT_MODIFIED,
+            [(ETAG, tag), (CACHE_CONTROL, "no-cache".to_string())],
+        )
+            .into_response();
     }
     (
         [
@@ -92,7 +96,12 @@ fn accepts_gzip(headers: &HeaderMap) -> bool {
 }
 
 fn entity_tag(metadata: &Metadata, gzip: bool) -> Option<String> {
-    let modified = metadata.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_nanos();
+    let modified = metadata
+        .modified()
+        .ok()?
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_nanos();
     let suffix = if gzip { "-gz" } else { "" };
     Some(format!("\"{:x}-{:x}{suffix}\"", metadata.len(), modified))
 }
@@ -109,7 +118,9 @@ pub async fn serve_islands_asset(
     Checked(Path(file_name)): Checked<Path<String>>,
     headers: HeaderMap,
 ) -> Response {
-    let Some(content_type) = islands_content_type(&file_name).filter(|_| is_plain_file_name(&file_name)) else {
+    let Some(content_type) =
+        islands_content_type(&file_name).filter(|_| is_plain_file_name(&file_name))
+    else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let plain_path = state.islands_dir.join(&file_name);

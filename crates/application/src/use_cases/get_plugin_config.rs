@@ -19,7 +19,11 @@ impl GetPluginConfigUseCase {
         Self { registry, repo }
     }
 
-    pub async fn execute(&self, plugin_id: &str, mask_secrets: bool) -> Result<PluginConfigDetail, DomainError> {
+    pub async fn execute(
+        &self,
+        plugin_id: &str,
+        mask_secrets: bool,
+    ) -> Result<PluginConfigDetail, DomainError> {
         let plugin = self
             .registry
             .get(plugin_id)?

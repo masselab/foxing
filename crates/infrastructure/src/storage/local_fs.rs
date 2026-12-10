@@ -1,9 +1,10 @@
 use async_trait::async_trait;
 use domain::{
-    ByteStream, ContentDigest, DomainError, FileFingerprint, FileStorage, StaticByteStream, StoredFile,
+    ByteStream, ContentDigest, DomainError, FileFingerprint, FileStorage, StaticByteStream,
+    StoredFile,
 };
-use sha2::{Digest, Sha256};
 use futures_util::{StreamExt, TryStreamExt};
+use sha2::{Digest, Sha256};
 use std::path::{Component, Path, PathBuf};
 use tokio::fs;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
@@ -20,7 +21,8 @@ async fn create_directory_under_fresh_parent(full_path: &Path) -> std::io::Resul
         }
         match fs::create_dir(full_path).await {
             Err(error)
-                if error.kind() == std::io::ErrorKind::NotFound && attempts < MAX_PARENT_RECREATIONS =>
+                if error.kind() == std::io::ErrorKind::NotFound
+                    && attempts < MAX_PARENT_RECREATIONS =>
             {
                 attempts += 1;
             }
@@ -40,11 +42,15 @@ fn stream_read_error(error: std::io::Error) -> DomainError {
 
 pub fn fingerprint_local_file(path: &Path) -> Result<FileFingerprint, DomainError> {
     let mut file = std::fs::File::open(path).map_err(|e| {
-        DomainError::StorageError(format!("Failed to open '{}' for hashing: {e}", path.display()))
+        DomainError::StorageError(format!(
+            "Failed to open '{}' for hashing: {e}",
+            path.display()
+        ))
     })?;
     let mut hasher = Sha256::new();
-    let size_bytes = std::io::copy(&mut file, &mut hasher)
-        .map_err(|e| DomainError::StorageError(format!("Failed to hash '{}': {e}", path.display())))?;
+    let size_bytes = std::io::copy(&mut file, &mut hasher).map_err(|e| {
+        DomainError::StorageError(format!("Failed to hash '{}': {e}", path.display()))
+    })?;
     Ok(FileFingerprint {
         digest: ContentDigest::from_hex(format!("{:x}", hasher.finalize()))?,
         size_bytes,
@@ -77,7 +83,9 @@ impl LocalFileStorage {
         let path = Path::new(relative_path);
 
         if path.as_os_str().is_empty() {
-            return Err(DomainError::ValidationError("Relative path cannot be empty".to_string()));
+            return Err(DomainError::ValidationError(
+                "Relative path cannot be empty".to_string(),
+            ));
         }
 
         for component in path.components() {
@@ -108,7 +116,11 @@ impl StoredFile for OpenLocalFile {
         self.size_bytes
     }
 
-    async fn into_stream(self: Box<Self>, start: u64, length: u64) -> Result<StaticByteStream, DomainError> {
+    async fn into_stream(
+        self: Box<Self>,
+        start: u64,
+        length: u64,
+    ) -> Result<StaticByteStream, DomainError> {
         let mut file = self.file;
         file.seek(std::io::SeekFrom::Start(start))
             .await
@@ -122,13 +134,17 @@ impl StoredFile for OpenLocalFile {
 
 #[async_trait]
 impl FileStorage for LocalFileStorage {
-    async fn save_file(&self, relative_path: &str, mut stream: ByteStream<'_>) -> Result<u64, DomainError> {
+    async fn save_file(
+        &self,
+        relative_path: &str,
+        mut stream: ByteStream<'_>,
+    ) -> Result<u64, DomainError> {
         let full_path = self.resolve_safe_path(relative_path)?;
 
         if let Some(parent) = full_path.parent() {
-            fs::create_dir_all(parent)
-                .await
-                .map_err(|e| DomainError::StorageError(format!("Failed to create directories: {e}")))?;
+            fs::create_dir_all(parent).await.map_err(|e| {
+                DomainError::StorageError(format!("Failed to create directories: {e}"))
+            })?;
         }
 
         let mut file = fs::File::create(&full_path)
@@ -156,9 +172,9 @@ impl FileStorage for LocalFileStorage {
         let full_path = self.resolve_safe_path(relative_path)?;
 
         if let Some(parent) = full_path.parent() {
-            fs::create_dir_all(parent)
-                .await
-                .map_err(|e| DomainError::StorageError(format!("Failed to create directories: {e}")))?;
+            fs::create_dir_all(parent).await.map_err(|e| {
+                DomainError::StorageError(format!("Failed to create directories: {e}"))
+            })?;
         }
 
         fs::write(&full_path, data)
@@ -172,7 +188,9 @@ impl FileStorage for LocalFileStorage {
         let full_path = self.resolve_safe_path(relative_path)?;
 
         if !full_path.exists() {
-            return Err(DomainError::NotFound(format!("File not found: {relative_path}")));
+            return Err(DomainError::NotFound(format!(
+                "File not found: {relative_path}"
+            )));
         }
 
         let file = fs::File::open(&full_path)
@@ -188,10 +206,14 @@ impl FileStorage for LocalFileStorage {
 
     async fn open_file(&self, relative_path: &str) -> Result<Box<dyn StoredFile>, DomainError> {
         let full_path = self.resolve_safe_path(relative_path)?;
-        let file = fs::File::open(&full_path).await.map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => DomainError::NotFound(format!("File not found: {relative_path}")),
-            _ => DomainError::StorageError(format!("Failed to open file: {e}")),
-        })?;
+        let file = fs::File::open(&full_path)
+            .await
+            .map_err(|e| match e.kind() {
+                std::io::ErrorKind::NotFound => {
+                    DomainError::NotFound(format!("File not found: {relative_path}"))
+                }
+                _ => DomainError::StorageError(format!("Failed to open file: {e}")),
+            })?;
         let size_bytes = file
             .metadata()
             .await
@@ -200,14 +222,18 @@ impl FileStorage for LocalFileStorage {
         Ok(Box::new(OpenLocalFile { file, size_bytes }))
     }
 
-    async fn move_file(&self, from_relative_path: &str, to_relative_path: &str) -> Result<(), DomainError> {
+    async fn move_file(
+        &self,
+        from_relative_path: &str,
+        to_relative_path: &str,
+    ) -> Result<(), DomainError> {
         let from_full = self.resolve_safe_path(from_relative_path)?;
         let to_full = self.resolve_safe_path(to_relative_path)?;
 
         if let Some(parent) = to_full.parent() {
-            fs::create_dir_all(parent)
-                .await
-                .map_err(|e| DomainError::StorageError(format!("Failed to create target directory: {e}")))?;
+            fs::create_dir_all(parent).await.map_err(|e| {
+                DomainError::StorageError(format!("Failed to create target directory: {e}"))
+            })?;
         }
 
         match fs::hard_link(&from_full, &to_full).await {
@@ -218,17 +244,23 @@ impl FileStorage for LocalFileStorage {
                 )));
             }
             Err(error) => {
-                return Err(DomainError::StorageError(format!("Failed to move file: {error}")));
+                return Err(DomainError::StorageError(format!(
+                    "Failed to move file: {error}"
+                )));
             }
         }
-        fs::remove_file(&from_full)
-            .await
-            .map_err(|e| DomainError::StorageError(format!("Failed to remove moved source: {e}")))?;
+        fs::remove_file(&from_full).await.map_err(|e| {
+            DomainError::StorageError(format!("Failed to remove moved source: {e}"))
+        })?;
 
         Ok(())
     }
 
-    async fn replace_file(&self, from_relative_path: &str, to_relative_path: &str) -> Result<(), DomainError> {
+    async fn replace_file(
+        &self,
+        from_relative_path: &str,
+        to_relative_path: &str,
+    ) -> Result<(), DomainError> {
         let from_full = self.resolve_safe_path(from_relative_path)?;
         let to_full = self.resolve_safe_path(to_relative_path)?;
         fs::rename(&from_full, &to_full).await.map_err(|e| {

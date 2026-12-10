@@ -197,8 +197,11 @@ async fn simultaneous_registrations_on_a_file_database_all_commit() {
         let tasks: Vec<_> = (0..2usize)
             .map(|lane| {
                 let catalog = catalog.clone();
-                let registration =
-                    numbered_registration(&format!("Author {run}-{lane}"), "Title", run * 2 + lane + 1);
+                let registration = numbered_registration(
+                    &format!("Author {run}-{lane}"),
+                    "Title",
+                    run * 2 + lane + 1,
+                );
                 tokio::spawn(async move { catalog.register_book(registration).await })
             })
             .collect();
@@ -209,7 +212,11 @@ async fn simultaneous_registrations_on_a_file_database_all_commit() {
         }
         pool.close().await;
     }
-    assert!(failures.is_empty(), "{} failures: {failures:?}", failures.len());
+    assert!(
+        failures.is_empty(),
+        "{} failures: {failures:?}",
+        failures.len()
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -243,7 +250,11 @@ async fn registration_survives_unrelated_writes_committing_meanwhile() {
     let mut failures = Vec::new();
     for index in 0..100usize {
         if let Err(error) = catalog
-            .register_book(numbered_registration(&format!("Solo {index}"), "Book", 10_000 + index))
+            .register_book(numbered_registration(
+                &format!("Solo {index}"),
+                "Book",
+                10_000 + index,
+            ))
             .await
         {
             failures.push(error.to_string());
@@ -251,7 +262,11 @@ async fn registration_survives_unrelated_writes_committing_meanwhile() {
     }
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
     background_writer.await.unwrap();
-    assert!(failures.is_empty(), "{} failures: {failures:?}", failures.len());
+    assert!(
+        failures.is_empty(),
+        "{} failures: {failures:?}",
+        failures.len()
+    );
 }
 
 async fn author_names(pool: &sqlx::SqlitePool) -> Vec<String> {
@@ -264,22 +279,34 @@ async fn author_names(pool: &sqlx::SqlitePool) -> Vec<String> {
 #[tokio::test]
 async fn deleting_the_last_book_of_an_author_removes_that_author() {
     let dir = tempfile::tempdir().unwrap();
-    let pool = init_sqlite_pool(&format!("sqlite://{}?mode=rwc", dir.path().join("catalog.db").display()))
-        .await
-        .unwrap();
+    let pool = init_sqlite_pool(&format!(
+        "sqlite://{}?mode=rwc",
+        dir.path().join("catalog.db").display()
+    ))
+    .await
+    .unwrap();
     let catalog = SqliteLibraryUnitOfWork::new(pool.clone());
     let books = SqliteBookRepository::new(pool.clone());
     let first = catalog
-        .register_book(registration("The Dispossessed", vec![file("library/a/1.epub", 'a')]))
+        .register_book(registration(
+            "The Dispossessed",
+            vec![file("library/a/1.epub", 'a')],
+        ))
         .await
         .unwrap();
     let second = catalog
-        .register_book(registration("The Left Hand of Darkness", vec![file("library/a/2.epub", 'b')]))
+        .register_book(registration(
+            "The Left Hand of Darkness",
+            vec![file("library/a/2.epub", 'b')],
+        ))
         .await
         .unwrap();
 
     books.delete(first.book.id).await.unwrap();
-    assert_eq!(author_names(&pool).await, vec!["Ursula K. Le Guin".to_string()]);
+    assert_eq!(
+        author_names(&pool).await,
+        vec!["Ursula K. Le Guin".to_string()]
+    );
 
     books.delete(second.book.id).await.unwrap();
     assert!(author_names(&pool).await.is_empty());
@@ -288,9 +315,12 @@ async fn deleting_the_last_book_of_an_author_removes_that_author() {
 #[tokio::test]
 async fn unit_of_work_delete_book_removes_files_and_orphan_author_and_rejects_second_delete() {
     let dir = tempfile::tempdir().unwrap();
-    let pool = init_sqlite_pool(&format!("sqlite://{}?mode=rwc", dir.path().join("delete.db").display()))
-        .await
-        .unwrap();
+    let pool = init_sqlite_pool(&format!(
+        "sqlite://{}?mode=rwc",
+        dir.path().join("delete.db").display()
+    ))
+    .await
+    .unwrap();
     let catalog = SqliteLibraryUnitOfWork::new(pool.clone());
     let books = SqliteBookRepository::new(pool.clone());
 
@@ -298,26 +328,47 @@ async fn unit_of_work_delete_book_removes_files_and_orphan_author_and_rejects_se
     first_reg.cover_path = Some("library/a/1/cover.png".to_string());
     let first = catalog.register_book(first_reg).await.unwrap();
     let second = catalog
-        .register_book(registration("The Left Hand of Darkness", vec![file("library/a/2/book.epub", 'b')]))
+        .register_book(registration(
+            "The Left Hand of Darkness",
+            vec![file("library/a/2/book.epub", 'b')],
+        ))
         .await
         .unwrap();
 
     let deleted_first = catalog.delete_book(first.book.id).await.unwrap();
     assert_eq!(deleted_first.book_id, first.book.id);
-    assert_eq!(deleted_first.cover_path.as_deref(), Some("library/a/1/cover.png"));
-    assert_eq!(deleted_first.file_paths, vec!["library/a/1/book.epub".to_string()]);
+    assert_eq!(
+        deleted_first.cover_path.as_deref(),
+        Some("library/a/1/cover.png")
+    );
+    assert_eq!(
+        deleted_first.file_paths,
+        vec!["library/a/1/book.epub".to_string()]
+    );
     assert_eq!(deleted_first.file_ids, vec![first.files[0].id]);
     assert!(books.get_by_id(first.book.id).await.unwrap().is_none());
-    assert_eq!(author_names(&pool).await, vec!["Ursula K. Le Guin".to_string()]);
+    assert_eq!(
+        author_names(&pool).await,
+        vec!["Ursula K. Le Guin".to_string()]
+    );
 
     let second_attempt = catalog.delete_book(first.book.id).await;
-    assert!(matches!(second_attempt, Err(DomainError::NotFound(_))), "{second_attempt:?}");
+    assert!(
+        matches!(second_attempt, Err(DomainError::NotFound(_))),
+        "{second_attempt:?}"
+    );
 
     let missing = catalog.delete_book(uuid::Uuid::new_v4()).await;
-    assert!(matches!(missing, Err(DomainError::NotFound(_))), "{missing:?}");
+    assert!(
+        matches!(missing, Err(DomainError::NotFound(_))),
+        "{missing:?}"
+    );
 
     let deleted_second = catalog.delete_book(second.book.id).await.unwrap();
-    assert_eq!(deleted_second.file_paths, vec!["library/a/2/book.epub".to_string()]);
+    assert_eq!(
+        deleted_second.file_paths,
+        vec!["library/a/2/book.epub".to_string()]
+    );
     assert!(author_names(&pool).await.is_empty());
     let remaining_files: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM book_files")
         .fetch_one(&pool)

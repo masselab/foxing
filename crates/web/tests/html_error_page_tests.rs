@@ -77,17 +77,44 @@ fn assert_error_page(answer: &Answer, status: StatusCode, lang: &str) {
         answer.body
     );
     let html = &answer.body;
-    assert!(html.starts_with("<!DOCTYPE html>"), "{uri} ({lang}) is not a full page: {html}");
-    assert!(html.contains(&format!("<html lang=\"{lang}\"")), "{uri} ({lang}) has the wrong page language");
-    assert!(html.contains("<link rel=\"stylesheet\" href=\"/assets/app.css?v="), "{uri} ({lang}) is not in the page shell");
-    assert!(html.contains("<main"), "{uri} ({lang}) has no main landmark");
+    assert!(
+        html.starts_with("<!DOCTYPE html>"),
+        "{uri} ({lang}) is not a full page: {html}"
+    );
+    assert!(
+        html.contains(&format!("<html lang=\"{lang}\"")),
+        "{uri} ({lang}) has the wrong page language"
+    );
+    assert!(
+        html.contains("<link rel=\"stylesheet\" href=\"/assets/app.css?v="),
+        "{uri} ({lang}) is not in the page shell"
+    );
+    assert!(
+        html.contains("<main"),
+        "{uri} ({lang}) has no main landmark"
+    );
     let heading = heading_for(status, lang);
     assert!(html.contains("<h1"), "{uri} ({lang}) has no heading");
-    assert!(html.contains(heading), "{uri} ({lang}) does not say \"{heading}\": {html}");
-    assert!(html.contains(&status.as_u16().to_string()), "{uri} ({lang}) does not show the status");
-    assert!(html.contains("href=\"/\""), "{uri} ({lang}) has no way back to the library");
-    assert!(html.contains("href=\"/set-language?lang="), "{uri} ({lang}) has no language switch");
-    assert!(!html.contains("{\"error\""), "{uri} ({lang}) leaked the JSON error: {html}");
+    assert!(
+        html.contains(heading),
+        "{uri} ({lang}) does not say \"{heading}\": {html}"
+    );
+    assert!(
+        html.contains(&status.as_u16().to_string()),
+        "{uri} ({lang}) does not show the status"
+    );
+    assert!(
+        html.contains("href=\"/\""),
+        "{uri} ({lang}) has no way back to the library"
+    );
+    assert!(
+        html.contains("href=\"/set-language?lang="),
+        "{uri} ({lang}) has no language switch"
+    );
+    assert!(
+        !html.contains("{\"error\""),
+        "{uri} ({lang}) leaked the JSON error: {html}"
+    );
 }
 
 fn assert_json_error(answer: &Answer, status: StatusCode) {
@@ -101,7 +128,10 @@ fn assert_json_error(answer: &Answer, status: StatusCode) {
     );
     let json: serde_json::Value = serde_json::from_str(&answer.body)
         .unwrap_or_else(|error| panic!("{uri} body is not JSON ({error}): {}", answer.body));
-    assert!(json["error"].is_string(), "{uri} has no error field: {json}");
+    assert!(
+        json["error"].is_string(),
+        "{uri} has no error field: {json}"
+    );
 }
 
 async fn member_cookie(app: &TestApp) -> String {
@@ -125,7 +155,12 @@ async fn catalog_pager_input_errors_render_a_translated_html_page() {
     assert_working_pages_answer_200(&app).await;
     for accept in [CHROME_ACCEPT, FIREFOX_ACCEPT, SAFARI_ACCEPT] {
         for lang in ["en", "fr"] {
-            for uri in ["/?page=abc", "/?per_page=500", "/?page=0", "/?sort=sideways"] {
+            for uri in [
+                "/?page=abc",
+                "/?per_page=500",
+                "/?page=0",
+                "/?sort=sideways",
+            ] {
                 let answer = fetch(&app.router, uri, Some(accept), &[language_cookie(lang)]).await;
                 assert_error_page(&answer, StatusCode::BAD_REQUEST, lang);
             }
@@ -136,7 +171,11 @@ async fn catalog_pager_input_errors_render_a_translated_html_page() {
 #[tokio::test]
 async fn reader_page_errors_render_a_translated_html_page() {
     let app = TestApp::builder().file_database().build().await;
-    let broken = upload_epub(&app, minimal_epub("Broken Later", "Fixture Author", "<p>one</p>")).await;
+    let broken = upload_epub(
+        &app,
+        minimal_epub("Broken Later", "Fixture Author", "<p>one</p>"),
+    )
+    .await;
     replace_stored_book(&app, broken, b"this is not a zip archive").await;
     let unknown = uuid::Uuid::new_v4();
     for lang in ["en", "fr"] {
@@ -144,7 +183,10 @@ async fn reader_page_errors_render_a_translated_html_page() {
         let cases = [
             ("/reader/not-a-book".to_string(), StatusCode::BAD_REQUEST),
             (format!("/reader/{unknown}"), StatusCode::NOT_FOUND),
-            (format!("/reader/{broken}"), StatusCode::UNPROCESSABLE_ENTITY),
+            (
+                format!("/reader/{broken}"),
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
         ];
         for (uri, status) in cases {
             let answer = fetch(&app.router, &uri, Some(CHROME_ACCEPT), &cookies).await;
@@ -157,8 +199,18 @@ async fn reader_page_errors_render_a_translated_html_page() {
 async fn kindle_and_portal_errors_render_a_translated_html_page() {
     let app = TestApp::builder().file_database().build().await;
     for lang in ["en", "fr"] {
-        for uri in ["/kindle?page=abc", "/opds/portal?page=abc", "/kindle?page=0"] {
-            let answer = fetch(&app.router, uri, Some(CHROME_ACCEPT), &[language_cookie(lang)]).await;
+        for uri in [
+            "/kindle?page=abc",
+            "/opds/portal?page=abc",
+            "/kindle?page=0",
+        ] {
+            let answer = fetch(
+                &app.router,
+                uri,
+                Some(CHROME_ACCEPT),
+                &[language_cookie(lang)],
+            )
+            .await;
             assert_error_page(&answer, StatusCode::BAD_REQUEST, lang);
         }
     }
@@ -170,12 +222,24 @@ async fn settings_pages_answer_a_member_with_an_html_forbidden_page() {
     let member = member_cookie(&app).await;
     for lang in ["en", "fr"] {
         let cookies = [member.clone(), language_cookie(lang)];
-        for uri in ["/settings", "/settings/devices", "/settings/smtp", "/settings/plugins", "/settings/import"] {
+        for uri in [
+            "/settings",
+            "/settings/devices",
+            "/settings/smtp",
+            "/settings/plugins",
+            "/settings/import",
+        ] {
             let answer = fetch(&app.anonymous_router, uri, Some(CHROME_ACCEPT), &cookies).await;
             assert_error_page(&answer, StatusCode::FORBIDDEN, lang);
         }
     }
-    let api = fetch(&app.anonymous_router, "/settings", Some(JSON_ACCEPT), &[member]).await;
+    let api = fetch(
+        &app.anonymous_router,
+        "/settings",
+        Some(JSON_ACCEPT),
+        &[member],
+    )
+    .await;
     assert_json_error(&api, StatusCode::FORBIDDEN);
 }
 
@@ -206,25 +270,59 @@ async fn unknown_routes_answer_browsers_with_html_and_api_clients_with_json() {
 async fn assert_api_clients_keep_json(app: &TestApp) {
     let unknown = uuid::Uuid::new_v4();
     let cases = [
-        ("/api/books?page=abc".to_string(), Some(CHROME_ACCEPT), StatusCode::BAD_REQUEST),
-        ("/api/books?per_page=500".to_string(), Some(CHROME_ACCEPT), StatusCode::BAD_REQUEST),
-        ("/api/books/not-a-book/download".to_string(), Some(CHROME_ACCEPT), StatusCode::BAD_REQUEST),
-        (format!("/api/books/{unknown}/download"), Some(CHROME_ACCEPT), StatusCode::NOT_FOUND),
-        ("/?page=abc".to_string(), Some(JSON_ACCEPT), StatusCode::BAD_REQUEST),
+        (
+            "/api/books?page=abc".to_string(),
+            Some(CHROME_ACCEPT),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "/api/books?per_page=500".to_string(),
+            Some(CHROME_ACCEPT),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "/api/books/not-a-book/download".to_string(),
+            Some(CHROME_ACCEPT),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            format!("/api/books/{unknown}/download"),
+            Some(CHROME_ACCEPT),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            "/?page=abc".to_string(),
+            Some(JSON_ACCEPT),
+            StatusCode::BAD_REQUEST,
+        ),
         ("/?page=abc".to_string(), None, StatusCode::BAD_REQUEST),
-        ("/reader/not-a-book".to_string(), Some(JSON_ACCEPT), StatusCode::BAD_REQUEST),
+        (
+            "/reader/not-a-book".to_string(),
+            Some(JSON_ACCEPT),
+            StatusCode::BAD_REQUEST,
+        ),
         (format!("/reader/{unknown}"), None, StatusCode::NOT_FOUND),
     ];
     for (uri, accept, status) in cases {
         let answer = fetch(&app.router, &uri, accept, &[]).await;
         assert_json_error(&answer, status);
     }
-    let fragment = fetch(&app.router, "/fragments/books?page=abc", Some("text/html"), &[]).await;
+    let fragment = fetch(
+        &app.router,
+        "/fragments/books?page=abc",
+        Some("text/html"),
+        &[],
+    )
+    .await;
     assert_json_error(&fragment, StatusCode::BAD_REQUEST);
 }
 
 async fn assert_working_pages_answer_200(app: &TestApp) {
-    let file_id = upload_epub(app, minimal_epub("Readable", "Fixture Author", "<p>one</p>")).await;
+    let file_id = upload_epub(
+        app,
+        minimal_epub("Readable", "Fixture Author", "<p>one</p>"),
+    )
+    .await;
     for uri in [
         "/".to_string(),
         "/?page=1&per_page=24".to_string(),
@@ -232,7 +330,13 @@ async fn assert_working_pages_answer_200(app: &TestApp) {
         "/kindle".to_string(),
         "/settings/smtp".to_string(),
     ] {
-        let answer = fetch(&app.router, &uri, Some(CHROME_ACCEPT), &[language_cookie("en")]).await;
+        let answer = fetch(
+            &app.router,
+            &uri,
+            Some(CHROME_ACCEPT),
+            &[language_cookie("en")],
+        )
+        .await;
         assert_eq!(answer.status, StatusCode::OK, "{uri}");
         assert!(answer.content_type.starts_with("text/html"), "{uri}");
     }

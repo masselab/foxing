@@ -57,7 +57,10 @@ async fn test_install_valid_plugin_archive() {
     let installer = FsPluginInstaller::new(dir.path());
 
     let zip_bytes = create_valid_plugin_zip("custom_one", false);
-    let plugin = installer.install_from_archive(zip_bytes.clone()).await.unwrap();
+    let plugin = installer
+        .install_from_archive(zip_bytes.clone())
+        .await
+        .unwrap();
 
     assert_eq!(plugin.id(), "custom_one");
     assert_eq!(plugin.metadata().name, "Custom Test Plugin");
@@ -80,7 +83,10 @@ async fn test_install_valid_plugin_in_subfolder() {
     let installer = FsPluginInstaller::new(dir.path());
 
     let zip_bytes = create_valid_plugin_zip("custom_nested", true);
-    let plugin = installer.install_from_archive(zip_bytes.clone()).await.unwrap();
+    let plugin = installer
+        .install_from_archive(zip_bytes.clone())
+        .await
+        .unwrap();
 
     assert_eq!(plugin.id(), "custom_nested");
     assert!(dir.path().join("custom_nested/plugin.json").is_file());
@@ -121,7 +127,11 @@ async fn install_refuses_a_timeout_above_the_limit() {
     let zip_bytes = create_plugin_zip("slow_converter", false, r#", "timeout_secs": 3601"#);
     let outcome = installer.install_from_archive(zip_bytes).await;
 
-    assert!(matches!(outcome, Err(domain::DomainError::ValidationError(_))), "{:?}", outcome.err());
+    assert!(
+        matches!(outcome, Err(domain::DomainError::ValidationError(_))),
+        "{:?}",
+        outcome.err()
+    );
     assert!(!dir.path().join("slow_converter").exists());
 }
 
@@ -130,7 +140,11 @@ async fn install_accepts_a_converter_with_its_own_timeout() {
     let dir = tempdir().unwrap();
     let installer = FsPluginInstaller::new(dir.path());
 
-    let zip_bytes = create_plugin_zip("converter", false, r#", "output_format": "epub", "timeout_secs": 3600"#);
+    let zip_bytes = create_plugin_zip(
+        "converter",
+        false,
+        r#", "output_format": "epub", "timeout_secs": 3600"#,
+    );
     installer.install_from_archive(zip_bytes).await.unwrap();
 
     assert!(dir.path().join("converter").join("plugin.json").is_file());
@@ -144,7 +158,11 @@ async fn install_refuses_an_unknown_output_format() {
     let zip_bytes = create_plugin_zip("mobi_converter", false, r#", "output_format": "mobi""#);
     let outcome = installer.install_from_archive(zip_bytes).await;
 
-    assert!(matches!(outcome, Err(domain::DomainError::ValidationError(_))), "{:?}", outcome.err());
+    assert!(
+        matches!(outcome, Err(domain::DomainError::ValidationError(_))),
+        "{:?}",
+        outcome.err()
+    );
 }
 
 #[tokio::test]
@@ -153,10 +171,16 @@ async fn test_uninstall_plugin_lifecycle() {
     let installer = FsPluginInstaller::new(dir.path());
 
     let zip_bytes = create_valid_plugin_zip("custom_to_delete", false);
-    installer.install_from_archive(zip_bytes.clone()).await.unwrap();
+    installer
+        .install_from_archive(zip_bytes.clone())
+        .await
+        .unwrap();
     assert!(dir.path().join("custom_to_delete").is_dir());
 
-    installer.uninstall_plugin("custom_to_delete").await.unwrap();
+    installer
+        .uninstall_plugin("custom_to_delete")
+        .await
+        .unwrap();
     assert!(!dir.path().join("custom_to_delete").exists());
 }
 
@@ -166,6 +190,12 @@ async fn archive_extraction_is_handed_off_instead_of_running_on_the_async_worker
     let dir = tempdir().unwrap();
     let installer = FsPluginInstaller::new(dir.path());
 
-    assert!(installer.install_from_archive(Vec::new()).now_or_never().is_none());
-    assert!(installer.uninstall_plugin("absent_plugin").now_or_never().is_none());
+    assert!(installer
+        .install_from_archive(Vec::new())
+        .now_or_never()
+        .is_none());
+    assert!(installer
+        .uninstall_plugin("absent_plugin")
+        .now_or_never()
+        .is_none());
 }

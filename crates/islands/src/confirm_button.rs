@@ -3,7 +3,12 @@ use crate::icon::{Icon, IconName};
 use leptos::prelude::*;
 
 #[island]
-pub fn DeleteButton(message: String, label: String, class: String, aria_label: Option<String>) -> impl IntoView {
+pub fn DeleteButton(
+    message: String,
+    label: String,
+    class: String,
+    aria_label: Option<String>,
+) -> impl IntoView {
     let hydrated = RwSignal::new(false);
     Effect::new(move |_| hydrated.set(true));
 

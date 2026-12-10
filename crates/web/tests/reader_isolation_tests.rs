@@ -2,12 +2,12 @@ mod support;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
+use domain::MessageSigner;
 use http_body_util::BodyExt;
 use infrastructure::crypto::{AppSecret, HmacSigner};
 use support::{minimal_epub, upload_epub, TestApp};
 use tower::ServiceExt;
 use uuid::Uuid;
-use domain::MessageSigner;
 use web::reader_limits::ReaderClient;
 use web::routes::reader_content::{
     issue_grant, sanitize_chapter_html, verify_grant, READER_GRANT_TTL_SECONDS,
@@ -101,7 +101,14 @@ async fn tampered_or_foreign_grants_are_refused() {
         &AppSecret::from_passphrase("a-completely-different-app-secret-value").unwrap(),
         "reader-grant",
     );
-    let forged = issue_grant(&foreign_signer, file_id, &ReaderClient::Anonymous, Uuid::new_v4(), 0, chrono::Utc::now().timestamp());
+    let forged = issue_grant(
+        &foreign_signer,
+        file_id,
+        &ReaderClient::Anonymous,
+        Uuid::new_v4(),
+        0,
+        chrono::Utc::now().timestamp(),
+    );
 
     let response = app
         .anonymous_router
@@ -163,7 +170,11 @@ fn grants_expire_and_bind_to_their_file() {
     let (_, rest) = grant.split_once('.').unwrap();
     assert!(verify_grant(&signer, &format!("{other_file}.{rest}"), issued_at + 60).is_err());
 
-    let unbound_payload = format!("{}.{}", file_id.simple(), issued_at + READER_GRANT_TTL_SECONDS);
+    let unbound_payload = format!(
+        "{}.{}",
+        file_id.simple(),
+        issued_at + READER_GRANT_TTL_SECONDS
+    );
     let unbound = format!("{unbound_payload}.{}", signer.sign(&unbound_payload));
     assert!(verify_grant(&signer, &unbound, issued_at + 60).is_err());
 
@@ -171,8 +182,18 @@ fn grants_expire_and_bind_to_their_file() {
     let (payload, signature) = grant.rsplit_once('.').unwrap();
     let (before_turn, turn) = payload.rsplit_once('.').unwrap();
     let (before_view, _) = before_turn.rsplit_once('.').unwrap();
-    assert!(verify_grant(&signer, &format!("{before_view}.{other_view}.{turn}.{signature}"), issued_at + 60).is_err());
-    assert!(verify_grant(&signer, &format!("{before_turn}.8.{signature}"), issued_at + 60).is_err());
+    assert!(verify_grant(
+        &signer,
+        &format!("{before_view}.{other_view}.{turn}.{signature}"),
+        issued_at + 60
+    )
+    .is_err());
+    assert!(verify_grant(
+        &signer,
+        &format!("{before_turn}.8.{signature}"),
+        issued_at + 60
+    )
+    .is_err());
 
     let without_turn = before_turn;
     let unturned = format!("{without_turn}.{}", signer.sign(without_turn));

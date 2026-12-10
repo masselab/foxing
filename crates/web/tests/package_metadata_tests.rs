@@ -14,7 +14,20 @@ async fn a_calibre_custom_column_is_measured_after_unescaping_its_attribute() {
 
     upload_epub(&app, epub).await;
 
-    let response = app.router.clone().oneshot(Request::builder().uri("/api/books").header("Accept", "application/json").body(Body::empty()).unwrap()).await.unwrap();
+    let response = app
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/books")
+                .header("Accept", "application/json")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
     let body = response.into_body().collect().await.unwrap().to_bytes();
-    assert!(String::from_utf8(body.to_vec()).unwrap().contains("Long Custom Column"));
+    assert!(String::from_utf8(body.to_vec())
+        .unwrap()
+        .contains("Long Custom Column"));
 }

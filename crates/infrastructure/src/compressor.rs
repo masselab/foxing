@@ -22,7 +22,11 @@ impl Default for EpubCompressor {
 
 #[async_trait]
 impl BookCompressor for EpubCompressor {
-    async fn write_compressed_copy(&self, source: &Path, destination: &Path) -> Result<u64, DomainError> {
+    async fn write_compressed_copy(
+        &self,
+        source: &Path,
+        destination: &Path,
+    ) -> Result<u64, DomainError> {
         let source = source.to_path_buf();
         let destination = destination.to_path_buf();
         tokio::task::spawn_blocking(move || write_recompressed_copy(&source, &destination))

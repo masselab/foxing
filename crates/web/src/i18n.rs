@@ -79,7 +79,10 @@ impl Language {
         message.to_string()
     }
 
-    pub fn catalog_notice(&self, notice: crate::components::form_notice::CatalogNotice) -> &'static str {
+    pub fn catalog_notice(
+        &self,
+        notice: crate::components::form_notice::CatalogNotice,
+    ) -> &'static str {
         use crate::components::form_notice::CatalogNotice;
         match (self, notice) {
             (Self::Fr, CatalogNotice::BookDeleted) => "Le livre a été supprimé de la bibliothèque.",
@@ -117,7 +120,9 @@ impl Language {
 
     pub fn form_incomplete(&self) -> &'static str {
         match self {
-            Self::Fr => "Enregistrement impossible : un champ obligatoire est manquant ou invalide.",
+            Self::Fr => {
+                "Enregistrement impossible : un champ obligatoire est manquant ou invalide."
+            }
             Self::En => "Could not save: a required field is missing or invalid.",
         }
     }
@@ -160,24 +165,48 @@ impl Language {
     pub fn reader_frame_error(&self, status: axum::http::StatusCode) -> &'static str {
         use axum::http::StatusCode;
         match (self, status) {
-            (Self::Fr, StatusCode::NOT_FOUND | StatusCode::GONE) => "Ce chapitre est introuvable dans ce livre.",
-            (Self::En, StatusCode::NOT_FOUND | StatusCode::GONE) => "This chapter cannot be found in the book.",
-            (Self::Fr, StatusCode::UNPROCESSABLE_ENTITY) => "Ce chapitre ne peut pas être lu dans ce livre.",
-            (Self::En, StatusCode::UNPROCESSABLE_ENTITY) => "This chapter cannot be read from the book.",
-            (Self::Fr, StatusCode::PAYLOAD_TOO_LARGE) => "Ce chapitre est trop volumineux pour la liseuse.",
-            (Self::En, StatusCode::PAYLOAD_TOO_LARGE) => "This chapter is too large for the reader.",
+            (Self::Fr, StatusCode::NOT_FOUND | StatusCode::GONE) => {
+                "Ce chapitre est introuvable dans ce livre."
+            }
+            (Self::En, StatusCode::NOT_FOUND | StatusCode::GONE) => {
+                "This chapter cannot be found in the book."
+            }
+            (Self::Fr, StatusCode::UNPROCESSABLE_ENTITY) => {
+                "Ce chapitre ne peut pas être lu dans ce livre."
+            }
+            (Self::En, StatusCode::UNPROCESSABLE_ENTITY) => {
+                "This chapter cannot be read from the book."
+            }
+            (Self::Fr, StatusCode::PAYLOAD_TOO_LARGE) => {
+                "Ce chapitre est trop volumineux pour la liseuse."
+            }
+            (Self::En, StatusCode::PAYLOAD_TOO_LARGE) => {
+                "This chapter is too large for the reader."
+            }
             (Self::Fr, StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE) => {
                 "La liseuse est occupée : réessayez dans quelques secondes."
             }
             (Self::En, StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE) => {
                 "The reader is busy: try again in a few seconds."
             }
-            (Self::Fr, StatusCode::UNAUTHORIZED) => "Votre session a expiré : reconnectez-vous pour continuer la lecture.",
-            (Self::En, StatusCode::UNAUTHORIZED) => "Your session has expired: sign in again to keep reading.",
-            (Self::Fr, StatusCode::FORBIDDEN) => "Ce lien de lecture a expiré ou n'est pas autorisé : rechargez la page.",
-            (Self::En, StatusCode::FORBIDDEN) => "This reading link has expired or is not allowed: reload the page.",
-            (Self::Fr, status) if status.is_server_error() => "Le serveur a rencontré une erreur en ouvrant ce chapitre.",
-            (Self::En, status) if status.is_server_error() => "The server hit an error while opening this chapter.",
+            (Self::Fr, StatusCode::UNAUTHORIZED) => {
+                "Votre session a expiré : reconnectez-vous pour continuer la lecture."
+            }
+            (Self::En, StatusCode::UNAUTHORIZED) => {
+                "Your session has expired: sign in again to keep reading."
+            }
+            (Self::Fr, StatusCode::FORBIDDEN) => {
+                "Ce lien de lecture a expiré ou n'est pas autorisé : rechargez la page."
+            }
+            (Self::En, StatusCode::FORBIDDEN) => {
+                "This reading link has expired or is not allowed: reload the page."
+            }
+            (Self::Fr, status) if status.is_server_error() => {
+                "Le serveur a rencontré une erreur en ouvrant ce chapitre."
+            }
+            (Self::En, status) if status.is_server_error() => {
+                "The server hit an error while opening this chapter."
+            }
             (Self::Fr, _) => "Cette adresse de lecture n'est pas valide.",
             (Self::En, _) => "This reading address is not valid.",
         }
@@ -290,12 +319,12 @@ impl Language {
 
     pub fn login_too_many_attempts(&self, retry_after_minutes: u64) -> String {
         match self {
-            Self::Fr => format!(
-                "Trop de tentatives échouées. Réessayez dans {retry_after_minutes} min."
-            ),
-            Self::En => format!(
-                "Too many failed attempts. Try again in {retry_after_minutes} min."
-            ),
+            Self::Fr => {
+                format!("Trop de tentatives échouées. Réessayez dans {retry_after_minutes} min.")
+            }
+            Self::En => {
+                format!("Too many failed attempts. Try again in {retry_after_minutes} min.")
+            }
         }
     }
 
@@ -364,8 +393,12 @@ impl Language {
 
     pub fn page_out_of_range_desc(&self, page: u32, page_count: u32) -> String {
         match self {
-            Self::Fr => format!("La page {page} n'existe pas : le catalogue compte {page_count} page(s)."),
-            Self::En => format!("Page {page} does not exist: the catalog has {page_count} page(s)."),
+            Self::Fr => {
+                format!("La page {page} n'existe pas : le catalogue compte {page_count} page(s).")
+            }
+            Self::En => {
+                format!("Page {page} does not exist: the catalog has {page_count} page(s).")
+            }
         }
     }
 
@@ -958,7 +991,9 @@ impl Language {
 
     pub fn opds_method_browser_title(&self) -> &'static str {
         match self {
-            Self::Fr => "Méthode 1 : Téléchargement direct depuis le navigateur du Kindle (Recommandé)",
+            Self::Fr => {
+                "Méthode 1 : Téléchargement direct depuis le navigateur du Kindle (Recommandé)"
+            }
             Self::En => "Method 1: Direct download from the Kindle web browser (Recommended)",
         }
     }
@@ -1163,7 +1198,10 @@ impl Language {
         }
     }
 
-    pub fn error_page_heading(&self, problem: crate::components::error_page::PageProblem) -> &'static str {
+    pub fn error_page_heading(
+        &self,
+        problem: crate::components::error_page::PageProblem,
+    ) -> &'static str {
         use crate::components::error_page::PageProblem;
         match (self, problem) {
             (Self::Fr, PageProblem::InvalidAddress) => "Adresse non valide",
@@ -1183,7 +1221,10 @@ impl Language {
         }
     }
 
-    pub fn error_page_detail(&self, problem: crate::components::error_page::PageProblem) -> &'static str {
+    pub fn error_page_detail(
+        &self,
+        problem: crate::components::error_page::PageProblem,
+    ) -> &'static str {
         use crate::components::error_page::PageProblem;
         match (self, problem) {
             (Self::Fr, PageProblem::InvalidAddress) => "Le lien ou une valeur de l’adresse est incorrect. Vérifiez-le ou revenez à la bibliothèque.",
@@ -1247,7 +1288,11 @@ where
             }
         }
 
-        if let Some(accept) = parts.headers.get(ACCEPT_LANGUAGE).and_then(|h| h.to_str().ok()) {
+        if let Some(accept) = parts
+            .headers
+            .get(ACCEPT_LANGUAGE)
+            .and_then(|h| h.to_str().ok())
+        {
             let lower = accept.to_ascii_lowercase();
             if lower.starts_with("en") {
                 return Ok(Self::En);

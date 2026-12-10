@@ -34,7 +34,10 @@ impl UserRepository for MockUserRepo {
 
     async fn get_by_username(&self, username: &str) -> Result<Option<User>, DomainError> {
         let map = self.users.lock().unwrap();
-        Ok(map.values().find(|u| u.username.eq_ignore_ascii_case(username)).cloned())
+        Ok(map
+            .values()
+            .find(|u| u.username.eq_ignore_ascii_case(username))
+            .cloned())
     }
 
     async fn list_all(&self) -> Result<Vec<User>, DomainError> {
@@ -110,17 +113,28 @@ async fn test_create_user_validation_failures() {
 
     let create_use_case = CreateUserUseCase::new(repo.clone(), hasher.clone());
 
-    let short_pwd = create_use_case.execute("valid_user", "12345", UserRole::Member).await;
+    let short_pwd = create_use_case
+        .execute("valid_user", "12345", UserRole::Member)
+        .await;
     assert!(short_pwd.is_err());
 
-    let invalid_username = create_use_case.execute("ab", "secret123", UserRole::Member).await;
+    let invalid_username = create_use_case
+        .execute("ab", "secret123", UserRole::Member)
+        .await;
     assert!(invalid_username.is_err());
 
-    let special_char_user = create_use_case.execute("user@invalid!", "secret123", UserRole::Member).await;
+    let special_char_user = create_use_case
+        .execute("user@invalid!", "secret123", UserRole::Member)
+        .await;
     assert!(special_char_user.is_err());
 
-    create_use_case.execute("unique_user", "secret123", UserRole::Member).await.unwrap();
-    let duplicate = create_use_case.execute("unique_user", "anothersecret", UserRole::Member).await;
+    create_use_case
+        .execute("unique_user", "secret123", UserRole::Member)
+        .await
+        .unwrap();
+    let duplicate = create_use_case
+        .execute("unique_user", "anothersecret", UserRole::Member)
+        .await;
     assert!(duplicate.is_err());
 }
 
@@ -132,7 +146,10 @@ async fn test_authenticate_user_failures() {
     let create_use_case = CreateUserUseCase::new(repo.clone(), hasher.clone());
     let auth_use_case = AuthenticateUserUseCase::new(repo.clone(), hasher.clone());
 
-    create_use_case.execute("alice", "mypassword1", UserRole::Member).await.unwrap();
+    create_use_case
+        .execute("alice", "mypassword1", UserRole::Member)
+        .await
+        .unwrap();
 
     let wrong_pwd = auth_use_case.execute("alice", "wrongpass").await;
     assert!(wrong_pwd.is_err());
@@ -178,10 +195,16 @@ async fn test_first_admin_is_created_only_while_no_account_exists() {
     let repo = Arc::new(MockUserRepo::default());
     let create = CreateUserUseCase::new(repo.clone(), Arc::new(SimpleTestHasher));
 
-    let first = create.execute_first_admin("founder", "founder-pass").await.unwrap();
+    let first = create
+        .execute_first_admin("founder", "founder-pass")
+        .await
+        .unwrap();
     assert_eq!(first.map(|u| u.role), Some(UserRole::Admin));
 
-    let second = create.execute_first_admin("intruder", "intruder-pass").await.unwrap();
+    let second = create
+        .execute_first_admin("intruder", "intruder-pass")
+        .await
+        .unwrap();
     assert!(second.is_none());
     assert_eq!(repo.count().await.unwrap(), 1);
 }
@@ -292,7 +315,9 @@ impl PasswordHasher for BusyThenReadyHasher {
         let mut busy_calls_left = self.busy_calls_left.lock().unwrap();
         if *busy_calls_left > 0 {
             *busy_calls_left -= 1;
-            return Err(DomainError::ServiceBusy { retry_after_seconds: 5 });
+            return Err(DomainError::ServiceBusy {
+                retry_after_seconds: 5,
+            });
         }
         if stored_hash == format!("hash:{password}") {
             Ok(PasswordVerification::Valid)
@@ -302,7 +327,9 @@ impl PasswordHasher for BusyThenReadyHasher {
     }
 
     async fn verify_against_decoy(&self, _password: &str) -> Result<(), DomainError> {
-        Err(DomainError::ServiceBusy { retry_after_seconds: 5 })
+        Err(DomainError::ServiceBusy {
+            retry_after_seconds: 5,
+        })
     }
 }
 
@@ -320,12 +347,20 @@ async fn busy_password_checks_surface_as_busy_and_never_lock_the_account() {
     for _ in 0..LoginAttemptPolicy::STANDARD.max_failures * 2 {
         let outcome = auth.execute("patient_reader", "Patience#1").await;
         assert!(
-            matches!(outcome, Err(DomainError::ServiceBusy { retry_after_seconds: 5 })),
+            matches!(
+                outcome,
+                Err(DomainError::ServiceBusy {
+                    retry_after_seconds: 5
+                })
+            ),
             "{outcome:?}"
         );
     }
     let unknown = auth.execute("nobody_here", "whatever").await;
-    assert!(matches!(unknown, Err(DomainError::ServiceBusy { .. })), "{unknown:?}");
+    assert!(
+        matches!(unknown, Err(DomainError::ServiceBusy { .. })),
+        "{unknown:?}"
+    );
 
     let user = auth.execute("patient_reader", "Patience#1").await.unwrap();
     assert_eq!(user.username, "patient_reader");

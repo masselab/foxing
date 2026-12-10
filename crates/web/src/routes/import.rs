@@ -1,19 +1,19 @@
-use crate::extract::{Checked, RejectedInput};
-use axum::extract::rejection::FormRejection;
-use axum::response::Response;
 use crate::components::ImportPage;
 use crate::error::{client_error_status, AppError};
+use crate::extract::{Checked, RejectedInput};
 use crate::i18n::{ImportProblem, Language};
 use crate::security::prefers_html;
 use crate::state::AppState;
+use axum::extract::rejection::FormRejection;
 use axum::extract::{Form, Multipart, Query, State};
 use axum::http::{HeaderMap, StatusCode};
+use axum::response::Response;
 use axum::response::{Html, IntoResponse};
 use axum::Json;
 use domain::{CalibreImportReport, DomainError};
+use futures_util::{stream, StreamExt, TryStreamExt};
 use leptos::prelude::*;
 use serde::Deserialize;
-use futures_util::{stream, StreamExt, TryStreamExt};
 use std::io;
 use std::path::Path;
 
@@ -47,7 +47,9 @@ fn render_import_html(
 
 fn import_error_page(lang: Language, error: DomainError) -> Result<Response, AppError> {
     let status = match &error {
-        DomainError::AuthorizationError(_) | DomainError::SecurityError(_) => Some(StatusCode::FORBIDDEN),
+        DomainError::AuthorizationError(_) | DomainError::SecurityError(_) => {
+            Some(StatusCode::FORBIDDEN)
+        }
         other => client_error_status(other),
     };
     let Some(status) = status else {
@@ -57,14 +59,18 @@ fn import_error_page(lang: Language, error: DomainError) -> Result<Response, App
         DomainError::AuthorizationError(_) => ImportProblem::PathImportDisabled,
         DomainError::SecurityError(_) => ImportProblem::OutsideImportRoot,
         DomainError::NotFound(_) => ImportProblem::NotFound,
-        DomainError::ValidationError(_) | DomainError::ExtractionError(_) | DomainError::UnusableMetadata(_) => {
-            ImportProblem::NotACalibreLibrary
-        }
+        DomainError::ValidationError(_)
+        | DomainError::ExtractionError(_)
+        | DomainError::UnusableMetadata(_) => ImportProblem::NotACalibreLibrary,
         DomainError::TooLarge(_) => ImportProblem::TooLarge,
         _ => ImportProblem::Refused,
     };
     let message = lang.import_failed(problem);
-    Ok((status, render_import_html(lang, Some("error".into()), Some(message), None)).into_response())
+    Ok((
+        status,
+        render_import_html(lang, Some("error".into()), Some(message), None),
+    )
+        .into_response())
 }
 
 pub async fn render_import_page(
@@ -120,7 +126,10 @@ pub async fn import_from_path(
     {
         Ok(report) => {
             if is_browser {
-                Ok(render_import_html(lang, Some("success".into()), None, Some(report)).into_response())
+                Ok(
+                    render_import_html(lang, Some("success".into()), None, Some(report))
+                        .into_response(),
+                )
             } else {
                 Ok(Json(report).into_response())
             }
@@ -139,12 +148,12 @@ pub async fn import_from_upload(
     let is_browser = prefers_html(&headers);
 
     let mut upload = loop {
-        match multipart
-            .next_field()
-            .await
-            .map_err(|e| domain::DomainError::ValidationError(format!("Invalid multipart payload: {e}")))?
-        {
-            Some(field) if field.name() == Some("file") || field.file_name().is_some() => break Some(field),
+        match multipart.next_field().await.map_err(|e| {
+            domain::DomainError::ValidationError(format!("Invalid multipart payload: {e}"))
+        })? {
+            Some(field) if field.name() == Some("file") || field.file_name().is_some() => {
+                break Some(field)
+            }
             Some(_) => continue,
             None => break None,
         }
@@ -183,7 +192,10 @@ pub async fn import_from_upload(
     match result {
         Ok(report) => {
             if is_browser {
-                Ok(render_import_html(lang, Some("success".into()), None, Some(report)).into_response())
+                Ok(
+                    render_import_html(lang, Some("success".into()), None, Some(report))
+                        .into_response(),
+                )
             } else {
                 Ok((StatusCode::CREATED, Json(report)).into_response())
             }

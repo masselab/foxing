@@ -22,10 +22,34 @@ async fn test_argon2id_hash_is_phc_encoded_and_verifies() {
     let hashed = hasher.hash_password("MySecurePass#2026").await.unwrap();
 
     assert!(hashed.starts_with("$argon2id$"));
-    assert_eq!(hasher.verify_password("MySecurePass#2026", &hashed).await.unwrap(), PasswordVerification::Valid);
-    assert_eq!(hasher.verify_password("WrongPassword", &hashed).await.unwrap(), PasswordVerification::Invalid);
-    assert_eq!(hasher.verify_password("mysecurepass#2026", &hashed).await.unwrap(), PasswordVerification::Invalid);
-    assert_eq!(hasher.verify_password("DirectPass", "invalid_format").await.unwrap(), PasswordVerification::Invalid);
+    assert_eq!(
+        hasher
+            .verify_password("MySecurePass#2026", &hashed)
+            .await
+            .unwrap(),
+        PasswordVerification::Valid
+    );
+    assert_eq!(
+        hasher
+            .verify_password("WrongPassword", &hashed)
+            .await
+            .unwrap(),
+        PasswordVerification::Invalid
+    );
+    assert_eq!(
+        hasher
+            .verify_password("mysecurepass#2026", &hashed)
+            .await
+            .unwrap(),
+        PasswordVerification::Invalid
+    );
+    assert_eq!(
+        hasher
+            .verify_password("DirectPass", "invalid_format")
+            .await
+            .unwrap(),
+        PasswordVerification::Invalid
+    );
 }
 
 #[tokio::test]
@@ -33,8 +57,20 @@ async fn test_legacy_sha256_hash_verifies_and_requests_rehash() {
     let hasher = Argon2PasswordHasher::new();
     let legacy = legacy_sha256_hash("0123456789abcdef", "OldSecret#1");
 
-    assert_eq!(hasher.verify_password("OldSecret#1", &legacy).await.unwrap(), PasswordVerification::ValidNeedsRehash);
-    assert_eq!(hasher.verify_password("OldSecret#2", &legacy).await.unwrap(), PasswordVerification::Invalid);
+    assert_eq!(
+        hasher
+            .verify_password("OldSecret#1", &legacy)
+            .await
+            .unwrap(),
+        PasswordVerification::ValidNeedsRehash
+    );
+    assert_eq!(
+        hasher
+            .verify_password("OldSecret#2", &legacy)
+            .await
+            .unwrap(),
+        PasswordVerification::Invalid
+    );
 }
 
 #[test]
@@ -60,15 +96,30 @@ async fn test_sqlite_session_repository_resolves_only_active_sessions() {
     let active = Session::new("active-hash", user.id, Duration::hours(1)).unwrap();
     session_repo.insert(&active).await.unwrap();
 
-    let resolved = session_repo.find_active_user("active-hash", Utc::now()).await.unwrap();
+    let resolved = session_repo
+        .find_active_user("active-hash", Utc::now())
+        .await
+        .unwrap();
     assert_eq!(resolved.map(|u| u.id), Some(user.id));
 
     let after_expiry = Utc::now() + Duration::hours(2);
-    assert!(session_repo.find_active_user("active-hash", after_expiry).await.unwrap().is_none());
-    assert!(session_repo.find_active_user("unknown-hash", Utc::now()).await.unwrap().is_none());
+    assert!(session_repo
+        .find_active_user("active-hash", after_expiry)
+        .await
+        .unwrap()
+        .is_none());
+    assert!(session_repo
+        .find_active_user("unknown-hash", Utc::now())
+        .await
+        .unwrap()
+        .is_none());
 
     assert_eq!(session_repo.delete_expired(after_expiry).await.unwrap(), 1);
-    assert!(session_repo.find_active_user("active-hash", Utc::now()).await.unwrap().is_none());
+    assert!(session_repo
+        .find_active_user("active-hash", Utc::now())
+        .await
+        .unwrap()
+        .is_none());
 }
 
 #[tokio::test]
@@ -80,7 +131,10 @@ async fn test_sqlite_user_repository_crud() {
 
     let user = User::new(
         "admin",
-        Argon2PasswordHasher::new().hash_password("adminpass123").await.unwrap(),
+        Argon2PasswordHasher::new()
+            .hash_password("adminpass123")
+            .await
+            .unwrap(),
         UserRole::Admin,
     )
     .unwrap();
@@ -88,11 +142,19 @@ async fn test_sqlite_user_repository_crud() {
     user_repo.save(&user).await.unwrap();
     assert_eq!(user_repo.count().await.unwrap(), 1);
 
-    let fetched_by_id = user_repo.get_by_id(user.id).await.unwrap().expect("User should exist");
+    let fetched_by_id = user_repo
+        .get_by_id(user.id)
+        .await
+        .unwrap()
+        .expect("User should exist");
     assert_eq!(fetched_by_id.username, "admin");
     assert_eq!(fetched_by_id.role, UserRole::Admin);
 
-    let fetched_by_username = user_repo.get_by_username("admin").await.unwrap().expect("User should exist");
+    let fetched_by_username = user_repo
+        .get_by_username("admin")
+        .await
+        .unwrap()
+        .expect("User should exist");
     assert_eq!(fetched_by_username.id, user.id);
 
     let non_existent = user_repo.get_by_username("nobody").await.unwrap();
@@ -103,7 +165,10 @@ async fn test_sqlite_user_repository_crud() {
 
     let user2 = User::new(
         "reader_bob",
-        Argon2PasswordHasher::new().hash_password("bobpass123").await.unwrap(),
+        Argon2PasswordHasher::new()
+            .hash_password("bobpass123")
+            .await
+            .unwrap(),
         UserRole::Member,
     )
     .unwrap();
@@ -122,8 +187,10 @@ async fn test_insert_if_no_users_admits_exactly_one_first_account() {
     let first = User::new("founder", "$argon2id$placeholder", UserRole::Admin).unwrap();
     let second = User::new("latecomer", "$argon2id$placeholder", UserRole::Admin).unwrap();
 
-    let (first_inserted, second_inserted) =
-        tokio::join!(repo.insert_if_no_users(&first), repo.insert_if_no_users(&second));
+    let (first_inserted, second_inserted) = tokio::join!(
+        repo.insert_if_no_users(&first),
+        repo.insert_if_no_users(&second)
+    );
 
     assert_ne!(first_inserted.unwrap(), second_inserted.unwrap());
     assert_eq!(repo.count().await.unwrap(), 1);
@@ -136,15 +203,24 @@ async fn argon2_work_is_handed_off_instead_of_running_on_the_async_worker() {
     let stored = hasher.hash_password("Offloaded#1").await.unwrap();
 
     assert!(hasher.hash_password("Offloaded#1").now_or_never().is_none());
-    assert!(hasher.verify_password("Offloaded#1", &stored).now_or_never().is_none());
-    assert!(hasher.verify_against_decoy("Offloaded#1").now_or_never().is_none());
+    assert!(hasher
+        .verify_password("Offloaded#1", &stored)
+        .now_or_never()
+        .is_none());
+    assert!(hasher
+        .verify_against_decoy("Offloaded#1")
+        .now_or_never()
+        .is_none());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn saturated_hashing_queue_answers_busy_within_its_timeout() {
     let queue_timeout = std::time::Duration::from_millis(100);
     let hasher = Argon2PasswordHasher::with_limits(1, queue_timeout);
-    let stored = Argon2PasswordHasher::new().hash_password("Queued#1").await.unwrap();
+    let stored = Argon2PasswordHasher::new()
+        .hash_password("Queued#1")
+        .await
+        .unwrap();
     let flood: Vec<_> = (0..8)
         .map(|_| {
             let hasher = hasher.clone();
@@ -158,14 +234,22 @@ async fn saturated_hashing_queue_answers_busy_within_its_timeout() {
     let waited = started.elapsed();
 
     assert!(
-        matches!(outcome, Err(domain::DomainError::ServiceBusy { retry_after_seconds: 1 })),
+        matches!(
+            outcome,
+            Err(domain::DomainError::ServiceBusy {
+                retry_after_seconds: 1
+            })
+        ),
         "{outcome:?}"
     );
     let busy_answer_bound = queue_timeout * if cfg!(debug_assertions) { 20 } else { 5 };
     assert!(waited < busy_answer_bound, "{waited:?}");
     let mut busy_flood = 0;
     for task in flood {
-        if matches!(task.await.unwrap(), Err(domain::DomainError::ServiceBusy { .. })) {
+        if matches!(
+            task.await.unwrap(),
+            Err(domain::DomainError::ServiceBusy { .. })
+        ) {
             busy_flood += 1;
         }
     }

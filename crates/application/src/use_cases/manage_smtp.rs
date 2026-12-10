@@ -1,5 +1,6 @@
 use domain::{
-    DomainError, EmailAddress, InputField, InputProblem, InvalidInput, MessageLocale, SmtpConfig, SmtpConfigRepository, SmtpEncryption, SmtpTester,
+    DomainError, EmailAddress, InputField, InputProblem, InvalidInput, MessageLocale, SmtpConfig,
+    SmtpConfigRepository, SmtpEncryption, SmtpTester,
 };
 use std::sync::Arc;
 
@@ -53,10 +54,7 @@ impl SaveSmtpConfigUseCase {
         Self { smtp_repo }
     }
 
-    pub async fn execute(
-        &self,
-        input: SaveSmtpConfigInput,
-    ) -> Result<SmtpConfig, DomainError> {
+    pub async fn execute(&self, input: SaveSmtpConfigInput) -> Result<SmtpConfig, DomainError> {
         let config = self.resolve(input).await?;
         self.smtp_repo.save_config(&config).await?;
         Ok(config)
@@ -96,10 +94,7 @@ pub struct TestSmtpConnectionUseCase {
 }
 
 impl TestSmtpConnectionUseCase {
-    pub fn new(
-        smtp_repo: Arc<dyn SmtpConfigRepository>,
-        smtp_tester: Arc<dyn SmtpTester>,
-    ) -> Self {
+    pub fn new(smtp_repo: Arc<dyn SmtpConfigRepository>, smtp_tester: Arc<dyn SmtpTester>) -> Self {
         Self {
             smtp_repo,
             smtp_tester,
@@ -122,6 +117,8 @@ impl TestSmtpConnectionUseCase {
         };
 
         let recipient = EmailAddress::parse(test_recipient)?;
-        self.smtp_tester.test_connection(&config, recipient.as_str(), locale).await
+        self.smtp_tester
+            .test_connection(&config, recipient.as_str(), locale)
+            .await
     }
 }

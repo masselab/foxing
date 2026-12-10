@@ -1,9 +1,9 @@
 use application::use_cases::{CompressBookUseCase, ReadBookChapterUseCase};
 use async_trait::async_trait;
 use domain::{
-    BookCompressor, BookContentReader, PackageCacheUsage, StoredEpub, BookFile, BookResource, BookFileRepository, BookFormat, ByteStream,
-    ChapterLocation, ContentDigest, DomainError, EpubChapter, FileFingerprint, FileStorage, StaticByteStream,
-    StoredFile,
+    BookCompressor, BookContentReader, BookFile, BookFileRepository, BookFormat, BookResource,
+    ByteStream, ChapterLocation, ContentDigest, DomainError, EpubChapter, FileFingerprint,
+    FileStorage, PackageCacheUsage, StaticByteStream, StoredEpub, StoredFile,
 };
 use futures_util::StreamExt;
 use std::collections::HashMap;
@@ -25,7 +25,6 @@ impl MockBookFileRepo {
 
 #[async_trait]
 impl BookFileRepository for MockBookFileRepo {
-
     async fn content_digest(&self, _id: Uuid) -> Result<Option<ContentDigest>, DomainError> {
         Ok(None)
     }
@@ -43,7 +42,11 @@ impl BookFileRepository for MockBookFileRepo {
         Ok(Vec::new())
     }
 
-    async fn record_missing_digest(&self, _id: Uuid, _digest: &ContentDigest) -> Result<(), DomainError> {
+    async fn record_missing_digest(
+        &self,
+        _id: Uuid,
+        _digest: &ContentDigest,
+    ) -> Result<(), DomainError> {
         Ok(())
     }
 
@@ -54,10 +57,17 @@ impl BookFileRepository for MockBookFileRepo {
 
     async fn get_by_book_id(&self, book_id: Uuid) -> Result<Vec<BookFile>, DomainError> {
         let files = self.files.lock().unwrap();
-        Ok(files.values().filter(|f| f.book_id == book_id).cloned().collect())
+        Ok(files
+            .values()
+            .filter(|f| f.book_id == book_id)
+            .cloned()
+            .collect())
     }
 
-    async fn find_by_digest(&self, _digest: &domain::ContentDigest) -> Result<Option<BookFile>, DomainError> {
+    async fn find_by_digest(
+        &self,
+        _digest: &domain::ContentDigest,
+    ) -> Result<Option<BookFile>, DomainError> {
         Ok(None)
     }
 
@@ -94,11 +104,18 @@ impl FileStorage for MockFileStorage {
     }
 
     async fn open_file(&self, relative_path: &str) -> Result<Box<dyn StoredFile>, DomainError> {
-        Err(DomainError::NotFound(format!("File not found: {relative_path}")))
+        Err(DomainError::NotFound(format!(
+            "File not found: {relative_path}"
+        )))
     }
 
-    async fn fingerprint(&self, relative_path: &str) -> Result<domain::FileFingerprint, DomainError> {
-        Err(DomainError::StorageError(format!("fingerprint not supported for '{relative_path}'")))
+    async fn fingerprint(
+        &self,
+        relative_path: &str,
+    ) -> Result<domain::FileFingerprint, DomainError> {
+        Err(DomainError::StorageError(format!(
+            "fingerprint not supported for '{relative_path}'"
+        )))
     }
 
     async fn claim_unique_directory(&self, relative_base: &str) -> Result<String, DomainError> {
@@ -134,7 +151,11 @@ impl BookContentReader for MockContentReader {
         Ok(5)
     }
 
-    async fn locate_chapter(&self, _epub: &StoredEpub, page_index: usize) -> Result<ChapterLocation, DomainError> {
+    async fn locate_chapter(
+        &self,
+        _epub: &StoredEpub,
+        page_index: usize,
+    ) -> Result<ChapterLocation, DomainError> {
         Ok(ChapterLocation {
             page_index,
             total_pages: 5,
@@ -163,7 +184,9 @@ impl BookContentReader for MockContentReader {
         _epub: &StoredEpub,
         resource_path: &str,
     ) -> Result<BookResource, DomainError> {
-        Err(DomainError::NotFound(format!("Resource '{resource_path}' not found")))
+        Err(DomainError::NotFound(format!(
+            "Resource '{resource_path}' not found"
+        )))
     }
 
     fn package_cache_usage(&self) -> PackageCacheUsage {
@@ -179,7 +202,11 @@ struct MockCompressor {
 
 #[async_trait]
 impl BookCompressor for MockCompressor {
-    async fn write_compressed_copy(&self, _source: &Path, _destination: &Path) -> Result<u64, DomainError> {
+    async fn write_compressed_copy(
+        &self,
+        _source: &Path,
+        _destination: &Path,
+    ) -> Result<u64, DomainError> {
         Ok(self.reduced_size)
     }
 }
@@ -220,7 +247,9 @@ impl FileStorage for CompressionStorage {
     }
 
     async fn open_file(&self, relative_path: &str) -> Result<Box<dyn StoredFile>, DomainError> {
-        Err(DomainError::NotFound(format!("File not found: {relative_path}")))
+        Err(DomainError::NotFound(format!(
+            "File not found: {relative_path}"
+        )))
     }
 
     async fn move_file(&self, _from: &str, _to: &str) -> Result<(), DomainError> {
@@ -231,7 +260,10 @@ impl FileStorage for CompressionStorage {
         if self.replace_fails {
             return Err(DomainError::StorageError("rename refused".to_string()));
         }
-        self.replaced.lock().unwrap().push((from.to_string(), to.to_string()));
+        self.replaced
+            .lock()
+            .unwrap()
+            .push((from.to_string(), to.to_string()));
         Ok(())
     }
 
@@ -342,14 +374,24 @@ async fn test_compress_book_flow() {
     let storage = Arc::new(CompressionStorage::new(false));
     let file_id = stored_epub(&repo).await;
 
-    let uc = CompressBookUseCase::new(repo.clone(), storage.clone(), Arc::new(MockCompressor { reduced_size: 750 }));
+    let uc = CompressBookUseCase::new(
+        repo.clone(),
+        storage.clone(),
+        Arc::new(MockCompressor { reduced_size: 750 }),
+    );
     let summary = uc.execute(file_id).await.unwrap();
 
     assert_eq!(summary.original_size_bytes, 1000);
     assert_eq!(summary.compressed_size_bytes, 750);
     assert_eq!(summary.bytes_saved, 250);
-    assert_eq!(repo.get_by_id(file_id).await.unwrap().unwrap().size_bytes, 750);
-    assert_eq!(repo.contents.lock().unwrap().get(&file_id), Some(&fingerprint('b', 750)));
+    assert_eq!(
+        repo.get_by_id(file_id).await.unwrap().unwrap().size_bytes,
+        750
+    );
+    assert_eq!(
+        repo.contents.lock().unwrap().get(&file_id),
+        Some(&fingerprint('b', 750))
+    );
     let replaced = storage.replaced.lock().unwrap().clone();
     assert_eq!(replaced.len(), 1);
     assert!(replaced[0].0.starts_with("tmp/"));
@@ -368,7 +410,16 @@ async fn failed_replacement_restores_the_recorded_size_and_digest() {
     );
     let outcome = uc.execute(file_id).await;
 
-    assert!(matches!(outcome, Err(DomainError::StorageError(_))), "{outcome:?}");
-    assert_eq!(repo.get_by_id(file_id).await.unwrap().unwrap().size_bytes, 1000);
-    assert_eq!(repo.contents.lock().unwrap().get(&file_id), Some(&fingerprint('a', 1000)));
+    assert!(
+        matches!(outcome, Err(DomainError::StorageError(_))),
+        "{outcome:?}"
+    );
+    assert_eq!(
+        repo.get_by_id(file_id).await.unwrap().unwrap().size_bytes,
+        1000
+    );
+    assert_eq!(
+        repo.contents.lock().unwrap().get(&file_id),
+        Some(&fingerprint('a', 1000))
+    );
 }

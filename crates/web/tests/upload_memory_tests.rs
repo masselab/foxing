@@ -23,7 +23,11 @@ fn peak_resident_kib() -> u64 {
 async fn uploading_an_element_dense_epub_keeps_peak_memory_growth_under_64_mib() {
     let app = TestApp::builder().file_database().build().await;
     let epub = element_dense_epub();
-    assert!(epub.len() < 64 * 1024, "the fixture stays a small upload: {} bytes", epub.len());
+    assert!(
+        epub.len() < 64 * 1024,
+        "the fixture stays a small upload: {} bytes",
+        epub.len()
+    );
     let boundary = "dense-boundary";
     let mut body = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dense.epub\"\r\nContent-Type: application/epub+zip\r\n\r\n").into_bytes();
     body.extend_from_slice(&epub);
@@ -31,7 +35,10 @@ async fn uploading_an_element_dense_epub_keeps_peak_memory_growth_under_64_mib()
     let request = Request::builder()
         .method("POST")
         .uri("/api/books/upload")
-        .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
+        .header(
+            "Content-Type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
         .header("Accept", "application/json")
         .body(Body::from(body))
         .unwrap();
@@ -42,7 +49,10 @@ async fn uploading_an_element_dense_epub_keeps_peak_memory_growth_under_64_mib()
     let growth = peak_resident_kib().saturating_sub(before);
 
     assert!(
-        matches!(response.status(), StatusCode::CREATED | StatusCode::UNPROCESSABLE_ENTITY),
+        matches!(
+            response.status(),
+            StatusCode::CREATED | StatusCode::UNPROCESSABLE_ENTITY
+        ),
         "{}",
         response.status()
     );

@@ -3,8 +3,8 @@ use crate::components::page_shell::PageShell;
 use crate::components::site_frame::{FrameWidth, SiteFrame};
 use crate::components::site_header::NavSection;
 use crate::i18n::Language;
-use islands::{Icon, IconName, KindleAddress, OpdsFeedUrl};
 use domain::BookSummary;
+use islands::{Icon, IconName, KindleAddress, OpdsFeedUrl};
 use leptos::prelude::*;
 
 #[component]

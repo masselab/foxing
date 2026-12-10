@@ -1,9 +1,9 @@
+use crate::components::form_notice::{ErrorNotice, FormRefusal, FORM_ERROR_ID};
 use crate::components::page_shell::PageShell;
 use crate::components::settings_header::{SettingsFrame, SettingsTab};
 use crate::i18n::Language;
 use domain::{Device, DeviceKind};
 use islands::{DeleteButton, Icon, IconName};
-use crate::components::form_notice::{ErrorNotice, FormRefusal, FORM_ERROR_ID};
 use leptos::prelude::*;
 
 pub const DEVICES_SETTINGS_PATH: &str = "/settings/devices";
@@ -32,7 +32,11 @@ pub fn DevicesPage(
 ) -> impl IntoView {
     let device_count = devices.len();
     let marks = |field| FormRefusal::marks(error.as_ref(), field, FORM_ERROR_ID);
-    let (name_marks, email_marks, kind_marks) = (marks(DeviceField::Name), marks(DeviceField::Email), marks(DeviceField::Kind));
+    let (name_marks, email_marks, kind_marks) = (
+        marks(DeviceField::Name),
+        marks(DeviceField::Email),
+        marks(DeviceField::Kind),
+    );
 
     let empty_title = if lang == Language::Fr {
         "Aucune liseuse enregistrée"
@@ -58,7 +62,11 @@ pub fn DevicesPage(
         "Add an E-Reader"
     };
 
-    let added_prefix = if lang == Language::Fr { "Ajoutée le " } else { "Added on " };
+    let added_prefix = if lang == Language::Fr {
+        "Ajoutée le "
+    } else {
+        "Added on "
+    };
     let delete_confirm = if lang == Language::Fr {
         "Voulez-vous vraiment supprimer cette liseuse ?"
     } else {

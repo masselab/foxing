@@ -28,7 +28,9 @@ fn page_href(base_href: &str, page: u32, anchor: Option<PageAnchor>) -> String {
         (1, _) => base_href.to_string(),
         (_, None) => format!("{base_href}{separator}page={page}"),
         (_, Some(PageAnchor::After(id))) => format!("{base_href}{separator}page={page}&after={id}"),
-        (_, Some(PageAnchor::Before(id))) => format!("{base_href}{separator}page={page}&before={id}"),
+        (_, Some(PageAnchor::Before(id))) => {
+            format!("{base_href}{separator}page={page}&before={id}")
+        }
     }
 }
 
@@ -189,7 +191,8 @@ impl GenerateOpdsFeedUseCase {
             mime_type: ACQUISITION_FEED_TYPE.to_string(),
             title: None,
         };
-        feed.links.push(page_link("self", books.page, request.anchor()));
+        feed.links
+            .push(page_link("self", books.page, request.anchor()));
         feed.links.push(OpdsLink {
             href: "/opds".to_string(),
             rel: "start".to_string(),
@@ -207,7 +210,11 @@ impl GenerateOpdsFeedUseCase {
             feed.links.push(page_link("previous", previous, anchor));
         }
         if let Some(last) = books.items.last().filter(|_| books.page < page_count) {
-            feed.links.push(page_link("next", books.page + 1, Some(PageAnchor::After(last.id))));
+            feed.links.push(page_link(
+                "next",
+                books.page + 1,
+                Some(PageAnchor::After(last.id)),
+            ));
         }
         feed.links.push(page_link("last", page_count, None));
 

@@ -1,7 +1,7 @@
 use crate::i18n::Language;
 use domain::PageAnchor;
-use uuid::Uuid;
 use leptos::prelude::*;
+use uuid::Uuid;
 
 pub const CATALOG_PAGE_SIZE: u32 = 48;
 
@@ -120,7 +120,10 @@ impl PagerState {
 
     pub fn previous_link(&self) -> Option<String> {
         let previous = self.page.checked_sub(1).filter(|page| *page >= 1)?;
-        let anchor = self.first_id.filter(|_| previous > 1).map(PageAnchor::Before);
+        let anchor = self
+            .first_id
+            .filter(|_| previous > 1)
+            .map(PageAnchor::Before);
         Some(self.anchored_link(previous, anchor))
     }
 

@@ -67,7 +67,9 @@ impl ReaderPackage {
     }
 
     pub fn chapter_index(&self, entry_name: &str) -> Option<usize> {
-        self.chapters.iter().position(|chapter| chapter.as_deref() == Some(entry_name))
+        self.chapters
+            .iter()
+            .position(|chapter| chapter.as_deref() == Some(entry_name))
     }
 
     pub fn media_type_of(&self, entry_name: &str) -> Option<&'static str> {
@@ -100,7 +102,10 @@ fn slice_bytes<Item>(items: &[Item]) -> u64 {
 }
 
 fn text_bytes<'a>(texts: impl IntoIterator<Item = &'a str>) -> u64 {
-    texts.into_iter().map(|text| heap_block_bytes(text.len())).sum()
+    texts
+        .into_iter()
+        .map(|text| heap_block_bytes(text.len()))
+        .sum()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -216,7 +221,8 @@ impl PackageCache {
             self.parses.fetch_add(1, Ordering::Relaxed);
             parse()
         };
-        let (Some(digest), Some(stamp)) = (&epub.content_digest, file_stamp(&epub.local_path)) else {
+        let (Some(digest), Some(stamp)) = (&epub.content_digest, file_stamp(&epub.local_path))
+        else {
             return counted_parse().await.map(Arc::new);
         };
         let cell = self.slot(epub.file_id, digest, stamp);

@@ -1,12 +1,11 @@
+use crate::error::{AppError, ErrorResponse};
 use crate::extract::Checked;
 use crate::reader_limits::{deadline_body, detached_chunks, ReaderClient};
 use crate::reader_positions::{ReaderNavigation, ReaderView};
-use crate::error::{AppError, ErrorResponse};
 use crate::routes::file_response::{content_range, parse_range, unsatisfiable_range, RangeRequest};
 use crate::security::percent_encode_path;
 use crate::state::AppState;
 use axum::extract::{Path, Query, State};
-use axum::Extension;
 use axum::http::header::{
     ACCEPT_RANGES, ACCESS_CONTROL_ALLOW_ORIGIN, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_RANGE,
     CONTENT_SECURITY_POLICY, CONTENT_TYPE, RANGE, REFERRER_POLICY, RETRY_AFTER, WWW_AUTHENTICATE,
@@ -14,11 +13,13 @@ use axum::http::header::{
 };
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
+use axum::Extension;
 use axum::Json;
 use bytes::Bytes;
 use chrono::Utc;
 use domain::{
-    ensure_reader_document_fits, remove_xml_forbidden_characters, DomainError, MessageSigner, StaticByteStream, MAX_READER_DOCUMENT_BYTES,
+    ensure_reader_document_fits, remove_xml_forbidden_characters, DomainError, MessageSigner,
+    StaticByteStream, MAX_READER_DOCUMENT_BYTES,
 };
 use futures_util::TryStreamExt;
 use regex::Regex;
@@ -172,7 +173,11 @@ impl ReaderGrant {
     }
 }
 
-pub fn verify_grant(signer: &dyn MessageSigner, grant: &str, now_unix: i64) -> Result<ReaderGrant, DomainError> {
+pub fn verify_grant(
+    signer: &dyn MessageSigner,
+    grant: &str,
+    now_unix: i64,
+) -> Result<ReaderGrant, DomainError> {
     let rejected =
         || DomainError::AuthorizationError("Invalid or expired reader grant".to_string());
     let (payload, signature) = grant.rsplit_once('.').ok_or_else(rejected)?;
@@ -300,7 +305,9 @@ fn reader_error_message(status: StatusCode) -> String {
             "This document holds more than {} MiB of text, which is above what the reader opens",
             MAX_READER_DOCUMENT_BYTES / (1024 * 1024)
         ),
-        StatusCode::UNPROCESSABLE_ENTITY => "This resource cannot be read from the book".to_string(),
+        StatusCode::UNPROCESSABLE_ENTITY => {
+            "This resource cannot be read from the book".to_string()
+        }
         StatusCode::SERVICE_UNAVAILABLE => "The reader is busy, retry shortly".to_string(),
         status if status.is_client_error() => "The reader request was refused".to_string(),
         _ => "Internal server error".to_string(),
@@ -314,11 +321,24 @@ pub async fn harden_error_response(response: Response) -> Response {
     }
     let kept: Vec<_> = [RETRY_AFTER, WWW_AUTHENTICATE, CONTENT_RANGE]
         .into_iter()
-        .filter_map(|name| response.headers().get(&name).cloned().map(|value| (name, value)))
+        .filter_map(|name| {
+            response
+                .headers()
+                .get(&name)
+                .cloned()
+                .map(|value| (name, value))
+        })
         .collect();
-    let mut hardened = (status, Json(ErrorResponse::new(reader_error_message(status)))).into_response();
+    let mut hardened = (
+        status,
+        Json(ErrorResponse::new(reader_error_message(status))),
+    )
+        .into_response();
     let headers = hardened.headers_mut();
-    headers.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static(CONTENT_POLICY));
+    headers.insert(
+        CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(CONTENT_POLICY),
+    );
     headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     headers.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -342,11 +362,9 @@ async fn collect_document(
     resource_path: &str,
 ) -> Result<String, DomainError> {
     let mut document = Vec::with_capacity(declared_bytes as usize);
-    while let Some(chunk) = stream
-        .try_next()
-        .await
-        .map_err(|e| DomainError::ExtractionError(format!("Cannot read resource '{resource_path}': {e}")))?
-    {
+    while let Some(chunk) = stream.try_next().await.map_err(|e| {
+        DomainError::ExtractionError(format!("Cannot read resource '{resource_path}': {e}"))
+    })? {
         ensure_reader_document_fits(resource_path, (document.len() + chunk.len()) as u64)?;
         document.extend_from_slice(&chunk);
     }
@@ -357,7 +375,10 @@ async fn collect_document(
     Ok(text)
 }
 
-async fn isolated_resource(state: &AppState, request: ResourceRequest<'_>) -> Result<Response, AppError> {
+async fn isolated_resource(
+    state: &AppState,
+    request: ResourceRequest<'_>,
+) -> Result<Response, AppError> {
     let resource = state
         .get_book_resource_use_case
         .execute(request.file_id, request.resource_path)
@@ -370,13 +391,21 @@ async fn isolated_resource(state: &AppState, request: ResourceRequest<'_>) -> Re
         }
         headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
         ensure_reader_document_fits(request.resource_path, total)?;
-        let mut reservation = state.reader_gates.documents.reserve(request.client, total).await?;
+        let mut reservation = state
+            .reader_gates
+            .documents
+            .reserve(request.client, total)
+            .await?;
         let stream = resource.content.into_stream(0, total).await?;
         let text = collect_document(stream, total, request.resource_path).await?;
         let body = Bytes::from(render_isolated_chapter(text, request.prefs));
         reservation.shrink_to(body.len() as u64);
         headers.insert(CONTENT_LENGTH, HeaderValue::from(body.len()));
-        let body = deadline_body(detached_chunks(body), reservation, state.reader_gates.send_pace);
+        let body = deadline_body(
+            detached_chunks(body),
+            reservation,
+            state.reader_gates.send_pace,
+        );
         return Ok((headers, body).into_response());
     }
     headers.insert(ACCEPT_RANGES, HeaderValue::from_static("bytes"));
@@ -391,7 +420,11 @@ async fn isolated_resource(state: &AppState, request: ResourceRequest<'_>) -> Re
             end_inclusive,
         } => {
             headers.insert(CONTENT_RANGE, content_range(start, end_inclusive, total)?);
-            (StatusCode::PARTIAL_CONTENT, start, end_inclusive - start + 1)
+            (
+                StatusCode::PARTIAL_CONTENT,
+                start,
+                end_inclusive - start + 1,
+            )
         }
         RangeRequest::Unsatisfiable => return unsatisfiable_range(total),
     };
@@ -472,7 +505,11 @@ pub async fn serve_granted_content(
     Checked(Path((grant, prefs, resource_path))): Checked<Path<(String, String, String)>>,
     request_headers: HeaderMap,
 ) -> Result<Response, AppError> {
-    let grant = verify_grant(state.reader_grant_signer.as_ref(), &grant, Utc::now().timestamp())?;
+    let grant = verify_grant(
+        state.reader_grant_signer.as_ref(),
+        &grant,
+        Utc::now().timestamp(),
+    )?;
     let prefs = ReaderPrefs::parse_segment(&prefs)?;
     isolated_resource(
         &state,
@@ -525,9 +562,8 @@ pub async fn current_reader_position(
         file_id,
         view_id,
     };
-    let page = state
-        .reader_positions
-        .current(&view)
-        .ok_or_else(|| DomainError::NotFound("This reader has not opened a chapter yet".to_string()))?;
+    let page = state.reader_positions.current(&view).ok_or_else(|| {
+        DomainError::NotFound("This reader has not opened a chapter yet".to_string())
+    })?;
     Ok(([(CACHE_CONTROL, "no-store")], Json(ReaderPosition { page })).into_response())
 }

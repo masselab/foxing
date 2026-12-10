@@ -1,11 +1,12 @@
 pub mod access;
 pub mod assets;
 pub mod auth;
-pub mod health;
 pub mod books;
 pub mod devices;
 pub mod error_pages;
 pub mod file_response;
+pub mod health;
+pub mod import;
 pub mod language;
 pub mod opds;
 pub mod page;
@@ -15,7 +16,6 @@ pub mod reader_content;
 pub mod reader_frame;
 pub mod security_headers;
 pub mod smtp;
-pub mod import;
 
 use crate::assets::{
     APP_CSS_PATH, FAVICON_PATH, INTERFACE_FONT_PATH, ISLANDS_ROUTE, THEME_INIT_PATH,
@@ -39,7 +39,10 @@ pub fn app_router(state: AppState) -> Router {
         .route(FAVICON_PATH, get(assets::serve_favicon))
         .route(INTERFACE_FONT_PATH, get(assets::serve_interface_font))
         .route(ISLANDS_ROUTE, get(assets::serve_islands_asset))
-        .route("/login", get(auth::render_login_page).post(auth::login_form))
+        .route(
+            "/login",
+            get(auth::render_login_page).post(auth::login_form),
+        )
         .route("/fragments/books", get(page::render_catalog_fragment))
         .route("/set-language", get(language::handle_set_language))
         .route("/api/import/calibre/path", post(import::import_from_path))
@@ -49,8 +52,14 @@ pub fn app_router(state: AppState) -> Router {
         )
         .route("/api/settings/smtp", get(smtp::get_smtp_config_api))
         .route("/api/settings/smtp/test", post(smtp::test_smtp_api))
-        .route("/api/devices", get(devices::list_devices).post(devices::create_device_json))
-        .route("/api/devices/form", get(devices::redirect_to_devices_settings).post(devices::create_device_form))
+        .route(
+            "/api/devices",
+            get(devices::list_devices).post(devices::create_device_json),
+        )
+        .route(
+            "/api/devices/form",
+            get(devices::redirect_to_devices_settings).post(devices::create_device_form),
+        )
         .route("/api/devices/:id", delete(devices::delete_device))
         .route("/api/devices/:id/delete", post(devices::delete_device_form))
         .route("/opds", get(opds::root_opds_catalog))
@@ -73,7 +82,10 @@ pub fn app_router(state: AppState) -> Router {
             "/api/books/upload",
             post(books::upload_book).layer(DefaultBodyLimit::max(UPLOAD_BODY_LIMIT_BYTES)),
         )
-        .route("/api/books/:file_id/download", get(books::download_book_file))
+        .route(
+            "/api/books/:file_id/download",
+            get(books::download_book_file),
+        )
         .route("/api/books/:file_id/stream", get(books::stream_book_file))
         .route(
             "/api/books/:file_id/chapter/:page",
@@ -81,16 +93,24 @@ pub fn app_router(state: AppState) -> Router {
         )
         .route(
             "/api/books/:file_id/chapter-html/:page",
-            get(reader_content::redirect_to_chapter).layer(from_fn(reader_frame::frame_error_pages)),
+            get(reader_content::redirect_to_chapter)
+                .layer(from_fn(reader_frame::frame_error_pages)),
         )
-        .route("/api/books/:file_id/reader-position/:view_id", get(reader_content::current_reader_position))
+        .route(
+            "/api/books/:file_id/reader-position/:view_id",
+            get(reader_content::current_reader_position),
+        )
         .route("/api/books/:file_id/compress", post(books::compress_book))
-        .route("/api/books/:file_id/send-to-device", post(books::send_book_to_device))
+        .route(
+            "/api/books/:file_id/send-to-device",
+            post(books::send_book_to_device),
+        )
         .route("/api/covers/:book_id", get(books::get_book_cover))
         .route("/api/plugins", get(plugins::list_plugins))
         .route(
             "/api/plugins/upload",
-            post(plugins::upload_plugin).layer(DefaultBodyLimit::max(PLUGIN_UPLOAD_BODY_LIMIT_BYTES)),
+            post(plugins::upload_plugin)
+                .layer(DefaultBodyLimit::max(PLUGIN_UPLOAD_BODY_LIMIT_BYTES)),
         )
         .route("/api/plugins/:id/delete", post(plugins::delete_plugin_form))
         .route("/api/plugins/:id", delete(plugins::delete_plugin_api))
@@ -114,8 +134,14 @@ fn page_router(state: AppState) -> Router<AppState> {
         .route("/", get(page::render_index_page))
         .route("/reader/:file_id", get(page::render_reader_page))
         .route("/settings", get(devices::render_devices_settings_page))
-        .route("/settings/devices", get(devices::render_devices_settings_page).post(devices::create_device_form))
-        .route("/settings/smtp", get(smtp::render_smtp_settings).post(smtp::handle_save_smtp_form))
+        .route(
+            "/settings/devices",
+            get(devices::render_devices_settings_page).post(devices::create_device_form),
+        )
+        .route(
+            "/settings/smtp",
+            get(smtp::render_smtp_settings).post(smtp::handle_save_smtp_form),
+        )
         .route("/settings/plugins", get(page::render_settings_page))
         .route("/settings/import", get(import::render_import_page))
         .route("/opds/portal", get(opds::kindle_portal))
@@ -126,8 +152,14 @@ fn page_router(state: AppState) -> Router<AppState> {
 
 fn reader_content_router(state: AppState) -> Router<AppState> {
     Router::new()
-        .route("/api/books/:file_id/content/*path", get(reader_content::serve_authenticated_content))
-        .route("/reader-content/:grant/:prefs/*path", get(reader_content::serve_granted_content))
+        .route(
+            "/api/books/:file_id/content/*path",
+            get(reader_content::serve_authenticated_content),
+        )
+        .route(
+            "/reader-content/:grant/:prefs/*path",
+            get(reader_content::serve_granted_content),
+        )
         .route_layer(from_fn_with_state(state, access::access_guard))
         .route_layer(map_response(reader_content::harden_error_response))
         .route_layer(from_fn(reader_frame::frame_error_pages))

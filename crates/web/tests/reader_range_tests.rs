@@ -3,8 +3,8 @@ mod support;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use std::io::{Cursor, Read, Write};
 use sha2::{Digest, Sha256};
+use std::io::{Cursor, Read, Write};
 use support::{minimal_epub, upload_epub, TestApp};
 use tower::ServiceExt;
 use zip::write::SimpleFileOptions;
@@ -34,13 +34,20 @@ fn epub_with_entry(media: Vec<u8>, method: zip::CompressionMethod) -> Vec<u8> {
         writer.write_all(&content).unwrap();
     }
     writer
-        .start_file("OEBPS/clip.mp3", SimpleFileOptions::default().compression_method(method))
+        .start_file(
+            "OEBPS/clip.mp3",
+            SimpleFileOptions::default().compression_method(method),
+        )
         .unwrap();
     writer.write_all(&media).unwrap();
     writer.finish().unwrap().into_inner()
 }
 
-async fn fetch(app: &TestApp, uri: &str, range: Option<&str>) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
+async fn fetch(
+    app: &TestApp,
+    uri: &str,
+    range: Option<&str>,
+) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
     let mut request = Request::builder().uri(uri);
     if let Some(range) = range {
         request = request.header("Range", range);
@@ -53,12 +60,19 @@ async fn fetch(app: &TestApp, uri: &str, range: Option<&str>) -> (StatusCode, ax
         .unwrap();
     let status = response.status();
     let headers = response.headers().clone();
-    let body = response.into_body().collect().await.unwrap().to_bytes().to_vec();
+    let body = response
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes()
+        .to_vec();
     (status, headers, body)
 }
 
 async fn granted_prefix(app: &TestApp, file_id: uuid::Uuid) -> String {
-    let (status, headers, _) = fetch(app, &format!("/api/books/{file_id}/chapter-html/0"), None).await;
+    let (status, headers, _) =
+        fetch(app, &format!("/api/books/{file_id}/chapter-html/0"), None).await;
     assert_eq!(status, StatusCode::TEMPORARY_REDIRECT);
     let location = headers.get("location").unwrap().to_str().unwrap();
     location.trim_end_matches("ch1.xhtml").to_string()
@@ -117,7 +131,11 @@ fn large_media() -> Vec<u8> {
             state ^= state << 13;
             state ^= state >> 7;
             state ^= state << 17;
-            if index % 3 == 0 { b'a' + (state % 4) as u8 } else { (state >> 24) as u8 }
+            if index % 3 == 0 {
+                b'a' + (state % 4) as u8
+            } else {
+                (state >> 24) as u8
+            }
         })
         .collect()
 }
@@ -136,19 +154,30 @@ async fn large_media_entries_stream_exact_slices_for_every_storage_method() {
         (1_048_575, 3_145_729),
         (last - 99_999, last),
     ];
-    for method in [zip::CompressionMethod::Deflated, zip::CompressionMethod::Stored] {
+    for method in [
+        zip::CompressionMethod::Deflated,
+        zip::CompressionMethod::Stored,
+    ] {
         let app = TestApp::new().await;
         let file_id = upload_epub(&app, epub_with_entry(media.clone(), method)).await;
         let uri = format!("/api/books/{file_id}/content/OEBPS/clip.mp3");
 
         let (status, headers, body) = fetch(&app, &uri, None).await;
         assert_eq!(status, StatusCode::OK, "{method:?}");
-        assert_eq!(headers.get("content-length").unwrap(), media.len().to_string().as_str());
+        assert_eq!(
+            headers.get("content-length").unwrap(),
+            media.len().to_string().as_str()
+        );
         assert_eq!(sha256(&body), sha256(&media), "{method:?} full body");
 
         for (start, end) in windows {
-            let (status, headers, body) = fetch(&app, &uri, Some(&format!("bytes={start}-{end}"))).await;
-            assert_eq!(status, StatusCode::PARTIAL_CONTENT, "{method:?} {start}-{end}");
+            let (status, headers, body) =
+                fetch(&app, &uri, Some(&format!("bytes={start}-{end}"))).await;
+            assert_eq!(
+                status,
+                StatusCode::PARTIAL_CONTENT,
+                "{method:?} {start}-{end}"
+            );
             assert_eq!(
                 headers.get("content-range").unwrap(),
                 format!("bytes {start}-{end}/{}", media.len()).as_str()
@@ -157,7 +186,11 @@ async fn large_media_entries_stream_exact_slices_for_every_storage_method() {
                 headers.get("content-length").unwrap(),
                 (end - start + 1).to_string().as_str()
             );
-            assert_eq!(sha256(&body), sha256(&media[start..=end]), "{method:?} {start}-{end}");
+            assert_eq!(
+                sha256(&body),
+                sha256(&media[start..=end]),
+                "{method:?} {start}-{end}"
+            );
         }
     }
 }

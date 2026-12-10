@@ -112,7 +112,11 @@ async fn admin_routes_reject_member_sessions() {
 
 #[tokio::test]
 async fn every_non_public_route_is_refused_while_no_account_exists() {
-    let app = TestApp::builder().without_admin().file_database().build().await;
+    let app = TestApp::builder()
+        .without_admin()
+        .file_database()
+        .build()
+        .await;
     let mut violations = Vec::new();
 
     for route in ROUTE_POLICIES
@@ -144,7 +148,11 @@ async fn every_non_public_route_is_refused_while_no_account_exists() {
 
 #[tokio::test]
 async fn anonymous_register_cannot_claim_an_instance_without_accounts() {
-    let app = TestApp::builder().without_admin().file_database().build().await;
+    let app = TestApp::builder()
+        .without_admin()
+        .file_database()
+        .build()
+        .await;
     let response = app
         .anonymous_router
         .clone()
@@ -153,14 +161,21 @@ async fn anonymous_register_cannot_claim_an_instance_without_accounts() {
                 .method("POST")
                 .uri("/api/auth/register")
                 .header("Content-Type", "application/json")
-                .body(Body::from(r#"{"username":"intruder","password":"claimed-first"}"#))
+                .body(Body::from(
+                    r#"{"username":"intruder","password":"claimed-first"}"#,
+                ))
                 .unwrap(),
         )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-    assert!(!app.state.account_directory_use_case.has_accounts().await.unwrap());
+    assert!(!app
+        .state
+        .account_directory_use_case
+        .has_accounts()
+        .await
+        .unwrap());
 }
 
 #[test]

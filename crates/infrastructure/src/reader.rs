@@ -4,14 +4,15 @@ pub use crate::reader_package_cache::{PackageCache, PackageCacheLimits, ReaderPa
 use async_trait::async_trait;
 use bytes::Bytes;
 use domain::{
-    ensure_reader_document_fits, remove_xml_forbidden_characters, BookContentReader, BookResource, ChapterLocation, DomainError, EpubChapter,
-    is_reader_document_name, PackageCacheUsage, StaticByteStream, StoredEpub, StoredFile, MAX_READER_DOCUMENT_BYTES,
+    ensure_reader_document_fits, is_reader_document_name, remove_xml_forbidden_characters,
+    BookContentReader, BookResource, ChapterLocation, DomainError, EpubChapter, PackageCacheUsage,
+    StaticByteStream, StoredEpub, StoredFile, MAX_READER_DOCUMENT_BYTES,
 };
 use flate2::read::DeflateDecoder;
-use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
 use std::borrow::Cow;
 use std::collections::BTreeSet;
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -108,10 +109,13 @@ impl Default for EpubContentReader {
 }
 
 fn requested_entry_name(resource_path: &str) -> Result<String, DomainError> {
-    let entry_name = normalised_archive_path("", resource_path)
-        .map_err(|_| DomainError::SecurityError(format!("Invalid resource path: '{resource_path}'")))?;
+    let entry_name = normalised_archive_path("", resource_path).map_err(|_| {
+        DomainError::SecurityError(format!("Invalid resource path: '{resource_path}'"))
+    })?;
     if entry_name.is_empty() {
-        return Err(DomainError::ValidationError("Resource path cannot be empty".to_string()));
+        return Err(DomainError::ValidationError(
+            "Resource path cannot be empty".to_string(),
+        ));
     }
     Ok(entry_name)
 }
@@ -126,7 +130,9 @@ pub struct OversizedReaderDocument {
     pub size_bytes: u64,
 }
 
-pub fn oversized_reader_document(local_path: &Path) -> Result<Option<OversizedReaderDocument>, DomainError> {
+pub fn oversized_reader_document(
+    local_path: &Path,
+) -> Result<Option<OversizedReaderDocument>, DomainError> {
     let (mut archive, package) = open_epub_package(local_path)?;
     Ok(oversized_document_in(&mut archive, &package))
 }
@@ -146,12 +152,18 @@ pub fn oversized_document_in<R: Read + Seek>(
         .into_iter()
         .filter_map(|entry_name| {
             let size_bytes = archive.by_name(&entry_name).ok()?.size();
-            Some(OversizedReaderDocument { entry_name, size_bytes })
+            Some(OversizedReaderDocument {
+                entry_name,
+                size_bytes,
+            })
         })
         .find(|document| document.size_bytes > MAX_READER_DOCUMENT_BYTES)
 }
 
-fn read_located_document(local_path: &Path, location: &ChapterLocation) -> Result<String, DomainError> {
+fn read_located_document(
+    local_path: &Path,
+    location: &ChapterLocation,
+) -> Result<String, DomainError> {
     let entry_name = location.chapter_path.as_str();
     let mut archive = open_bounded_file(local_path, ArchiveLimits::EPUB)?;
     let mut entry = archive
@@ -168,8 +180,9 @@ fn read_located_document(local_path: &Path, location: &ChapterLocation) -> Resul
     };
     let mut bytes = Vec::with_capacity(location.declared_bytes as usize);
     DecompressionBudget::new(reserved).copy_entry(&mut entry, &mut bytes)?;
-    let mut text = String::from_utf8(bytes)
-        .map_err(|_| DomainError::ExtractionError(format!("Chapter '{entry_name}' is not valid UTF-8")))?;
+    let mut text = String::from_utf8(bytes).map_err(|_| {
+        DomainError::ExtractionError(format!("Chapter '{entry_name}' is not valid UTF-8"))
+    })?;
     remove_xml_forbidden_characters(&mut text);
     Ok(text)
 }
@@ -189,7 +202,11 @@ impl BookContentReader for EpubContentReader {
         readable_chapter_count(&package)
     }
 
-    async fn locate_chapter(&self, epub: &StoredEpub, page_index: usize) -> Result<ChapterLocation, DomainError> {
+    async fn locate_chapter(
+        &self,
+        epub: &StoredEpub,
+        page_index: usize,
+    ) -> Result<ChapterLocation, DomainError> {
         let package = self.package(epub).await?;
         let _document_permit = self.documents.acquire().await?;
         let path = epub.local_path.clone();
@@ -216,7 +233,11 @@ impl BookContentReader for EpubContentReader {
         .await
     }
 
-    async fn open_resource(&self, epub: &StoredEpub, resource_path: &str) -> Result<BookResource, DomainError> {
+    async fn open_resource(
+        &self,
+        epub: &StoredEpub,
+        resource_path: &str,
+    ) -> Result<BookResource, DomainError> {
         let entry_name = requested_entry_name(resource_path)?;
         let package = self.package(epub).await?;
         let document_permit = self.documents.acquire().await?;
@@ -261,7 +282,9 @@ fn locate_chapter_blocking(
     }
     let chapter_path = package
         .chapter_path(page_index)
-        .ok_or_else(|| DomainError::ExtractionError(format!("Chapter {page_index} has no archive path")))?
+        .ok_or_else(|| {
+            DomainError::ExtractionError(format!("Chapter {page_index} has no archive path"))
+        })?
         .to_string();
     let mut archive = open_bounded_file(local_path, ArchiveLimits::EPUB)?;
     let declared_bytes = archive
@@ -280,8 +303,13 @@ fn locate_chapter_blocking(
 }
 
 enum EntryLayout {
-    Stored { data_start: u64 },
-    Deflated { data_start: u64, compressed_size: u64 },
+    Stored {
+        data_start: u64,
+    },
+    Deflated {
+        data_start: u64,
+        compressed_size: u64,
+    },
 }
 
 struct ArchivedResource {
@@ -305,11 +333,11 @@ impl ResourceCursor {
     fn next_chunk(&mut self) -> Result<Option<Bytes>, DomainError> {
         let mut chunk = vec![0u8; STREAM_CHUNK_BYTES];
         while self.bytes_remaining > 0 {
-            let wanted = (self.bytes_to_skip + self.bytes_remaining).min(STREAM_CHUNK_BYTES as u64) as usize;
-            let read = self
-                .source
-                .read(&mut chunk[..wanted])
-                .map_err(|e| DomainError::ExtractionError(format!("Cannot read '{}': {e}", self.entry_name)))?;
+            let wanted =
+                (self.bytes_to_skip + self.bytes_remaining).min(STREAM_CHUNK_BYTES as u64) as usize;
+            let read = self.source.read(&mut chunk[..wanted]).map_err(|e| {
+                DomainError::ExtractionError(format!("Cannot read '{}': {e}", self.entry_name))
+            })?;
             if read == 0 {
                 return Err(DomainError::ExtractionError(format!(
                     "Resource '{}' ended after {} of {} bytes",
@@ -343,18 +371,25 @@ impl ArchivedResource {
             layout,
             ..
         } = self;
-        let seek_failed = |e: std::io::Error| DomainError::StorageError(format!("Cannot seek to '{entry_name}': {e}"));
+        let seek_failed = |e: std::io::Error| {
+            DomainError::StorageError(format!("Cannot seek to '{entry_name}': {e}"))
+        };
         let (source, bytes_to_skip): (Box<dyn Read + Send>, u64) = match layout {
             EntryLayout::Stored { data_start } => {
-                file.seek(SeekFrom::Start(data_start + start)).map_err(seek_failed)?;
+                file.seek(SeekFrom::Start(data_start + start))
+                    .map_err(seek_failed)?;
                 (Box::new(file.take(length)), 0)
             }
             EntryLayout::Deflated {
                 data_start,
                 compressed_size,
             } => {
-                file.seek(SeekFrom::Start(data_start)).map_err(seek_failed)?;
-                (Box::new(DeflateDecoder::new(file.take(compressed_size))), start)
+                file.seek(SeekFrom::Start(data_start))
+                    .map_err(seek_failed)?;
+                (
+                    Box::new(DeflateDecoder::new(file.take(compressed_size))),
+                    start,
+                )
             }
         };
         Ok(ResourceCursor {
@@ -374,7 +409,11 @@ impl StoredFile for ArchivedResource {
         self.size_bytes
     }
 
-    async fn into_stream(self: Box<Self>, start: u64, length: u64) -> Result<StaticByteStream, DomainError> {
+    async fn into_stream(
+        self: Box<Self>,
+        start: u64,
+        length: u64,
+    ) -> Result<StaticByteStream, DomainError> {
         let within_entry = start
             .checked_add(length)
             .is_some_and(|end| end <= self.size_bytes);
@@ -412,19 +451,21 @@ fn open_resource_blocking(
         .filter_map(Result::ok)
         .find(|name| entry_matches(name, requested_name))
         .map(Cow::into_owned)
-        .ok_or_else(|| DomainError::NotFound(format!("Resource '{requested_name}' not found in EPUB")))?;
+        .ok_or_else(|| {
+            DomainError::NotFound(format!("Resource '{requested_name}' not found in EPUB"))
+        })?;
 
     let (size_bytes, layout) = {
-        let zip_entry = archive
-            .by_name(&target_name)
-            .map_err(|e| DomainError::NotFound(format!("Resource '{target_name}' not found: {e}")))?;
+        let zip_entry = archive.by_name(&target_name).map_err(|e| {
+            DomainError::NotFound(format!("Resource '{target_name}' not found: {e}"))
+        })?;
         let data_start = zip_entry.data_start().ok_or_else(|| {
             DomainError::ExtractionError(format!("Cannot locate the data of entry '{target_name}'"))
         })?;
         let layout = match zip_entry.compression() {
-            CompressionMethod::Stored if zip_entry.compressed_size() == zip_entry.size() => EntryLayout::Stored {
-                data_start,
-            },
+            CompressionMethod::Stored if zip_entry.compressed_size() == zip_entry.size() => {
+                EntryLayout::Stored { data_start }
+            }
             CompressionMethod::Stored => {
                 return Err(DomainError::SecurityError(format!(
                     "Stored entry '{target_name}' declares {} bytes but holds {}",
@@ -469,7 +510,10 @@ fn open_resource_blocking(
 const OPAQUE_MEDIA_TYPE: &str = "application/octet-stream";
 
 const SERVED_MEDIA_TYPES: [(&str, &str); 31] = [
-    ("application/xhtml+xml", "application/xhtml+xml; charset=utf-8"),
+    (
+        "application/xhtml+xml",
+        "application/xhtml+xml; charset=utf-8",
+    ),
     ("text/html", "text/html; charset=utf-8"),
     ("text/css", "text/css; charset=utf-8"),
     ("image/jpeg", "image/jpeg"),
@@ -503,7 +547,10 @@ const SERVED_MEDIA_TYPES: [(&str, &str); 31] = [
 ];
 
 fn served_media_type(declared: &str) -> &'static str {
-    let essence = declared.split_once(';').map_or(declared, |(essence, _)| essence).trim();
+    let essence = declared
+        .split_once(';')
+        .map_or(declared, |(essence, _)| essence)
+        .trim();
     SERVED_MEDIA_TYPES
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case(essence))

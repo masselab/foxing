@@ -29,7 +29,10 @@ fn upload_request(epub: &[u8]) -> Request<Body> {
     Request::builder()
         .method("POST")
         .uri("/api/books/upload")
-        .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
+        .header(
+            "Content-Type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
         .header("Accept", "application/json")
         .body(Body::from(body))
         .unwrap()
@@ -39,8 +42,14 @@ fn upload_request(epub: &[u8]) -> Request<Body> {
 async fn concurrent_uploads_of_an_inflating_windows_1252_package_keep_peak_memory_bounded() {
     let app = TestApp::builder().file_database().build().await;
     let epub = windows_1252_title_filled_epub(4 * 1024 * 1024 - 4096);
-    assert!(epub.len() < 64 * 1024, "the fixture stays a small upload: {} bytes", epub.len());
-    let requests: Vec<_> = (0..CONCURRENT_UPLOADS).map(|_| upload_request(&epub)).collect();
+    assert!(
+        epub.len() < 64 * 1024,
+        "the fixture stays a small upload: {} bytes",
+        epub.len()
+    );
+    let requests: Vec<_> = (0..CONCURRENT_UPLOADS)
+        .map(|_| upload_request(&epub))
+        .collect();
     drop(epub);
 
     let before = peak_resident_kib();
@@ -52,7 +61,12 @@ async fn concurrent_uploads_of_an_inflating_windows_1252_package_keep_peak_memor
     let statuses = uploads.join_all().await;
     let growth = peak_resident_kib().saturating_sub(before);
 
-    assert!(statuses.iter().all(|status| *status == StatusCode::UNPROCESSABLE_ENTITY), "{statuses:?}");
+    assert!(
+        statuses
+            .iter()
+            .all(|status| *status == StatusCode::UNPROCESSABLE_ENTITY),
+        "{statuses:?}"
+    );
     assert!(
         growth < PEAK_GROWTH_CEILING_KIB,
         "{CONCURRENT_UPLOADS} concurrent uploads raised peak resident memory by {} MiB",

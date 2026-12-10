@@ -8,7 +8,8 @@ const CONTAINER: &str = r#"<?xml version="1.0"?><container version="1.0" xmlns="
 const CHAPTER: &str = r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body><p>x</p></body></html>"#;
 const PNG_COVER: &[u8] = b"\x89PNG\r\n\x1a\nepub3-cover-bytes";
 const JPEG_COVER: &[u8] = b"\xff\xd8\xffepub2-cover-bytes";
-const CHAPTER_ITEM: &str = r#"<item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>"#;
+const CHAPTER_ITEM: &str =
+    r#"<item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>"#;
 const SPINE: &str = r#"<spine><itemref idref="ch1"/></spine>"#;
 
 fn package(version: &str, metadata: &str, manifest: &str, rest: &str) -> String {
@@ -33,7 +34,8 @@ fn epub_file(opf: &str, extra: &[(&str, &[u8])]) -> tempfile::NamedTempFile {
         writer.write_all(content).unwrap();
     }
     let mut file = tempfile::NamedTempFile::new().unwrap();
-    file.write_all(&writer.finish().unwrap().into_inner()).unwrap();
+    file.write_all(&writer.finish().unwrap().into_inner())
+        .unwrap();
     file
 }
 
@@ -44,9 +46,14 @@ async fn extract(opf: &str, extra: &[(&str, &[u8])]) -> Result<ExtractedMetadata
 
 fn extraction_message(outcome: Result<ExtractedMetadata, DomainError>) -> String {
     match outcome {
-        Err(DomainError::ExtractionError(message) | DomainError::UnusableMetadata(message)) => message,
+        Err(DomainError::ExtractionError(message) | DomainError::UnusableMetadata(message)) => {
+            message
+        }
         Err(other) => panic!("expected an extraction error, got {other:?}"),
-        Ok(metadata) => panic!("expected an extraction error, got the book '{}'", metadata.title),
+        Ok(metadata) => panic!(
+            "expected an extraction error, got the book '{}'",
+            metadata.title
+        ),
     }
 }
 
@@ -59,7 +66,9 @@ async fn epub3_cover_image_property_names_the_cover_without_a_cover_meta() {
         SPINE,
     );
 
-    let metadata = extract(&opf, &[("OEBPS/images/art.png", PNG_COVER)]).await.unwrap();
+    let metadata = extract(&opf, &[("OEBPS/images/art.png", PNG_COVER)])
+        .await
+        .unwrap();
 
     assert_eq!(metadata.title, "Third Edition");
     assert_eq!(metadata.author, "Ada Lovelace");
@@ -82,7 +91,10 @@ async fn epub3_keeps_the_first_creator_and_cleans_the_description() {
 
     assert_eq!(metadata.title, "Shared Work");
     assert_eq!(metadata.author, "Grace Hopper");
-    assert_eq!(metadata.description.as_deref(), Some("First line\n\nSecond&line"));
+    assert_eq!(
+        metadata.description.as_deref(),
+        Some("First line\n\nSecond&line")
+    );
     assert!(metadata.cover_image.is_none());
 }
 
@@ -95,7 +107,9 @@ async fn epub2_cover_meta_names_the_manifest_item_holding_the_cover() {
         SPINE,
     );
 
-    let metadata = extract(&opf, &[("OEBPS/cover.jpeg", JPEG_COVER)]).await.unwrap();
+    let metadata = extract(&opf, &[("OEBPS/cover.jpeg", JPEG_COVER)])
+        .await
+        .unwrap();
 
     assert_eq!(metadata.author, "Mary Shelley");
     assert_eq!(metadata.description.as_deref(), Some("Plain words"));
@@ -113,7 +127,9 @@ async fn a_cover_meta_naming_no_manifest_item_adds_the_book_without_a_cover() {
         SPINE,
     );
 
-    let metadata = extract(&opf, &[("OEBPS/images/cover.jpg", JPEG_COVER)]).await.unwrap();
+    let metadata = extract(&opf, &[("OEBPS/images/cover.jpg", JPEG_COVER)])
+        .await
+        .unwrap();
 
     assert!(metadata.cover_image.is_none());
 }
@@ -122,7 +138,12 @@ async fn a_cover_meta_naming_no_manifest_item_adds_the_book_without_a_cover() {
 async fn missing_or_blank_title_and_creator_are_refused() {
     let without_creator = package("3.0", "<dc:title>Lonely</dc:title>", "", SPINE);
     assert!(extraction_message(extract(&without_creator, &[]).await).contains("'creator'"));
-    let blank_title = package("3.0", "<dc:title>   </dc:title><dc:creator>Someone</dc:creator>", "", SPINE);
+    let blank_title = package(
+        "3.0",
+        "<dc:title>   </dc:title><dc:creator>Someone</dc:creator>",
+        "",
+        SPINE,
+    );
     assert!(extraction_message(extract(&blank_title, &[]).await).contains("'title'"));
 }
 
@@ -130,14 +151,39 @@ async fn missing_or_blank_title_and_creator_are_refused() {
 async fn repeated_structural_elements_are_refused() {
     let metadata = "<dc:title>Twice</dc:title><dc:creator>Someone</dc:creator>";
     let cases = [
-        ("spine", package("2.0", metadata, "", &format!("{SPINE}<spine></spine>"))),
-        ("manifest", package("2.0", metadata, "", &format!("<manifest></manifest>{SPINE}"))),
-        ("metadata", package("2.0", metadata, "", &format!("<metadata></metadata>{SPINE}"))),
-        ("package", package("2.0", metadata, "", &format!("{SPINE}<package/>"))),
+        (
+            "spine",
+            package("2.0", metadata, "", &format!("{SPINE}<spine></spine>")),
+        ),
+        (
+            "manifest",
+            package(
+                "2.0",
+                metadata,
+                "",
+                &format!("<manifest></manifest>{SPINE}"),
+            ),
+        ),
+        (
+            "metadata",
+            package(
+                "2.0",
+                metadata,
+                "",
+                &format!("<metadata></metadata>{SPINE}"),
+            ),
+        ),
+        (
+            "package",
+            package("2.0", metadata, "", &format!("{SPINE}<package/>")),
+        ),
     ];
     for (element, opf) in cases {
         let message = extraction_message(extract(&opf, &[]).await);
-        assert!(message.contains(&format!("more than one <{element}>")), "{element}: {message}");
+        assert!(
+            message.contains(&format!("more than one <{element}>")),
+            "{element}: {message}"
+        );
     }
 }
 
@@ -152,7 +198,10 @@ async fn repeated_manifest_ids_are_refused() {
 
     let message = extraction_message(extract(&opf, &[]).await);
 
-    assert!(message.contains("manifest id 'ch1' more than once"), "{message}");
+    assert!(
+        message.contains("manifest id 'ch1' more than once"),
+        "{message}"
+    );
 }
 
 #[tokio::test]
@@ -176,23 +225,50 @@ async fn malformed_package_xml_is_refused_with_an_xml_error() {
     let metadata = "<dc:title>Broken</dc:title><dc:creator>Someone</dc:creator>";
     let two_chapters = r#"<item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml"/>"#;
     let cases = [
-        package("2.0", metadata, two_chapters, r#"<spine><itemref idref="ch1"/><itemref idref="ch2" linear="no&"/></spine>"#),
-        package("2.0", metadata, "", &format!("{SPINE}<guide>Tom &hearts; Jerry</guide>")),
-        package("2.0", &format!("{metadata}<dc:description>Tom &hearts; Jerry</dc:description>"), "", SPINE),
-        package("2.0", metadata, "", SPINE).replace("</package>", r#"<guide><reference type="x" href="ch1.xhtml">"#),
+        package(
+            "2.0",
+            metadata,
+            two_chapters,
+            r#"<spine><itemref idref="ch1"/><itemref idref="ch2" linear="no&"/></spine>"#,
+        ),
+        package(
+            "2.0",
+            metadata,
+            "",
+            &format!("{SPINE}<guide>Tom &hearts; Jerry</guide>"),
+        ),
+        package(
+            "2.0",
+            &format!("{metadata}<dc:description>Tom &hearts; Jerry</dc:description>"),
+            "",
+            SPINE,
+        ),
+        package("2.0", metadata, "", SPINE).replace(
+            "</package>",
+            r#"<guide><reference type="x" href="ch1.xhtml">"#,
+        ),
         package("2.0", metadata, "", &format!(r#"{SPINE}<x a="1" a="2"/>"#)),
         package("2.0", metadata, "", &format!("{SPINE}<a></b>")),
         package("2.0", metadata, "", &format!("{SPINE}<q:x/>")),
     ];
     for opf in cases {
-        let message = extraction_message(extract(&opf, &[("OEBPS/ch2.xhtml", CHAPTER.as_bytes())]).await);
-        assert!(message.contains("'OEBPS/content.opf' is not well-formed XML"), "{message}");
+        let message =
+            extraction_message(extract(&opf, &[("OEBPS/ch2.xhtml", CHAPTER.as_bytes())]).await);
+        assert!(
+            message.contains("'OEBPS/content.opf' is not well-formed XML"),
+            "{message}"
+        );
     }
 }
 
 fn with_doctype(doctype: &str) -> String {
-    package("2.0", "<dc:title>Doctype Probe</dc:title><dc:creator>Someone</dc:creator>", "", SPINE)
-        .replacen("<package", &format!("{doctype}<package"), 1)
+    package(
+        "2.0",
+        "<dc:title>Doctype Probe</dc:title><dc:creator>Someone</dc:creator>",
+        "",
+        SPINE,
+    )
+    .replacen("<package", &format!("{doctype}<package"), 1)
 }
 
 #[tokio::test]
@@ -204,7 +280,10 @@ async fn package_documents_whose_doctype_has_an_internal_subset_are_refused() {
     ];
     for doctype in doctypes {
         let message = extraction_message(extract(&with_doctype(doctype), &[]).await);
-        assert!(message.contains("'OEBPS/content.opf' declares a DOCTYPE with an internal subset"), "{message}");
+        assert!(
+            message.contains("'OEBPS/content.opf' declares a DOCTYPE with an internal subset"),
+            "{message}"
+        );
     }
 }
 
@@ -224,33 +303,64 @@ async fn package_documents_whose_doctype_has_only_an_external_id_are_read() {
 
 #[tokio::test]
 async fn namespaces_in_scope_are_limited_to_32() {
-    let declarations = |count: usize| -> String { (0..count).map(|index| format!(r#" xmlns:n{index}="u:{index}""#)).collect() };
+    let declarations = |count: usize| -> String {
+        (0..count)
+            .map(|index| format!(r#" xmlns:n{index}="u:{index}""#))
+            .collect()
+    };
     let metadata = "<dc:title>Namespaces</dc:title><dc:creator>Someone</dc:creator>";
-    let with_namespaces = |count: usize| package("2.0", metadata, "", SPINE).replacen("<package", &format!("<package{}", declarations(count)), 1);
+    let with_namespaces = |count: usize| {
+        package("2.0", metadata, "", SPINE).replacen(
+            "<package",
+            &format!("<package{}", declarations(count)),
+            1,
+        )
+    };
 
     assert!(extract(&with_namespaces(27), &[]).await.is_ok());
     let message = extraction_message(extract(&with_namespaces(28), &[]).await);
-    assert!(message.contains("more than 32 XML namespaces in scope"), "{message}");
+    assert!(
+        message.contains("more than 32 XML namespaces in scope"),
+        "{message}"
+    );
 }
 
 #[tokio::test]
 async fn oversized_attributes_and_attribute_counts_are_refused() {
     let metadata = "<dc:title>Attributes</dc:title><dc:creator>Someone</dc:creator>";
-    let long_value = package("2.0", metadata, "", &format!(r#"{SPINE}<x v="{}"/>"#, "v".repeat(64 * 1024 + 1)));
-    let long_escaped_value = package("2.0", metadata, "", &format!(r#"{SPINE}<x v="{}"/>"#, "&#65;".repeat(60 * 1024)));
+    let long_value = package(
+        "2.0",
+        metadata,
+        "",
+        &format!(r#"{SPINE}<x v="{}"/>"#, "v".repeat(64 * 1024 + 1)),
+    );
+    let long_escaped_value = package(
+        "2.0",
+        metadata,
+        "",
+        &format!(r#"{SPINE}<x v="{}"/>"#, "&#65;".repeat(60 * 1024)),
+    );
     let many: String = (0..257).map(|index| format!(r#" a{index}="1""#)).collect();
     let many_attributes = package("2.0", metadata, "", &format!("{SPINE}<x{many}/>"));
 
     for opf in [long_value, long_escaped_value, many_attributes] {
         let message = extraction_message(extract(&opf, &[]).await);
-        assert!(message.contains("exceeds the package parser limits"), "{message}");
+        assert!(
+            message.contains("exceeds the package parser limits"),
+            "{message}"
+        );
     }
 }
 
 #[tokio::test]
 async fn attribute_values_are_measured_after_unescaping() {
     let metadata = "<dc:title>Escaped Attribute</dc:title><dc:creator>Someone</dc:creator>";
-    let at_the_limit = package("2.0", metadata, "", &format!(r#"{SPINE}<x v="{}"/>"#, "&lt;".repeat(64 * 1024)));
+    let at_the_limit = package(
+        "2.0",
+        metadata,
+        "",
+        &format!(r#"{SPINE}<x v="{}"/>"#, "&lt;".repeat(64 * 1024)),
+    );
 
     let extracted = extract(&at_the_limit, &[]).await.unwrap();
 
@@ -260,7 +370,10 @@ async fn attribute_values_are_measured_after_unescaping() {
 fn parameter_entity_doctype(depth: usize) -> String {
     let mut declarations = format!(r#"<!ENTITY % a0 "{}">"#, "A".repeat(64));
     for level in 1..=depth {
-        declarations.push_str(&format!(r#"<!ENTITY % a{level} "{}">"#, format!("%a{};", level - 1).repeat(10)));
+        declarations.push_str(&format!(
+            r#"<!ENTITY % a{level} "{}">"#,
+            format!("%a{};", level - 1).repeat(10)
+        ));
     }
     format!("<!DOCTYPE package [{declarations}]>")
 }
@@ -268,37 +381,78 @@ fn parameter_entity_doctype(depth: usize) -> String {
 #[tokio::test]
 async fn parameter_entity_bombs_are_refused_without_expanding_the_internal_subset() {
     for depth in [8, 10, 11] {
-        let message = extraction_message(extract(&with_doctype(&parameter_entity_doctype(depth)), &[]).await);
-        assert!(message.contains("'OEBPS/content.opf' declares a DOCTYPE with an internal subset"), "{depth}: {message}");
+        let message =
+            extraction_message(extract(&with_doctype(&parameter_entity_doctype(depth)), &[]).await);
+        assert!(
+            message.contains("'OEBPS/content.opf' declares a DOCTYPE with an internal subset"),
+            "{depth}: {message}"
+        );
     }
 }
 
 fn utf16_with_bom(text: &str, big_endian: bool) -> Vec<u8> {
-    let bom: [u8; 2] = if big_endian { [0xFE, 0xFF] } else { [0xFF, 0xFE] };
-    let units = text.encode_utf16().flat_map(|unit| if big_endian { unit.to_be_bytes() } else { unit.to_le_bytes() });
+    let bom: [u8; 2] = if big_endian {
+        [0xFE, 0xFF]
+    } else {
+        [0xFF, 0xFE]
+    };
+    let units = text.encode_utf16().flat_map(|unit| {
+        if big_endian {
+            unit.to_be_bytes()
+        } else {
+            unit.to_le_bytes()
+        }
+    });
     bom.into_iter().chain(units).collect()
 }
 
 async fn extract_encoded(opf: &[u8]) -> Result<ExtractedMetadata, DomainError> {
     let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
     let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-    writer.start_file("mimetype", SimpleFileOptions::default().compression_method(CompressionMethod::Stored)).unwrap();
+    writer
+        .start_file(
+            "mimetype",
+            SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+        )
+        .unwrap();
     writer.write_all(b"application/epub+zip").unwrap();
-    for (name, content) in [("META-INF/container.xml", CONTAINER.as_bytes()), ("OEBPS/content.opf", opf), ("OEBPS/ch1.xhtml", CHAPTER.as_bytes())] {
+    for (name, content) in [
+        ("META-INF/container.xml", CONTAINER.as_bytes()),
+        ("OEBPS/content.opf", opf),
+        ("OEBPS/ch1.xhtml", CHAPTER.as_bytes()),
+    ] {
         writer.start_file(name, deflated).unwrap();
         writer.write_all(content).unwrap();
     }
     let mut file = tempfile::NamedTempFile::new().unwrap();
-    file.write_all(&writer.finish().unwrap().into_inner()).unwrap();
+    file.write_all(&writer.finish().unwrap().into_inner())
+        .unwrap();
     EpubExtractor::new().extract_from_path(file.path()).await
 }
 
 #[tokio::test]
 async fn utf8_and_utf16_package_documents_with_a_byte_order_mark_are_read() {
-    let opf = package("2.0", "<dc:title>Encod\u{e9} \u{1d11e}</dc:title><dc:creator>\u{c9}crivain</dc:creator>", "", SPINE)
-        .replacen(r#"<?xml version="1.0"?>"#, r#"<?xml version="1.0" encoding="UTF-16"?>"#, 1);
-    let utf8_with_bom = [b"\xEF\xBB\xBF".as_slice(), opf.replacen("UTF-16", "UTF-8", 1).as_bytes()].concat();
-    for encoded in [utf16_with_bom(&opf, false), utf16_with_bom(&opf, true), utf8_with_bom] {
+    let opf = package(
+        "2.0",
+        "<dc:title>Encod\u{e9} \u{1d11e}</dc:title><dc:creator>\u{c9}crivain</dc:creator>",
+        "",
+        SPINE,
+    )
+    .replacen(
+        r#"<?xml version="1.0"?>"#,
+        r#"<?xml version="1.0" encoding="UTF-16"?>"#,
+        1,
+    );
+    let utf8_with_bom = [
+        b"\xEF\xBB\xBF".as_slice(),
+        opf.replacen("UTF-16", "UTF-8", 1).as_bytes(),
+    ]
+    .concat();
+    for encoded in [
+        utf16_with_bom(&opf, false),
+        utf16_with_bom(&opf, true),
+        utf8_with_bom,
+    ] {
         let metadata = extract_encoded(&encoded).await.unwrap();
         assert_eq!(metadata.title, "Encod\u{e9} \u{1d11e}");
         assert_eq!(metadata.author, "\u{c9}crivain");
@@ -309,15 +463,27 @@ async fn utf8_and_utf16_package_documents_with_a_byte_order_mark_are_read() {
 async fn utf16_package_documents_with_an_internal_subset_or_broken_text_are_refused() {
     let bomb = with_doctype(&parameter_entity_doctype(11));
     let message = extraction_message(extract_encoded(&utf16_with_bom(&bomb, false)).await);
-    assert!(message.contains("declares a DOCTYPE with an internal subset"), "{message}");
+    assert!(
+        message.contains("declares a DOCTYPE with an internal subset"),
+        "{message}"
+    );
 
     let odd_length = [utf16_with_bom(&bomb, true), vec![0x00]].concat();
-    let unpaired_surrogate = [utf16_with_bom("<package>", false), vec![0x00, 0xD8, 0x3C, 0x00]].concat();
-    let latin1 = with_doctype("").replace("Doctype Probe", "Caf\u{e9}").replace('\u{e9}', "\u{ff}");
+    let unpaired_surrogate = [
+        utf16_with_bom("<package>", false),
+        vec![0x00, 0xD8, 0x3C, 0x00],
+    ]
+    .concat();
+    let latin1 = with_doctype("")
+        .replace("Doctype Probe", "Caf\u{e9}")
+        .replace('\u{e9}', "\u{ff}");
     let latin1_bytes: Vec<u8> = latin1.chars().map(|character| character as u8).collect();
     for encoded in [odd_length, unpaired_surrogate, latin1_bytes] {
         let message = extraction_message(extract_encoded(&encoded).await);
-        assert!(message.contains("is neither UTF-8 nor UTF-16 with a byte order mark"), "{message}");
+        assert!(
+            message.contains("is neither UTF-8 nor UTF-16 with a byte order mark"),
+            "{message}"
+        );
     }
 }
 
@@ -329,22 +495,56 @@ async fn predefined_html_character_entities_and_character_references_are_resolve
         r#"<item id="x" href="a&amp;b&#46;png" media-type="image/png" properties="cover-image"/><item id="y" href="caf&eacute;.xhtml" media-type="application/xhtml+xml"/>"#,
         SPINE,
     );
-    let metadata = extract(&opf, &[("OEBPS/a&b.png", PNG_COVER)]).await.unwrap();
-    assert_eq!(metadata.title, "Tom & Jerry \u{2014} <\u{e9}> \"' A\u{a0}B \u{a9}\u{2014}\u{e9}");
+    let metadata = extract(&opf, &[("OEBPS/a&b.png", PNG_COVER)])
+        .await
+        .unwrap();
+    assert_eq!(
+        metadata.title,
+        "Tom & Jerry \u{2014} <\u{e9}> \"' A\u{a0}B \u{a9}\u{2014}\u{e9}"
+    );
     assert_eq!(metadata.author, "Fran\u{e7}ois M\u{fc}ller");
-    assert_eq!(metadata.description.as_deref(), Some("\u{ab}\u{2026}\u{bb} \u{201c}x\u{201d} 20\u{b0} \u{2122}\u{ae}"));
-    assert_eq!(metadata.cover_image.expect("the escaped href names the cover").data, PNG_COVER);
+    assert_eq!(
+        metadata.description.as_deref(),
+        Some("\u{ab}\u{2026}\u{bb} \u{201c}x\u{201d} 20\u{b0} \u{2122}\u{ae}")
+    );
+    assert_eq!(
+        metadata
+            .cover_image
+            .expect("the escaped href names the cover")
+            .data,
+        PNG_COVER
+    );
 
     let metadata_fields = "<dc:title>Entities</dc:title><dc:creator>Someone</dc:creator>";
     let cases = [
-        package("2.0", "<dc:title>A&hearts;B</dc:title><dc:creator>Someone</dc:creator>", "", SPINE),
-        package("2.0", "<dc:title>A&NBSP;B</dc:title><dc:creator>Someone</dc:creator>", "", SPINE),
-        package("2.0", metadata_fields, "", &format!(r#"{SPINE}<guide><reference type="x" title="&euro;" href="ch1.xhtml"/></guide>"#)),
+        package(
+            "2.0",
+            "<dc:title>A&hearts;B</dc:title><dc:creator>Someone</dc:creator>",
+            "",
+            SPINE,
+        ),
+        package(
+            "2.0",
+            "<dc:title>A&NBSP;B</dc:title><dc:creator>Someone</dc:creator>",
+            "",
+            SPINE,
+        ),
+        package(
+            "2.0",
+            metadata_fields,
+            "",
+            &format!(
+                r#"{SPINE}<guide><reference type="x" title="&euro;" href="ch1.xhtml"/></guide>"#
+            ),
+        ),
         package("2.0", metadata_fields, "", &format!("{SPINE}<x>&#0;</x>")),
     ];
     for opf in cases {
         let message = extraction_message(extract(&opf, &[]).await);
-        assert!(message.contains("'OEBPS/content.opf' is not well-formed XML"), "{message}");
+        assert!(
+            message.contains("'OEBPS/content.opf' is not well-formed XML"),
+            "{message}"
+        );
         assert!(message.contains(" at byte "), "{message}");
     }
 }
@@ -355,14 +555,24 @@ fn single_byte_encoded(text: &str) -> Vec<u8> {
             '\u{20ac}' => 0x80,
             '\u{2019}' => 0x92,
             '\u{153}' => 0x9C,
-            other => u8::try_from(u32::from(other)).expect("the fixture uses only single-byte characters"),
+            other => u8::try_from(u32::from(other))
+                .expect("the fixture uses only single-byte characters"),
         })
         .collect()
 }
 
 fn declared_package(encoding: &str, title: &str) -> String {
-    package("2.0", &format!("<dc:title>{title}</dc:title><dc:creator>Fran\u{e7}ois</dc:creator>"), "", SPINE)
-        .replacen(r#"<?xml version="1.0"?>"#, &format!(r#"<?xml version="1.0" encoding="{encoding}"?>"#), 1)
+    package(
+        "2.0",
+        &format!("<dc:title>{title}</dc:title><dc:creator>Fran\u{e7}ois</dc:creator>"),
+        "",
+        SPINE,
+    )
+    .replacen(
+        r#"<?xml version="1.0"?>"#,
+        &format!(r#"<?xml version="1.0" encoding="{encoding}"?>"#),
+        1,
+    )
 }
 
 #[tokio::test]
@@ -374,7 +584,9 @@ async fn latin1_and_windows_1252_package_documents_are_decoded() {
         ("Windows-1252", "Cr\u{e8}me br\u{fb}l\u{e9}e"),
     ];
     for (encoding, title) in cases {
-        let metadata = extract_encoded(&single_byte_encoded(&declared_package(encoding, title))).await.unwrap();
+        let metadata = extract_encoded(&single_byte_encoded(&declared_package(encoding, title)))
+            .await
+            .unwrap();
         assert_eq!(metadata.title, title, "{encoding}");
         assert_eq!(metadata.author, "Fran\u{e7}ois", "{encoding}");
     }
@@ -383,10 +595,19 @@ async fn latin1_and_windows_1252_package_documents_are_decoded() {
 #[tokio::test]
 async fn other_declared_encodings_are_refused_with_their_name() {
     for encoding in ["Shift_JIS", "UTF-16", "EBCDIC-US"] {
-        let message = extraction_message(extract_encoded(declared_package(encoding, "Plain").as_bytes()).await);
-        assert!(message.contains(&format!("declares the encoding '{encoding}', which is not supported")), "{message}");
+        let message = extraction_message(
+            extract_encoded(declared_package(encoding, "Plain").as_bytes()).await,
+        );
+        assert!(
+            message.contains(&format!(
+                "declares the encoding '{encoding}', which is not supported"
+            )),
+            "{message}"
+        );
     }
-    let utf8_declared = extract_encoded(declared_package("UTF-8", "D\u{e9}j\u{e0}").as_bytes()).await.unwrap();
+    let utf8_declared = extract_encoded(declared_package("UTF-8", "D\u{e9}j\u{e0}").as_bytes())
+        .await
+        .unwrap();
     assert_eq!(utf8_declared.title, "D\u{e9}j\u{e0}");
 }
 
@@ -402,7 +623,9 @@ async fn metadata_padded_with_whitespace_or_markup_beyond_its_limit_is_kept() {
         "<dc:title>{padded_title}</dc:title><dc:creator>{padded_creator}</dc:creator><dc:description>{marked_up_description}</dc:description>"
     );
 
-    let extracted = extract(&package("2.0", &metadata, "", SPINE), &[]).await.unwrap();
+    let extracted = extract(&package("2.0", &metadata, "", SPINE), &[])
+        .await
+        .unwrap();
 
     assert_eq!(extracted.title, "Padded Title");
     assert_eq!(extracted.author, "Padded Author");

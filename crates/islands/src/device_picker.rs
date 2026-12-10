@@ -1,7 +1,7 @@
 use crate::browser::{alert, open_modal, store_value, stored_value};
 use crate::bus;
-use crate::icon::{Icon, IconName};
 use crate::http::{get_json, post_json_reporting_failure};
+use crate::icon::{Icon, IconName};
 use crate::lang::Lang;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -70,9 +70,15 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
     let requests = bus::send_requests();
 
     Effect::new(move |_| {
-        let Some(request) = requests.get() else { return };
+        let Some(request) = requests.get() else {
+            return;
+        };
         file_id.set(request.file_id);
-        book_title.set(if request.title.is_empty() { "Ebook".to_string() } else { request.title });
+        book_title.set(if request.title.is_empty() {
+            "Ebook".to_string()
+        } else {
+            request.title
+        });
         state.set(PickerState::Loading);
         status.set(None);
         custom_email.set(String::new());
@@ -80,7 +86,10 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
             open_modal(&dialog);
         }
         spawn_local(async move {
-            let failure = lang.pick("Impossible de charger les liseuses", "Could not load e-readers");
+            let failure = lang.pick(
+                "Impossible de charger les liseuses",
+                "Could not load e-readers",
+            );
             match get_json::<Vec<DeviceEntry>>("/api/devices", failure).await {
                 Ok(devices) => {
                     let last_used = stored_value(STORAGE_KEY).unwrap_or_default();
@@ -105,7 +114,10 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
         } else {
             let choice = selection.get_untracked();
             if choice.is_empty() {
-                alert(lang.pick("Veuillez sélectionner une liseuse", "Please select an e-reader"));
+                alert(lang.pick(
+                    "Veuillez sélectionner une liseuse",
+                    "Please select an e-reader",
+                ));
                 return;
             }
             if choice == CUSTOM_CHOICE {
@@ -115,7 +127,10 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
             }
         };
         if email.is_empty() {
-            alert(lang.pick("Veuillez renseigner une adresse email valide", "Please enter a valid email address"));
+            alert(lang.pick(
+                "Veuillez renseigner une adresse email valide",
+                "Please enter a valid email address",
+            ));
             return;
         }
         store_value(STORAGE_KEY, &email);
@@ -124,7 +139,9 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
         spawn_local(async move {
             let url = format!("/api/books/{target_file}/send-to-device");
             let failure = lang.pick("Erreur lors de l'envoi", "Error while sending");
-            let payload = SendPayload { recipient_email: email.clone() };
+            let payload = SendPayload {
+                recipient_email: email.clone(),
+            };
             match post_json_reporting_failure(&url, &payload, failure).await {
                 Ok(()) => {
                     bus::mark_sent(&target_file);
@@ -134,7 +151,11 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                 Err(failure) if failure.code.as_deref() == Some(SMTP_NOT_CONFIGURED) => {
                     status.set(Some(SendStatus::SmtpMissing))
                 }
-                Err(refused) => status.set(Some(SendStatus::Failed(refused.reason(lang).unwrap_or_else(|| format!("{failure}."))))),
+                Err(refused) => status.set(Some(SendStatus::Failed(
+                    refused
+                        .reason(lang)
+                        .unwrap_or_else(|| format!("{failure}.")),
+                ))),
             }
         });
     };
@@ -148,7 +169,8 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
         _ => idle.to_string(),
     };
 
-    let content = move || match state.get() {
+    let content = move || {
+        match state.get() {
         PickerState::Loading => ().into_any(),
         PickerState::Failed(message) => view! {
             <div class="picker-error">
@@ -277,6 +299,7 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
             }
             .into_any()
         }
+    }
     };
 
     let status_class = move || match status.get() {
@@ -286,12 +309,20 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
     };
     let status_text = move || match status.get() {
         Some(SendStatus::Sending(email)) => {
-            format!("{} {email}…", lang.pick("Envoi de l'ebook vers", "Sending ebook to"))
+            format!(
+                "{} {email}…",
+                lang.pick("Envoi de l'ebook vers", "Sending ebook to")
+            )
         }
         Some(SendStatus::Sent(email)) => {
-            format!("{} {email} !", lang.pick("Envoyé avec succès vers", "Sent successfully to"))
+            format!(
+                "{} {email} !",
+                lang.pick("Envoyé avec succès vers", "Sent successfully to")
+            )
         }
-        Some(SendStatus::Failed(message)) => format!("{} {message}", lang.pick("Échec :", "Failed:")),
+        Some(SendStatus::Failed(message)) => {
+            format!("{} {message}", lang.pick("Échec :", "Failed:"))
+        }
         Some(SendStatus::SmtpMissing) | None => String::new(),
     };
     let smtp_missing = move || matches!(status.get(), Some(SendStatus::SmtpMissing));
@@ -334,7 +365,7 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                         class="picker-loading"
                         hidden=move || !matches!(state.get(), PickerState::Loading)
                     >
-                        
+
                         <span>{lang.pick("Chargement des liseuses...", "Loading e-readers...")}</span>
                     </div>
                     <div

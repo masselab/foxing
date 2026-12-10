@@ -33,9 +33,15 @@ fn locks_after_the_maximum_number_of_failures_and_reports_the_remaining_wait() {
     let limiter = LoginAttemptLimiter::new(POLICY);
     fail_times(&limiter, "alice", start(), 2);
     assert!(limiter.begin_attempt("alice", start()).is_ok());
-    assert_eq!(retry_after(limiter.begin_attempt("alice", start())), Some(300));
     assert_eq!(
-        retry_after(limiter.begin_attempt("alice", start() + Duration::seconds(299) + Duration::milliseconds(500))),
+        retry_after(limiter.begin_attempt("alice", start())),
+        Some(300)
+    );
+    assert_eq!(
+        retry_after(limiter.begin_attempt(
+            "alice",
+            start() + Duration::seconds(299) + Duration::milliseconds(500)
+        )),
         Some(1)
     );
 }
@@ -44,8 +50,12 @@ fn locks_after_the_maximum_number_of_failures_and_reports_the_remaining_wait() {
 fn lockout_expires_after_the_lockout_duration() {
     let limiter = LoginAttemptLimiter::new(POLICY);
     fail_times(&limiter, "alice", start(), 3);
-    assert!(limiter.begin_attempt("alice", start() + POLICY.lockout).is_ok());
-    assert!(limiter.begin_attempt("alice", start() + POLICY.lockout).is_ok());
+    assert!(limiter
+        .begin_attempt("alice", start() + POLICY.lockout)
+        .is_ok());
+    assert!(limiter
+        .begin_attempt("alice", start() + POLICY.lockout)
+        .is_ok());
 }
 
 #[test]
@@ -53,7 +63,9 @@ fn failures_older_than_the_window_are_forgotten() {
     let limiter = LoginAttemptLimiter::new(POLICY);
     fail_times(&limiter, "alice", start(), 2);
     fail_times(&limiter, "alice", start() + POLICY.window, 2);
-    assert!(limiter.begin_attempt("alice", start() + POLICY.window).is_ok());
+    assert!(limiter
+        .begin_attempt("alice", start() + POLICY.window)
+        .is_ok());
     assert!(retry_after(limiter.begin_attempt("alice", start() + POLICY.window)).is_some());
 }
 
@@ -80,7 +92,12 @@ fn flooding_unlocked_usernames_never_lifts_an_existing_lock() {
     let limiter = LoginAttemptLimiter::new(POLICY);
     fail_times(&limiter, "victim", start(), 3);
     for junk in 0..50 {
-        fail_times(&limiter, &format!("junk-{junk}"), start() + Duration::seconds(1), 1);
+        fail_times(
+            &limiter,
+            &format!("junk-{junk}"),
+            start() + Duration::seconds(1),
+            1,
+        );
     }
     assert!(retry_after(limiter.begin_attempt("victim", start() + Duration::seconds(2))).is_some());
 }

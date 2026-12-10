@@ -1,7 +1,7 @@
 use super::repository_error;
 use async_trait::async_trait;
 use chrono::DateTime;
-use domain::{EmailAddress, Device, DeviceKind, DeviceRepository, DomainError};
+use domain::{Device, DeviceKind, DeviceRepository, DomainError, EmailAddress};
 use sqlx::{Row, SqlitePool};
 use std::str::FromStr;
 use uuid::Uuid;
@@ -20,10 +20,11 @@ impl SqliteDeviceRepository {
 #[async_trait]
 impl DeviceRepository for SqliteDeviceRepository {
     async fn list_all(&self) -> Result<Vec<Device>, DomainError> {
-        let rows = sqlx::query("SELECT id, name, email, kind, created_at FROM devices ORDER BY name ASC")
-            .fetch_all(&self.pool)
-            .await
-            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        let rows =
+            sqlx::query("SELECT id, name, email, kind, created_at FROM devices ORDER BY name ASC")
+                .fetch_all(&self.pool)
+                .await
+                .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
 
         let mut devices = Vec::with_capacity(rows.len());
         for r in rows {

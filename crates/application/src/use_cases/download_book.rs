@@ -1,4 +1,6 @@
-use domain::{BookFile, BookFileRepository, DomainError, FileStorage, StaticByteStream, StoredFile};
+use domain::{
+    BookFile, BookFileRepository, DomainError, FileStorage, StaticByteStream, StoredFile,
+};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -22,7 +24,11 @@ impl OpenedBookFile {
         self.content.into_stream(0, size_bytes).await
     }
 
-    pub async fn stream_range(self, start: u64, length: u64) -> Result<StaticByteStream, DomainError> {
+    pub async fn stream_range(
+        self,
+        start: u64,
+        length: u64,
+    ) -> Result<StaticByteStream, DomainError> {
         let size_bytes = self.size_bytes();
         let within_file = start
             .checked_add(length)
@@ -52,7 +58,9 @@ impl DownloadBookUseCase {
             .book_file_repo
             .get_by_id(file_id)
             .await?
-            .ok_or_else(|| DomainError::NotFound(format!("Book file with ID '{file_id}' not found")))?;
+            .ok_or_else(|| {
+                DomainError::NotFound(format!("Book file with ID '{file_id}' not found"))
+            })?;
         let content = self.file_storage.open_file(&book_file.file_path).await?;
         Ok(OpenedBookFile { book_file, content })
     }

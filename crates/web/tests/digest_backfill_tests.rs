@@ -46,7 +46,10 @@ async fn upload_status(app: &TestApp, bytes: Vec<u8>) -> StatusCode {
             Request::builder()
                 .method("POST")
                 .uri("/api/books/upload")
-                .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
+                .header(
+                    "Content-Type",
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
                 .header("Accept", "application/json")
                 .body(Body::from(body))
                 .unwrap(),
@@ -59,24 +62,38 @@ async fn upload_status(app: &TestApp, bytes: Vec<u8>) -> StatusCode {
 #[tokio::test]
 async fn legacy_rows_without_digest_are_fingerprinted_once() {
     let app = TestApp::builder().file_database().build().await;
-    let legacy_bytes = minimal_epub("Legacy", "Old Author", "<html><body><p>legacy</p></body></html>");
+    let legacy_bytes = minimal_epub(
+        "Legacy",
+        "Old Author",
+        "<html><body><p>legacy</p></body></html>",
+    );
     let legacy_id = upload_epub(&app, legacy_bytes.clone()).await;
     let (book_id, legacy_path) = file_row(&app, legacy_id).await;
     let copy_path = format!("{legacy_path}.copy.epub");
-    std::fs::copy(app.dir.path().join(&legacy_path), app.dir.path().join(&copy_path)).unwrap();
+    std::fs::copy(
+        app.dir.path().join(&legacy_path),
+        app.dir.path().join(&copy_path),
+    )
+    .unwrap();
     sqlx::query("UPDATE book_files SET content_sha256 = NULL")
         .execute(&app.pool)
         .await
         .unwrap();
     insert_legacy_row(&app, &book_id, &copy_path).await;
     insert_legacy_row(&app, &book_id, "library/Old Author/Legacy/missing.epub").await;
-    assert_eq!(upload_status(&app, legacy_bytes.clone()).await, StatusCode::CREATED);
+    assert_eq!(
+        upload_status(&app, legacy_bytes.clone()).await,
+        StatusCode::CREATED
+    );
     sqlx::query("DELETE FROM book_files WHERE content_sha256 IS NOT NULL")
         .execute(&app.pool)
         .await
         .unwrap();
 
-    let use_case = BackfillContentDigestsUseCase::new(app.state.file_repo.clone(), app.state.file_storage.clone());
+    let use_case = BackfillContentDigestsUseCase::new(
+        app.state.file_repo.clone(),
+        app.state.file_storage.clone(),
+    );
     let report = use_case.execute().await.unwrap();
 
     assert_eq!(
@@ -88,9 +105,22 @@ async fn legacy_rows_without_digest_are_fingerprinted_once() {
         }
     );
     let expected = format!("{:x}", Sha256::digest(&legacy_bytes));
-    let recorded = [digest_of(&app, &legacy_path).await, digest_of(&app, &copy_path).await];
-    assert_eq!(recorded.iter().filter(|d| d.as_deref() == Some(expected.as_str())).count(), 1, "{recorded:?}");
-    assert_eq!(upload_status(&app, legacy_bytes).await, StatusCode::CONFLICT);
+    let recorded = [
+        digest_of(&app, &legacy_path).await,
+        digest_of(&app, &copy_path).await,
+    ];
+    assert_eq!(
+        recorded
+            .iter()
+            .filter(|d| d.as_deref() == Some(expected.as_str()))
+            .count(),
+        1,
+        "{recorded:?}"
+    );
+    assert_eq!(
+        upload_status(&app, legacy_bytes).await,
+        StatusCode::CONFLICT
+    );
 
     let second_pass = use_case.execute().await.unwrap();
     assert_eq!(second_pass.recorded, 0);

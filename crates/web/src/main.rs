@@ -6,8 +6,8 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 use web::bootstrap::build_app_state;
 use web::routes::app_router;
 use web::startup::{
-    backfill_content_digests, bootstrap_admin, discover_plugins, encrypt_legacy_secrets, islands_bundle_present, settings_from_env,
-    warn_about_stored_text_above_limits,
+    backfill_content_digests, bootstrap_admin, discover_plugins, encrypt_legacy_secrets,
+    islands_bundle_present, settings_from_env, warn_about_stored_text_above_limits,
 };
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
@@ -15,7 +15,9 @@ fn return_large_buffers_to_the_system_on_free() {
     const LARGE_BUFFER_BYTES: libc::c_int = 128 * 1024;
     let applied = unsafe { libc::mallopt(libc::M_MMAP_THRESHOLD, LARGE_BUFFER_BYTES) };
     if applied != 1 {
-        tracing::warn!("Cannot fix the allocator mmap threshold; freed reader buffers may stay resident");
+        tracing::warn!(
+            "Cannot fix the allocator mmap threshold; freed reader buffers may stay resident"
+        );
     }
 }
 
@@ -81,7 +83,10 @@ async fn main() -> ExitCode {
 async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     let settings = settings_from_env()?;
 
-    tracing::info!("Initializing SQLite database at '{}'...", settings.database_url);
+    tracing::info!(
+        "Initializing SQLite database at '{}'...",
+        settings.database_url
+    );
     let pool = init_sqlite_pool(&settings.database_url).await?;
     encrypt_legacy_secrets(&pool, &settings.app).await?;
     warn_about_stored_text_above_limits(&pool).await;

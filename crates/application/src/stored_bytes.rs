@@ -26,13 +26,19 @@ pub(crate) async fn read_whole(
 }
 
 async fn collect(stream: StaticByteStream, length: u64) -> Result<Vec<u8>, DomainError> {
-    let capacity = usize::try_from(length)
-        .map_err(|_| DomainError::TooLarge(format!("A stored file of {length} bytes does not fit in memory")))?;
+    let capacity = usize::try_from(length).map_err(|_| {
+        DomainError::TooLarge(format!(
+            "A stored file of {length} bytes does not fit in memory"
+        ))
+    })?;
     stream
-        .try_fold(Vec::with_capacity(capacity), |mut bytes, chunk| async move {
-            bytes.extend_from_slice(&chunk);
-            Ok(bytes)
-        })
+        .try_fold(
+            Vec::with_capacity(capacity),
+            |mut bytes, chunk| async move {
+                bytes.extend_from_slice(&chunk);
+                Ok(bytes)
+            },
+        )
         .await
         .map_err(|e| DomainError::StorageError(format!("Failed to read stored file: {e}")))
 }

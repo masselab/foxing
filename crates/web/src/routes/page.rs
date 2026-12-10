@@ -1,20 +1,20 @@
-use crate::extract::Checked;
 use crate::components::catalog_nav::{PagerState, CATALOG_PAGE_SIZE};
+use crate::components::form_notice::{CatalogNotice, UploadProblem};
+use crate::components::language_switch::return_target;
 use crate::components::{AppLayout, BookGrid, SettingsPage};
 use crate::error::AppError;
+use crate::extract::Checked;
 use crate::i18n::Language;
 use crate::routes::books::SearchQuery;
+use crate::routes::paging::stale_anchor_redirect;
+use crate::security::CurrentUser;
 use crate::state::AppState;
 use axum::extract::{Query, State};
 use axum::http::Uri;
-use axum::Extension;
-use crate::security::CurrentUser;
-use islands::SignedInUser;
-use crate::components::form_notice::{CatalogNotice, UploadProblem};
 use axum::response::{Html, IntoResponse, Response};
-use crate::routes::paging::stale_anchor_redirect;
-use crate::components::language_switch::return_target;
+use axum::Extension;
 use domain::{BookSummary, UserRole};
+use islands::SignedInUser;
 use leptos::prelude::*;
 
 enum CatalogPage {
@@ -22,11 +22,20 @@ enum CatalogPage {
     Moved(Response),
 }
 
-async fn catalog_page(state: &AppState, params: &SearchQuery, uri: &Uri) -> Result<CatalogPage, AppError> {
+async fn catalog_page(
+    state: &AppState,
+    params: &SearchQuery,
+    uri: &Uri,
+) -> Result<CatalogPage, AppError> {
     let page = params.page_request(CATALOG_PAGE_SIZE)?;
     let result = match state
         .search_books_use_case
-        .execute_page(params.q.clone(), params.format_filter()?, params.sort_order()?, page)
+        .execute_page(
+            params.q.clone(),
+            params.format_filter()?,
+            params.sort_order()?,
+            page,
+        )
         .await
     {
         Err(error) => {
@@ -147,7 +156,10 @@ pub async fn render_reader_page(
     Checked(axum::extract::Path(file_id)): Checked<axum::extract::Path<uuid::Uuid>>,
     lang: Language,
 ) -> Result<Html<String>, AppError> {
-    let readable = state.read_book_chapter_use_case.open_for_reading(file_id).await?;
+    let readable = state
+        .read_book_chapter_use_case
+        .open_for_reading(file_id)
+        .await?;
     let summary = state.search_books_use_case.find_by_file_id(file_id).await?;
 
     let rendered_html = view! {

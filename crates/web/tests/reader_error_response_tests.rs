@@ -34,14 +34,23 @@ async fn assert_hardened_error(router: &Router, uri: &str, expected: StatusCode)
         .to_string();
     assert!(policy.starts_with("sandbox"), "{uri}: {policy}");
     assert_eq!(
-        response.headers().get(X_CONTENT_TYPE_OPTIONS).map(|v| v.as_bytes()),
+        response
+            .headers()
+            .get(X_CONTENT_TYPE_OPTIONS)
+            .map(|v| v.as_bytes()),
         Some(&b"nosniff"[..]),
         "{uri}"
     );
     let body = response.into_body().collect().await.unwrap().to_bytes();
     let text = String::from_utf8_lossy(&body).to_ascii_lowercase();
-    assert!(!text.contains(MARKER), "{uri} echoed the requested path: {text}");
-    assert!(!text.contains("oebps"), "{uri} echoed an archive path: {text}");
+    assert!(
+        !text.contains(MARKER),
+        "{uri} echoed the requested path: {text}"
+    );
+    assert!(
+        !text.contains("oebps"),
+        "{uri} echoed an archive path: {text}"
+    );
 }
 
 #[tokio::test]
@@ -52,8 +61,16 @@ async fn reader_content_errors_carry_the_sandbox_headers_and_never_echo_the_requ
     let file_id = upload_epub(
         &app,
         epub_with_extra(&[
-            (oversized_name.as_str(), CompressionMethod::Deflated, b"<p>small</p>"),
-            (invalid_name.as_str(), CompressionMethod::Deflated, &[0xff, 0xfe, 0xfd]),
+            (
+                oversized_name.as_str(),
+                CompressionMethod::Deflated,
+                b"<p>small</p>",
+            ),
+            (
+                invalid_name.as_str(),
+                CompressionMethod::Deflated,
+                &[0xff, 0xfe, 0xfd],
+            ),
         ]),
     )
     .await;
@@ -62,8 +79,16 @@ async fn reader_content_errors_carry_the_sandbox_headers_and_never_echo_the_requ
         &app,
         file_id,
         &epub_with_extra(&[
-            (oversized_name.as_str(), CompressionMethod::Deflated, &oversized),
-            (invalid_name.as_str(), CompressionMethod::Deflated, &[0xff, 0xfe, 0xfd]),
+            (
+                oversized_name.as_str(),
+                CompressionMethod::Deflated,
+                &oversized,
+            ),
+            (
+                invalid_name.as_str(),
+                CompressionMethod::Deflated,
+                &[0xff, 0xfe, 0xfd],
+            ),
         ]),
     )
     .await;
@@ -72,12 +97,24 @@ async fn reader_content_errors_carry_the_sandbox_headers_and_never_echo_the_requ
 
     for prefix in [granted.as_str(), authenticated.as_str()] {
         let cases = [
-            (format!("{prefix}{MARKER}-missing.xhtml"), StatusCode::NOT_FOUND),
-            (format!("{prefix}{MARKER}-big.xhtml"), StatusCode::PAYLOAD_TOO_LARGE),
-            (format!("{prefix}{MARKER}-bad.xhtml"), StatusCode::UNPROCESSABLE_ENTITY),
+            (
+                format!("{prefix}{MARKER}-missing.xhtml"),
+                StatusCode::NOT_FOUND,
+            ),
+            (
+                format!("{prefix}{MARKER}-big.xhtml"),
+                StatusCode::PAYLOAD_TOO_LARGE,
+            ),
+            (
+                format!("{prefix}{MARKER}-bad.xhtml"),
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
             (format!("{prefix}../{MARKER}.css"), StatusCode::NOT_FOUND),
             (format!("{prefix}../../{MARKER}.css"), StatusCode::FORBIDDEN),
-            (format!("{prefix}%2E%2E/%2E%2E/{MARKER}.css"), StatusCode::FORBIDDEN),
+            (
+                format!("{prefix}%2E%2E/%2E%2E/{MARKER}.css"),
+                StatusCode::FORBIDDEN,
+            ),
             (format!("{prefix}{MARKER}%zz.css"), StatusCode::NOT_FOUND),
             (format!("{prefix}{MARKER}%ff.css"), StatusCode::BAD_REQUEST),
         ];
@@ -86,7 +123,11 @@ async fn reader_content_errors_carry_the_sandbox_headers_and_never_echo_the_requ
         }
     }
 
-    let grant = granted.trim_start_matches("/reader-content/").split('/').next().unwrap();
+    let grant = granted
+        .trim_start_matches("/reader-content/")
+        .split('/')
+        .next()
+        .unwrap();
     assert_hardened_error(
         &app.router,
         &format!("/reader-content/{grant}/{MARKER}/ch1.xhtml"),

@@ -29,7 +29,9 @@ impl CompressBookUseCase {
             .book_file_repo
             .get_by_id(file_id)
             .await?
-            .ok_or_else(|| DomainError::NotFound(format!("Book file with ID '{file_id}' not found")))?;
+            .ok_or_else(|| {
+                DomainError::NotFound(format!("Book file with ID '{file_id}' not found"))
+            })?;
 
         if book_file.format != BookFormat::Epub {
             return Err(DomainError::ValidationError(
@@ -38,7 +40,9 @@ impl CompressBookUseCase {
         }
 
         let compressed_copy_path = format!("tmp/{}.compressing.epub", Uuid::new_v4());
-        let outcome = self.compress_through(&book_file, &compressed_copy_path).await;
+        let outcome = self
+            .compress_through(&book_file, &compressed_copy_path)
+            .await;
         if let Err(error) = self.file_storage.delete_file(&compressed_copy_path).await {
             tracing::warn!("Could not remove compression copy '{compressed_copy_path}': {error}");
         }
@@ -58,7 +62,11 @@ impl CompressBookUseCase {
             .write_compressed_copy(&source, &destination)
             .await?;
         if compressed_size_bytes >= original.size_bytes {
-            return Ok(summary(book_file.id, original.size_bytes, original.size_bytes));
+            return Ok(summary(
+                book_file.id,
+                original.size_bytes,
+                original.size_bytes,
+            ));
         }
 
         let compressed = self.file_storage.fingerprint(compressed_copy_path).await?;
@@ -74,7 +82,11 @@ impl CompressBookUseCase {
             return Err(replace_error);
         }
 
-        Ok(summary(book_file.id, original.size_bytes, compressed.size_bytes))
+        Ok(summary(
+            book_file.id,
+            original.size_bytes,
+            compressed.size_bytes,
+        ))
     }
 
     async fn restore_recorded_content(&self, file_id: Uuid, original: &FileFingerprint) {
@@ -86,7 +98,11 @@ impl CompressBookUseCase {
     }
 }
 
-fn summary(file_id: Uuid, original_size_bytes: u64, compressed_size_bytes: u64) -> CompressionSummary {
+fn summary(
+    file_id: Uuid,
+    original_size_bytes: u64,
+    compressed_size_bytes: u64,
+) -> CompressionSummary {
     CompressionSummary {
         file_id,
         original_size_bytes,

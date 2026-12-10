@@ -14,7 +14,9 @@ pub fn BookGrid(
     #[prop(default = None)] pager: Option<PagerState>,
     #[prop(default = false)] can_delete: bool,
 ) -> impl IntoView {
-    let past_the_end = pager.clone().filter(|state| books.is_empty() && state.is_past_the_end());
+    let past_the_end = pager
+        .clone()
+        .filter(|state| books.is_empty() && state.is_past_the_end());
     let shown_pager = pager.filter(|state| !state.is_past_the_end() && state.page_count > 1);
     let skip_link = shown_pager.as_ref().map(|_| {
         view! { <a href=format!("#{CATALOG_PAGER_ID}") class="btn btn-primary skip-to-pager">{lang.skip_to_pager()}</a> }
@@ -34,7 +36,12 @@ pub fn BookGrid(
         .into_any()
     } else if books.is_empty() {
         if let Some(q) = query.filter(|q| !q.trim().is_empty()) {
-            let desc = format!("{}{}{}", lang.empty_search_desc_prefix(), q, lang.empty_search_desc_suffix());
+            let desc = format!(
+                "{}{}{}",
+                lang.empty_search_desc_prefix(),
+                q,
+                lang.empty_search_desc_suffix()
+            );
             view! {
                 <div class="empty-state" role="status" aria-live="polite">
                     <span class="empty-icon"><Icon name=IconName::Search /></span>
@@ -47,13 +54,27 @@ pub fn BookGrid(
             }
             .into_any()
         } else if let Some(f) = format_filter.filter(|f| !f.trim().is_empty() && f != "all") {
-            let format_title = if lang == Language::Fr { "Aucun ebook pour ce format" } else { "No ebooks for this format" };
-            let format_desc = if lang == Language::Fr {
-                format!("Aucun livre n'est actuellement disponible au format {}.", f.to_uppercase())
+            let format_title = if lang == Language::Fr {
+                "Aucun ebook pour ce format"
             } else {
-                format!("No books currently available in {} format.", f.to_uppercase())
+                "No ebooks for this format"
             };
-            let show_all = if lang == Language::Fr { "Afficher tous les formats" } else { "Show all formats" };
+            let format_desc = if lang == Language::Fr {
+                format!(
+                    "Aucun livre n'est actuellement disponible au format {}.",
+                    f.to_uppercase()
+                )
+            } else {
+                format!(
+                    "No books currently available in {} format.",
+                    f.to_uppercase()
+                )
+            };
+            let show_all = if lang == Language::Fr {
+                "Afficher tous les formats"
+            } else {
+                "Show all formats"
+            };
             view! {
                 <div class="empty-state" role="status" aria-live="polite">
                     <span class="empty-icon"><Icon name=IconName::Library /></span>

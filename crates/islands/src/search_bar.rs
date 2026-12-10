@@ -25,7 +25,10 @@ fn fragment_query(query: &str) -> Option<String> {
     if !query.is_empty() {
         params.set("q", query);
     }
-    if let Some(format) = current.get("format").filter(|f| !f.is_empty() && f != "all") {
+    if let Some(format) = current
+        .get("format")
+        .filter(|f| !f.is_empty() && f != "all")
+    {
         params.set("format", &format);
     }
     if let Some(sort) = current.get("sort").filter(|s| !s.is_empty()) {
@@ -44,18 +47,29 @@ fn with_query(target: &str, query: &str, origin: &str) -> Option<String> {
         params.set("q", query);
     }
     let search: String = params.to_string().into();
-    let suffix = if search.is_empty() { String::new() } else { format!("?{search}") };
+    let suffix = if search.is_empty() {
+        String::new()
+    } else {
+        format!("?{search}")
+    };
     Some(format!("{}{suffix}", url.pathname()))
 }
 
 fn rewrite_attribute(selector: &str, attribute: &str, query: &str, origin: &str) {
     let Some(document) = document() else { return };
-    let Ok(elements) = document.query_selector_all(selector) else { return };
+    let Ok(elements) = document.query_selector_all(selector) else {
+        return;
+    };
     for index in 0..elements.length() {
-        let Some(element) = elements.item(index).and_then(|node| node.dyn_into::<web_sys::Element>().ok()) else {
+        let Some(element) = elements
+            .item(index)
+            .and_then(|node| node.dyn_into::<web_sys::Element>().ok())
+        else {
             continue;
         };
-        let Some(current) = element.get_attribute(attribute) else { continue };
+        let Some(current) = element.get_attribute(attribute) else {
+            continue;
+        };
         if let Some(rewritten) = with_query(&current, query, origin) {
             let _ = element.set_attribute(attribute, &rewritten);
         }
@@ -64,9 +78,15 @@ fn rewrite_attribute(selector: &str, attribute: &str, query: &str, origin: &str)
 
 fn sync_address_bar_and_links(query: &str) {
     let Some(window) = window() else { return };
-    let Ok(origin) = window.location().origin() else { return };
-    let Ok(pathname) = window.location().pathname() else { return };
-    let Some(params) = location_params() else { return };
+    let Ok(origin) = window.location().origin() else {
+        return;
+    };
+    let Ok(pathname) = window.location().pathname() else {
+        return;
+    };
+    let Some(params) = location_params() else {
+        return;
+    };
     let trimmed = query.trim();
     params.delete("page");
     if trimmed.is_empty() {
@@ -75,7 +95,11 @@ fn sync_address_bar_and_links(query: &str) {
         params.set("q", trimmed);
     }
     let search: String = params.to_string().into();
-    let address = if search.is_empty() { pathname } else { format!("{pathname}?{search}") };
+    let address = if search.is_empty() {
+        pathname
+    } else {
+        format!("{pathname}?{search}")
+    };
     if let Ok(history) = window.history() {
         let _ = history.replace_state_with_url(&JsValue::NULL, "", Some(&address));
     }
@@ -86,14 +110,20 @@ fn sync_address_bar_and_links(query: &str) {
 fn redirect_to_login() {
     let Some(window) = window() else { return };
     let location = window.location();
-    let (Ok(path), Ok(search)) = (location.pathname(), location.search()) else { return };
+    let (Ok(path), Ok(search)) = (location.pathname(), location.search()) else {
+        return;
+    };
     let next: String = js_sys::encode_uri_component(&format!("{path}{search}")).into();
     let _ = location.assign(&format!("{LOGIN_PATH}?next={next}"));
 }
 
 fn swap_catalog_section(html: &str) -> Option<()> {
     let document = document()?;
-    let template = document.create_element("template").ok()?.dyn_into::<HtmlTemplateElement>().ok()?;
+    let template = document
+        .create_element("template")
+        .ok()?
+        .dyn_into::<HtmlTemplateElement>()
+        .ok()?;
     template.set_inner_html(html.trim());
     let fresh = template.content().get_element_by_id(CATALOG_SECTION_ID)?;
     let current = document.get_element_by_id(CATALOG_SECTION_ID)?;
@@ -103,9 +133,15 @@ fn swap_catalog_section(html: &str) -> Option<()> {
 }
 
 fn mark_searching(searching: bool) {
-    let Some(section) = document().and_then(|d| d.get_element_by_id(CATALOG_SECTION_ID)) else { return };
+    let Some(section) = document().and_then(|d| d.get_element_by_id(CATALOG_SECTION_ID)) else {
+        return;
+    };
     let classes = section.class_list();
-    let _ = if searching { classes.add_1(SEARCHING_CLASS) } else { classes.remove_1(SEARCHING_CLASS) };
+    let _ = if searching {
+        classes.add_1(SEARCHING_CLASS)
+    } else {
+        classes.remove_1(SEARCHING_CLASS)
+    };
 }
 
 #[island]
@@ -130,12 +166,18 @@ pub fn SearchBar(initial_query: Option<String>, lang: Lang) -> impl IntoView {
         if let Some(previous) = in_flight.get_value() {
             previous.abort();
         }
-        let Ok(controller) = AbortController::new() else { return };
+        let Ok(controller) = AbortController::new() else {
+            return;
+        };
         in_flight.set_value(Some(controller.clone()));
         mark_searching(true);
         spawn_local(async move {
-            let Some(params) = fragment_query(&text) else { return };
-            let outcome = get_html_fragment(&format!("/fragments/books?{params}"), &controller.signal()).await;
+            let Some(params) = fragment_query(&text) else {
+                return;
+            };
+            let outcome =
+                get_html_fragment(&format!("/fragments/books?{params}"), &controller.signal())
+                    .await;
             if controller.signal().aborted() {
                 return;
             }
@@ -201,7 +243,10 @@ pub fn SearchBar(initial_query: Option<String>, lang: Lang) -> impl IntoView {
     };
 
     let placeholder = lang.pick("Titre ou auteur", "Title or author");
-    let search_aria = lang.pick("Rechercher des ebooks par titre ou auteur", "Search ebooks by title or author");
+    let search_aria = lang.pick(
+        "Rechercher des ebooks par titre ou auteur",
+        "Search ebooks by title or author",
+    );
     let clear_aria = lang.pick("Effacer la recherche", "Clear search");
     let submit_aria = lang.pick("Lancer la recherche", "Submit search");
 

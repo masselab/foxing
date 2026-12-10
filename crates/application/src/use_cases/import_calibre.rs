@@ -25,7 +25,10 @@ impl ImportCalibreUseCase {
         }
     }
 
-    pub async fn import_from_path(&self, library_path: &Path) -> Result<CalibreImportReport, DomainError> {
+    pub async fn import_from_path(
+        &self,
+        library_path: &Path,
+    ) -> Result<CalibreImportReport, DomainError> {
         let confined_path = self.path_policy.resolve(library_path)?;
         self.importer.import_from_path(&confined_path).await
     }
@@ -36,7 +39,9 @@ impl ImportCalibreUseCase {
         upload: ByteStream<'_>,
     ) -> Result<CalibreImportReport, DomainError> {
         let upload_path = format!("tmp/calibre-import-{}.upload", Uuid::new_v4());
-        let outcome = self.import_saved_upload(&upload_path, file_name, upload).await;
+        let outcome = self
+            .import_saved_upload(&upload_path, file_name, upload)
+            .await;
         if let Err(error) = self.file_storage.delete_file(&upload_path).await {
             tracing::warn!("Could not remove Calibre upload '{upload_path}': {error}");
         }
