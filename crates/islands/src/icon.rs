@@ -25,6 +25,7 @@ pub enum IconName {
     Edit,
     Send,
     Read,
+    External,
 }
 
 impl IconName {
@@ -53,6 +54,7 @@ impl IconName {
             Self::Edit => "<path d=\"M4 20h4L19 9l-4-4L4 16z\"/><path d=\"m13.5 6.5 4 4\"/>",
             Self::Send => "<path d=\"M21 3 10 14\"/><path d=\"M21 3 14 21l-4-7-7-4z\"/>",
             Self::Read => "<path d=\"M3 5.5c3-1 6-1 9 1 3-2 6-2 9-1V19c-3-1-6-1-9 1-3-2-6-2-9-1z\"/><path d=\"M12 6.5V20\"/>",
+            Self::External => "<path d=\"M14 4h6v6M20 4l-9 9\"/><path d=\"M18 14v6H4V6h6\"/>",
         }
     }
 }

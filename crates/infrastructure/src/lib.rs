@@ -5,6 +5,7 @@ pub mod crypto;
 pub mod delivery;
 pub mod epub_package;
 pub mod extractors;
+pub mod pdf_pages;
 pub mod plugins;
 pub mod reader;
 pub mod reader_package_cache;

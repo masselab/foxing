@@ -88,6 +88,10 @@ pub fn app_router(state: AppState) -> Router {
         )
         .route("/api/books/:file_id/stream", get(books::stream_book_file))
         .route(
+            "/api/books/:file_id/pdf-page/:page",
+            get(books::render_pdf_page),
+        )
+        .route(
             "/api/books/:file_id/chapter/:page",
             get(books::read_book_chapter).layer(from_fn(reader_frame::frame_error_pages)),
         )

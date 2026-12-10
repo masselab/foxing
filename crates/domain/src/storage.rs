@@ -170,3 +170,26 @@ pub trait BookCompressor: Send + Sync {
         destination: &std::path::Path,
     ) -> Result<u64, DomainError>;
 }
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PdfPageSize {
+    pub width: f32,
+    pub height: f32,
+}
+
+#[async_trait]
+pub trait PdfPageRenderer: Send + Sync {
+    async fn page_sizes(
+        &self,
+        file_id: Uuid,
+        local_path: &std::path::Path,
+    ) -> Result<Vec<PdfPageSize>, DomainError>;
+    async fn render_page(
+        &self,
+        file_id: Uuid,
+        local_path: &std::path::Path,
+        page_index: usize,
+        width_px: u32,
+    ) -> Result<std::sync::Arc<[u8]>, DomainError>;
+    fn evict_file(&self, file_id: Uuid);
+}
