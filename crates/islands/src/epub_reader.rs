@@ -129,7 +129,6 @@ pub fn EpubReader(
     let font = RwSignal::new(DEFAULT_FONT);
     let dimmed = RwSignal::new(false);
     let swipe_origin = StoredValue::new(None::<SwipeStart>);
-    let frame_listeners_ready = StoredValue::new(false);
     let frame_listeners = StoredValue::new_local(Vec::<(&'static str, js_sys::Function)>::new());
     let frame = NodeRef::<leptos::html::Iframe>::new();
     let frame_generation = StoredValue::new(0_u64);
@@ -215,42 +214,39 @@ pub fn EpubReader(
         }
     };
 
-    let listen_inside_frame =
-        move || {
-            if !frame_listeners_ready.get_value() {
-                frame_listeners_ready.set_value(true);
-                let touch_start = Closure::<dyn Fn(web_sys::TouchEvent)>::new(
-                    move |event: web_sys::TouchEvent| begin_swipe(&event),
-                );
-                let touch_end = Closure::<dyn Fn(web_sys::TouchEvent)>::new(
-                    move |event: web_sys::TouchEvent| finish_swipe(&event),
-                );
-                let key_down = Closure::<dyn Fn(web_sys::KeyboardEvent)>::new(
-                    move |event: web_sys::KeyboardEvent| follow_key(&event),
-                );
-                frame_listeners.set_value(vec![
-                    ("touchstart", touch_start.into_js_value().unchecked_into()),
-                    ("touchend", touch_end.into_js_value().unchecked_into()),
-                    ("keydown", key_down.into_js_value().unchecked_into()),
-                ]);
-            }
-            let Some(document) = frame
-                .get_untracked()
-                .and_then(|element| element.content_document())
-            else {
-                return;
-            };
-            frame_listeners.with_value(|listeners| {
-                for (name, listener) in listeners {
-                    let _ = document.add_event_listener_with_callback(name, listener);
-                }
-            });
+    let listen_inside_frame = move || {
+        let Some(document) = frame
+            .get_untracked()
+            .and_then(|element| element.content_document())
+        else {
+            return;
         };
+        frame_listeners.with_value(|listeners| {
+            for (name, listener) in listeners {
+                let _ = document.add_event_listener_with_callback(name, listener);
+            }
+        });
+    };
 
     Effect::new(move |_| {
-        if frame.get().is_some() {
-            listen_inside_frame();
-        }
+        let touch_start =
+            Closure::<dyn Fn(web_sys::TouchEvent)>::new(move |event: web_sys::TouchEvent| {
+                begin_swipe(&event)
+            });
+        let touch_end =
+            Closure::<dyn Fn(web_sys::TouchEvent)>::new(move |event: web_sys::TouchEvent| {
+                finish_swipe(&event)
+            });
+        let key_down =
+            Closure::<dyn Fn(web_sys::KeyboardEvent)>::new(move |event: web_sys::KeyboardEvent| {
+                follow_key(&event)
+            });
+        frame_listeners.set_value(vec![
+            ("touchstart", touch_start.into_js_value().unchecked_into()),
+            ("touchend", touch_end.into_js_value().unchecked_into()),
+            ("keydown", key_down.into_js_value().unchecked_into()),
+        ]);
+        listen_inside_frame();
     });
 
     let follow_frame = move |_| {
