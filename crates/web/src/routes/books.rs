@@ -199,6 +199,28 @@ pub async fn stream_book_file(
     book_file_response(&state, file_id, Disposition::Inline, &headers).await
 }
 
+#[derive(Deserialize)]
+pub struct PdfPageQuery {
+    width: u32,
+}
+
+pub async fn render_pdf_page(
+    State(state): State<AppState>,
+    Checked(Path((file_id, page))): Checked<Path<(Uuid, usize)>>,
+    Checked(Query(query)): Checked<Query<PdfPageQuery>>,
+) -> Result<Response, AppError> {
+    let image = state
+        .read_pdf_page_use_case
+        .render(file_id, page, query.width)
+        .await?;
+    let headers = [
+        (CONTENT_TYPE, "image/png"),
+        (axum::http::header::CACHE_CONTROL, "private, max-age=86400"),
+        (axum::http::header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    ];
+    Ok((headers, Body::from(bytes::Bytes::from_owner(image))).into_response())
+}
+
 #[derive(Default)]
 struct ByteCounter(u64);
 
@@ -312,6 +334,7 @@ async fn remove_book_and_caches(state: &AppState, book_id: Uuid) -> Result<(), D
     for file_id in deleted.file_ids {
         state.reader_positions.remove_file(file_id);
         state.content_reader.evict_file(file_id);
+        state.read_pdf_page_use_case.evict_file(file_id);
     }
     Ok(())
 }

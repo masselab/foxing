@@ -11,9 +11,9 @@ use application::{
     DeleteBookUseCase, DeleteDeviceUseCase, DeletePluginUseCase, DownloadBookUseCase,
     GenerateOpdsFeedUseCase, GetBookCoverUseCase, GetBookResourceUseCase, GetPluginConfigUseCase,
     GetSmtpConfigUseCase, ImportCalibreUseCase, InstallPluginUseCase, ListDevicesUseCase,
-    ListPluginsUseCase, PluginRegistry, ReadBookChapterUseCase, SavePluginConfigUseCase,
-    SaveSmtpConfigUseCase, SearchBooksUseCase, SendBookToDeviceUseCase, TestSmtpConnectionUseCase,
-    UpdateBookMetadataUseCase, UploadBookUseCase,
+    ListPluginsUseCase, PluginRegistry, ReadBookChapterUseCase, ReadPdfPageUseCase,
+    SavePluginConfigUseCase, SaveSmtpConfigUseCase, SearchBooksUseCase, SendBookToDeviceUseCase,
+    TestSmtpConnectionUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
     AuthorRepository, BookFileRepository, BookRepository, DeviceDeliveryService, DeviceRepository,
@@ -26,6 +26,7 @@ use infrastructure::crypto::{AppSecret, HmacSigner, SecretCipher};
 use infrastructure::delivery::{LocalDeviceDeliveryService, SmtpDeviceDeliveryService};
 use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry, PdfExtractor};
 use infrastructure::import::{ConfinedImportRoot, SqliteCalibreImporter};
+use infrastructure::pdf_pages::{HayroPdfRenderer, PdfPageLimits};
 use infrastructure::plugins::FsPluginInstaller;
 use infrastructure::reader::EpubContentReader;
 use infrastructure::sqlite::{
@@ -168,6 +169,11 @@ pub fn build_app_state(
             file_repo.clone(),
             file_storage.clone(),
             reader.clone(),
+        )),
+        read_pdf_page_use_case: Arc::new(ReadPdfPageUseCase::new(
+            file_repo.clone(),
+            file_storage.clone(),
+            Arc::new(HayroPdfRenderer::new(PdfPageLimits::DEFAULT)),
         )),
         get_book_resource_use_case: Arc::new(GetBookResourceUseCase::new(
             file_repo.clone(),

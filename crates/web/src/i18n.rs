@@ -328,6 +328,20 @@ impl Language {
         }
     }
 
+    pub fn pdf_open_original(&self) -> &'static str {
+        match self {
+            Self::Fr => "Ouvrir le PDF original",
+            Self::En => "Open the original PDF",
+        }
+    }
+
+    pub fn pdf_page_alt(&self, page: usize, total: usize) -> String {
+        match self {
+            Self::Fr => format!("Page {page} sur {total}"),
+            Self::En => format!("Page {page} of {total}"),
+        }
+    }
+
     pub fn download(&self) -> &'static str {
         match self {
             Self::Fr => "Télécharger",
