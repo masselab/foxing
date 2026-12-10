@@ -38,6 +38,7 @@ The workspace follows a hexagonal layout:
 CI runs all of these on every push and pull request from a branch of this repository:
 
 ```sh
+cargo fmt --all --check
 ./scripts/lint_no_comments.sh
 ./scripts/lint_ui_structure.sh
 ./scripts/lint_css_spacing.sh

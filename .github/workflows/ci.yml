@@ -57,6 +57,7 @@ jobs:
     runs-on: [self-hosted, oracle]
     steps:
       - uses: actions/checkout@v4
+      - run: ci/run.sh cargo fmt --all --check
       - run: ci/run.sh ./scripts/lint_no_comments.sh
       - run: ci/run.sh ./scripts/lint_ui_structure.sh
       - run: ci/run.sh ./scripts/lint_css_spacing.sh
