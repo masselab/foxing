@@ -23,7 +23,6 @@ All state (SQLite database and book files) lives in the `foxing-data` named volu
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | empty | Bootstraps the first admin (password at least 6 characters) |
 | `ALLOW_PLUGIN_UPLOAD` | `false` | Allow admins to upload plugin archives |
 | `COOKIE_SECURE` | `false` | Mark session cookies `Secure`; must be `true` behind HTTPS |
-| `DOMAIN` | empty | Public hostname for the `public` profile |
 | `FOXING_IMAGE` | `foxing:latest` | Image name, see [Publishing the image](#publishing-the-image) |
 
 ### Importing a Calibre library
@@ -35,16 +34,6 @@ Put (or symlink) your Calibre library under `./calibre-import/` next to `compose
 ### On your local network
 
 `docker compose up -d` publishes the server on all interfaces. Other devices on the LAN can reach it at `http://<machine-ip>:3000` (find the IP with `ip addr` on Linux or `ipconfig getifaddr en0` on macOS).
-
-### On the Internet with automatic HTTPS (Caddy)
-
-Point a DNS record for your domain to the machine, open ports 80 and 443, set `DOMAIN` in `.env`, then start with the `public` profile and the override file that forces `COOKIE_SECURE=true`:
-
-```sh
-docker compose -f compose.yaml -f compose.public.yaml --profile public up -d
-```
-
-Caddy obtains and renews certificates automatically (state kept in the `caddy-data` and `caddy-config` volumes) and proxies to `foxing:3000`. Port 3000 is still published for LAN use; set `PORT=127.0.0.1:3000` in `.env` to keep it local to the host only.
 
 ### Without opening ports
 
@@ -97,7 +86,7 @@ Keep the same `APP_SECRET`: it still decrypts the stored SMTP password. Everyone
 - Settings (SMTP, plugins, Calibre import, devices, users) are admin-only.
 - After 5 failed sign-ins within 15 minutes, a username is locked for 15 minutes (web form, JSON API and OPDS Basic auth alike; the server answers `429` with `Retry-After`). Sessions that are already open keep working. The counter lives in memory and is cleared by a restart, which is also how an admin who locked themselves out gets back in. The lock is keyed on the username only (behind a proxy every client shares one IP), so anyone who knows a username can keep it locked; keep an existing session open or restart the server if that happens.
 - Never commit `.env`. Use a long random `APP_SECRET`.
-- Behind HTTPS always set `COOKIE_SECURE=true` (the `compose.public.yaml` override does it). Without it, the `Secure` flag follows the first value of `X-Forwarded-Proto`, so the proxy must overwrite that header, not append to it (Caddy, nginx and Traefik overwrite it by default).
+- Behind HTTPS always set `COOKIE_SECURE=true`. Without it, the `Secure` flag follows the first value of `X-Forwarded-Proto`, so the proxy must overwrite that header, not append to it (Caddy, nginx and Traefik overwrite it by default).
 - The SMTP **Test** button (admin only) opens a connection to whatever host and port the admin enters. Admins can use it to probe hosts reachable from the server.
 
 ## Plugins
@@ -211,7 +200,7 @@ To pull a private image, sign in first with a token that has `read:packages`:
 echo "$TOKEN" | docker login ghcr.io -u <owner> --password-stdin
 ```
 
-On another machine, copy `compose.yaml`, `Caddyfile` and `.env`, set `FOXING_IMAGE=ghcr.io/<owner>/foxing:latest` in `.env`, create an empty `calibre-import/` directory, then:
+On another machine, copy `compose.yaml` and `.env`, set `FOXING_IMAGE=ghcr.io/<owner>/foxing:latest` in `.env`, create an empty `calibre-import/` directory, then:
 
 ```sh
 docker compose pull
