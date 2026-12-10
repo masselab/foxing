@@ -82,7 +82,7 @@ Keep the same `APP_SECRET`: it still decrypts the stored SMTP password. Everyone
 ## Security notes
 
 - The container runs as the non-root user `foxing` (uid 10001).
-- Plugin upload is disabled by default (`ALLOW_PLUGIN_UPLOAD=false`). Plugins are trusted code: each one runs as a normal process with the server's user and file access, with an empty environment, a throwaway working directory and a timeout (30 seconds unless the plugin sets `timeout_secs`, at most one hour). This limits accidents, it is not a sandbox. Install only plugins you have read, and enable uploads only if you trust every admin. Foxing ships no plugins: the `./plugins` directory starts empty and is mounted read-only.
+- Plugin upload is disabled by default (`ALLOW_PLUGIN_UPLOAD=false`). Plugins are trusted code: each one runs as a normal process with the server's user and file access, with an empty environment, a throwaway working directory and a timeout (30 seconds unless the plugin sets `timeout_secs`, at most one hour). This limits accidents, it is not a sandbox. Install only plugins you have read, and enable uploads only if you trust every admin. Foxing ships no plugins.
 - Settings (SMTP, plugins, Calibre import, devices, users) are admin-only.
 - After 5 failed sign-ins within 15 minutes, a username is locked for 15 minutes (web form, JSON API and OPDS Basic auth alike; the server answers `429` with `Retry-After`). Sessions that are already open keep working. The counter lives in memory and is cleared by a restart, which is also how an admin who locked themselves out gets back in. The lock is keyed on the username only (behind a proxy every client shares one IP), so anyone who knows a username can keep it locked; keep an existing session open or restart the server if that happens.
 - Never commit `.env`. Use a long random `APP_SECRET`.
@@ -91,7 +91,18 @@ Keep the same `APP_SECRET`: it still decrypts the stored SMTP password. Everyone
 
 ## Plugins
 
-A plugin is a folder with a `plugin.json` and an entrypoint script. On each upload of a format listed in `formats`, Foxing runs `<entrypoint> <format> <input> <output>`. The plugin writes its result to `<output>`, or prints `UNTOUCHED` to keep the upload as it is.
+Foxing ships no plugins. You add them at runtime, without rebuilding the image, and keep them wherever you like (a private repository works).
+
+### Installing a plugin
+
+- **From the web UI**: set `ALLOW_PLUGIN_UPLOAD=true`, then upload the plugin's `.zip` under **Settings > Plugins**. It is active right away, without a restart. Uploading a plugin with an id that is already installed replaces it, which is how you update one. The same page configures, disables and deletes plugins.
+- **By hand**: copy the plugin's folder into the plugins directory (`PLUGINS_PATH`) and restart. With Docker Compose that directory is `/data/plugins` in the `foxing-data` volume: `docker compose cp ./my-plugin foxing:/data/plugins/my-plugin && docker compose restart foxing`.
+
+Plugins installed in the `foxing-data` volume survive image upgrades. Earlier versions of `compose.yaml` mounted `./plugins` read-only, which made uploads fail; copy anything you kept there into the volume as shown above.
+
+### Writing a plugin
+
+A plugin is a folder, or a `.zip` of it (the folder may be at the root of the archive or one level down), with a `plugin.json` and an entrypoint. On each upload of a format listed in `formats` (all formats if the list is empty), Foxing runs `<entrypoint> <format> <input> <output>`. The plugin writes its result to `<output>`, or prints `UNTOUCHED` to keep the upload as it is. A non-zero exit refuses the upload and shows the plugin's standard error to the user.
 
 ```json
 {
@@ -108,8 +119,15 @@ A plugin is a folder with a `plugin.json` and an entrypoint script. On each uplo
 }
 ```
 
+- `id`: 1 to 64 letters, digits, `_` or `-`. It names the plugin's folder.
+- `entrypoint`: a file inside the plugin folder. Foxing marks it executable on upload. It runs with `PATH=/usr/local/bin:/usr/bin:/bin`, so a script needs an interpreter that exists in the image (the image has `bash`, `zip`, `unzip` and `curl`; anything else, such as Python, has to come with the plugin or a derived image).
 - `output_format` (optional, `epub` or `pdf`): the format the plugin writes. Without it, the output is read as the upload's format. With it, the converted file replaces the upload: the book is stored and read as that format.
 - `timeout_secs` (optional, 1 to 3600, default 30): the plugin is stopped after this time and the upload fails. The upload request waits for the plugin.
+- `config_schema` (optional): settings shown on the plugin's card in **Settings > Plugins**. Each field has `name`, `label`, `description`, `field_type` (`Text`, `Secret`, `File`, `StringList`, `Boolean` or `Number`), `required` and `default_value`.
+
+The plugin also receives `FOXING_PLUGIN_FORMAT`, `FOXING_PLUGIN_INPUT`, `FOXING_PLUGIN_OUTPUT`, `FOXING_PLUGIN_DIR` (its own folder) and `FOXING_PLUGIN_CONFIG` (its saved settings as a JSON object).
+
+Calibre plugins do not run as they are: they are Python modules written against Calibre's own API. Wrap the logic you need in a Foxing plugin instead.
 
 ## Local development without Docker
 
@@ -182,7 +200,7 @@ To pull a private image, sign in first with a token that has `read:packages`:
 echo "$TOKEN" | docker login ghcr.io -u <owner> --password-stdin
 ```
 
-On another machine, copy `compose.yaml` and `.env`, set `FOXING_IMAGE=ghcr.io/<owner>/foxing:latest` in `.env`, create empty `plugins/` and `calibre-import/` directories, then:
+On another machine, copy `compose.yaml` and `.env`, set `FOXING_IMAGE=ghcr.io/<owner>/foxing:latest` in `.env`, create an empty `calibre-import/` directory, then:
 
 ```sh
 docker compose pull

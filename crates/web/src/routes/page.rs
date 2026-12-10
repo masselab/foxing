@@ -135,7 +135,7 @@ pub async fn render_settings_page(
 ) -> Result<Html<String>, AppError> {
     let plugins = state.list_plugins_use_case.execute().await?;
     let rendered_html = view! {
-        <SettingsPage plugins=plugins lang=lang status=query.status return_to=return_target(&uri) />
+        <SettingsPage plugins=plugins lang=lang status=query.status return_to=return_target(&uri) upload_allowed=state.security.allow_plugin_upload />
     }
     .to_html();
     Ok(Html(rendered_html))

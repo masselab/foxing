@@ -5,6 +5,7 @@
 *.db-wal
 .DS_Store
 library/
+/plugins/
 uploads/
 tmp/
 *.log
