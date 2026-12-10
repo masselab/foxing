@@ -29,8 +29,13 @@ pub fn sent_files() -> ArcRwSignal<Vec<String>> {
 
 pub fn request_send(file_id: String, title: String) {
     let requests = send_requests();
-    let sequence = requests.with_untracked(|current| current.as_ref().map_or(0, |r| r.sequence + 1));
-    requests.set(Some(SendRequest { file_id, title, sequence }));
+    let sequence =
+        requests.with_untracked(|current| current.as_ref().map_or(0, |r| r.sequence + 1));
+    requests.set(Some(SendRequest {
+        file_id,
+        title,
+        sequence,
+    }));
 }
 
 pub fn mark_sent(file_id: &str) {

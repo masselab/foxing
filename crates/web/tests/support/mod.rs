@@ -68,7 +68,9 @@ pub const TEST_HOST: &str = "localhost";
 fn with_default_host(router: Router) -> Router {
     router.layer(map_request(|mut request: Request<Body>| async move {
         if !request.headers().contains_key(HOST) {
-            request.headers_mut().insert(HOST, HeaderValue::from_static(TEST_HOST));
+            request
+                .headers_mut()
+                .insert(HOST, HeaderValue::from_static(TEST_HOST));
         }
         request
     }))

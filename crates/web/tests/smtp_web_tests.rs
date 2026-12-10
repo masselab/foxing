@@ -24,9 +24,13 @@ async fn test_smtp_settings_page_and_api_lifecycle() {
         .unwrap();
 
     assert_eq!(res.status(), StatusCode::OK);
-    let body = String::from_utf8(res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    let body =
+        String::from_utf8(res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
     assert!(body.contains("Configuration Email / SMTP"));
-    assert!(body.contains("Guide d&#x27;Authentification Gmail &amp; Amazon Kindle") || body.contains("Guide d'Authentification"));
+    assert!(
+        body.contains("Guide d&#x27;Authentification Gmail &amp; Amazon Kindle")
+            || body.contains("Guide d'Authentification")
+    );
     assert!(body.contains("myaccount.google.com/apppasswords"));
     assert!(body.contains("smtp.gmail.com"));
 
@@ -42,7 +46,8 @@ async fn test_smtp_settings_page_and_api_lifecycle() {
         .unwrap();
 
     assert_eq!(api_res.status(), StatusCode::OK);
-    let json: Value = serde_json::from_slice(&api_res.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let json: Value =
+        serde_json::from_slice(&api_res.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(json["is_configured"], false);
 
     let form_body = "host=smtp.gmail.com&port=587&username=testuser%40gmail.com&password=secretpassword16&encryption=StartTls&sender_email=testuser%40gmail.com&sender_name=Foxing";
@@ -60,7 +65,10 @@ async fn test_smtp_settings_page_and_api_lifecycle() {
         .unwrap();
 
     assert_eq!(save_res.status(), StatusCode::SEE_OTHER);
-    assert_eq!(save_res.headers().get("location").unwrap(), "/settings/smtp?saved=1");
+    assert_eq!(
+        save_res.headers().get("location").unwrap(),
+        "/settings/smtp?saved=1"
+    );
 
     let saved_page_res = app
         .clone()
@@ -74,9 +82,21 @@ async fn test_smtp_settings_page_and_api_lifecycle() {
         .unwrap();
 
     assert_eq!(saved_page_res.status(), StatusCode::OK);
-    let saved_body = String::from_utf8(saved_page_res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    let saved_body = String::from_utf8(
+        saved_page_res
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
     assert!(saved_body.contains("Configuration SMTP enregistrée avec succès"));
-    assert!(!saved_body.contains("secretpassword16"), "stored SMTP secret rendered into HTML");
+    assert!(
+        !saved_body.contains("secretpassword16"),
+        "stored SMTP secret rendered into HTML"
+    );
 
     let api_after_res = app
         .clone()
@@ -90,7 +110,15 @@ async fn test_smtp_settings_page_and_api_lifecycle() {
         .unwrap();
 
     assert_eq!(api_after_res.status(), StatusCode::OK);
-    let json_after: Value = serde_json::from_slice(&api_after_res.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let json_after: Value = serde_json::from_slice(
+        &api_after_res
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .unwrap();
     assert_eq!(json_after["is_configured"], true);
     assert_eq!(json_after["host"], "smtp.gmail.com");
     assert_eq!(json_after["username"], "testuser@gmail.com");
@@ -113,7 +141,8 @@ async fn test_smtp_settings_page_and_api_lifecycle() {
         .unwrap();
 
     assert_eq!(test_res.status(), StatusCode::OK);
-    let test_json: Value = serde_json::from_slice(&test_res.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let test_json: Value =
+        serde_json::from_slice(&test_res.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(test_json["success"], true);
 }
 
@@ -125,13 +154,25 @@ async fn a_failed_smtp_save_keeps_the_submitted_values_except_the_password() {
         .method("POST")
         .uri("/settings/smtp")
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-        .header(header::ACCEPT, "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+        .header(
+            header::ACCEPT,
+            "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        )
         .header(header::COOKIE, "foxing_lang=en")
         .body(Body::from(form))
         .unwrap();
     let response = test_app.router.clone().oneshot(request).await.unwrap();
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-    let page = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    let page = String::from_utf8(
+        response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
 
     for kept in [
         "value=\"mail.example.org\"",
@@ -143,8 +184,14 @@ async fn a_failed_smtp_save_keeps_the_submitted_values_except_the_password() {
     ] {
         assert!(page.contains(kept), "missing {kept}: {page:.6000}");
     }
-    assert!(!page.contains("hunter2-secret"), "the password was echoed back");
-    assert!(page.contains("Could not save: the sender email address is not valid."), "{page:.6000}");
+    assert!(
+        !page.contains("hunter2-secret"),
+        "the password was echoed back"
+    );
+    assert!(
+        page.contains("Could not save: the sender email address is not valid."),
+        "{page:.6000}"
+    );
 }
 
 #[tokio::test]
@@ -155,17 +202,32 @@ async fn a_failed_smtp_save_with_an_unknown_encryption_preselects_no_encryption(
         .method("POST")
         .uri("/settings/smtp")
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-        .header(header::ACCEPT, "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+        .header(
+            header::ACCEPT,
+            "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        )
         .header(header::COOKIE, "foxing_lang=en")
         .body(Body::from(form))
         .unwrap();
     let response = test_app.router.clone().oneshot(request).await.unwrap();
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-    let page = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    let page = String::from_utf8(
+        response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
 
     assert!(page.contains("value=\"mail.example.org\""), "{page:.6000}");
     for encryption in ["StartTls", "Tls", "None"] {
         let preselected = format!("<option value=\"{encryption}\" selected");
-        assert!(!page.contains(&preselected), "{encryption} was preselected for an unknown encryption: {page:.6000}");
+        assert!(
+            !page.contains(&preselected),
+            "{encryption} was preselected for an unknown encryption: {page:.6000}"
+        );
     }
 }

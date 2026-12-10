@@ -49,9 +49,16 @@ async fn fragment_returns_server_rendered_page_with_pager() {
     let next = pager_link(&first, "next");
     assert!(next.starts_with("/?sort=title_asc&page=2&after="), "{next}");
 
-    for second_page in [next.replacen('/', "/fragments/books", 1), "/fragments/books?sort=title_asc&page=2".to_string()] {
+    for second_page in [
+        next.replacen('/', "/fragments/books", 1),
+        "/fragments/books?sort=title_asc&page=2".to_string(),
+    ] {
         let (_, second) = body_of(&app, &second_page).await;
-        assert_eq!(second.matches("class=\"book-card").count(), 2, "{second_page}");
+        assert_eq!(
+            second.matches("class=\"book-card").count(),
+            2,
+            "{second_page}"
+        );
         assert_eq!(pager_link(&second, "prev"), "/?sort=title_asc");
         assert!(!second.contains("rel=\"next\""));
     }
@@ -59,7 +66,10 @@ async fn fragment_returns_server_rendered_page_with_pager() {
 
 fn pager_link(html: &str, rel: &str) -> String {
     let marker = format!("rel=\"{rel}\" href=\"");
-    let start = html.find(&marker).unwrap_or_else(|| panic!("no {rel} link in {html}")) + marker.len();
+    let start = html
+        .find(&marker)
+        .unwrap_or_else(|| panic!("no {rel} link in {html}"))
+        + marker.len();
     let end = start + html[start..].find('"').unwrap();
     html[start..end].replace("&amp;", "&")
 }
@@ -107,9 +117,16 @@ async fn pager_links_keep_a_custom_page_size() {
     assert!(page.contains("Page 2 of 3"), "{page}");
     assert_eq!(pager_link(&page, "prev"), "/?per_page=3");
     let next = pager_link(&page, "next");
-    assert!(next.starts_with("/?page=3&after=") && next.ends_with("&per_page=3"), "{next}");
+    assert!(
+        next.starts_with("/?page=3&after=") && next.ends_with("&per_page=3"),
+        "{next}"
+    );
 
-    let (_, default_size) = body_of(&app, &format!("/fragments/books?per_page={CATALOG_PAGE_SIZE}")).await;
+    let (_, default_size) = body_of(
+        &app,
+        &format!("/fragments/books?per_page={CATALOG_PAGE_SIZE}"),
+    )
+    .await;
     assert!(!default_size.contains("per_page="));
 }
 
@@ -153,19 +170,38 @@ async fn every_island_a_catalog_swap_can_bring_is_released_by_the_next_swap() {
     ] {
         let (status, fragment) = body_of(app, uri).await;
         assert_eq!(status, StatusCode::OK, "{uri}");
-        assert!(fragment.starts_with("<section id=\"catalog-section\""), "{uri}: {fragment}");
+        assert!(
+            fragment.starts_with("<section id=\"catalog-section\""),
+            "{uri}: {fragment}"
+        );
         fragments.push(fragment);
     }
-    let [empty_library, grid, ..] = fragments.as_slice() else { unreachable!() };
+    let [empty_library, grid, ..] = fragments.as_slice() else {
+        unreachable!()
+    };
 
     let empty_islands = island_components(empty_library);
-    assert!(empty_islands.iter().any(|name| name.starts_with("AddBookButton_")), "{empty_library}");
+    assert!(
+        empty_islands
+            .iter()
+            .any(|name| name.starts_with("AddBookButton_")),
+        "{empty_library}"
+    );
     let grid_islands = island_components(grid);
-    assert_eq!(grid_islands.iter().filter(|name| name.starts_with("BookCardIsland_")).count(), 3);
+    assert_eq!(
+        grid_islands
+            .iter()
+            .filter(|name| name.starts_with("BookCardIsland_"))
+            .count(),
+        3
+    );
 
     for fragment in &fragments {
         for component in island_components(fragment) {
-            assert!(islands::is_swappable_island(&component), "{component} would never be released after a swap");
+            assert!(
+                islands::is_swappable_island(&component),
+                "{component} would never be released after a swap"
+            );
         }
     }
     assert!(!islands::is_swappable_island("SearchBar_0"));
@@ -179,20 +215,39 @@ async fn a_skip_link_before_the_cards_leads_to_the_pager() {
     for (uri, label) in [
         ("/?per_page=2&lang=en", "Skip to pagination"),
         ("/?per_page=2&lang=fr", "Aller à la pagination"),
-        ("/fragments/books?per_page=2&page=2&lang=en", "Skip to pagination"),
+        (
+            "/fragments/books?per_page=2&page=2&lang=en",
+            "Skip to pagination",
+        ),
     ] {
         let (status, page) = body_of(&app, uri).await;
         assert_eq!(status, StatusCode::OK, "{uri}");
-        let skip = page.find("class=\"btn btn-primary skip-to-pager\"").unwrap_or_else(|| panic!("{uri}: no skip link"));
+        let skip = page
+            .find("class=\"btn btn-primary skip-to-pager\"")
+            .unwrap_or_else(|| panic!("{uri}: no skip link"));
         let first_card = page.find("class=\"book-card").unwrap();
-        assert!(skip < first_card, "{uri}: the skip link comes after the cards");
-        assert!(page[skip..].starts_with(&format!("class=\"btn btn-primary skip-to-pager\">{label}</a>")), "{uri}");
-        assert!(page[..skip].ends_with("<a href=\"#catalog-pager\" "), "{uri}");
+        assert!(
+            skip < first_card,
+            "{uri}: the skip link comes after the cards"
+        );
+        assert!(
+            page[skip..].starts_with(&format!(
+                "class=\"btn btn-primary skip-to-pager\">{label}</a>"
+            )),
+            "{uri}"
+        );
+        assert!(
+            page[..skip].ends_with("<a href=\"#catalog-pager\" "),
+            "{uri}"
+        );
         assert!(page.contains("<nav id=\"catalog-pager\" aria-label=\"Pagination\" tabindex=\"-1\" class=\"catalog-pager\">"), "{uri}");
     }
 
     for uri in ["/?lang=en", "/fragments/books?per_page=2&page=9&lang=en"] {
         let (_, page) = body_of(&app, uri).await;
-        assert!(!page.contains("skip-to-pager"), "{uri}: a skip link without a pager");
+        assert!(
+            !page.contains("skip-to-pager"),
+            "{uri}: a skip link without a pager"
+        );
     }
 }

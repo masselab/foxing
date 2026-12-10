@@ -39,7 +39,9 @@ pub fn spaces_for_control_characters(raw: &str) -> String {
 }
 
 pub fn single_line_text(raw: &str) -> String {
-    replace_runs_with_space(raw, char::is_control).trim().to_string()
+    replace_runs_with_space(raw, char::is_control)
+        .trim()
+        .to_string()
 }
 
 fn replace_runs_with_space(raw: &str, forbidden: impl Fn(char) -> bool) -> String {
@@ -86,6 +88,9 @@ mod tests {
 
     #[test]
     fn single_line_text_turns_every_control_character_into_one_space() {
-        assert_eq!(single_line_text("\u{1}Title\u{1}\u{7f}Part\tTwo\r\nEnd\u{0}"), "Title Part Two End");
+        assert_eq!(
+            single_line_text("\u{1}Title\u{1}\u{7f}Part\tTwo\r\nEnd\u{0}"),
+            "Title Part Two End"
+        );
     }
 }

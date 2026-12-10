@@ -22,13 +22,28 @@ const BROWSER_FETCH_ACCEPT: &str = "*/*";
 async fn get(router: &Router, uri: &str, accept: &str) -> Response {
     router
         .clone()
-        .oneshot(Request::builder().uri(uri).header(ACCEPT, accept).body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri(uri)
+                .header(ACCEPT, accept)
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap()
 }
 
 async fn text_of(response: Response) -> String {
-    String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap()
+    String::from_utf8(
+        response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap()
 }
 
 fn chapter(body: &str) -> Vec<u8> {
@@ -38,12 +53,19 @@ fn chapter(body: &str) -> Vec<u8> {
 
 fn cross_linked_book() -> Vec<u8> {
     let opf = r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Cross Linked</dc:title><dc:creator>Link Author</dc:creator><dc:identifier id="id">cross-linked</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="one" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="two" href="text/ch2.xhtml" media-type="application/xhtml+xml"/><item id="three" href="ch3.xhtml" media-type="application/xhtml+xml"/><item id="notes" href="notes.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="one"/><itemref idref="two"/><itemref idref="three"/></spine></package>"#;
-    let first = chapter(r#"<p>first chapter</p><a id="to-second" href="text/ch2.xhtml#part">second</a><a id="to-notes" href="notes.xhtml">notes</a>"#);
-    let second = chapter(r#"<p id="part">second chapter</p><a id="to-third" href="../ch3.xhtml">third</a>"#);
+    let first = chapter(
+        r#"<p>first chapter</p><a id="to-second" href="text/ch2.xhtml#part">second</a><a id="to-notes" href="notes.xhtml">notes</a>"#,
+    );
+    let second =
+        chapter(r#"<p id="part">second chapter</p><a id="to-third" href="../ch3.xhtml">third</a>"#);
     let third = chapter("<p>third chapter</p>");
     let notes = chapter("<p>notes outside the spine</p>");
     epub_with_extra(&[
-        ("OEBPS/content.opf", CompressionMethod::Deflated, opf.as_bytes()),
+        (
+            "OEBPS/content.opf",
+            CompressionMethod::Deflated,
+            opf.as_bytes(),
+        ),
         ("OEBPS/ch1.xhtml", CompressionMethod::Deflated, &first),
         ("OEBPS/text/ch2.xhtml", CompressionMethod::Deflated, &second),
         ("OEBPS/ch3.xhtml", CompressionMethod::Deflated, &third),
@@ -53,13 +75,21 @@ fn cross_linked_book() -> Vec<u8> {
 
 fn link_target(document: &str, id: &str) -> String {
     let marker = format!(r#"id="{id}" href=""#);
-    let start = document.find(&marker).unwrap_or_else(|| panic!("no link {id} in {document}")) + marker.len();
+    let start = document
+        .find(&marker)
+        .unwrap_or_else(|| panic!("no link {id} in {document}"))
+        + marker.len();
     let end = document[start..].find('"').unwrap();
     document[start..start + end].to_string()
 }
 
 async fn position(app: &TestApp, file_id: Uuid, view_id: Uuid) -> Option<u64> {
-    let response = get(&app.router, &format!("/api/books/{file_id}/reader-position/{view_id}"), BROWSER_FETCH_ACCEPT).await;
+    let response = get(
+        &app.router,
+        &format!("/api/books/{file_id}/reader-position/{view_id}"),
+        BROWSER_FETCH_ACCEPT,
+    )
+    .await;
     match response.status() {
         StatusCode::OK => {
             assert_eq!(response.headers()[CACHE_CONTROL], "no-store");
@@ -73,7 +103,12 @@ async fn position(app: &TestApp, file_id: Uuid, view_id: Uuid) -> Option<u64> {
 
 async fn follow_link(app: &TestApp, document_url: &Url, document: &str, id: &str) -> (Url, String) {
     let target = document_url.join(&link_target(document, id)).unwrap();
-    let response = get(&app.anonymous_router, target.path(), BROWSER_DOCUMENT_ACCEPT).await;
+    let response = get(
+        &app.anonymous_router,
+        target.path(),
+        BROWSER_DOCUMENT_ACCEPT,
+    )
+    .await;
     assert_eq!(response.status(), StatusCode::OK, "{target}");
     assert_eq!(response.headers()[CACHE_CONTROL], "no-store", "{target}");
     (target, text_of(response).await)
@@ -99,7 +134,12 @@ async fn links_followed_inside_the_frame_move_the_reader_position() {
         .unwrap();
     assert_eq!(position(&app, file_id, view_id).await, Some(0));
 
-    let response = get(&app.anonymous_router, first_url.path(), BROWSER_DOCUMENT_ACCEPT).await;
+    let response = get(
+        &app.anonymous_router,
+        first_url.path(),
+        BROWSER_DOCUMENT_ACCEPT,
+    )
+    .await;
     assert_eq!(response.status(), StatusCode::OK);
     let first = text_of(response).await;
     assert!(first.contains("first chapter"));
@@ -141,12 +181,22 @@ async fn a_late_answer_to_an_earlier_navigation_does_not_move_the_position_back(
 
     let earlier_url = open_chapter(&app, file_id, view_id, 1, 1).await;
     let later_url = open_chapter(&app, file_id, view_id, 0, 2).await;
-    let later = get(&app.anonymous_router, later_url.path(), BROWSER_DOCUMENT_ACCEPT).await;
+    let later = get(
+        &app.anonymous_router,
+        later_url.path(),
+        BROWSER_DOCUMENT_ACCEPT,
+    )
+    .await;
     assert_eq!(later.status(), StatusCode::OK);
     let later_document = text_of(later).await;
     assert!(later_document.contains("first chapter"));
 
-    let earlier = get(&app.anonymous_router, earlier_url.path(), BROWSER_DOCUMENT_ACCEPT).await;
+    let earlier = get(
+        &app.anonymous_router,
+        earlier_url.path(),
+        BROWSER_DOCUMENT_ACCEPT,
+    )
+    .await;
     assert_eq!(earlier.status(), StatusCode::OK);
     assert!(text_of(earlier).await.contains("second chapter"));
     assert_eq!(position(&app, file_id, view_id).await, Some(0));
@@ -181,7 +231,11 @@ async fn another_reader_cannot_read_or_move_a_foreign_position() {
         BROWSER_FETCH_ACCEPT,
     )
     .await;
-    assert!(anonymous.status().is_client_error(), "{}", anonymous.status());
+    assert!(
+        anonymous.status().is_client_error(),
+        "{}",
+        anonymous.status()
+    );
     assert_eq!(position(&app, file_id, view_id).await, Some(1));
 }
 
@@ -196,9 +250,21 @@ fn remembered_positions_stay_bounded_and_forget_the_oldest_reader_first() {
         })
         .collect();
     for (page, view) in views.iter().enumerate() {
-        positions.record(ReaderNavigation { view: view.clone(), turn: 0 }, page);
+        positions.record(
+            ReaderNavigation {
+                view: view.clone(),
+                turn: 0,
+            },
+            page,
+        );
     }
-    positions.record(ReaderNavigation { view: views[4].clone(), turn: 0 }, 9);
+    positions.record(
+        ReaderNavigation {
+            view: views[4].clone(),
+            turn: 0,
+        },
+        9,
+    );
     assert_eq!(positions.len(), 3);
     assert_eq!(positions.current(&views[0]), None);
     assert_eq!(positions.current(&views[1]), None);

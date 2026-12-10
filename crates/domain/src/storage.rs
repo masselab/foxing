@@ -13,19 +13,38 @@ pub type ByteStream<'a> = BoxStream<'a, Result<Bytes, io::Error>>;
 #[async_trait]
 pub trait StoredFile: Send {
     fn size_bytes(&self) -> u64;
-    async fn into_stream(self: Box<Self>, start: u64, length: u64) -> Result<StaticByteStream, DomainError>;
+    async fn into_stream(
+        self: Box<Self>,
+        start: u64,
+        length: u64,
+    ) -> Result<StaticByteStream, DomainError>;
 }
 
 #[async_trait]
 pub trait FileStorage: Send + Sync {
-    async fn save_file(&self, relative_path: &str, stream: ByteStream<'_>) -> Result<u64, DomainError>;
+    async fn save_file(
+        &self,
+        relative_path: &str,
+        stream: ByteStream<'_>,
+    ) -> Result<u64, DomainError>;
     async fn save_bytes(&self, relative_path: &str, data: &[u8]) -> Result<u64, DomainError>;
     async fn get_file_stream(&self, relative_path: &str) -> Result<StaticByteStream, DomainError>;
     async fn open_file(&self, relative_path: &str) -> Result<Box<dyn StoredFile>, DomainError>;
-    async fn move_file(&self, from_relative_path: &str, to_relative_path: &str) -> Result<(), DomainError>;
-    async fn replace_file(&self, from_relative_path: &str, to_relative_path: &str) -> Result<(), DomainError>;
+    async fn move_file(
+        &self,
+        from_relative_path: &str,
+        to_relative_path: &str,
+    ) -> Result<(), DomainError>;
+    async fn replace_file(
+        &self,
+        from_relative_path: &str,
+        to_relative_path: &str,
+    ) -> Result<(), DomainError>;
     async fn delete_file(&self, relative_path: &str) -> Result<(), DomainError>;
-    async fn fingerprint(&self, relative_path: &str) -> Result<crate::catalog::FileFingerprint, DomainError>;
+    async fn fingerprint(
+        &self,
+        relative_path: &str,
+    ) -> Result<crate::catalog::FileFingerprint, DomainError>;
     async fn claim_unique_directory(&self, relative_base: &str) -> Result<String, DomainError>;
     async fn remove_empty_directory(&self, relative_path: &str) -> Result<(), DomainError>;
     async fn prune_directory_if_empty(&self, relative_path: &str) -> Result<(), DomainError>;
@@ -35,7 +54,10 @@ pub trait FileStorage: Send + Sync {
 
 pub const MAX_READER_DOCUMENT_BYTES: u64 = 16 * 1024 * 1024;
 
-pub fn ensure_reader_document_fits(document_name: &str, size_bytes: u64) -> Result<(), DomainError> {
+pub fn ensure_reader_document_fits(
+    document_name: &str,
+    size_bytes: u64,
+) -> Result<(), DomainError> {
     if size_bytes > MAX_READER_DOCUMENT_BYTES {
         return Err(DomainError::TooLarge(format!(
             "'{document_name}' holds more than {} MiB of text, which is above what the reader opens",
@@ -49,7 +71,10 @@ pub const MAX_COVER_BYTES: u64 = 20 * 1024 * 1024;
 
 pub const MAX_PACKAGE_DOCUMENT_BYTES: u64 = 4 * 1024 * 1024;
 
-pub fn ensure_package_document_fits(document_name: &str, size_bytes: u64) -> Result<(), DomainError> {
+pub fn ensure_package_document_fits(
+    document_name: &str,
+    size_bytes: u64,
+) -> Result<(), DomainError> {
     if size_bytes > MAX_PACKAGE_DOCUMENT_BYTES {
         return Err(DomainError::ExtractionError(format!(
             "The EPUB package file '{document_name}' holds {size_bytes} bytes; package files are limited to {} MiB",
@@ -110,17 +135,29 @@ pub struct PackageCacheUsage {
 #[async_trait]
 pub trait BookContentReader: Send + Sync {
     async fn count_chapters(&self, epub: &StoredEpub) -> Result<usize, DomainError>;
-    async fn locate_chapter(&self, epub: &StoredEpub, page_index: usize) -> Result<ChapterLocation, DomainError>;
+    async fn locate_chapter(
+        &self,
+        epub: &StoredEpub,
+        page_index: usize,
+    ) -> Result<ChapterLocation, DomainError>;
     async fn read_located_chapter(
         &self,
         local_path: &std::path::Path,
         location: ChapterLocation,
     ) -> Result<crate::entities::EpubChapter, DomainError>;
-    async fn read_chapter(&self, epub: &StoredEpub, page_index: usize) -> Result<crate::entities::EpubChapter, DomainError> {
+    async fn read_chapter(
+        &self,
+        epub: &StoredEpub,
+        page_index: usize,
+    ) -> Result<crate::entities::EpubChapter, DomainError> {
         let location = self.locate_chapter(epub, page_index).await?;
         self.read_located_chapter(&epub.local_path, location).await
     }
-    async fn open_resource(&self, epub: &StoredEpub, resource_path: &str) -> Result<BookResource, DomainError>;
+    async fn open_resource(
+        &self,
+        epub: &StoredEpub,
+        resource_path: &str,
+    ) -> Result<BookResource, DomainError>;
     fn package_cache_usage(&self) -> PackageCacheUsage;
     fn evict_file(&self, file_id: Uuid);
 }
@@ -133,4 +170,3 @@ pub trait BookCompressor: Send + Sync {
         destination: &std::path::Path,
     ) -> Result<u64, DomainError>;
 }
-

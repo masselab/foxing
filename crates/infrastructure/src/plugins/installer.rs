@@ -1,8 +1,8 @@
+use crate::archive::{extract_bounded, open_bounded, ArchiveLimits};
 use crate::plugins::external::{ExternalPreprocessorPlugin, PluginManifest};
 use async_trait::async_trait;
 use domain::{BookPreprocessorPlugin, DomainError, PluginInstaller};
 use std::fs;
-use crate::archive::{extract_bounded, open_bounded, ArchiveLimits};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -41,7 +41,11 @@ impl FsPluginInstaller {
     }
 
     fn validate_zip_entry_name(name: &str) -> Result<(), DomainError> {
-        if name.contains("..") || name.starts_with('/') || name.starts_with('\\') || name.contains('\0') {
+        if name.contains("..")
+            || name.starts_with('/')
+            || name.starts_with('\\')
+            || name.contains('\0')
+        {
             return Err(DomainError::SecurityError(format!(
                 "Suspicious zip entry path detected: {name}"
             )));
@@ -61,7 +65,9 @@ impl FsPluginInstaller {
             let mut nested_root = None;
             for entry in entries {
                 let path = entry
-                    .map_err(|e| DomainError::StorageError(format!("Failed to read temp install dir: {e}")))?
+                    .map_err(|e| {
+                        DomainError::StorageError(format!("Failed to read temp install dir: {e}"))
+                    })?
                     .path();
                 if path.is_dir() && path.join("plugin.json").is_file() {
                     nested_root = Some(path);
@@ -78,8 +84,9 @@ impl FsPluginInstaller {
 
         let manifest_content = fs::read_to_string(plugin_root.join("plugin.json"))
             .map_err(|e| DomainError::ExtractionError(format!("Cannot read plugin.json: {e}")))?;
-        let manifest: PluginManifest = serde_json::from_str(&manifest_content)
-            .map_err(|e| DomainError::ValidationError(format!("Invalid plugin.json format: {e}")))?;
+        let manifest: PluginManifest = serde_json::from_str(&manifest_content).map_err(|e| {
+            DomainError::ValidationError(format!("Invalid plugin.json format: {e}"))
+        })?;
 
         Self::validate_id(&manifest.id)?;
         manifest.validate()?;
@@ -96,8 +103,16 @@ impl FsPluginInstaller {
         Ok((plugin_root, manifest))
     }
 
-    fn prepare_entrypoint(plugin_root: &Path, manifest: &PluginManifest) -> Result<(), DomainError> {
-        let Some(entrypoint) = manifest.entrypoint.as_deref().map(str::trim).filter(|e| !e.is_empty()) else {
+    fn prepare_entrypoint(
+        plugin_root: &Path,
+        manifest: &PluginManifest,
+    ) -> Result<(), DomainError> {
+        let Some(entrypoint) = manifest
+            .entrypoint
+            .as_deref()
+            .map(str::trim)
+            .filter(|e| !e.is_empty())
+        else {
             return Ok(());
         };
         Self::validate_zip_entry_name(entrypoint)?;
@@ -113,9 +128,13 @@ impl FsPluginInstaller {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&entrypoint_path, fs::Permissions::from_mode(0o755)).map_err(|e| {
-                DomainError::StorageError(format!("Cannot mark plugin entrypoint executable: {e}"))
-            })?;
+            fs::set_permissions(&entrypoint_path, fs::Permissions::from_mode(0o755)).map_err(
+                |e| {
+                    DomainError::StorageError(format!(
+                        "Cannot mark plugin entrypoint executable: {e}"
+                    ))
+                },
+            )?;
         }
         Ok(())
     }
@@ -201,7 +220,9 @@ impl FsPluginInstaller {
         let target_dir = self.plugins_dir.join(&manifest.id);
         self.replace_directory(&plugin_root, &target_dir)?;
 
-        Ok(Arc::new(ExternalPreprocessorPlugin::new(manifest, target_dir)))
+        Ok(Arc::new(ExternalPreprocessorPlugin::new(
+            manifest, target_dir,
+        )))
     }
 
     fn uninstall_blocking(&self, plugin_id: &str) -> Result<(), DomainError> {

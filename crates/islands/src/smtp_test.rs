@@ -1,6 +1,6 @@
 use crate::browser::{alert, field_value, focus_element};
-use crate::icon::{Icon, IconName};
 use crate::http::{post_json_explaining_failure, Failure};
+use crate::icon::{Icon, IconName};
 use crate::lang::Lang;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -49,7 +49,12 @@ fn form_override() -> Option<SmtpOverride> {
 }
 
 #[island]
-pub fn SmtpTestPanel(lang: Lang, subtitle: String, recipient_label: String, button_label: String) -> impl IntoView {
+pub fn SmtpTestPanel(
+    lang: Lang,
+    subtitle: String,
+    recipient_label: String,
+    button_label: String,
+) -> impl IntoView {
     let recipient = RwSignal::new(String::new());
     let outcome = RwSignal::new(None::<TestOutcome>);
 
@@ -58,7 +63,11 @@ pub fn SmtpTestPanel(lang: Lang, subtitle: String, recipient_label: String, butt
             return;
         }
         let typed = recipient.get_untracked().trim().to_string();
-        let target = if typed.is_empty() { field_value("smtp_sender_email").trim().to_string() } else { typed };
+        let target = if typed.is_empty() {
+            field_value("smtp_sender_email").trim().to_string()
+        } else {
+            typed
+        };
         if target.is_empty() {
             alert(lang.pick(
                 "Veuillez saisir une adresse e-mail destinataire pour le test.",
@@ -75,19 +84,33 @@ pub fn SmtpTestPanel(lang: Lang, subtitle: String, recipient_label: String, butt
             focus_element("smtp_port");
             return;
         };
-        let request = SmtpTestRequest { override_config, test_recipient: target };
+        let request = SmtpTestRequest {
+            override_config,
+            test_recipient: target,
+        };
         outcome.set(Some(TestOutcome::Running));
         spawn_local(async move {
             let failure = lang.pick("Erreur lors du test SMTP", "SMTP test failed");
-            match post_json_explaining_failure::<_, SmtpTestResponse>("/api/settings/smtp/test", &request, failure).await {
+            match post_json_explaining_failure::<_, SmtpTestResponse>(
+                "/api/settings/smtp/test",
+                &request,
+                failure,
+            )
+            .await
+            {
                 Ok(response) => {
                     let message = response
                         .message
                         .filter(|text| !text.is_empty())
-                        .unwrap_or_else(|| lang.pick("Connexion SMTP réussie.", "SMTP connection successful.").to_string());
+                        .unwrap_or_else(|| {
+                            lang.pick("Connexion SMTP réussie.", "SMTP connection successful.")
+                                .to_string()
+                        });
                     outcome.set(Some(TestOutcome::Success(message)));
                 }
-                Err(refused) => outcome.set(Some(TestOutcome::Failure(smtp_failure_text(lang, &refused, failure)))),
+                Err(refused) => outcome.set(Some(TestOutcome::Failure(smtp_failure_text(
+                    lang, &refused, failure,
+                )))),
             }
         });
     };
@@ -106,7 +129,8 @@ pub fn SmtpTestPanel(lang: Lang, subtitle: String, recipient_label: String, butt
         Some(TestOutcome::Success(_)) => "test-status is-visible status-success",
         Some(TestOutcome::Failure(_)) => "test-status is-visible status-danger",
     };
-    let status_body = move || match outcome.get() {
+    let status_body = move || {
+        match outcome.get() {
         None => ().into_any(),
         Some(TestOutcome::Running) => {
             view! { <span>{lang.pick("Connexion SMTP en cours…", "Connecting to the SMTP server…")}</span> }.into_any()
@@ -119,6 +143,7 @@ pub fn SmtpTestPanel(lang: Lang, subtitle: String, recipient_label: String, butt
             <span><Icon name=IconName::Warning /><strong>{lang.pick("Échec :", "Failed:")}</strong>{format!(" {message}")}</span>
         }
         .into_any(),
+    }
     };
 
     view! {
@@ -159,9 +184,15 @@ pub fn SmtpTestPanel(lang: Lang, subtitle: String, recipient_label: String, butt
 const BAD_GATEWAY: u16 = 502;
 
 fn smtp_failure_text(lang: Lang, refused: &Failure, fallback: &str) -> String {
-    let reason = refused.reason(lang).unwrap_or_else(|| format!("{fallback}."));
+    let reason = refused
+        .reason(lang)
+        .unwrap_or_else(|| format!("{fallback}."));
     if refused.status == Some(BAD_GATEWAY) {
-        format!("{reason} {} {}", lang.pick("Réponse du serveur :", "Server reply:"), refused.message)
+        format!(
+            "{reason} {} {}",
+            lang.pick("Réponse du serveur :", "Server reply:"),
+            refused.message
+        )
     } else {
         reason
     }

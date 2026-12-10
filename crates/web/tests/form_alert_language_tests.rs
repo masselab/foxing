@@ -33,8 +33,21 @@ async fn send(app: &TestApp, request: Request<Body>) -> Answer {
         .headers()
         .get(header::LOCATION)
         .map(|value| value.to_str().unwrap().to_string());
-    let body = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
-    Answer { status, location, body }
+    let body = String::from_utf8(
+        response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
+    Answer {
+        status,
+        location,
+        body,
+    }
 }
 
 fn browser_form(uri: &str, body: &str, language: &str) -> Request<Body> {
@@ -57,7 +70,10 @@ fn browser_multipart(uri: &str, file_name: &str, bytes: &[u8], language: &str) -
     Request::builder()
         .method("POST")
         .uri(uri)
-        .header(header::CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"))
+        .header(
+            header::CONTENT_TYPE,
+            format!("multipart/form-data; boundary={boundary}"),
+        )
         .header(header::ACCEPT, BROWSER_ACCEPT)
         .header(header::COOKIE, format!("foxing_lang={language}"))
         .body(Body::from(body))
@@ -85,14 +101,20 @@ fn alert_text(page: &str) -> String {
 fn assert_fully_english(alert: &str, expected: &str) {
     assert!(alert.contains(expected), "missing {expected:?} in {alert}");
     for french in FRENCH_MARKERS {
-        assert!(!alert.contains(french), "French {french:?} in the English alert: {alert}");
+        assert!(
+            !alert.contains(french),
+            "French {french:?} in the English alert: {alert}"
+        );
     }
 }
 
 fn assert_fully_french(alert: &str, expected: &str) {
     assert!(alert.contains(expected), "missing {expected:?} in {alert}");
     for english in ENGLISH_DETAIL {
-        assert!(!alert.contains(english), "English {english:?} in the French alert: {alert}");
+        assert!(
+            !alert.contains(english),
+            "English {english:?} in the French alert: {alert}"
+        );
     }
 }
 
@@ -103,25 +125,40 @@ async fn the_device_form_explains_an_invalid_email_in_the_user_language() {
 
     let english = send(&app, browser_form("/api/devices/form", form, "en")).await;
     assert_eq!(english.status, StatusCode::BAD_REQUEST);
-    assert_fully_english(&alert_text(&english.body), "Could not save: the email address is not valid.");
+    assert_fully_english(
+        &alert_text(&english.body),
+        "Could not save: the email address is not valid.",
+    );
 
     let french = send(&app, browser_form("/api/devices/form", form, "fr")).await;
     assert_eq!(french.status, StatusCode::BAD_REQUEST);
-    assert_fully_french(&alert_text(&french.body), "Enregistrement impossible : l'adresse e-mail n'est pas valide.");
+    assert_fully_french(
+        &alert_text(&french.body),
+        "Enregistrement impossible : l'adresse e-mail n'est pas valide.",
+    );
 }
 
 #[tokio::test]
 async fn the_device_form_names_the_device_name_limit_in_the_user_language() {
     let app = TestApp::new().await;
-    let form = format!("name={}&email=reader%40kindle.com&kind=kindle", "N".repeat(101));
+    let form = format!(
+        "name={}&email=reader%40kindle.com&kind=kindle",
+        "N".repeat(101)
+    );
 
     let english = send(&app, browser_form("/api/devices/form", &form, "en")).await;
     assert_eq!(english.status, StatusCode::BAD_REQUEST);
-    assert_fully_english(&alert_text(&english.body), "the e-reader name is longer than 100 characters.");
+    assert_fully_english(
+        &alert_text(&english.body),
+        "the e-reader name is longer than 100 characters.",
+    );
 
     let french = send(&app, browser_form("/api/devices/form", &form, "fr")).await;
     assert_eq!(french.status, StatusCode::BAD_REQUEST);
-    assert_fully_french(&alert_text(&french.body), "le nom de la liseuse dépasse 100 caractères.");
+    assert_fully_french(
+        &alert_text(&french.body),
+        "le nom de la liseuse dépasse 100 caractères.",
+    );
 }
 
 #[tokio::test]
@@ -131,11 +168,17 @@ async fn the_smtp_form_explains_a_blank_host_in_the_user_language() {
 
     let english = send(&app, browser_form("/settings/smtp", form, "en")).await;
     assert_eq!(english.status, StatusCode::BAD_REQUEST);
-    assert_fully_english(&alert_text(&english.body), "Could not save: the SMTP server field is required.");
+    assert_fully_english(
+        &alert_text(&english.body),
+        "Could not save: the SMTP server field is required.",
+    );
 
     let french = send(&app, browser_form("/settings/smtp", form, "fr")).await;
     assert_eq!(french.status, StatusCode::BAD_REQUEST);
-    assert_fully_french(&alert_text(&french.body), "Enregistrement impossible : le champ serveur SMTP est obligatoire.");
+    assert_fully_french(
+        &alert_text(&french.body),
+        "Enregistrement impossible : le champ serveur SMTP est obligatoire.",
+    );
 }
 
 #[tokio::test]
@@ -145,11 +188,17 @@ async fn the_import_page_explains_a_disabled_path_import_in_the_user_language() 
 
     let english = send(&app, browser_form("/api/import/calibre/path", form, "en")).await;
     assert_eq!(english.status, StatusCode::FORBIDDEN);
-    assert_fully_english(&alert_text(&english.body), "Import failed: importing from a server folder is turned off on this server.");
+    assert_fully_english(
+        &alert_text(&english.body),
+        "Import failed: importing from a server folder is turned off on this server.",
+    );
 
     let french = send(&app, browser_form("/api/import/calibre/path", form, "fr")).await;
     assert_eq!(french.status, StatusCode::FORBIDDEN);
-    assert_fully_french(&alert_text(&french.body), "Import impossible : l'import depuis un dossier du serveur est désactivé sur ce serveur.");
+    assert_fully_french(
+        &alert_text(&french.body),
+        "Import impossible : l'import depuis un dossier du serveur est désactivé sur ce serveur.",
+    );
 }
 
 #[tokio::test]
@@ -157,13 +206,37 @@ async fn the_import_page_explains_an_unreadable_calibre_file_in_the_user_languag
     let app = TestApp::new().await;
     let not_a_database = b"plain text, not a Calibre database";
 
-    let english = send(&app, browser_multipart("/api/import/calibre/upload", "metadata.db", not_a_database, "en")).await;
+    let english = send(
+        &app,
+        browser_multipart(
+            "/api/import/calibre/upload",
+            "metadata.db",
+            not_a_database,
+            "en",
+        ),
+    )
+    .await;
     assert_eq!(english.status, StatusCode::BAD_REQUEST);
-    assert_fully_english(&alert_text(&english.body), "Import failed: this file is not a readable Calibre library");
+    assert_fully_english(
+        &alert_text(&english.body),
+        "Import failed: this file is not a readable Calibre library",
+    );
 
-    let french = send(&app, browser_multipart("/api/import/calibre/upload", "metadata.db", not_a_database, "fr")).await;
+    let french = send(
+        &app,
+        browser_multipart(
+            "/api/import/calibre/upload",
+            "metadata.db",
+            not_a_database,
+            "fr",
+        ),
+    )
+    .await;
     assert_eq!(french.status, StatusCode::BAD_REQUEST);
-    assert_fully_french(&alert_text(&french.body), "Import impossible : ce fichier n'est pas une bibliothèque Calibre lisible");
+    assert_fully_french(
+        &alert_text(&french.body),
+        "Import impossible : ce fichier n'est pas une bibliothèque Calibre lisible",
+    );
 }
 
 #[tokio::test]
@@ -199,7 +272,10 @@ async fn the_upload_api_tags_unusable_metadata_with_its_own_code() {
     let request = Request::builder()
         .method("POST")
         .uri("/api/books/upload")
-        .header(header::CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"))
+        .header(
+            header::CONTENT_TYPE,
+            format!("multipart/form-data; boundary={boundary}"),
+        )
         .header(header::ACCEPT, "application/json")
         .body(Body::from(body))
         .unwrap();
@@ -207,10 +283,20 @@ async fn the_upload_api_tags_unusable_metadata_with_its_own_code() {
     assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
     let json: serde_json::Value = serde_json::from_str(&answer.body).unwrap();
     assert_eq!(json["code"], "unusable_metadata", "{json}");
-    assert!(json["error"].as_str().unwrap().contains("Author byline is longer than 1024 characters"), "{json}");
+    assert!(
+        json["error"]
+            .as_str()
+            .unwrap()
+            .contains("Author byline is longer than 1024 characters"),
+        "{json}"
+    );
 }
 
-async fn patch_metadata(app: &TestApp, book_id: &str, payload: serde_json::Value) -> (StatusCode, serde_json::Value) {
+async fn patch_metadata(
+    app: &TestApp,
+    book_id: &str,
+    payload: serde_json::Value,
+) -> (StatusCode, serde_json::Value) {
     let request = Request::builder()
         .method("PATCH")
         .uri(format!("/api/books/{book_id}"))
@@ -224,8 +310,19 @@ async fn patch_metadata(app: &TestApp, book_id: &str, payload: serde_json::Value
 #[tokio::test]
 async fn metadata_edits_tag_each_validation_problem_with_a_field_and_a_reason() {
     let app = TestApp::new().await;
-    upload_epub(&app, minimal_epub("Short Title", "Some Author", "<p>chapter</p>")).await;
-    let listed = send(&app, Request::builder().uri("/api/books").body(Body::empty()).unwrap()).await;
+    upload_epub(
+        &app,
+        minimal_epub("Short Title", "Some Author", "<p>chapter</p>"),
+    )
+    .await;
+    let listed = send(
+        &app,
+        Request::builder()
+            .uri("/api/books")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
     let books: serde_json::Value = serde_json::from_str(&listed.body).unwrap();
     let book_id = books[0]["id"].as_str().unwrap().to_string();
 

@@ -183,13 +183,23 @@ fn content_disposition_neutralises_header_injection_and_keeps_unicode() {
 }
 
 async fn body_of(response: axum::response::Response) -> Vec<u8> {
-    response.into_body().collect().await.unwrap().to_bytes().to_vec()
+    response
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes()
+        .to_vec()
 }
 
 #[tokio::test]
 async fn download_length_comes_from_the_stored_file_not_the_recorded_size() {
     let app = TestApp::new().await;
-    let epub = minimal_epub("Length Book", "Length Author", "<html><body><p>len</p></body></html>");
+    let epub = minimal_epub(
+        "Length Book",
+        "Length Author",
+        "<html><body><p>len</p></body></html>",
+    );
     let file_id = upload_epub(&app, epub.clone()).await;
     let uri = format!("/api/books/{file_id}/download");
     let on_disk = epub.len();
@@ -203,7 +213,12 @@ async fn download_length_comes_from_the_stored_file_not_the_recorded_size() {
             .unwrap();
         assert_eq!(updated.rows_affected(), 1);
 
-        let full = app.router.clone().oneshot(request(&uri, None)).await.unwrap();
+        let full = app
+            .router
+            .clone()
+            .oneshot(request(&uri, None))
+            .await
+            .unwrap();
         assert_eq!(full.status(), StatusCode::OK);
         assert_eq!(
             full.headers().get("content-length").unwrap(),

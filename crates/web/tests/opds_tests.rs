@@ -3,9 +3,9 @@ mod support;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use base64::prelude::*;
+use domain::PasswordHasher;
 use domain::{Book, BookFile, BookFormat, User, UserRole};
 use http_body_util::BodyExt;
-use domain::PasswordHasher;
 use infrastructure::auth::Argon2PasswordHasher;
 use support::TestApp;
 use tower::ServiceExt;
@@ -16,12 +16,7 @@ async fn test_opds_root_feed() {
     let app = test_app.router.clone();
 
     let response = app
-        .oneshot(
-            Request::builder()
-                .uri("/opds")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().uri("/opds").body(Body::empty()).unwrap())
         .await
         .unwrap();
 
@@ -81,7 +76,16 @@ async fn test_opds_books_and_recent_and_search_feeds() {
         .await
         .unwrap();
     assert_eq!(res_books.status(), StatusCode::OK);
-    let books_xml = String::from_utf8(res_books.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    let books_xml = String::from_utf8(
+        res_books
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
     assert!(books_xml.contains("<title>The Rust Programming Language</title>"));
     assert!(books_xml.contains("<name>Steve Klabnik</name>"));
     assert!(books_xml.contains(&format!("/api/books/{}/download", book_file.id)));
@@ -98,7 +102,16 @@ async fn test_opds_books_and_recent_and_search_feeds() {
         .await
         .unwrap();
     assert_eq!(res_recent.status(), StatusCode::OK);
-    let recent_xml = String::from_utf8(res_recent.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    let recent_xml = String::from_utf8(
+        res_recent
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
     assert!(recent_xml.contains("<title>The Rust Programming Language</title>"));
 
     let res_search_hit = app
@@ -112,7 +125,16 @@ async fn test_opds_books_and_recent_and_search_feeds() {
         .await
         .unwrap();
     assert_eq!(res_search_hit.status(), StatusCode::OK);
-    let search_hit_xml = String::from_utf8(res_search_hit.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    let search_hit_xml = String::from_utf8(
+        res_search_hit
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
     assert!(search_hit_xml.contains("<title>The Rust Programming Language</title>"));
 
     let res_search_miss = app
@@ -126,7 +148,16 @@ async fn test_opds_books_and_recent_and_search_feeds() {
         .await
         .unwrap();
     assert_eq!(res_search_miss.status(), StatusCode::OK);
-    let search_miss_xml = String::from_utf8(res_search_miss.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    let search_miss_xml = String::from_utf8(
+        res_search_miss
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
     assert!(!search_miss_xml.contains("<title>The Rust Programming Language</title>"));
 }
 
@@ -137,7 +168,10 @@ async fn test_opds_basic_auth_protection() {
 
     let user = User::new(
         "ereader_user",
-        Argon2PasswordHasher::new().hash_password("readersecret123").await.unwrap(),
+        Argon2PasswordHasher::new()
+            .hash_password("readersecret123")
+            .await
+            .unwrap(),
         UserRole::Member,
     )
     .unwrap();
@@ -145,16 +179,16 @@ async fn test_opds_basic_auth_protection() {
 
     let unauth_resp = app
         .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/opds")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::builder().uri("/opds").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(unauth_resp.status(), StatusCode::UNAUTHORIZED);
-    let auth_header = unauth_resp.headers().get("www-authenticate").unwrap().to_str().unwrap();
+    let auth_header = unauth_resp
+        .headers()
+        .get("www-authenticate")
+        .unwrap()
+        .to_str()
+        .unwrap();
     assert!(auth_header.contains("Basic realm=\"Foxing Library\""));
 
     let wrong_auth = BASE64_STANDARD.encode("ereader_user:wrongpassword");
@@ -192,13 +226,7 @@ async fn test_opds_html_portal_and_content_negotiation() {
     let app = test_app.router.clone();
 
     let author = author_repo.get_or_create("Test Author").await.unwrap();
-    let book = Book::new(
-        "Kindle Reader Guide".to_string(),
-        author.id,
-        None,
-        None,
-    )
-    .unwrap();
+    let book = Book::new("Kindle Reader Guide".to_string(), author.id, None, None).unwrap();
     test_app.state.book_repo.insert(&book).await.unwrap();
 
     let html_resp = app
@@ -307,4 +335,3 @@ async fn test_opds_html_portal_and_content_negotiation() {
     assert!(kindle_body.contains("Guide Amazon Kindle"));
     assert!(kindle_body.contains("Kindle Reader Guide"));
 }
-

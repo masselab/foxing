@@ -13,7 +13,9 @@ async fn login_cookie(app: &TestApp, forwarded_proto: Option<&str>) -> String {
     if let Some(proto) = forwarded_proto {
         builder = builder.header("X-Forwarded-Proto", proto);
     }
-    let body = format!("{{\"username\":\"{TEST_ADMIN_USERNAME}\",\"password\":\"{TEST_ADMIN_PASSWORD}\"}}");
+    let body = format!(
+        "{{\"username\":\"{TEST_ADMIN_USERNAME}\",\"password\":\"{TEST_ADMIN_PASSWORD}\"}}"
+    );
     let response = app
         .anonymous_router
         .clone()
@@ -21,7 +23,13 @@ async fn login_cookie(app: &TestApp, forwarded_proto: Option<&str>) -> String {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    response.headers().get("set-cookie").unwrap().to_str().unwrap().to_string()
+    response
+        .headers()
+        .get("set-cookie")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_string()
 }
 
 #[tokio::test]

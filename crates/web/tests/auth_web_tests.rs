@@ -23,7 +23,12 @@ async fn test_auth_full_lifecycle() {
         .await
         .unwrap();
     assert_eq!(res_me_unauth.status(), StatusCode::OK);
-    let me_bytes = res_me_unauth.into_body().collect().await.unwrap().to_bytes();
+    let me_bytes = res_me_unauth
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes();
     let me_json: Value = serde_json::from_slice(&me_bytes).unwrap();
     assert_eq!(me_json["authenticated"], false);
 
@@ -146,7 +151,12 @@ async fn test_auth_full_lifecycle() {
         )
         .await
         .unwrap();
-    let after_bytes = res_me_after_logout.into_body().collect().await.unwrap().to_bytes();
+    let after_bytes = res_me_after_logout
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes();
     let after_json: Value = serde_json::from_slice(&after_bytes).unwrap();
     assert_eq!(after_json["authenticated"], false);
 }
@@ -174,7 +184,11 @@ async fn forged_username_cookie_is_rejected() {
             )
             .await
             .unwrap();
-        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "cookie {forged_cookie}");
+        assert_eq!(
+            response.status(),
+            StatusCode::UNAUTHORIZED,
+            "cookie {forged_cookie}"
+        );
     }
 }
 
@@ -203,7 +217,11 @@ async fn html_navigation_without_session_redirects_to_login() {
 #[tokio::test]
 async fn login_form_sets_session_and_redirects_to_safe_target_only() {
     let test_app = TestApp::new().await;
-    for (next, expected) in [("/settings", "/settings"), ("//evil.example", "/"), ("https://evil.example", "/")] {
+    for (next, expected) in [
+        ("/settings", "/settings"),
+        ("//evil.example", "/"),
+        ("https://evil.example", "/"),
+    ] {
         let body = format!(
             "username={TEST_ADMIN_USERNAME}&password={TEST_ADMIN_PASSWORD}&next={}",
             next.replace(':', "%3A").replace('/', "%2F")
@@ -273,7 +291,14 @@ async fn cross_origin_post_is_rejected_even_with_valid_session() {
 fn redirect_targets_reject_scheme_relative_and_control_characters() {
     use web::security::is_safe_redirect_target;
     assert!(is_safe_redirect_target("/settings/devices?tab=1"));
-    for hostile in ["//evil.example", "/\\evil.example", "/\t/evil.example", "/\r\nSet-Cookie:x", "https://evil.example", "settings"] {
+    for hostile in [
+        "//evil.example",
+        "/\\evil.example",
+        "/\t/evil.example",
+        "/\r\nSet-Cookie:x",
+        "https://evil.example",
+        "settings",
+    ] {
         assert!(!is_safe_redirect_target(hostile), "accepted {hostile:?}");
     }
 }
@@ -370,8 +395,20 @@ async fn login_form_with_a_missing_field_keeps_the_next_target() {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{body}");
-        let html = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
-        assert!(html.contains("Enter both the username and the password."), "{body}: {html}");
+        let html = String::from_utf8(
+            response
+                .into_body()
+                .collect()
+                .await
+                .unwrap()
+                .to_bytes()
+                .to_vec(),
+        )
+        .unwrap();
+        assert!(
+            html.contains("Enter both the username and the password."),
+            "{body}: {html}"
+        );
         assert!(
             html.contains("name=\"next\" value=\"/settings/smtp\""),
             "{body} lost the next target: {html}"

@@ -104,7 +104,11 @@ impl DocumentRenderGate {
         }
     }
 
-    pub async fn reserve(&self, client: &ReaderClient, document_bytes: u64) -> Result<RenderReservation, DomainError> {
+    pub async fn reserve(
+        &self,
+        client: &ReaderClient,
+        document_bytes: u64,
+    ) -> Result<RenderReservation, DomainError> {
         let wanted = document_bytes
             .saturating_mul(RENDER_COPIES)
             .div_ceil(RENDER_UNIT_BYTES)
@@ -118,7 +122,9 @@ impl DocumentRenderGate {
         reservation: &mut RenderReservation,
         bytes: u64,
     ) -> Result<(), DomainError> {
-        let needed = bytes.div_ceil(RENDER_UNIT_BYTES).min(u64::from(self.share_units));
+        let needed = bytes
+            .div_ceil(RENDER_UNIT_BYTES)
+            .min(u64::from(self.share_units));
         let held = reservation.client_share.num_permits() as u64;
         if needed > held {
             reservation.merge(self.acquire(client, (needed - held) as u32).await?);
@@ -126,12 +132,22 @@ impl DocumentRenderGate {
         Ok(())
     }
 
-    async fn acquire(&self, client: &ReaderClient, units: u32) -> Result<RenderReservation, DomainError> {
+    async fn acquire(
+        &self,
+        client: &ReaderClient,
+        units: u32,
+    ) -> Result<RenderReservation, DomainError> {
         let client_share = self.client_shares.semaphore_for(client);
         let server_budget = self.server_budget.clone();
         tokio::time::timeout(self.queue_timeout, async move {
-            let client_share = client_share.acquire_many_owned(units).await.map_err(closed)?;
-            let server_budget = server_budget.acquire_many_owned(units).await.map_err(closed)?;
+            let client_share = client_share
+                .acquire_many_owned(units)
+                .await
+                .map_err(closed)?;
+            let server_budget = server_budget
+                .acquire_many_owned(units)
+                .await
+                .map_err(closed)?;
             Ok(RenderReservation {
                 client_share,
                 server_budget,
@@ -159,7 +175,11 @@ pub struct StreamShareGate {
 }
 
 impl StreamShareGate {
-    pub fn new(server_budget: &MemoryBudget, streams_per_client: usize, queue_timeout: Duration) -> Self {
+    pub fn new(
+        server_budget: &MemoryBudget,
+        streams_per_client: usize,
+        queue_timeout: Duration,
+    ) -> Self {
         Self {
             server_budget: server_budget.permits.clone(),
             client_shares: ShareTable::new(streams_per_client.max(1)),
@@ -173,7 +193,10 @@ impl StreamShareGate {
         let hold_units = STREAM_HOLD_BYTES.div_ceil(RENDER_UNIT_BYTES) as u32;
         tokio::time::timeout(self.queue_timeout, async move {
             let client_share = client_share.acquire_owned().await.map_err(closed)?;
-            let server_budget = server_budget.acquire_many_owned(hold_units).await.map_err(closed)?;
+            let server_budget = server_budget
+                .acquire_many_owned(hold_units)
+                .await
+                .map_err(closed)?;
             Ok(StreamShare {
                 _client_share: client_share,
                 _server_budget: server_budget,

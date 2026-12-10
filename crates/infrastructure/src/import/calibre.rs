@@ -4,10 +4,10 @@ use crate::storage::local_fs::fingerprint_local_file;
 use crate::text::{html_to_plain_text, spaces_for_control_characters};
 use async_trait::async_trait;
 use domain::{
-    AuthorRepository, BookFileRepository, BookFormat, BookRegistration, ByteStream,
-    FileFingerprint, LibraryUnitOfWork, NewBookFile, BookRepository, CalibreImportReport,
-    CalibreLibraryImporter, DomainError, FileStorage, MAX_COVER_BYTES, MAX_READER_DOCUMENT_BYTES,
-    validated_title,
+    validated_title, AuthorRepository, BookFileRepository, BookFormat, BookRegistration,
+    BookRepository, ByteStream, CalibreImportReport, CalibreLibraryImporter, DomainError,
+    FileFingerprint, FileStorage, LibraryUnitOfWork, NewBookFile, MAX_COVER_BYTES,
+    MAX_READER_DOCUMENT_BYTES,
 };
 use futures_util::{StreamExt, TryStreamExt};
 use sqlx::Row;
@@ -46,7 +46,10 @@ fn extract_calibre_archive(archive_path: &Path, target_dir: &Path) -> Result<Pat
 fn starts_with_zip_header(path: &Path) -> Result<bool, DomainError> {
     let mut header = [0u8; 4];
     let file = std::fs::File::open(path).map_err(|e| {
-        DomainError::StorageError(format!("Cannot open uploaded file '{}': {e}", path.display()))
+        DomainError::StorageError(format!(
+            "Cannot open uploaded file '{}': {e}",
+            path.display()
+        ))
     })?;
     let read = file
         .take(header.len() as u64)
@@ -125,7 +128,9 @@ fn is_plain_file_stem(name: &str) -> bool {
 
 fn not_a_calibre_database(error: sqlx::Error) -> DomainError {
     tracing::warn!("Rejected a Calibre database that cannot be read: {error}");
-    DomainError::ValidationError("The file is not a readable Calibre metadata.db database".to_string())
+    DomainError::ValidationError(
+        "The file is not a readable Calibre metadata.db database".to_string(),
+    )
 }
 
 fn import_failure_reason(calibre_id: i64, title: &str, error: &DomainError) -> String {
@@ -137,7 +142,9 @@ fn import_failure_reason(calibre_id: i64, title: &str, error: &DomainError) -> S
         | DomainError::ExtractionError(message) => {
             format!("Book ID {calibre_id} ('{title}'): {message}")
         }
-        DomainError::InvalidInput(problem) => format!("Book ID {calibre_id} ('{title}'): {problem}"),
+        DomainError::InvalidInput(problem) => {
+            format!("Book ID {calibre_id} ('{title}'): {problem}")
+        }
         other => {
             tracing::warn!("Calibre import of book {calibre_id} failed: {other}");
             format!("Book ID {calibre_id} ('{title}'): its files could not be read or stored")
@@ -225,8 +232,12 @@ impl SqliteCalibreImporter {
                 continue;
             }
             let candidates = [
-                source.dir.join(format!("{data_name}.{}", format.extension())),
-                source.dir.join(format!("{data_name}.{}", format_name.to_uppercase())),
+                source
+                    .dir
+                    .join(format!("{data_name}.{}", format.extension())),
+                source
+                    .dir
+                    .join(format!("{data_name}.{}", format_name.to_uppercase())),
             ];
             let Some(source) = candidates
                 .into_iter()
@@ -236,7 +247,11 @@ impl SqliteCalibreImporter {
             };
             let fingerprint = fingerprint_source(&source).await?;
             if fingerprint.size_bytes == 0
-                || self.book_file_repo.find_by_digest(&fingerprint.digest).await?.is_some()
+                || self
+                    .book_file_repo
+                    .find_by_digest(&fingerprint.digest)
+                    .await?
+                    .is_some()
             {
                 continue;
             }
@@ -244,7 +259,10 @@ impl SqliteCalibreImporter {
             staged.push(target.clone());
             let copied = self
                 .file_storage
-                .save_file(&target, source_stream(&source, fingerprint.size_bytes + 1).await?)
+                .save_file(
+                    &target,
+                    source_stream(&source, fingerprint.size_bytes + 1).await?,
+                )
                 .await?;
             if copied != fingerprint.size_bytes {
                 return Err(DomainError::StorageError(format!(
@@ -269,7 +287,9 @@ impl SqliteCalibreImporter {
         let local_path = self.file_storage.get_local_path(stored_epub)?;
         let oversized = tokio::task::spawn_blocking(move || oversized_reader_document(&local_path))
             .await
-            .map_err(|e| DomainError::StorageError(format!("Reader document check failed: {e}")))??;
+            .map_err(|e| {
+                DomainError::StorageError(format!("Reader document check failed: {e}"))
+            })??;
         match oversized {
             Some(document) => Err(DomainError::TooLarge(format!(
                 "the EPUB document '{}' holds {} bytes of text; the reader opens documents up to {} MiB",
@@ -281,7 +301,12 @@ impl SqliteCalibreImporter {
         }
     }
 
-    async fn stage_cover(&self, source: &BookSource<'_>, book_dir: &str, staged: &mut Vec<String>) -> Result<Option<String>, DomainError> {
+    async fn stage_cover(
+        &self,
+        source: &BookSource<'_>,
+        book_dir: &str,
+        staged: &mut Vec<String>,
+    ) -> Result<Option<String>, DomainError> {
         for extension in ["jpg", "jpeg", "png"] {
             let Some(candidate) = source
                 .library
@@ -291,7 +316,12 @@ impl SqliteCalibreImporter {
             };
             let size_bytes = tokio::fs::metadata(&candidate)
                 .await
-                .map_err(|e| DomainError::StorageError(format!("Cannot read cover '{}': {e}", candidate.display())))?
+                .map_err(|e| {
+                    DomainError::StorageError(format!(
+                        "Cannot read cover '{}': {e}",
+                        candidate.display()
+                    ))
+                })?
                 .len();
             if size_bytes > MAX_COVER_BYTES {
                 return Err(DomainError::TooLarge(format!(
@@ -303,7 +333,10 @@ impl SqliteCalibreImporter {
             staged.push(target.clone());
             let copied = self
                 .file_storage
-                .save_file(&target, source_stream(&candidate, MAX_COVER_BYTES + 1).await?)
+                .save_file(
+                    &target,
+                    source_stream(&candidate, MAX_COVER_BYTES + 1).await?,
+                )
                 .await?;
             if copied != size_bytes {
                 return Err(DomainError::StorageError(format!(
@@ -331,7 +364,9 @@ impl SqliteCalibreImporter {
         if self.is_already_imported(&row).await? {
             return Ok(BookOutcome::Skipped(None));
         }
-        let author_dir = self.file_storage.sanitize_path_component(&row.author_name)?;
+        let author_dir = self
+            .file_storage
+            .sanitize_path_component(&row.author_name)?;
         let title_file = self.file_storage.sanitize_path_component(&row.title)?;
         let author_path = format!("library/{author_dir}");
         let book_dir = match self
@@ -398,7 +433,11 @@ impl SqliteCalibreImporter {
     }
 
     async fn prune_author_directory(&self, author_path: &str) {
-        if let Err(error) = self.file_storage.prune_directory_if_empty(author_path).await {
+        if let Err(error) = self
+            .file_storage
+            .prune_directory_if_empty(author_path)
+            .await
+        {
             tracing::warn!("Import rollback could not prune '{author_path}': {error}");
         }
     }
@@ -417,7 +456,10 @@ impl SqliteCalibreImporter {
 
 #[async_trait]
 impl CalibreLibraryImporter for SqliteCalibreImporter {
-    async fn import_from_path(&self, library_path: &Path) -> Result<CalibreImportReport, DomainError> {
+    async fn import_from_path(
+        &self,
+        library_path: &Path,
+    ) -> Result<CalibreImportReport, DomainError> {
         if !library_path.exists() {
             return Err(DomainError::NotFound(format!(
                 "Path does not exist: {}",
@@ -528,7 +570,9 @@ impl SqliteCalibreImporter {
             let title: String = b_row.get("title");
             let trimmed_title = title.trim().to_string();
             if trimmed_title.is_empty() {
-                report.errors.push(format!("Book ID {calibre_id}: empty title"));
+                report
+                    .errors
+                    .push(format!("Book ID {calibre_id}: empty title"));
                 report.books_skipped += 1;
                 continue;
             }
@@ -538,15 +582,20 @@ impl SqliteCalibreImporter {
                     DomainError::InvalidInput(problem) => problem.to_string(),
                     other => other.to_string(),
                 };
-                report.errors.push(format!("Book ID {calibre_id}: {reason}"));
+                report
+                    .errors
+                    .push(format!("Book ID {calibre_id}: {reason}"));
                 report.books_skipped += 1;
                 continue;
             }
             let author_names: Option<String> = b_row.get("author_names");
-            let Some(author_name) = author_names.map(|a| a.trim().to_string()).filter(|a| !a.is_empty()) else {
-                report
-                    .errors
-                    .push(format!("Book ID {calibre_id} ('{trimmed_title}'): missing or empty author"));
+            let Some(author_name) = author_names
+                .map(|a| a.trim().to_string())
+                .filter(|a| !a.is_empty())
+            else {
+                report.errors.push(format!(
+                    "Book ID {calibre_id} ('{trimmed_title}'): missing or empty author"
+                ));
                 report.books_skipped += 1;
                 continue;
             };

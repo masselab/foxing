@@ -1,21 +1,21 @@
-use crate::extract::Checked;
 use crate::components::form_notice::{form_error_message, FormRefusal};
 use crate::components::language_switch::return_target;
 use crate::components::smtp_page::{SmtpDraft, SmtpField};
 use crate::components::SmtpPage;
 use crate::error::client_error_status;
+use crate::error::AppError;
+use crate::extract::Checked;
 use crate::extract::RejectedInput;
 use crate::security::prefers_html;
+use crate::state::AppState;
 use axum::extract::rejection::FormRejection;
+use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use domain::{DomainError, InputField};
-use crate::error::AppError;
-use crate::state::AppState;
-use axum::extract::{Query, State};
 use axum::response::{Html, IntoResponse, Redirect};
 use axum::Json;
 use domain::SmtpEncryption;
+use domain::{DomainError, InputField};
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
@@ -65,8 +65,10 @@ pub async fn handle_save_smtp_form(
     let payload = match form {
         Ok(axum::Form(payload)) => payload,
         Err(_) if wants_page => {
-            let refusal = FormRefusal::new(lang.smtp_port_invalid().to_string(), vec![SmtpField::Port]);
-            return smtp_page_with_error(&state, lang, refusal, None, StatusCode::BAD_REQUEST).await;
+            let refusal =
+                FormRefusal::new(lang.smtp_port_invalid().to_string(), vec![SmtpField::Port]);
+            return smtp_page_with_error(&state, lang, refusal, None, StatusCode::BAD_REQUEST)
+                .await;
         }
         Err(rejection) => return Ok(RejectedInput::from_rejection(rejection).into_response()),
     };
@@ -82,7 +84,10 @@ pub async fn handle_save_smtp_form(
         Ok(()) => Ok(Redirect::to("/settings/smtp?saved=1").into_response()),
         Err(error) if wants_page => match client_error_status(&error) {
             Some(status) => {
-                let refusal = FormRefusal::new(form_error_message(lang, &error), refused_smtp_field(&error).into_iter().collect());
+                let refusal = FormRefusal::new(
+                    form_error_message(lang, &error),
+                    refused_smtp_field(&error).into_iter().collect(),
+                );
                 smtp_page_with_error(&state, lang, refusal, Some(draft), status).await
             }
             None => Err(error.into()),
@@ -116,7 +121,10 @@ fn refused_smtp_field(error: &DomainError) -> Option<SmtpField> {
             InputField::SmtpUsername => Some(SmtpField::Username),
             InputField::SmtpPassword => Some(SmtpField::Password),
             InputField::SenderEmail | InputField::EmailAddress => Some(SmtpField::SenderEmail),
-            InputField::BookTitle | InputField::Author | InputField::BookDescription | InputField::DeviceName => None,
+            InputField::BookTitle
+            | InputField::Author
+            | InputField::BookDescription
+            | InputField::DeviceName => None,
         },
         DomainError::ValidationError(_) => Some(SmtpField::Encryption),
         _ => None,

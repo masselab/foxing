@@ -9,9 +9,14 @@ use tower::ServiceExt;
 const CHROME_ACCEPT: &str = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7";
 const FIREFOX_ACCEPT: &str = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
 const SAFARI_ACCEPT: &str = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
-const LEGACY_FIREFOX_ACCEPT: &str = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8";
+const LEGACY_FIREFOX_ACCEPT: &str =
+    "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8";
 
-async fn content_type_for(app: &TestApp, uri: &str, accept: Option<&str>) -> (StatusCode, String, String) {
+async fn content_type_for(
+    app: &TestApp,
+    uri: &str,
+    accept: Option<&str>,
+) -> (StatusCode, String, String) {
     let mut request = Request::builder().uri(uri);
     if let Some(accept) = accept {
         request = request.header("Accept", accept);
@@ -29,18 +34,38 @@ async fn content_type_for(app: &TestApp, uri: &str, accept: Option<&str>) -> (St
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default()
         .to_string();
-    let body = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    let body = String::from_utf8(
+        response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
     (status, content_type, body)
 }
 
 #[tokio::test]
 async fn real_browser_accept_headers_get_the_html_portal() {
     let app = TestApp::new().await;
-    for accept in [CHROME_ACCEPT, FIREFOX_ACCEPT, SAFARI_ACCEPT, LEGACY_FIREFOX_ACCEPT] {
+    for accept in [
+        CHROME_ACCEPT,
+        FIREFOX_ACCEPT,
+        SAFARI_ACCEPT,
+        LEGACY_FIREFOX_ACCEPT,
+    ] {
         let (status, content_type, body) = content_type_for(&app, "/opds", Some(accept)).await;
         assert_eq!(status, StatusCode::OK, "{accept}");
-        assert!(content_type.starts_with("text/html"), "{accept} got {content_type}");
-        assert!(body.contains("kindle-addr-display"), "{accept} did not get the portal");
+        assert!(
+            content_type.starts_with("text/html"),
+            "{accept} got {content_type}"
+        );
+        assert!(
+            body.contains("kindle-addr-display"),
+            "{accept} did not get the portal"
+        );
     }
 }
 
@@ -59,7 +84,10 @@ async fn opds_client_accept_headers_get_the_atom_feed() {
     ] {
         let (status, content_type, body) = content_type_for(&app, "/opds", accept).await;
         assert_eq!(status, StatusCode::OK, "{accept:?}");
-        assert!(content_type.starts_with("application/atom+xml"), "{accept:?} got {content_type}");
+        assert!(
+            content_type.starts_with("application/atom+xml"),
+            "{accept:?} got {content_type}"
+        );
         assert!(body.contains("<feed"), "{accept:?} did not get a feed");
     }
 }
@@ -67,7 +95,8 @@ async fn opds_client_accept_headers_get_the_atom_feed() {
 #[tokio::test]
 async fn explicit_xml_format_overrides_a_browser_accept_header() {
     let app = TestApp::new().await;
-    let (_, content_type, _) = content_type_for(&app, "/opds?format=xml", Some(CHROME_ACCEPT)).await;
+    let (_, content_type, _) =
+        content_type_for(&app, "/opds?format=xml", Some(CHROME_ACCEPT)).await;
     assert!(content_type.starts_with("application/atom+xml"));
 }
 

@@ -35,9 +35,20 @@ async fn test_api_books_list_and_download_flow() {
 
     let book_content = b"Binary stream for Fondation EPUB";
     let file_rel_path = "library/Isaac_Asimov/Fondation/Fondation.epub";
-    test_app.state.file_storage.save_bytes(file_rel_path, book_content).await.unwrap();
+    test_app
+        .state
+        .file_storage
+        .save_bytes(file_rel_path, book_content)
+        .await
+        .unwrap();
 
-    let book_file = BookFile::new(book.id, BookFormat::Epub, file_rel_path, book_content.len() as u64).unwrap();
+    let book_file = BookFile::new(
+        book.id,
+        BookFormat::Epub,
+        file_rel_path,
+        book_content.len() as u64,
+    )
+    .unwrap();
     support::store_book_file(&test_app, &book_file).await;
 
     let response = app

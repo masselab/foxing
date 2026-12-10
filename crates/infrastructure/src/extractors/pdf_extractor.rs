@@ -23,7 +23,11 @@ fn is_pdf_whitespace(b: u8) -> bool {
 }
 
 fn is_pdf_delimiter_or_whitespace(b: u8) -> bool {
-    is_pdf_whitespace(b) || matches!(b, b'(' | b')' | b'<' | b'>' | b'[' | b']' | b'{' | b'}' | b'/' | b'%')
+    is_pdf_whitespace(b)
+        || matches!(
+            b,
+            b'(' | b')' | b'<' | b'>' | b'[' | b']' | b'{' | b'}' | b'/' | b'%'
+        )
 }
 
 fn decode_pdf_bytes(bytes: &[u8]) -> Option<String> {
@@ -335,7 +339,11 @@ pub fn scan_pdf_metadata(mut reader: impl Read) -> Result<EmbeddedPdfMetadata, P
         if absolute_start == 0 && !has_pdf_header(&window) {
             return Err(PdfScanError::MissingHeader);
         }
-        let match_limit = if reached_end { window.len() } else { PDF_SCAN_STRIDE_BYTES };
+        let match_limit = if reached_end {
+            window.len()
+        } else {
+            PDF_SCAN_STRIDE_BYTES
+        };
         let view = ScanWindow {
             bytes: &window,
             absolute_start,
@@ -394,14 +402,16 @@ impl FormatExtractor for PdfExtractor {
         let path = file_path.to_path_buf();
         tokio::task::spawn_blocking(move || extract_pdf_metadata(&path))
             .await
-            .map_err(|e| DomainError::ExtractionError(format!("Metadata extraction task failed: {e}")))?
+            .map_err(|e| {
+                DomainError::ExtractionError(format!("Metadata extraction task failed: {e}"))
+            })?
     }
-
 }
 
 fn extract_pdf_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainError> {
-    let read_failed =
-        |e: std::io::Error| DomainError::ExtractionError(format!("Failed to read the PDF file: {e}"));
+    let read_failed = |e: std::io::Error| {
+        DomainError::ExtractionError(format!("Failed to read the PDF file: {e}"))
+    };
     let file = std::fs::File::open(file_path).map_err(read_failed)?;
     let embedded = scan_pdf_metadata(file).map_err(|error| match error {
         PdfScanError::Read(e) => read_failed(e),
@@ -411,10 +421,7 @@ fn extract_pdf_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainErr
     })?;
     let (fn_author, fn_title) = parse_filename_metadata(file_path);
 
-    let title = embedded
-        .title
-        .or(fn_title)
-        .filter(|s| !s.trim().is_empty());
+    let title = embedded.title.or(fn_title).filter(|s| !s.trim().is_empty());
 
     let author = embedded
         .author

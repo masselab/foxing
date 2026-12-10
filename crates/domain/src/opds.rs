@@ -79,7 +79,10 @@ impl OpdsFeed {
         xml.push_str(">\n");
         xml.push_str(&format!("  <id>{}</id>\n", escape_xml(&self.id)));
         xml.push_str(&format!("  <title>{}</title>\n", escape_xml(&self.title)));
-        xml.push_str(&format!("  <updated>{}</updated>\n", self.updated.to_rfc3339()));
+        xml.push_str(&format!(
+            "  <updated>{}</updated>\n",
+            self.updated.to_rfc3339()
+        ));
         xml.push_str("  <author><name>Foxing</name></author>\n");
         if let Some(paging) = &self.paging {
             xml.push_str(&format!(
@@ -104,11 +107,20 @@ impl OpdsFeed {
 
         for entry in &self.entries {
             xml.push_str("  <entry>\n");
-            xml.push_str(&format!("    <title>{}</title>\n", escape_xml(&entry.title)));
+            xml.push_str(&format!(
+                "    <title>{}</title>\n",
+                escape_xml(&entry.title)
+            ));
             xml.push_str(&format!("    <id>{}</id>\n", escape_xml(&entry.id)));
-            xml.push_str(&format!("    <updated>{}</updated>\n", entry.updated.to_rfc3339()));
+            xml.push_str(&format!(
+                "    <updated>{}</updated>\n",
+                entry.updated.to_rfc3339()
+            ));
             if let Some(author) = &entry.author_name {
-                xml.push_str(&format!("    <author><name>{}</name></author>\n", escape_xml(author)));
+                xml.push_str(&format!(
+                    "    <author><name>{}</name></author>\n",
+                    escape_xml(author)
+                ));
             }
             if let Some(summary) = &entry.summary {
                 xml.push_str(&format!("    <summary>{}</summary>\n", escape_xml(summary)));

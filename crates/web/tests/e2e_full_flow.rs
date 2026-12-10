@@ -42,8 +42,7 @@ fn generate_test_epub_fixture() -> TestEpubFixture {
     let mut buffer = Cursor::new(Vec::new());
     let mut zip = ZipWriter::new(&mut buffer);
 
-    let stored_options =
-        SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    let stored_options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     let deflated_options =
         SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
 
@@ -153,8 +152,7 @@ async fn test_ebook_full_lifecycle_e2e() {
     let test_app = TestApp::new().await;
     let app = test_app.router.clone();
 
-    let upload_request =
-        build_multipart_upload_request("vingt_mille_lieues.epub", &fixture.bytes);
+    let upload_request = build_multipart_upload_request("vingt_mille_lieues.epub", &fixture.bytes);
     let upload_response = app
         .clone()
         .oneshot(upload_request)
@@ -173,7 +171,10 @@ async fn test_ebook_full_lifecycle_e2e() {
 
     assert_eq!(summary.title, fixture.title);
     assert_eq!(summary.author_name, fixture.author);
-    assert_eq!(summary.description.as_deref(), Some(fixture.description.as_str()));
+    assert_eq!(
+        summary.description.as_deref(),
+        Some(fixture.description.as_str())
+    );
     assert_eq!(summary.formats, vec![BookFormat::Epub]);
     assert_eq!(summary.file_ids.len(), 1);
     assert!(summary.cover_path.is_some());
@@ -184,8 +185,7 @@ async fn test_ebook_full_lifecycle_e2e() {
     let base_storage_path = test_app.dir.path();
     let author_storage_directory = base_storage_path.join("library").join(&fixture.author);
     let book_storage_directory = author_storage_directory.join(&fixture.title);
-    let persisted_book_file =
-        book_storage_directory.join(format!("{}.epub", fixture.title));
+    let persisted_book_file = book_storage_directory.join(format!("{}.epub", fixture.title));
     let persisted_cover_file = book_storage_directory.join("cover.jpg");
 
     assert!(persisted_book_file.exists());
@@ -231,12 +231,13 @@ async fn test_ebook_full_lifecycle_e2e() {
     assert_eq!(book_db_description, Some(fixture.description.clone()));
     assert_eq!(book_db_cover_path, summary.cover_path);
 
-    let file_row =
-        sqlx::query("SELECT id, book_id, format, file_path, size_bytes FROM book_files WHERE id = ?")
-            .bind(file_id.to_string())
-            .fetch_one(&test_app.pool)
-            .await
-            .expect("Query book file from database");
+    let file_row = sqlx::query(
+        "SELECT id, book_id, format, file_path, size_bytes FROM book_files WHERE id = ?",
+    )
+    .bind(file_id.to_string())
+    .fetch_one(&test_app.pool)
+    .await
+    .expect("Query book file from database");
     let file_db_book_id: String = file_row.get("book_id");
     let file_db_format: String = file_row.get("format");
     let file_db_size: i64 = file_row.get("size_bytes");
@@ -354,8 +355,7 @@ fn generate_large_test_epub_fixture() -> TestEpubFixture {
     let mut buffer = Cursor::new(Vec::new());
     let mut zip = ZipWriter::new(&mut buffer);
 
-    let stored_options =
-        SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    let stored_options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     let deflated_options =
         SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
 
@@ -395,7 +395,8 @@ fn generate_large_test_epub_fixture() -> TestEpubFixture {
     zip.start_file("OEBPS/large_payload.dat", stored_options)
         .expect("Write large payload file");
     let large_chunk = vec![b'X'; 3 * 1024 * 1024];
-    zip.write_all(&large_chunk).expect("Write large payload data");
+    zip.write_all(&large_chunk)
+        .expect("Write large payload data");
 
     zip.start_file("OEBPS/content.opf", deflated_options)
         .expect("Write content opf");
@@ -450,8 +451,7 @@ async fn test_upload_book_exceeding_default_2mb_limit() {
     let test_app = TestApp::new().await;
     let app = test_app.router.clone();
 
-    let upload_request =
-        build_multipart_upload_request("monte_cristo_large.epub", &fixture.bytes);
+    let upload_request = build_multipart_upload_request("monte_cristo_large.epub", &fixture.bytes);
     let upload_response = app
         .clone()
         .oneshot(upload_request)
@@ -497,4 +497,3 @@ async fn test_upload_book_exceeding_default_2mb_limit() {
     assert_eq!(downloaded_bytes.len(), fixture.bytes.len());
     assert_eq!(downloaded_bytes, fixture.bytes);
 }
-

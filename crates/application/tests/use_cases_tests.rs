@@ -1,17 +1,18 @@
 use application::{
     CreateDeviceUseCase, DeleteDeviceUseCase, DownloadBookUseCase, GetBookCoverUseCase,
     GetSmtpConfigUseCase, ImportCalibreUseCase, ListDevicesUseCase, SaveSmtpConfigInput,
-    SmtpPasswordInput,
-    SaveSmtpConfigUseCase, SearchBooksUseCase, TestSmtpConnectionUseCase, UploadBookUseCase,
+    SaveSmtpConfigUseCase, SearchBooksUseCase, SmtpPasswordInput, TestSmtpConnectionUseCase,
+    UploadBookUseCase,
 };
 use async_trait::async_trait;
 use bytes::Bytes;
 use domain::{
-    Author, AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository,
-    BookSortOrder, BookSummary, ByteStream, Device, DeviceKind, DeviceRepository, DomainError,
-    ExtractedCover, ExtractedMetadata, FileStorage, MetadataExtractorService, SmtpConfig,
-    SmtpConfigRepository, SmtpEncryption, SmtpTester, StaticByteStream, StoredFile, BookRegistration,
-    BookPage, ContentDigest, FileFingerprint, LibraryUnitOfWork, PageRequest, RegisteredBook, MessageLocale,
+    Author, AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookPage,
+    BookRegistration, BookRepository, BookSortOrder, BookSummary, ByteStream, ContentDigest,
+    Device, DeviceKind, DeviceRepository, DomainError, ExtractedCover, ExtractedMetadata,
+    FileFingerprint, FileStorage, LibraryUnitOfWork, MessageLocale, MetadataExtractorService,
+    PageRequest, RegisteredBook, SmtpConfig, SmtpConfigRepository, SmtpEncryption, SmtpTester,
+    StaticByteStream, StoredFile,
 };
 use futures_util::stream;
 use futures_util::StreamExt;
@@ -46,7 +47,13 @@ impl AuthorRepository for MockAuthorRepo {
     }
 
     async fn find_by_name(&self, name: &str) -> Result<Option<Author>, DomainError> {
-        Ok(self.authors.lock().unwrap().values().find(|a| a.name == name).cloned())
+        Ok(self
+            .authors
+            .lock()
+            .unwrap()
+            .values()
+            .find(|a| a.name == name)
+            .cloned())
     }
 
     async fn get_by_id(&self, id: Uuid) -> Result<Option<Author>, DomainError> {
@@ -100,7 +107,10 @@ impl BookRepository for MockBookRepo {
 
     async fn search(&self, query: &str) -> Result<Vec<BookSummary>, DomainError> {
         let list = self.list_summaries().await?;
-        Ok(list.into_iter().filter(|b| b.title.contains(query)).collect())
+        Ok(list
+            .into_iter()
+            .filter(|b| b.title.contains(query))
+            .collect())
     }
 
     async fn search_with_filter(
@@ -150,9 +160,14 @@ impl BookRepository for MockBookRepo {
         })
     }
 
-    async fn find_summary_by_file_id(&self, file_id: Uuid) -> Result<Option<BookSummary>, DomainError> {
+    async fn find_summary_by_file_id(
+        &self,
+        file_id: Uuid,
+    ) -> Result<Option<BookSummary>, DomainError> {
         let all = self.list_summaries().await?;
-        Ok(all.into_iter().find(|summary| summary.file_ids.contains(&file_id)))
+        Ok(all
+            .into_iter()
+            .find(|summary| summary.file_ids.contains(&file_id)))
     }
 
     async fn update(&self, book: &Book) -> Result<(), DomainError> {
@@ -165,9 +180,16 @@ impl BookRepository for MockBookRepo {
         Ok(())
     }
 
-    async fn find_by_title_and_author(&self, title: &str, author_id: Uuid) -> Result<Option<Book>, DomainError> {
+    async fn find_by_title_and_author(
+        &self,
+        title: &str,
+        author_id: Uuid,
+    ) -> Result<Option<Book>, DomainError> {
         let map = self.books.lock().unwrap();
-        let book = map.values().find(|b| b.title.eq_ignore_ascii_case(title.trim()) && b.author_id == author_id).cloned();
+        let book = map
+            .values()
+            .find(|b| b.title.eq_ignore_ascii_case(title.trim()) && b.author_id == author_id)
+            .cloned();
         Ok(book)
     }
 }
@@ -186,17 +208,23 @@ impl MockBookFileRepo {
 
 #[async_trait]
 impl BookFileRepository for MockBookFileRepo {
-
     async fn get_by_id(&self, id: Uuid) -> Result<Option<BookFile>, DomainError> {
         Ok(self.files.lock().unwrap().get(&id).cloned())
     }
 
     async fn get_by_book_id(&self, book_id: Uuid) -> Result<Vec<BookFile>, DomainError> {
         let map = self.files.lock().unwrap();
-        Ok(map.values().filter(|f| f.book_id == book_id).cloned().collect())
+        Ok(map
+            .values()
+            .filter(|f| f.book_id == book_id)
+            .cloned()
+            .collect())
     }
 
-    async fn find_by_digest(&self, digest: &ContentDigest) -> Result<Option<BookFile>, DomainError> {
+    async fn find_by_digest(
+        &self,
+        digest: &ContentDigest,
+    ) -> Result<Option<BookFile>, DomainError> {
         let file_id = self.digests.lock().unwrap().get(digest.as_str()).copied();
         Ok(file_id.and_then(|id| self.files.lock().unwrap().get(&id).cloned()))
     }
@@ -210,7 +238,10 @@ impl BookFileRepository for MockBookFileRepo {
         if let Some(f) = map.get_mut(&id) {
             f.size_bytes = content.size_bytes;
         }
-        self.digests.lock().unwrap().insert(content.digest.as_str().to_string(), id);
+        self.digests
+            .lock()
+            .unwrap()
+            .insert(content.digest.as_str().to_string(), id);
         Ok(())
     }
 
@@ -218,7 +249,11 @@ impl BookFileRepository for MockBookFileRepo {
         Ok(Vec::new())
     }
 
-    async fn record_missing_digest(&self, _id: Uuid, _digest: &ContentDigest) -> Result<(), DomainError> {
+    async fn record_missing_digest(
+        &self,
+        _id: Uuid,
+        _digest: &ContentDigest,
+    ) -> Result<(), DomainError> {
         Ok(())
     }
 
@@ -236,7 +271,11 @@ impl StoredFile for MemoryFile {
         self.0.len() as u64
     }
 
-    async fn into_stream(self: Box<Self>, start: u64, length: u64) -> Result<StaticByteStream, DomainError> {
+    async fn into_stream(
+        self: Box<Self>,
+        start: u64,
+        length: u64,
+    ) -> Result<StaticByteStream, DomainError> {
         let slice = self.0[start as usize..(start + length) as usize].to_vec();
         Ok(stream::iter(vec![Ok::<Bytes, std::io::Error>(Bytes::from(slice))]).boxed())
     }
@@ -250,19 +289,29 @@ struct MockStorage {
 
 #[async_trait]
 impl FileStorage for MockStorage {
-    async fn save_file(&self, relative_path: &str, mut stream: ByteStream<'_>) -> Result<u64, DomainError> {
+    async fn save_file(
+        &self,
+        relative_path: &str,
+        mut stream: ByteStream<'_>,
+    ) -> Result<u64, DomainError> {
         let mut buf = Vec::new();
         while let Some(chunk) = stream.next().await {
             let chunk = chunk.map_err(|e| DomainError::StorageError(e.to_string()))?;
             buf.extend_from_slice(&chunk);
         }
         let len = buf.len() as u64;
-        self.files.lock().unwrap().insert(relative_path.to_string(), buf);
+        self.files
+            .lock()
+            .unwrap()
+            .insert(relative_path.to_string(), buf);
         Ok(len)
     }
 
     async fn save_bytes(&self, relative_path: &str, data: &[u8]) -> Result<u64, DomainError> {
-        self.files.lock().unwrap().insert(relative_path.to_string(), data.to_vec());
+        self.files
+            .lock()
+            .unwrap()
+            .insert(relative_path.to_string(), data.to_vec());
         Ok(data.len() as u64)
     }
 
@@ -275,7 +324,8 @@ impl FileStorage for MockStorage {
             .cloned()
             .ok_or_else(|| DomainError::NotFound(format!("File not found: {relative_path}")))?;
 
-        let stream: StaticByteStream = stream::iter(vec![Ok::<Bytes, std::io::Error>(Bytes::from(data))]).boxed();
+        let stream: StaticByteStream =
+            stream::iter(vec![Ok::<Bytes, std::io::Error>(Bytes::from(data))]).boxed();
         Ok(stream)
     }
 
@@ -381,7 +431,11 @@ impl MockMetadataExtractor {
 
 #[async_trait]
 impl MetadataExtractorService for MockMetadataExtractor {
-    async fn extract(&self, _format: BookFormat, _path: &Path) -> Result<ExtractedMetadata, DomainError> {
+    async fn extract(
+        &self,
+        _format: BookFormat,
+        _path: &Path,
+    ) -> Result<ExtractedMetadata, DomainError> {
         Ok(ExtractedMetadata {
             title: "Dune".to_string(),
             author: "Frank Herbert".to_string(),
@@ -399,7 +453,11 @@ struct MockCatalog {
 }
 
 impl MockCatalog {
-    fn new(authors: Arc<MockAuthorRepo>, books: Arc<MockBookRepo>, files: Arc<MockBookFileRepo>) -> Self {
+    fn new(
+        authors: Arc<MockAuthorRepo>,
+        books: Arc<MockBookRepo>,
+        files: Arc<MockBookFileRepo>,
+    ) -> Self {
         Self {
             authors,
             books,
@@ -411,18 +469,34 @@ impl MockCatalog {
 
 #[async_trait]
 impl LibraryUnitOfWork for MockCatalog {
-    async fn register_book(&self, registration: BookRegistration) -> Result<RegisteredBook, DomainError> {
+    async fn register_book(
+        &self,
+        registration: BookRegistration,
+    ) -> Result<RegisteredBook, DomainError> {
         if *self.fail_on_register.lock().unwrap() {
             return Err(DomainError::RepositoryError(
                 "Simulated catalog transaction failure".to_string(),
             ));
         }
-        let author = self.authors.get_or_create(&registration.author_name).await?;
-        let book = Book::new(registration.title, author.id, registration.description, registration.cover_path)?;
+        let author = self
+            .authors
+            .get_or_create(&registration.author_name)
+            .await?;
+        let book = Book::new(
+            registration.title,
+            author.id,
+            registration.description,
+            registration.cover_path,
+        )?;
         self.books.insert(&book).await?;
         let mut files = Vec::new();
         for new_file in registration.files {
-            let file = BookFile::new(book.id, new_file.format, new_file.file_path, new_file.size_bytes)?;
+            let file = BookFile::new(
+                book.id,
+                new_file.format,
+                new_file.file_path,
+                new_file.size_bytes,
+            )?;
             self.files.store(&file);
             self.files
                 .digests
@@ -431,7 +505,11 @@ impl LibraryUnitOfWork for MockCatalog {
                 .insert(new_file.digest.as_str().to_string(), file.id);
             files.push(file);
         }
-        Ok(RegisteredBook { author, book, files })
+        Ok(RegisteredBook {
+            author,
+            book,
+            files,
+        })
     }
 
     async fn revise_book(&self, mut book: Book, author_name: &str) -> Result<Book, DomainError> {
@@ -478,7 +556,10 @@ impl LibraryUnitOfWork for MockCatalog {
         Ok(domain::DeletedBook {
             book_id,
             cover_path: book.cover_path,
-            file_paths: removed_files.iter().map(|file| file.file_path.clone()).collect(),
+            file_paths: removed_files
+                .iter()
+                .map(|file| file.file_path.clone())
+                .collect(),
             file_ids: removed_files.iter().map(|file| file.id).collect(),
         })
     }
@@ -518,8 +599,14 @@ fn byte_stream(content: &'static [u8]) -> ByteStream<'static> {
 }
 
 fn assert_storage_clean(storage: &MockStorage) {
-    assert!(storage.files.lock().unwrap().is_empty(), "files left behind");
-    assert!(storage.directories.lock().unwrap().is_empty(), "directories left behind");
+    assert!(
+        storage.files.lock().unwrap().is_empty(),
+        "files left behind"
+    );
+    assert!(
+        storage.directories.lock().unwrap().is_empty(),
+        "directories left behind"
+    );
 }
 
 #[tokio::test]
@@ -537,7 +624,10 @@ async fn test_upload_and_download_flow() {
     assert_eq!(summary.file_ids.len(), 1);
 
     let download_uc = DownloadBookUseCase::new(fixture.files.clone(), fixture.storage.clone());
-    let opened = download_uc.open(summary.file_ids[0]).await.expect("Download success");
+    let opened = download_uc
+        .open(summary.file_ids[0])
+        .await
+        .expect("Download success");
     assert_eq!(opened.size_bytes(), content.len() as u64);
     let file = opened.book_file.clone();
     let mut stream = opened.stream_all().await.expect("Open download stream");
@@ -563,7 +653,10 @@ async fn test_upload_and_download_flow() {
 async fn test_upload_empty_file_fails_validation_and_cleans_up() {
     let fixture = upload_fixture(None);
     let empty_stream = stream::empty::<Result<Bytes, std::io::Error>>().boxed();
-    let result = fixture.use_case.execute(BookFormat::Epub, empty_stream).await;
+    let result = fixture
+        .use_case
+        .execute(BookFormat::Epub, empty_stream)
+        .await;
 
     match result {
         Err(DomainError::ValidationError(msg)) => assert!(msg.contains("empty")),
@@ -580,10 +673,15 @@ async fn test_upload_stream_error_cleans_up_storage() {
     })
     .boxed();
 
-    let result = fixture.use_case.execute(BookFormat::Epub, error_stream).await;
+    let result = fixture
+        .use_case
+        .execute(BookFormat::Epub, error_stream)
+        .await;
 
     match result {
-        Err(DomainError::StorageError(msg)) => assert!(msg.contains("Simulated network stream abort")),
+        Err(DomainError::StorageError(msg)) => {
+            assert!(msg.contains("Simulated network stream abort"))
+        }
         other => panic!("Expected StorageError, got {other:?}"),
     }
     assert_storage_clean(&fixture.storage);
@@ -600,11 +698,16 @@ async fn test_upload_rolls_back_every_staged_file_when_the_catalog_transaction_f
 
     let result = fixture
         .use_case
-        .execute(BookFormat::Epub, byte_stream(b"Valid content that will fail in the catalog"))
+        .execute(
+            BookFormat::Epub,
+            byte_stream(b"Valid content that will fail in the catalog"),
+        )
         .await;
 
     match result {
-        Err(DomainError::RepositoryError(msg)) => assert!(msg.contains("Simulated catalog transaction failure")),
+        Err(DomainError::RepositoryError(msg)) => {
+            assert!(msg.contains("Simulated catalog transaction failure"))
+        }
         other => panic!("Expected RepositoryError, got {other:?}"),
     }
     assert_storage_clean(&fixture.storage);
@@ -622,21 +725,42 @@ async fn test_upload_of_identical_content_is_rejected_without_leftovers() {
         .unwrap();
     let files_after_first = fixture.storage.files.lock().unwrap().len();
 
-    let duplicate = fixture.use_case.execute(BookFormat::Epub, byte_stream(b"same bytes")).await;
+    let duplicate = fixture
+        .use_case
+        .execute(BookFormat::Epub, byte_stream(b"same bytes"))
+        .await;
 
-    assert!(matches!(duplicate, Err(DomainError::Conflict(_))), "{duplicate:?}");
-    assert_eq!(fixture.storage.files.lock().unwrap().len(), files_after_first);
+    assert!(
+        matches!(duplicate, Err(DomainError::Conflict(_))),
+        "{duplicate:?}"
+    );
+    assert_eq!(
+        fixture.storage.files.lock().unwrap().len(),
+        files_after_first
+    );
     assert_eq!(fixture.books.books.lock().unwrap().len(), 1);
 }
 
 #[tokio::test]
 async fn test_same_title_with_different_content_gets_its_own_directory() {
     let fixture = upload_fixture(None);
-    let first = fixture.use_case.execute(BookFormat::Epub, byte_stream(b"first edition")).await.unwrap();
-    let second = fixture.use_case.execute(BookFormat::Epub, byte_stream(b"second edition")).await.unwrap();
+    let first = fixture
+        .use_case
+        .execute(BookFormat::Epub, byte_stream(b"first edition"))
+        .await
+        .unwrap();
+    let second = fixture
+        .use_case
+        .execute(BookFormat::Epub, byte_stream(b"second edition"))
+        .await
+        .unwrap();
 
-    let first_path = fixture.files.files.lock().unwrap()[&first.file_ids[0]].file_path.clone();
-    let second_path = fixture.files.files.lock().unwrap()[&second.file_ids[0]].file_path.clone();
+    let first_path = fixture.files.files.lock().unwrap()[&first.file_ids[0]]
+        .file_path
+        .clone();
+    let second_path = fixture.files.files.lock().unwrap()[&second.file_ids[0]]
+        .file_path
+        .clone();
     assert_eq!(first_path, "library/Frank Herbert/Dune/Dune.epub");
     assert_eq!(second_path, "library/Frank Herbert/Dune (2)/Dune.epub");
 }
@@ -744,7 +868,10 @@ async fn test_get_book_cover_use_case_success_and_errors() {
     let author_id = Uuid::new_v4();
     let cover_rel_path = "library/author/title/cover.jpg";
     let cover_data = b"Binary JPEG cover image content";
-    file_storage.save_bytes(cover_rel_path, cover_data).await.unwrap();
+    file_storage
+        .save_bytes(cover_rel_path, cover_data)
+        .await
+        .unwrap();
 
     let book_with_cover = Book::new(
         "Book With Cover",
@@ -755,7 +882,10 @@ async fn test_get_book_cover_use_case_success_and_errors() {
     .unwrap();
     book_repo.insert(&book_with_cover).await.unwrap();
 
-    let (path, mut stream) = cover_uc.execute(book_with_cover.id).await.expect("Cover found");
+    let (path, mut stream) = cover_uc
+        .execute(book_with_cover.id)
+        .await
+        .expect("Cover found");
     assert_eq!(path, cover_rel_path);
 
     let mut stream_bytes = Vec::new();
@@ -791,7 +921,10 @@ async fn test_get_book_cover_use_case_success_and_errors() {
         Some("library/ghost/cover.png".to_string()),
     )
     .unwrap();
-    book_repo.insert(&book_with_missing_storage_cover).await.unwrap();
+    book_repo
+        .insert(&book_with_missing_storage_cover)
+        .await
+        .unwrap();
     match cover_uc.execute(book_with_missing_storage_cover.id).await {
         Err(DomainError::NotFound(msg)) => {
             assert!(msg.contains("library/ghost/cover.png"));
@@ -807,7 +940,13 @@ async fn test_update_book_metadata_use_case() {
     let book_repo = Arc::new(MockBookRepo::default());
 
     let author = author_repo.get_or_create("Initial Author").await.unwrap();
-    let book = Book::new("Initial Title", author.id, Some("Initial Desc".to_string()), None).unwrap();
+    let book = Book::new(
+        "Initial Title",
+        author.id,
+        Some("Initial Desc".to_string()),
+        None,
+    )
+    .unwrap();
     book_repo.insert(&book).await.unwrap();
 
     let catalog = Arc::new(MockCatalog::new(
@@ -830,23 +969,42 @@ async fn test_update_book_metadata_use_case() {
     assert_eq!(updated.title, "Updated Title");
     assert_eq!(updated.description, Some("Updated Desc".to_string()));
 
-    let updated_author = author_repo.get_by_id(updated.author_id).await.unwrap().unwrap();
+    let updated_author = author_repo
+        .get_by_id(updated.author_id)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(updated_author.name, "New Author");
 
     let persisted = book_repo.get_by_id(book.id).await.unwrap().unwrap();
     assert_eq!(persisted.title, "Updated Title");
 
     let empty_title_res = uc
-        .execute(book.id, "   ".to_string(), "Never Created Author".to_string(), None)
+        .execute(
+            book.id,
+            "   ".to_string(),
+            "Never Created Author".to_string(),
+            None,
+        )
         .await;
     assert!(matches!(empty_title_res, Err(DomainError::InvalidInput(_))));
-    assert!(author_repo.find_by_name("Never Created Author").await.unwrap().is_none());
+    assert!(author_repo
+        .find_by_name("Never Created Author")
+        .await
+        .unwrap()
+        .is_none());
 
     let empty_author_res = uc
         .execute(book.id, "Valid Title".to_string(), "  ".to_string(), None)
         .await;
-    assert!(matches!(empty_author_res, Err(DomainError::InvalidInput(_))));
-    assert_eq!(book_repo.get_by_id(book.id).await.unwrap().unwrap().title, "Updated Title");
+    assert!(matches!(
+        empty_author_res,
+        Err(DomainError::InvalidInput(_))
+    ));
+    assert_eq!(
+        book_repo.get_by_id(book.id).await.unwrap().unwrap().title,
+        "Updated Title"
+    );
 
     let not_found_res = uc
         .execute(
@@ -877,7 +1035,10 @@ impl DeviceRepository for MockDeviceRepo {
     }
 
     async fn insert(&self, device: &Device) -> Result<(), DomainError> {
-        self.devices.lock().unwrap().insert(device.id, device.clone());
+        self.devices
+            .lock()
+            .unwrap()
+            .insert(device.id, device.clone());
         Ok(())
     }
 
@@ -896,17 +1057,27 @@ async fn test_manage_devices_use_cases() {
     let initial = list_uc.execute().await.unwrap();
     assert!(initial.is_empty());
 
-    let empty_name = create_uc.execute("", "test@kindle.com", DeviceKind::Kindle).await;
+    let empty_name = create_uc
+        .execute("", "test@kindle.com", DeviceKind::Kindle)
+        .await;
     assert!(matches!(empty_name, Err(DomainError::InvalidInput(_))));
 
-    let invalid_email = create_uc.execute("My Kindle", "notanemail", DeviceKind::Kindle).await;
+    let invalid_email = create_uc
+        .execute("My Kindle", "notanemail", DeviceKind::Kindle)
+        .await;
     assert!(matches!(invalid_email, Err(DomainError::InvalidInput(_))));
 
-    let no_dot_email = create_uc.execute("My Kindle", "test@kindle", DeviceKind::Kindle).await;
+    let no_dot_email = create_uc
+        .execute("My Kindle", "test@kindle", DeviceKind::Kindle)
+        .await;
     assert!(matches!(no_dot_email, Err(DomainError::InvalidInput(_))));
 
     let device1 = create_uc
-        .execute("Kindle Paperwhite", "vincent@kindle.com", DeviceKind::Kindle)
+        .execute(
+            "Kindle Paperwhite",
+            "vincent@kindle.com",
+            DeviceKind::Kindle,
+        )
         .await
         .unwrap();
     assert_eq!(device1.name, "Kindle Paperwhite");
@@ -966,7 +1137,9 @@ impl SmtpTester for MockSmtpTester {
         _locale: MessageLocale,
     ) -> Result<(), DomainError> {
         if *self.fail_test.lock().unwrap() {
-            return Err(DomainError::DeliveryError("Simulated connection timeout".to_string()));
+            return Err(DomainError::DeliveryError(
+                "Simulated connection timeout".to_string(),
+            ));
         }
         *self.last_tested_recipient.lock().unwrap() = Some(test_recipient.to_string());
         Ok(())
@@ -985,8 +1158,13 @@ async fn test_smtp_management_and_testing_lifecycle() {
     let initial = get_uc.execute().await.unwrap();
     assert!(initial.is_none());
 
-    let no_config_test = test_uc.execute(None, "dest@example.com", MessageLocale::English).await;
-    assert!(matches!(no_config_test, Err(DomainError::SmtpNotConfigured)));
+    let no_config_test = test_uc
+        .execute(None, "dest@example.com", MessageLocale::English)
+        .await;
+    assert!(matches!(
+        no_config_test,
+        Err(DomainError::SmtpNotConfigured)
+    ));
 
     let missing_secret = save_uc
         .execute(SaveSmtpConfigInput {
@@ -1079,15 +1257,22 @@ async fn test_smtp_management_and_testing_lifecycle() {
     assert_eq!(kept_secret.id, saved.id);
     assert_eq!(get_uc.execute().await.unwrap().unwrap().port, 465);
 
-    let test_res = test_uc.execute(None, "dest@kindle.com", MessageLocale::English).await;
+    let test_res = test_uc
+        .execute(None, "dest@kindle.com", MessageLocale::English)
+        .await;
     assert!(test_res.is_ok());
     assert_eq!(
         tester.last_tested_recipient.lock().unwrap().as_deref(),
         Some("dest@kindle.com")
     );
 
-    let invalid_test_email = test_uc.execute(None, "bademail", MessageLocale::English).await;
-    assert!(matches!(invalid_test_email, Err(DomainError::InvalidInput(_))));
+    let invalid_test_email = test_uc
+        .execute(None, "bademail", MessageLocale::English)
+        .await;
+    assert!(matches!(
+        invalid_test_email,
+        Err(DomainError::InvalidInput(_))
+    ));
 
     let override_cfg = SmtpConfig::new(
         "smtp.live.com",
@@ -1099,7 +1284,9 @@ async fn test_smtp_management_and_testing_lifecycle() {
         None,
     )
     .unwrap();
-    let test_override = test_uc.execute(Some(override_cfg), "dest@kobo.com", MessageLocale::English).await;
+    let test_override = test_uc
+        .execute(Some(override_cfg), "dest@kobo.com", MessageLocale::English)
+        .await;
     assert!(test_override.is_ok());
     assert_eq!(
         tester.last_tested_recipient.lock().unwrap().as_deref(),
@@ -1107,7 +1294,9 @@ async fn test_smtp_management_and_testing_lifecycle() {
     );
 
     *tester.fail_test.lock().unwrap() = true;
-    let failed_test = test_uc.execute(None, "dest@kindle.com", MessageLocale::English).await;
+    let failed_test = test_uc
+        .execute(None, "dest@kindle.com", MessageLocale::English)
+        .await;
     assert!(matches!(failed_test, Err(DomainError::DeliveryError(_))));
 }
 
@@ -1127,7 +1316,10 @@ impl MockCalibreImporter {
 
 #[async_trait::async_trait]
 impl domain::CalibreLibraryImporter for MockCalibreImporter {
-    async fn import_from_path(&self, _library_path: &std::path::Path) -> Result<domain::CalibreImportReport, DomainError> {
+    async fn import_from_path(
+        &self,
+        _library_path: &std::path::Path,
+    ) -> Result<domain::CalibreImportReport, DomainError> {
         Ok(self.report_to_return.clone())
     }
 
@@ -1162,9 +1354,17 @@ impl domain::ImportPathPolicy for DenyAllPaths {
 
 #[tokio::test]
 async fn test_import_from_path_is_refused_when_policy_rejects_the_path() {
-    let importer = Arc::new(MockCalibreImporter::returning(domain::CalibreImportReport::default()));
-    let use_case = ImportCalibreUseCase::new(importer, Arc::new(DenyAllPaths), Arc::new(MockStorage::default()));
-    let outcome = use_case.import_from_path(std::path::Path::new("/etc")).await;
+    let importer = Arc::new(MockCalibreImporter::returning(
+        domain::CalibreImportReport::default(),
+    ));
+    let use_case = ImportCalibreUseCase::new(
+        importer,
+        Arc::new(DenyAllPaths),
+        Arc::new(MockStorage::default()),
+    );
+    let outcome = use_case
+        .import_from_path(std::path::Path::new("/etc"))
+        .await;
     assert!(matches!(outcome, Err(DomainError::SecurityError(_))));
 }
 
@@ -1179,28 +1379,62 @@ async fn test_import_calibre_use_case() {
     };
     let importer = Arc::new(MockCalibreImporter::returning(mock_report.clone()));
     let storage = Arc::new(MockStorage::default());
-    let use_case = ImportCalibreUseCase::new(importer.clone(), Arc::new(PassThroughPaths), storage.clone());
+    let use_case = ImportCalibreUseCase::new(
+        importer.clone(),
+        Arc::new(PassThroughPaths),
+        storage.clone(),
+    );
 
-    let res_path = use_case.import_from_path(std::path::Path::new("/tmp/calibre")).await.unwrap();
+    let res_path = use_case
+        .import_from_path(std::path::Path::new("/tmp/calibre"))
+        .await
+        .unwrap();
     assert_eq!(res_path, mock_report);
 
-    let archive_stream = stream::iter(vec![Ok::<Bytes, std::io::Error>(Bytes::from_static(b"PK..."))]).boxed();
-    let res_archive = use_case.import_from_upload("Library.ZIP", archive_stream).await.unwrap();
+    let archive_stream = stream::iter(vec![Ok::<Bytes, std::io::Error>(Bytes::from_static(
+        b"PK...",
+    ))])
+    .boxed();
+    let res_archive = use_case
+        .import_from_upload("Library.ZIP", archive_stream)
+        .await
+        .unwrap();
     assert_eq!(res_archive, mock_report);
 
-    let db_stream = stream::iter(vec![Ok::<Bytes, std::io::Error>(Bytes::from_static(b"SQLite..."))]).boxed();
-    let res_db = use_case.import_from_upload("metadata.db", db_stream).await.unwrap();
+    let db_stream = stream::iter(vec![Ok::<Bytes, std::io::Error>(Bytes::from_static(
+        b"SQLite...",
+    ))])
+    .boxed();
+    let res_db = use_case
+        .import_from_upload("metadata.db", db_stream)
+        .await
+        .unwrap();
     assert_eq!(res_db, mock_report);
 
     let uploads = importer.uploads.lock().unwrap().clone();
-    assert_eq!(uploads.iter().map(|(_, archive)| *archive).collect::<Vec<_>>(), vec![true, false]);
+    assert_eq!(
+        uploads
+            .iter()
+            .map(|(_, archive)| *archive)
+            .collect::<Vec<_>>(),
+        vec![true, false]
+    );
     assert!(uploads.iter().all(|(path, _)| path.starts_with("tmp")));
-    assert!(storage.files.lock().unwrap().is_empty(), "uploaded temp files must be removed");
+    assert!(
+        storage.files.lock().unwrap().is_empty(),
+        "uploaded temp files must be removed"
+    );
 
     let empty = use_case
-        .import_from_upload("metadata.db", stream::iter(Vec::<Result<Bytes, std::io::Error>>::new()).boxed())
+        .import_from_upload(
+            "metadata.db",
+            stream::iter(Vec::<Result<Bytes, std::io::Error>>::new()).boxed(),
+        )
         .await;
-    assert!(matches!(empty, Err(DomainError::ValidationError(_))), "{empty:?}");
+    assert!(
+        matches!(empty, Err(DomainError::ValidationError(_))),
+        "{empty:?}"
+    );
 }
 
 struct RecordingStorage {
@@ -1221,7 +1455,11 @@ impl RecordingStorage {
 
 #[async_trait]
 impl FileStorage for RecordingStorage {
-    async fn save_file(&self, relative_path: &str, stream: ByteStream<'_>) -> Result<u64, DomainError> {
+    async fn save_file(
+        &self,
+        relative_path: &str,
+        stream: ByteStream<'_>,
+    ) -> Result<u64, DomainError> {
         self.inner.save_file(relative_path, stream).await
     }
 
@@ -1246,9 +1484,14 @@ impl FileStorage for RecordingStorage {
     }
 
     async fn delete_file(&self, relative_path: &str) -> Result<(), DomainError> {
-        self.events.lock().unwrap().push(format!("delete:{relative_path}"));
+        self.events
+            .lock()
+            .unwrap()
+            .push(format!("delete:{relative_path}"));
         if self.fail_delete_path.as_deref() == Some(relative_path) {
-            return Err(DomainError::StorageError("simulated disk error".to_string()));
+            return Err(DomainError::StorageError(
+                "simulated disk error".to_string(),
+            ));
         }
         self.inner.delete_file(relative_path).await
     }
@@ -1266,7 +1509,10 @@ impl FileStorage for RecordingStorage {
     }
 
     async fn prune_directory_if_empty(&self, relative_path: &str) -> Result<(), DomainError> {
-        self.events.lock().unwrap().push(format!("prune:{relative_path}"));
+        self.events
+            .lock()
+            .unwrap()
+            .push(format!("prune:{relative_path}"));
         self.inner.prune_directory_if_empty(relative_path).await
     }
 
@@ -1286,7 +1532,10 @@ struct RecordingCatalog {
 
 #[async_trait]
 impl LibraryUnitOfWork for RecordingCatalog {
-    async fn register_book(&self, registration: BookRegistration) -> Result<RegisteredBook, DomainError> {
+    async fn register_book(
+        &self,
+        registration: BookRegistration,
+    ) -> Result<RegisteredBook, DomainError> {
         self.inner.register_book(registration).await
     }
 
@@ -1313,8 +1562,14 @@ async fn delete_book_use_case_commits_db_before_removing_files_and_prunes_direct
         events: events.clone(),
     });
     let storage = Arc::new(RecordingStorage::new(events.clone(), None));
-    storage.save_bytes("library/Ada/Volume/Volume.epub", b"epub").await.unwrap();
-    storage.save_bytes("library/Ada/Volume/cover.png", b"png").await.unwrap();
+    storage
+        .save_bytes("library/Ada/Volume/Volume.epub", b"epub")
+        .await
+        .unwrap();
+    storage
+        .save_bytes("library/Ada/Volume/cover.png", b"png")
+        .await
+        .unwrap();
 
     let registered = catalog
         .register_book(BookRegistration {
@@ -1340,8 +1595,15 @@ async fn delete_book_use_case_commits_db_before_removing_files_and_prunes_direct
     assert!(recorded.contains(&"delete:library/Ada/Volume/Volume.epub".to_string()));
     assert!(recorded.contains(&"delete:library/Ada/Volume/cover.png".to_string()));
     assert_eq!(
-        recorded.iter().filter(|e| e.starts_with("prune:")).cloned().collect::<Vec<_>>(),
-        vec!["prune:library/Ada/Volume".to_string(), "prune:library/Ada".to_string()]
+        recorded
+            .iter()
+            .filter(|e| e.starts_with("prune:"))
+            .cloned()
+            .collect::<Vec<_>>(),
+        vec![
+            "prune:library/Ada/Volume".to_string(),
+            "prune:library/Ada".to_string()
+        ]
     );
     assert!(storage.inner.files.lock().unwrap().is_empty());
 }
@@ -1357,8 +1619,14 @@ async fn delete_book_use_case_keeps_files_when_db_fails_and_continues_on_single_
         events.clone(),
         Some("library/Ada/Volume/Volume.epub"),
     ));
-    storage.save_bytes("library/Ada/Volume/Volume.epub", b"epub").await.unwrap();
-    storage.save_bytes("library/Ada/Volume/cover.png", b"png").await.unwrap();
+    storage
+        .save_bytes("library/Ada/Volume/Volume.epub", b"epub")
+        .await
+        .unwrap();
+    storage
+        .save_bytes("library/Ada/Volume/cover.png", b"png")
+        .await
+        .unwrap();
 
     let registered = catalog
         .register_book(BookRegistration {
@@ -1386,9 +1654,16 @@ async fn delete_book_use_case_keeps_files_when_db_fails_and_continues_on_single_
     *catalog.fail_on_register.lock().unwrap() = false;
     let deleted = use_case.execute(registered.book.id).await.unwrap();
     assert_eq!(deleted.book_id, registered.book.id);
-    assert!(storage.inner.files.lock().unwrap().contains_key("library/Ada/Volume/Volume.epub"));
-    assert!(!storage.inner.files.lock().unwrap().contains_key("library/Ada/Volume/cover.png"));
+    assert!(storage
+        .inner
+        .files
+        .lock()
+        .unwrap()
+        .contains_key("library/Ada/Volume/Volume.epub"));
+    assert!(!storage
+        .inner
+        .files
+        .lock()
+        .unwrap()
+        .contains_key("library/Ada/Volume/cover.png"));
 }
-
-
-

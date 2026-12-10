@@ -16,7 +16,10 @@ fn multipart_upload(uri: &str, file_name: &str, payload: &[u8], complete: bool) 
     Request::builder()
         .method("POST")
         .uri(uri)
-        .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
+        .header(
+            "Content-Type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
         .header("Accept", "application/json")
         .body(Body::from(body))
         .unwrap()
@@ -46,21 +49,37 @@ async fn rolled_back_upload_leaves_no_author_directory() {
         .oneshot(multipart_upload(
             "/api/books/upload",
             "rollback.epub",
-            &minimal_epub("Rolled Back", "Lonely Author", "<html><body><p>x</p></body></html>"),
+            &minimal_epub(
+                "Rolled Back",
+                "Lonely Author",
+                "<html><body><p>x</p></body></html>",
+            ),
             true,
         ))
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    assert!(entries_under(&app.dir.path().join("library")).is_empty(), "{:?}", entries_under(&app.dir.path().join("library")));
+    assert!(
+        entries_under(&app.dir.path().join("library")).is_empty(),
+        "{:?}",
+        entries_under(&app.dir.path().join("library"))
+    );
     assert!(entries_under(&app.dir.path().join("tmp")).is_empty());
 }
 
 #[tokio::test]
 async fn rollback_keeps_an_author_directory_that_holds_other_books() {
     let app = TestApp::builder().file_database().build().await;
-    support::upload_epub(&app, minimal_epub("Kept", "Shared Author", "<html><body><p>kept</p></body></html>")).await;
+    support::upload_epub(
+        &app,
+        minimal_epub(
+            "Kept",
+            "Shared Author",
+            "<html><body><p>kept</p></body></html>",
+        ),
+    )
+    .await;
     sqlx::query("CREATE TRIGGER refuse_files BEFORE INSERT ON book_files BEGIN SELECT RAISE(ABORT, 'refused'); END;")
         .execute(&app.pool)
         .await
@@ -72,25 +91,41 @@ async fn rollback_keeps_an_author_directory_that_holds_other_books() {
         .oneshot(multipart_upload(
             "/api/books/upload",
             "second.epub",
-            &minimal_epub("Refused", "Shared Author", "<html><body><p>refused</p></body></html>"),
+            &minimal_epub(
+                "Refused",
+                "Shared Author",
+                "<html><body><p>refused</p></body></html>",
+            ),
             true,
         ))
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(entries_under(&app.dir.path().join("library/Shared Author")), vec!["Kept".to_string()]);
+    assert_eq!(
+        entries_under(&app.dir.path().join("library/Shared Author")),
+        vec!["Kept".to_string()]
+    );
 }
 
 #[tokio::test]
 async fn interrupted_book_upload_is_a_client_error_without_leftovers() {
     let app = TestApp::builder().file_database().build().await;
-    let epub = minimal_epub("Cut Short", "Some Author", "<html><body><p>x</p></body></html>");
+    let epub = minimal_epub(
+        "Cut Short",
+        "Some Author",
+        "<html><body><p>x</p></body></html>",
+    );
 
     let response = app
         .router
         .clone()
-        .oneshot(multipart_upload("/api/books/upload", "cut.epub", &epub[..epub.len() / 2], false))
+        .oneshot(multipart_upload(
+            "/api/books/upload",
+            "cut.epub",
+            &epub[..epub.len() / 2],
+            false,
+        ))
         .await
         .unwrap();
 
@@ -105,21 +140,42 @@ async fn rejected_pdf_upload_reports_no_server_path() {
     let library_root = app.dir.path().to_string_lossy().into_owned();
 
     for (file_name, payload) in [
-        ("not-a-pdf.pdf", b"plain text pretending to be a PDF".to_vec()),
-        ("Some Author - Some Title.pdf", b"%PDF-1.4\n%%EOF\n".to_vec()),
+        (
+            "not-a-pdf.pdf",
+            b"plain text pretending to be a PDF".to_vec(),
+        ),
+        (
+            "Some Author - Some Title.pdf",
+            b"%PDF-1.4\n%%EOF\n".to_vec(),
+        ),
     ] {
         let response = app
             .router
             .clone()
-            .oneshot(multipart_upload("/api/books/upload", file_name, &payload, true))
+            .oneshot(multipart_upload(
+                "/api/books/upload",
+                file_name,
+                &payload,
+                true,
+            ))
             .await
             .unwrap();
 
-        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{file_name}");
-        let body = http_body_util::BodyExt::collect(response.into_body()).await.unwrap().to_bytes();
+        assert_eq!(
+            response.status(),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{file_name}"
+        );
+        let body = http_body_util::BodyExt::collect(response.into_body())
+            .await
+            .unwrap()
+            .to_bytes();
         let message = String::from_utf8(body.to_vec()).unwrap();
         assert!(!message.contains(&library_root), "{message}");
-        assert!(!message.contains("/tmp") && !message.contains(".pdf"), "{message}");
+        assert!(
+            !message.contains("/tmp") && !message.contains(".pdf"),
+            "{message}"
+        );
     }
     assert!(entries_under(&app.dir.path().join("tmp")).is_empty());
 }

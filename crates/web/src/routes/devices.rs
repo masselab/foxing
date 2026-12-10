@@ -1,21 +1,23 @@
-use crate::extract::Checked;
-use crate::components::language_switch::return_target;
-use crate::components::devices_page::{DeviceDraft, DeviceField, DevicesPage, DEVICES_SETTINGS_PATH};
+use crate::components::devices_page::{
+    DeviceDraft, DeviceField, DevicesPage, DEVICES_SETTINGS_PATH,
+};
 use crate::components::form_notice::{form_error_message, FormRefusal};
+use crate::components::language_switch::return_target;
 use crate::error::client_error_status;
+use crate::error::AppError;
+use crate::extract::Checked;
 use crate::extract::RejectedInput;
 use crate::security::prefers_html;
+use crate::state::AppState;
 use axum::extract::rejection::FormRejection;
+use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use domain::{DomainError, InputField};
-use crate::error::AppError;
-use crate::state::AppState;
-use axum::extract::{Path, State};
 use axum::response::{Html, IntoResponse, Redirect};
 use axum::Form;
 use axum::Json;
 use domain::{Device, DeviceKind};
+use domain::{DomainError, InputField};
 use leptos::prelude::*;
 use serde::Deserialize;
 use uuid::Uuid;
@@ -27,9 +29,7 @@ pub struct CreateDeviceRequest {
     pub kind: String,
 }
 
-pub async fn list_devices(
-    State(state): State<AppState>,
-) -> Result<Json<Vec<Device>>, AppError> {
+pub async fn list_devices(State(state): State<AppState>) -> Result<Json<Vec<Device>>, AppError> {
     let devices = state.list_devices_use_case.execute().await?;
     Ok(Json(devices))
 }
@@ -53,7 +53,14 @@ pub async fn create_device_form(
         Ok(Form(payload)) => payload,
         Err(_) if wants_page => {
             let refusal = FormRefusal::new(lang.form_incomplete().to_string(), Vec::new());
-            return devices_page_with_error(&state, lang, refusal, DeviceDraft::default(), StatusCode::BAD_REQUEST).await;
+            return devices_page_with_error(
+                &state,
+                lang,
+                refusal,
+                DeviceDraft::default(),
+                StatusCode::BAD_REQUEST,
+            )
+            .await;
         }
         Err(rejection) => return Ok(RejectedInput::from_rejection(rejection).into_response()),
     };
@@ -65,12 +72,18 @@ pub async fn create_device_form(
     match create_device(&state, payload).await {
         Ok(_) => Ok(Redirect::to(DEVICES_SETTINGS_PATH).into_response()),
         Err(DomainError::Conflict(_)) if wants_page => {
-            let refusal = FormRefusal::new(lang.device_already_registered().to_string(), vec![DeviceField::Email]);
+            let refusal = FormRefusal::new(
+                lang.device_already_registered().to_string(),
+                vec![DeviceField::Email],
+            );
             devices_page_with_error(&state, lang, refusal, draft, StatusCode::CONFLICT).await
         }
         Err(error) if wants_page => match client_error_status(&error) {
             Some(status) => {
-                let refusal = FormRefusal::new(form_error_message(lang, &error), refused_device_field(&error).into_iter().collect());
+                let refusal = FormRefusal::new(
+                    form_error_message(lang, &error),
+                    refused_device_field(&error).into_iter().collect(),
+                );
                 devices_page_with_error(&state, lang, refusal, draft, status).await
             }
             None => Err(error.into()),
@@ -79,7 +92,10 @@ pub async fn create_device_form(
     }
 }
 
-async fn create_device(state: &AppState, payload: CreateDeviceRequest) -> Result<Device, DomainError> {
+async fn create_device(
+    state: &AppState,
+    payload: CreateDeviceRequest,
+) -> Result<Device, DomainError> {
     let kind = DeviceKind::parse(&payload.kind)?;
     state
         .create_device_use_case

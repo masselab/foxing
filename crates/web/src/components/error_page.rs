@@ -32,7 +32,12 @@ impl PageProblem {
 }
 
 #[component]
-pub fn ErrorPage(lang: Language, status: StatusCode, problem: PageProblem, return_to: String) -> impl IntoView {
+pub fn ErrorPage(
+    lang: Language,
+    status: StatusCode,
+    problem: PageProblem,
+    return_to: String,
+) -> impl IntoView {
     let heading = lang.error_page_heading(problem);
     view! {
         <PageShell lang=lang title=format!("{heading} • Foxing") body_class="error-page">

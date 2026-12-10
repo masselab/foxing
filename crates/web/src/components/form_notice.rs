@@ -43,8 +43,8 @@ impl UploadProblem {
             Self::Invalid,
             Self::UnusableMetadata,
         ]
-            .into_iter()
-            .find(|problem| problem.code() == code)
+        .into_iter()
+        .find(|problem| problem.code() == code)
     }
 }
 
@@ -62,7 +62,9 @@ impl<F: PartialEq> FormRefusal<F> {
     }
 
     pub fn marks(refusal: Option<&Self>, field: F, message_id: &'static str) -> FieldMarks {
-        let fields = refusal.map(|refusal| refusal.fields.as_slice()).unwrap_or_default();
+        let fields = refusal
+            .map(|refusal| refusal.fields.as_slice())
+            .unwrap_or_default();
         FieldMarks {
             invalid: fields.contains(&field),
             focused: fields.first() == Some(&field),
@@ -133,7 +135,9 @@ pub fn SuccessNotice(message: String) -> impl IntoView {
 
 pub fn form_error_message(lang: Language, error: &DomainError) -> String {
     match error {
-        DomainError::InvalidInput(invalid) => input_problem(*invalid).rejected_save(lang.island_lang()),
+        DomainError::InvalidInput(invalid) => {
+            input_problem(*invalid).rejected_save(lang.island_lang())
+        }
         _ => lang.form_rejected().to_string(),
     }
 }

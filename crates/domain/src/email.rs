@@ -14,7 +14,10 @@ impl EmailAddress {
     pub fn parse(raw: &str) -> Result<Self, DomainError> {
         let candidate = raw.trim();
         let invalid = |reason: &'static str| {
-            DomainError::InvalidInput(InvalidInput::new(InputField::EmailAddress, InputProblem::Malformed { reason }))
+            DomainError::InvalidInput(InvalidInput::new(
+                InputField::EmailAddress,
+                InputProblem::Malformed { reason },
+            ))
         };
         if !(MIN_LENGTH..=MAX_LENGTH).contains(&candidate.len()) {
             return Err(invalid("length must be between 5 and 254 characters"));

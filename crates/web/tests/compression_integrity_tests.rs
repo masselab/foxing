@@ -26,7 +26,10 @@ fn compressible_epub(title: &str) -> Vec<u8> {
     writer.start_file("OEBPS/ch1.xhtml", stored).unwrap();
     let padding = "<p>All work and no play makes a very compressible chapter.</p>".repeat(4000);
     writer
-        .write_all(format!("<html xmlns=\"http://www.w3.org/1999/xhtml\"><body>{padding}</body></html>").as_bytes())
+        .write_all(
+            format!("<html xmlns=\"http://www.w3.org/1999/xhtml\"><body>{padding}</body></html>")
+                .as_bytes(),
+        )
         .unwrap();
     writer.finish().unwrap().into_inner()
 }
@@ -43,7 +46,10 @@ async fn post_upload(app: &TestApp, bytes: Vec<u8>) -> StatusCode {
             Request::builder()
                 .method("POST")
                 .uri("/api/books/upload")
-                .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
+                .header(
+                    "Content-Type",
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
                 .header("Accept", "application/json")
                 .body(Body::from(body))
                 .unwrap(),
@@ -98,11 +104,18 @@ async fn compression_records_the_new_digest_so_the_compressed_file_is_a_duplicat
 
     let (file_path, size_bytes, digest) = recorded_content(&app, file_id).await;
     let on_disk = std::fs::read(app.dir.path().join(&file_path)).unwrap();
-    assert!(on_disk.len() < original.len(), "the file must have been compressed");
+    assert!(
+        on_disk.len() < original.len(),
+        "the file must have been compressed"
+    );
     assert_eq!(size_bytes, on_disk.len() as i64);
     assert_eq!(digest, sha256_hex(&on_disk));
     assert_eq!(post_upload(&app, on_disk).await, StatusCode::CONFLICT);
-    assert!(leftover_temp_files(&app).is_empty(), "{:?}", leftover_temp_files(&app));
+    assert!(
+        leftover_temp_files(&app).is_empty(),
+        "{:?}",
+        leftover_temp_files(&app)
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -137,7 +150,11 @@ async fn concurrent_compressions_of_one_file_all_succeed_and_stay_consistent() {
     let on_disk = std::fs::read(app.dir.path().join(&file_path)).unwrap();
     assert_eq!(size_bytes, on_disk.len() as i64);
     assert_eq!(digest, sha256_hex(&on_disk));
-    assert!(leftover_temp_files(&app).is_empty(), "{:?}", leftover_temp_files(&app));
+    assert!(
+        leftover_temp_files(&app).is_empty(),
+        "{:?}",
+        leftover_temp_files(&app)
+    );
 }
 
 #[tokio::test]
@@ -152,8 +169,15 @@ async fn compression_into_content_already_in_the_library_is_a_conflict_that_keep
 
     let (second_path, size_bytes, digest) = recorded_content(&app, second).await;
     let on_disk = std::fs::read(app.dir.path().join(second_path)).unwrap();
-    assert_eq!(on_disk, original, "a refused compression must leave the file untouched");
+    assert_eq!(
+        on_disk, original,
+        "a refused compression must leave the file untouched"
+    );
     assert_eq!(size_bytes, original.len() as i64);
     assert_eq!(digest, sha256_hex(&original));
-    assert!(leftover_temp_files(&app).is_empty(), "{:?}", leftover_temp_files(&app));
+    assert!(
+        leftover_temp_files(&app).is_empty(),
+        "{:?}",
+        leftover_temp_files(&app)
+    );
 }

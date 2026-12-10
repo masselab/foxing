@@ -56,7 +56,11 @@ pub fn parse_range(header: Option<&str>, total: u64) -> RangeRequest {
     }
 }
 
-pub fn content_range(start: u64, end_inclusive: u64, total: u64) -> Result<HeaderValue, DomainError> {
+pub fn content_range(
+    start: u64,
+    end_inclusive: u64,
+    total: u64,
+) -> Result<HeaderValue, DomainError> {
     HeaderValue::from_str(&format!("bytes {start}-{end_inclusive}/{total}"))
         .map_err(|e| DomainError::Internal(format!("Invalid Content-Range: {e}")))
 }

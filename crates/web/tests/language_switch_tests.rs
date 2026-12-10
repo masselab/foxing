@@ -13,7 +13,10 @@ async fn get(app: &TestApp, uri: &str) -> (StatusCode, Option<String>, String) {
         .oneshot(
             Request::builder()
                 .uri(uri)
-                .header(header::ACCEPT, "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .header(
+                    header::ACCEPT,
+                    "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                )
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -24,12 +27,24 @@ async fn get(app: &TestApp, uri: &str) -> (StatusCode, Option<String>, String) {
         .headers()
         .get(header::LOCATION)
         .map(|value| value.to_str().unwrap().to_string());
-    let body = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    let body = String::from_utf8(
+        response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
     (status, location, body)
 }
 
 fn switch_href(html: &str) -> String {
-    let start = html.find("href=\"/set-language?").unwrap_or_else(|| panic!("no language switch in {html}")) + 6;
+    let start = html
+        .find("href=\"/set-language?")
+        .unwrap_or_else(|| panic!("no language switch in {html}"))
+        + 6;
     let end = start + html[start..].find('"').unwrap();
     html[start..end].replace("&amp;", "&")
 }
@@ -46,7 +61,11 @@ async fn switch_lands_on(app: &TestApp, page: &str) -> String {
 async fn catalog_switch_returns_to_the_same_search_filter_and_page() {
     let app = TestApp::new().await;
     assert_eq!(
-        switch_lands_on(&app, "/?q=harbor+tales&format=epub&sort=title_asc&page=2&lang=en").await,
+        switch_lands_on(
+            &app,
+            "/?q=harbor+tales&format=epub&sort=title_asc&page=2&lang=en"
+        )
+        .await,
         "/?q=harbor+tales&format=epub&sort=title_asc&page=2"
     );
 }
@@ -54,16 +73,30 @@ async fn catalog_switch_returns_to_the_same_search_filter_and_page() {
 #[tokio::test]
 async fn login_reader_and_portal_offer_a_switch_that_keeps_the_page() {
     let app = TestApp::new().await;
-    let file_id = upload_epub(&app, minimal_epub("Switch Book", "Author", "<html><body><p>x</p></body></html>")).await;
+    let file_id = upload_epub(
+        &app,
+        minimal_epub(
+            "Switch Book",
+            "Author",
+            "<html><body><p>x</p></body></html>",
+        ),
+    )
+    .await;
 
     assert_eq!(
         switch_lands_on(&app, "/login?next=%2F%3Fq%3Dx%26page%3D2").await,
         "/login?next=/%3Fq%3Dx%26page%3D2"
     );
     let (_, _, login) = get(&app, "/login?next=/%3Fq%3Dx%26page%3D2").await;
-    assert!(login.contains("name=\"next\" value=\"/?q=x&amp;page=2\""), "{login}");
+    assert!(
+        login.contains("name=\"next\" value=\"/?q=x&amp;page=2\""),
+        "{login}"
+    );
 
-    assert_eq!(switch_lands_on(&app, &format!("/reader/{file_id}")).await, format!("/reader/{file_id}"));
+    assert_eq!(
+        switch_lands_on(&app, &format!("/reader/{file_id}")).await,
+        format!("/reader/{file_id}")
+    );
     assert_eq!(switch_lands_on(&app, "/opds/portal").await, "/opds/portal");
     assert_eq!(switch_lands_on(&app, "/kindle?lang=fr").await, "/kindle");
 }
@@ -79,7 +112,8 @@ async fn language_switch_refuses_off_site_return_targets() {
         "/%09/evil.example",
         "evil.example",
     ] {
-        let (status, location, _) = get(&app, &format!("/set-language?lang=en&return_to={target}")).await;
+        let (status, location, _) =
+            get(&app, &format!("/set-language?lang=en&return_to={target}")).await;
         assert_eq!(status, StatusCode::SEE_OTHER, "{target}");
         assert_eq!(location.as_deref(), Some("/"), "{target}");
     }
@@ -88,11 +122,17 @@ async fn language_switch_refuses_off_site_return_targets() {
 #[tokio::test]
 async fn settings_pages_switch_language_without_losing_their_query() {
     let app = TestApp::new().await;
-    assert_eq!(switch_lands_on(&app, "/settings/smtp?saved=1").await, "/settings/smtp?saved=1");
+    assert_eq!(
+        switch_lands_on(&app, "/settings/smtp?saved=1").await,
+        "/settings/smtp?saved=1"
+    );
     assert_eq!(
         switch_lands_on(&app, "/settings/plugins?status=saved&lang=en").await,
         "/settings/plugins?status=saved"
     );
-    assert_eq!(switch_lands_on(&app, "/settings/devices").await, "/settings/devices");
+    assert_eq!(
+        switch_lands_on(&app, "/settings/devices").await,
+        "/settings/devices"
+    );
     assert_eq!(switch_lands_on(&app, "/settings").await, "/settings");
 }

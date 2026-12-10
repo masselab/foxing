@@ -23,8 +23,15 @@ impl CreateUserUseCase {
         password: impl Into<String>,
         role: UserRole,
     ) -> Result<User, DomainError> {
-        let user = self.prepare_user(username.into(), password.into(), role).await?;
-        if self.user_repo.get_by_username(&user.username).await?.is_some() {
+        let user = self
+            .prepare_user(username.into(), password.into(), role)
+            .await?;
+        if self
+            .user_repo
+            .get_by_username(&user.username)
+            .await?
+            .is_some()
+        {
             return Err(DomainError::Conflict("Username already taken".to_string()));
         }
         self.user_repo.save(&user).await?;
@@ -36,12 +43,19 @@ impl CreateUserUseCase {
         username: impl Into<String>,
         password: impl Into<String>,
     ) -> Result<Option<User>, DomainError> {
-        let user = self.prepare_user(username.into(), password.into(), UserRole::Admin).await?;
+        let user = self
+            .prepare_user(username.into(), password.into(), UserRole::Admin)
+            .await?;
         let inserted = self.user_repo.insert_if_no_users(&user).await?;
         Ok(inserted.then_some(user))
     }
 
-    async fn prepare_user(&self, username: String, password: String, role: UserRole) -> Result<User, DomainError> {
+    async fn prepare_user(
+        &self,
+        username: String,
+        password: String,
+        role: UserRole,
+    ) -> Result<User, DomainError> {
         let password_length = password.chars().count();
         if password_length < 6 {
             return Err(DomainError::ValidationError(

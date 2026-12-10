@@ -14,7 +14,9 @@ const FETCH_DESTINATION: &str = "sec-fetch-dest";
 const READER_CONTENT_PREFIX: &str = "/reader-content/";
 
 fn is_frame_navigation(method: &Method, headers: &HeaderMap) -> bool {
-    let destination = headers.get(FETCH_DESTINATION).and_then(|value| value.to_str().ok());
+    let destination = headers
+        .get(FETCH_DESTINATION)
+        .and_then(|value| value.to_str().ok());
     let navigates = match destination {
         Some(destination) => matches!(destination, "iframe" | "frame" | "document"),
         None => prefers_html(headers),
@@ -23,9 +25,11 @@ fn is_frame_navigation(method: &Method, headers: &HeaderMap) -> bool {
 }
 
 fn requested_theme(uri: &Uri) -> ReaderTheme {
-    let from_query = uri
-        .query()
-        .and_then(|query| query.split('&').find_map(|pair| pair.strip_prefix("theme=")));
+    let from_query = uri.query().and_then(|query| {
+        query
+            .split('&')
+            .find_map(|pair| pair.strip_prefix("theme="))
+    });
     let from_path = uri
         .path()
         .strip_prefix(READER_CONTENT_PREFIX)
@@ -67,14 +71,22 @@ h1{{font-size:1.25rem;line-height:1.4;margin:0 0 .5rem;}}p{{margin:0;}}"
     }
 }
 
-fn frame_error_page(lang: Language, theme: ReaderTheme, status: StatusCode, failed: &Response) -> Response {
+fn frame_error_page(
+    lang: Language,
+    theme: ReaderTheme,
+    status: StatusCode,
+    failed: &Response,
+) -> Response {
     let html = format!(
         "<!DOCTYPE html>{}",
         view! { <ReaderFrameError lang=lang theme=theme status=status /> }.to_html()
     );
     let mut page = (status, Html(html)).into_response();
     let headers = page.headers_mut();
-    headers.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static(CONTENT_POLICY));
+    headers.insert(
+        CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(CONTENT_POLICY),
+    );
     headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     headers.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));

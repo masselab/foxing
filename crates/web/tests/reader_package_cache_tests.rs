@@ -13,7 +13,8 @@ use tower::ServiceExt;
 use web::reader_limits::ReaderQuotas;
 use zip::CompressionMethod;
 
-const BROWSER_IMAGE_ACCEPT: &str = "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8";
+const BROWSER_IMAGE_ACCEPT: &str =
+    "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8";
 const PICTURE: &[u8] = b"\x89PNG\r\n\x1a\ncached package picture";
 const LARGE_PACKAGE_ITEMS: usize = 60_000;
 const CONCURRENT_IMAGE_REQUESTS: usize = 32;
@@ -22,14 +23,24 @@ fn package_with_items(title: &str, items: usize) -> Vec<u8> {
     let mut manifest = String::with_capacity(items * 64);
     manifest.push_str(r#"<item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>"#);
     for index in 0..items {
-        manifest.push_str(&format!(r#"<item id="i{index}" href="p/{index}.png" media-type="image/png"/>"#));
+        manifest.push_str(&format!(
+            r#"<item id="i{index}" href="p/{index}.png" media-type="image/png"/>"#
+        ));
     }
     let opf = format!(
         r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>{title}</dc:title><dc:creator>Cache Author</dc:creator><dc:identifier id="id">{title}</dc:identifier><dc:language>en</dc:language></metadata><manifest>{manifest}</manifest><spine><itemref idref="ch1"/></spine></package>"#
     );
     epub_with_extra(&[
-        ("OEBPS/content.opf", CompressionMethod::Deflated, opf.as_bytes()),
-        ("OEBPS/ch1.xhtml", CompressionMethod::Stored, SMALL_CHAPTER.repeat(64).as_bytes()),
+        (
+            "OEBPS/content.opf",
+            CompressionMethod::Deflated,
+            opf.as_bytes(),
+        ),
+        (
+            "OEBPS/ch1.xhtml",
+            CompressionMethod::Stored,
+            SMALL_CHAPTER.repeat(64).as_bytes(),
+        ),
         ("OEBPS/p/7.png", CompressionMethod::Stored, PICTURE),
     ])
 }
@@ -69,7 +80,16 @@ async fn fetch(app: &TestApp, uri: &str) -> (StatusCode, Vec<u8>) {
         .await
         .unwrap();
     let status = response.status();
-    (status, response.into_body().collect().await.unwrap().to_bytes().to_vec())
+    (
+        status,
+        response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
 }
 
 fn picture_uri(file_id: uuid::Uuid) -> String {
@@ -113,7 +133,13 @@ async fn the_cache_evicts_the_least_recent_package_to_stay_within_its_byte_bound
     .await;
     let mut books = Vec::new();
     for index in 0..12 {
-        books.push(upload_epub(&app, package_with_items(&format!("Distinct Book {index}"), 2_000)).await);
+        books.push(
+            upload_epub(
+                &app,
+                package_with_items(&format!("Distinct Book {index}"), 2_000),
+            )
+            .await,
+        );
     }
 
     for (read, file_id) in books.iter().enumerate() {
@@ -121,7 +147,11 @@ async fn the_cache_evicts_the_least_recent_package_to_stay_within_its_byte_bound
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body, PICTURE);
         let usage = app.state.content_reader.package_cache_usage();
-        assert!(usage.bytes <= max_bytes, "after {} books: {usage:?}", read + 1);
+        assert!(
+            usage.bytes <= max_bytes,
+            "after {} books: {usage:?}",
+            read + 1
+        );
         assert!(usage.bytes > 0, "after {} books: {usage:?}", read + 1);
         assert_eq!(usage.parses, read as u64 + 1);
     }
@@ -129,9 +159,15 @@ async fn the_cache_evicts_the_least_recent_package_to_stay_within_its_byte_bound
     assert!(usage.packages < books.len(), "{usage:?}");
 
     fetch(&app, &picture_uri(books[books.len() - 1])).await;
-    assert_eq!(app.state.content_reader.package_cache_usage().parses, books.len() as u64);
+    assert_eq!(
+        app.state.content_reader.package_cache_usage().parses,
+        books.len() as u64
+    );
     fetch(&app, &picture_uri(books[0])).await;
-    assert_eq!(app.state.content_reader.package_cache_usage().parses, books.len() as u64 + 1);
+    assert_eq!(
+        app.state.content_reader.package_cache_usage().parses,
+        books.len() as u64 + 1
+    );
 }
 
 #[tokio::test]
@@ -180,7 +216,8 @@ async fn compressing_a_book_invalidates_its_cached_package() {
         .unwrap();
     assert_eq!(compressed.status(), StatusCode::OK);
     let summary: serde_json::Value =
-        serde_json::from_slice(&compressed.into_body().collect().await.unwrap().to_bytes()).unwrap();
+        serde_json::from_slice(&compressed.into_body().collect().await.unwrap().to_bytes())
+            .unwrap();
     assert!(summary["bytes_saved"].as_u64().unwrap() > 0, "{summary}");
 
     for _ in 0..2 {

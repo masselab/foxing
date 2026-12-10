@@ -61,15 +61,17 @@ pub struct AppError(pub DomainError);
 
 pub fn client_error_status(error: &DomainError) -> Option<StatusCode> {
     match error {
-        DomainError::ValidationError(_) | DomainError::InvalidInput(_) | DomainError::UnsupportedFormat(_) => {
-            Some(StatusCode::BAD_REQUEST)
-        }
+        DomainError::ValidationError(_)
+        | DomainError::InvalidInput(_)
+        | DomainError::UnsupportedFormat(_) => Some(StatusCode::BAD_REQUEST),
         DomainError::Conflict(_) => Some(StatusCode::CONFLICT),
         DomainError::TooLarge(_) => Some(StatusCode::PAYLOAD_TOO_LARGE),
-        DomainError::ExtractionError(_) | DomainError::UnusableMetadata(_) | DomainError::PluginError(_) => {
-            Some(StatusCode::UNPROCESSABLE_ENTITY)
+        DomainError::ExtractionError(_)
+        | DomainError::UnusableMetadata(_)
+        | DomainError::PluginError(_) => Some(StatusCode::UNPROCESSABLE_ENTITY),
+        DomainError::NotFound(_) | DomainError::MisplacedPageAnchor { .. } => {
+            Some(StatusCode::NOT_FOUND)
         }
-        DomainError::NotFound(_) | DomainError::MisplacedPageAnchor { .. } => Some(StatusCode::NOT_FOUND),
         _ => None,
     }
 }
@@ -84,7 +86,9 @@ impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let (status, message) = match self.0 {
             DomainError::NotFound(msg) => (StatusCode::NOT_FOUND, msg),
-            misplaced @ DomainError::MisplacedPageAnchor { .. } => (StatusCode::NOT_FOUND, misplaced.to_string()),
+            misplaced @ DomainError::MisplacedPageAnchor { .. } => {
+                (StatusCode::NOT_FOUND, misplaced.to_string())
+            }
             DomainError::ValidationError(msg) => (StatusCode::BAD_REQUEST, msg),
             DomainError::InvalidInput(invalid) => {
                 let body = ErrorResponse {
@@ -124,8 +128,11 @@ impl IntoResponse for AppError {
                 retry_after_seconds,
             } => {
                 let error = throttled.to_string();
-                let mut response =
-                    (StatusCode::TOO_MANY_REQUESTS, Json(ErrorResponse::new(error))).into_response();
+                let mut response = (
+                    StatusCode::TOO_MANY_REQUESTS,
+                    Json(ErrorResponse::new(error)),
+                )
+                    .into_response();
                 response
                     .headers_mut()
                     .insert(RETRY_AFTER, HeaderValue::from(retry_after_seconds));
@@ -135,8 +142,11 @@ impl IntoResponse for AppError {
                 retry_after_seconds,
             } => {
                 let error = busy.to_string();
-                let mut response =
-                    (StatusCode::SERVICE_UNAVAILABLE, Json(ErrorResponse::new(error))).into_response();
+                let mut response = (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    Json(ErrorResponse::new(error)),
+                )
+                    .into_response();
                 response
                     .headers_mut()
                     .insert(RETRY_AFTER, HeaderValue::from(retry_after_seconds));

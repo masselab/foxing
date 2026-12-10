@@ -25,7 +25,9 @@ fn is_anchor_param(pair: &str) -> bool {
 }
 
 pub fn unanchored_location(uri: &Uri) -> String {
-    located_query(uri, |pair| (!is_anchor_param(pair)).then(|| pair.to_string()))
+    located_query(uri, |pair| {
+        (!is_anchor_param(pair)).then(|| pair.to_string())
+    })
 }
 
 fn located_query(uri: &Uri, kept: impl Fn(&str) -> Option<String>) -> String {
@@ -49,7 +51,9 @@ fn param_name(pair: &str) -> &str {
 
 pub fn relocated_page_location(uri: &Uri, page: u32) -> String {
     if page == 1 {
-        return located_query(uri, |pair| (param_name(pair) != "page" && !is_anchor_param(pair)).then(|| pair.to_string()));
+        return located_query(uri, |pair| {
+            (param_name(pair) != "page" && !is_anchor_param(pair)).then(|| pair.to_string())
+        });
     }
     located_query(uri, |pair| match param_name(pair) {
         "page" => Some(format!("page={page}")),
@@ -57,7 +61,11 @@ pub fn relocated_page_location(uri: &Uri, page: u32) -> String {
     })
 }
 
-pub fn stale_anchor_redirect(error: &DomainError, page: PageRequest, uri: &Uri) -> Option<Response> {
+pub fn stale_anchor_redirect(
+    error: &DomainError,
+    page: PageRequest,
+    uri: &Uri,
+) -> Option<Response> {
     page.anchor()?;
     match error {
         DomainError::NotFound(_) => Some(Redirect::to(&unanchored_location(uri)).into_response()),

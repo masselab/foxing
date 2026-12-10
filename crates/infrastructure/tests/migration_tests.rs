@@ -6,7 +6,9 @@ use std::borrow::Cow;
 use std::str::FromStr;
 
 async fn database_migrated_before(url: &str, first_pending_version: i64) -> SqlitePool {
-    let options = SqliteConnectOptions::from_str(url).unwrap().foreign_keys(true);
+    let options = SqliteConnectOptions::from_str(url)
+        .unwrap()
+        .foreign_keys(true);
     let pool = SqlitePool::connect_with(options).await.unwrap();
     let earlier = Migrator {
         migrations: Cow::Owned(
@@ -25,7 +27,10 @@ async fn database_migrated_before(url: &str, first_pending_version: i64) -> Sqli
 #[tokio::test]
 async fn device_address_migration_keeps_the_first_of_each_duplicate() {
     let dir = tempfile::tempdir().unwrap();
-    let url = format!("sqlite://{}?mode=rwc", dir.path().join("legacy.db").display());
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        dir.path().join("legacy.db").display()
+    );
     let legacy = database_migrated_before(&url, 20261012000001).await;
     for (id, email, created_at) in [
         ("first", "Reader@Kindle.com", "2026-01-01T00:00:00+00:00"),
@@ -53,5 +58,8 @@ async fn device_address_migration_keeps_the_first_of_each_duplicate() {
     let duplicate = sqlx::query("INSERT INTO devices (id, name, email, kind, created_at) VALUES ('late', 'Reader', 'reader@KINDLE.com', 'kindle', '2026-02-01T00:00:00+00:00')")
         .execute(&pool)
         .await;
-    assert!(duplicate.is_err(), "the address must stay unique after the migration");
+    assert!(
+        duplicate.is_err(),
+        "the address must stay unique after the migration"
+    );
 }

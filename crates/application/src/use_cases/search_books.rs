@@ -1,6 +1,8 @@
-use domain::{BookFormat, BookPage, BookRepository, BookSortOrder, BookSummary, DomainError, PageRequest};
-use uuid::Uuid;
+use domain::{
+    BookFormat, BookPage, BookRepository, BookSortOrder, BookSummary, DomainError, PageRequest,
+};
 use std::sync::Arc;
+use uuid::Uuid;
 
 pub struct SearchBooksUseCase {
     book_repo: Arc<dyn BookRepository>,

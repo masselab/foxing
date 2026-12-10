@@ -14,7 +14,10 @@ pub struct CalibreImportReport {
 
 #[async_trait]
 pub trait CalibreLibraryImporter: Send + Sync {
-    async fn import_from_path(&self, library_path: &Path) -> Result<CalibreImportReport, DomainError>;
+    async fn import_from_path(
+        &self,
+        library_path: &Path,
+    ) -> Result<CalibreImportReport, DomainError>;
     async fn import_from_upload(
         &self,
         uploaded_file: &Path,

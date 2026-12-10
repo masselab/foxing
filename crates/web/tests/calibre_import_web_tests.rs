@@ -7,12 +7,13 @@ use serde_json::Value;
 use sqlx::sqlite::SqlitePoolOptions;
 use std::io::Write;
 use support::reader_fixtures::{
-    epub_with_large_package, epub_with_lying_package, epub_with_spine_document, oversized_document, PACKAGE_CAP_EXCEEDED,
+    epub_with_large_package, epub_with_lying_package, epub_with_spine_document, oversized_document,
+    PACKAGE_CAP_EXCEEDED,
 };
 use support::{minimal_epub, TestApp};
-use web::security::SecurityConfig;
 use tempfile::tempdir;
 use tower::ServiceExt;
+use web::security::SecurityConfig;
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
@@ -37,15 +38,32 @@ async fn create_mock_calibre_library(dir: &std::path::Path) -> std::path::PathBu
     .await
     .unwrap();
 
-    sqlx::query("INSERT INTO authors (id, name) VALUES (1, 'Jules Verne')").execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO authors (id, name) VALUES (1, 'Jules Verne')")
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query("INSERT INTO books (id, title, path, has_cover) VALUES (1, 'Vingt mille lieues sous les mers', 'Jules Verne/Vingt mille lieues (1)', 1)").execute(&pool).await.unwrap();
-    sqlx::query("INSERT INTO books_authors_link (book, author) VALUES (1, 1)").execute(&pool).await.unwrap();
-    sqlx::query("INSERT INTO comments (book, text) VALUES (1, '<p>Un voyage extraordinaire.</p>')").execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO books_authors_link (book, author) VALUES (1, 1)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO comments (book, text) VALUES (1, '<p>Un voyage extraordinaire.</p>')")
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query("INSERT INTO data (book, format, uncompressed_size, name) VALUES (1, 'EPUB', 1234, 'Vingt mille lieues')").execute(&pool).await.unwrap();
 
     let book_dir = dir.join("Jules Verne/Vingt mille lieues (1)");
     std::fs::create_dir_all(&book_dir).unwrap();
-    std::fs::write(book_dir.join("Vingt mille lieues.epub"), minimal_epub("Vingt mille lieues", "Jules Verne", "<html><body><p>Nautilus</p></body></html>")).unwrap();
+    std::fs::write(
+        book_dir.join("Vingt mille lieues.epub"),
+        minimal_epub(
+            "Vingt mille lieues",
+            "Jules Verne",
+            "<html><body><p>Nautilus</p></body></html>",
+        ),
+    )
+    .unwrap();
     std::fs::write(book_dir.join("cover.jpg"), b"mock cover data").unwrap();
 
     db_path
@@ -62,7 +80,16 @@ async fn test_render_import_page_ssr() {
 
     let res_fr = app.router.clone().oneshot(req_fr).await.unwrap();
     assert_eq!(res_fr.status(), StatusCode::OK);
-    let html_fr = String::from_utf8(res_fr.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    let html_fr = String::from_utf8(
+        res_fr
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
     assert!(html_fr.contains("Importer une Bibliothèque Foxing"));
     assert!(html_fr.contains("/api/import/calibre/path"));
     assert!(html_fr.contains("/api/import/calibre/upload"));
@@ -74,7 +101,16 @@ async fn test_render_import_page_ssr() {
 
     let res_en = app.router.clone().oneshot(req_en).await.unwrap();
     assert_eq!(res_en.status(), StatusCode::OK);
-    let html_en = String::from_utf8(res_en.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    let html_en = String::from_utf8(
+        res_en
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
     assert!(html_en.contains("Import a Foxing Library"));
     assert!(html_en.contains("Server Directory"));
 }
@@ -121,7 +157,16 @@ async fn test_import_from_path_json_and_html() {
 
     let res_html = app.router.clone().oneshot(req_html).await.unwrap();
     assert_eq!(res_html.status(), StatusCode::OK);
-    let html = String::from_utf8(res_html.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    let html = String::from_utf8(
+        res_html
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
     assert!(html.contains("Rapport d'importation"));
     assert!(html.contains("Livres ignorés (doublons)"));
 
@@ -147,7 +192,9 @@ async fn test_import_from_upload_db_and_zip() {
     let boundary = "---------------------------boundary999";
     let mut db_multipart = Vec::new();
     db_multipart.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
-    db_multipart.extend_from_slice(b"Content-Disposition: form-data; name=\"file\"; filename=\"metadata.db\"\r\n");
+    db_multipart.extend_from_slice(
+        b"Content-Disposition: form-data; name=\"file\"; filename=\"metadata.db\"\r\n",
+    );
     db_multipart.extend_from_slice(b"Content-Type: application/x-sqlite3\r\n\r\n");
     db_multipart.extend_from_slice(&db_bytes);
     db_multipart.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
@@ -155,14 +202,18 @@ async fn test_import_from_upload_db_and_zip() {
     let req_db = Request::builder()
         .uri("/api/import/calibre/upload")
         .method("POST")
-        .header(header::CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"))
+        .header(
+            header::CONTENT_TYPE,
+            format!("multipart/form-data; boundary={boundary}"),
+        )
         .header(header::ACCEPT, "application/json")
         .body(Body::from(db_multipart))
         .unwrap();
 
     let res_db = app.router.clone().oneshot(req_db).await.unwrap();
     assert_eq!(res_db.status(), StatusCode::CREATED);
-    let db_rep: Value = serde_json::from_slice(&res_db.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let db_rep: Value =
+        serde_json::from_slice(&res_db.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(db_rep["books_imported"], 0);
     assert_eq!(db_rep["books_skipped"], 1);
 
@@ -174,8 +225,17 @@ async fn test_import_from_upload_db_and_zip() {
         zip.start_file("metadata.db", options).unwrap();
         zip.write_all(&db_bytes).unwrap();
 
-        zip.start_file("Jules Verne/Vingt mille lieues (1)/Vingt mille lieues.epub", options).unwrap();
-        zip.write_all(&minimal_epub("Vingt mille lieues", "Jules Verne", "<html><body><p>Nautilus</p></body></html>")).unwrap();
+        zip.start_file(
+            "Jules Verne/Vingt mille lieues (1)/Vingt mille lieues.epub",
+            options,
+        )
+        .unwrap();
+        zip.write_all(&minimal_epub(
+            "Vingt mille lieues",
+            "Jules Verne",
+            "<html><body><p>Nautilus</p></body></html>",
+        ))
+        .unwrap();
 
         zip.finish().unwrap();
     }
@@ -183,7 +243,9 @@ async fn test_import_from_upload_db_and_zip() {
     let boundary2 = "---------------------------boundary888";
     let mut zip_multipart = Vec::new();
     zip_multipart.extend_from_slice(format!("--{boundary2}\r\n").as_bytes());
-    zip_multipart.extend_from_slice(b"Content-Disposition: form-data; name=\"file\"; filename=\"library.zip\"\r\n");
+    zip_multipart.extend_from_slice(
+        b"Content-Disposition: form-data; name=\"file\"; filename=\"library.zip\"\r\n",
+    );
     zip_multipart.extend_from_slice(b"Content-Type: application/zip\r\n\r\n");
     zip_multipart.extend_from_slice(&zip_buffer);
     zip_multipart.extend_from_slice(format!("\r\n--{boundary2}--\r\n").as_bytes());
@@ -191,14 +253,18 @@ async fn test_import_from_upload_db_and_zip() {
     let req_zip = Request::builder()
         .uri("/api/import/calibre/upload")
         .method("POST")
-        .header(header::CONTENT_TYPE, format!("multipart/form-data; boundary={boundary2}"))
+        .header(
+            header::CONTENT_TYPE,
+            format!("multipart/form-data; boundary={boundary2}"),
+        )
         .header(header::ACCEPT, "application/json")
         .body(Body::from(zip_multipart))
         .unwrap();
 
     let res_zip = app.router.clone().oneshot(req_zip).await.unwrap();
     assert_eq!(res_zip.status(), StatusCode::CREATED);
-    let zip_rep: Value = serde_json::from_slice(&res_zip.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let zip_rep: Value =
+        serde_json::from_slice(&res_zip.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(zip_rep["books_imported"], 1);
     assert_eq!(zip_rep["files_imported"], 1);
     assert_eq!(zip_rep["books_skipped"], 0);
@@ -242,12 +308,35 @@ async fn path_import_cannot_escape_import_root() {
         .build()
         .await;
 
-    let traversal = format!("{}/../{}", import_root.path().display(), outside.path().file_name().unwrap().to_str().unwrap());
-    for attempt in [outside.path().to_str().unwrap().to_string(), traversal, "linked".to_string()] {
-        let response = app.router.clone().oneshot(path_import_request(&attempt)).await.unwrap();
-        assert_eq!(response.status(), StatusCode::FORBIDDEN, "escaped via {attempt}");
+    let traversal = format!(
+        "{}/../{}",
+        import_root.path().display(),
+        outside.path().file_name().unwrap().to_str().unwrap()
+    );
+    for attempt in [
+        outside.path().to_str().unwrap().to_string(),
+        traversal,
+        "linked".to_string(),
+    ] {
+        let response = app
+            .router
+            .clone()
+            .oneshot(path_import_request(&attempt))
+            .await
+            .unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::FORBIDDEN,
+            "escaped via {attempt}"
+        );
     }
-    assert!(app.state.search_books_use_case.execute(None, None, None).await.unwrap().is_empty());
+    assert!(app
+        .state
+        .search_books_use_case
+        .execute(None, None, None)
+        .await
+        .unwrap()
+        .is_empty());
 }
 
 fn calibre_upload_request(file_name: &str, payload: &[u8], complete: bool) -> Request<Body> {
@@ -261,7 +350,10 @@ fn calibre_upload_request(file_name: &str, payload: &[u8], complete: bool) -> Re
     Request::builder()
         .uri("/api/import/calibre/upload")
         .method("POST")
-        .header(header::CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"))
+        .header(
+            header::CONTENT_TYPE,
+            format!("multipart/form-data; boundary={boundary}"),
+        )
         .header(header::ACCEPT, "application/json")
         .body(Body::from(body))
         .unwrap()
@@ -271,8 +363,11 @@ fn archive_without_metadata() -> Vec<u8> {
     let mut buffer = Vec::new();
     {
         let mut zip = ZipWriter::new(std::io::Cursor::new(&mut buffer));
-        zip.start_file("Some Author/Book (1)/Book.epub", SimpleFileOptions::default())
-            .unwrap();
+        zip.start_file(
+            "Some Author/Book (1)/Book.epub",
+            SimpleFileOptions::default(),
+        )
+        .unwrap();
         zip.write_all(b"no calibre metadata here").unwrap();
         zip.finish().unwrap();
     }
@@ -293,12 +388,20 @@ async fn archive_without_metadata_db_is_rejected_as_invalid_input() {
     let response = app
         .router
         .clone()
-        .oneshot(calibre_upload_request("library.zip", &archive_without_metadata(), true))
+        .oneshot(calibre_upload_request(
+            "library.zip",
+            &archive_without_metadata(),
+            true,
+        ))
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-    assert!(temp_upload_leftovers(&app).is_empty(), "{:?}", temp_upload_leftovers(&app));
+    assert!(
+        temp_upload_leftovers(&app).is_empty(),
+        "{:?}",
+        temp_upload_leftovers(&app)
+    );
 }
 
 #[tokio::test]
@@ -309,12 +412,20 @@ async fn interrupted_calibre_upload_is_a_client_error_without_leftovers() {
     let response = app
         .router
         .clone()
-        .oneshot(calibre_upload_request("library.zip", &archive[..archive.len() / 2], false))
+        .oneshot(calibre_upload_request(
+            "library.zip",
+            &archive[..archive.len() / 2],
+            false,
+        ))
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-    assert!(temp_upload_leftovers(&app).is_empty(), "{:?}", temp_upload_leftovers(&app));
+    assert!(
+        temp_upload_leftovers(&app).is_empty(),
+        "{:?}",
+        temp_upload_leftovers(&app)
+    );
 }
 
 fn negotiated_upload_request(file_name: &str, bytes: &[u8], accept: &str) -> Request<Body> {
@@ -322,7 +433,8 @@ fn negotiated_upload_request(file_name: &str, bytes: &[u8], accept: &str) -> Req
     let mut body = Vec::new();
     body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
     body.extend_from_slice(
-        format!("Content-Disposition: form-data; name=\"file\"; filename=\"{file_name}\"\r\n").as_bytes(),
+        format!("Content-Disposition: form-data; name=\"file\"; filename=\"{file_name}\"\r\n")
+            .as_bytes(),
     );
     body.extend_from_slice(b"Content-Type: application/octet-stream\r\n\r\n");
     body.extend_from_slice(bytes);
@@ -330,7 +442,10 @@ fn negotiated_upload_request(file_name: &str, bytes: &[u8], accept: &str) -> Req
     Request::builder()
         .uri("/api/import/calibre/upload?lang=en")
         .method("POST")
-        .header(header::CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"))
+        .header(
+            header::CONTENT_TYPE,
+            format!("multipart/form-data; boundary={boundary}"),
+        )
         .header(header::ACCEPT, accept)
         .body(Body::from(body))
         .unwrap()
@@ -339,7 +454,8 @@ fn negotiated_upload_request(file_name: &str, bytes: &[u8], accept: &str) -> Req
 fn zipped_metadata(db_bytes: &[u8]) -> Vec<u8> {
     let mut buffer = Vec::new();
     let mut zip = ZipWriter::new(std::io::Cursor::new(&mut buffer));
-    zip.start_file("metadata.db", SimpleFileOptions::default()).unwrap();
+    zip.start_file("metadata.db", SimpleFileOptions::default())
+        .unwrap();
     zip.write_all(db_bytes).unwrap();
     zip.finish().unwrap();
     buffer
@@ -362,7 +478,14 @@ async fn sqlite_without_calibre_tables(dir: &std::path::Path) -> Vec<u8> {
 
 fn assert_hides_internals(text: &str) {
     let lowered = text.to_lowercase();
-    for leak in ["sqlite", "file is not a database", "no such table", "database error", "/tmp", "code: 26"] {
+    for leak in [
+        "sqlite",
+        "file is not a database",
+        "no such table",
+        "database error",
+        "/tmp",
+        "code: 26",
+    ] {
         assert!(!lowered.contains(leak), "leaked {leak:?} in {text}");
     }
 }
@@ -371,7 +494,9 @@ fn assert_hides_internals(text: &str) {
 async fn uploads_that_are_not_calibre_databases_are_rejected_as_bad_requests() {
     let app = TestApp::new().await;
     let scratch = tempdir().unwrap();
-    let garbage: Vec<u8> = (0..4096u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8).collect();
+    let garbage: Vec<u8> = (0..4096u32)
+        .map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8)
+        .collect();
     let foreign_sqlite = sqlite_without_calibre_tables(scratch.path()).await;
     let uploads = [
         ("metadata.db", garbage.clone()),
@@ -383,11 +508,17 @@ async fn uploads_that_are_not_calibre_databases_are_rejected_as_bad_requests() {
         let api = app
             .router
             .clone()
-            .oneshot(negotiated_upload_request(file_name, &bytes, "application/json"))
+            .oneshot(negotiated_upload_request(
+                file_name,
+                &bytes,
+                "application/json",
+            ))
             .await
             .unwrap();
         assert_eq!(api.status(), StatusCode::BAD_REQUEST, "{file_name}");
-        let api_body = String::from_utf8(api.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+        let api_body =
+            String::from_utf8(api.into_body().collect().await.unwrap().to_bytes().to_vec())
+                .unwrap();
         assert_hides_internals(&api_body);
 
         let page = app
@@ -397,12 +528,26 @@ async fn uploads_that_are_not_calibre_databases_are_rejected_as_bad_requests() {
             .await
             .unwrap();
         assert_eq!(page.status(), StatusCode::BAD_REQUEST, "{file_name}");
-        let html = String::from_utf8(page.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+        let html = String::from_utf8(
+            page.into_body()
+                .collect()
+                .await
+                .unwrap()
+                .to_bytes()
+                .to_vec(),
+        )
+        .unwrap();
         assert!(html.contains("role=\"alert\""), "{html}");
         assert!(html.contains("Import failed"), "{html}");
         assert_hides_internals(&html);
     }
-    assert!(app.state.search_books_use_case.execute(None, None, None).await.unwrap().is_empty());
+    assert!(app
+        .state
+        .search_books_use_case
+        .execute(None, None, None)
+        .await
+        .unwrap()
+        .is_empty());
 }
 
 #[tokio::test]
@@ -431,7 +576,10 @@ async fn empty_import_forms_are_bad_requests_for_browsers() {
 async fn library_with_an_unreadable_and_a_readable_book(dir: &std::path::Path) {
     let pool = SqlitePoolOptions::new()
         .max_connections(1)
-        .connect(&format!("sqlite://{}?mode=rwc", dir.join("metadata.db").display()))
+        .connect(&format!(
+            "sqlite://{}?mode=rwc",
+            dir.join("metadata.db").display()
+        ))
         .await
         .unwrap();
     for statement in [
@@ -459,7 +607,11 @@ async fn library_with_an_unreadable_and_a_readable_book(dir: &std::path::Path) {
     std::fs::create_dir_all(&readable_dir).unwrap();
     std::fs::write(
         readable_dir.join("Readable Book.epub"),
-        minimal_epub("Readable Book", "Spine Author", "<html><body><p>fine</p></body></html>"),
+        minimal_epub(
+            "Readable Book",
+            "Spine Author",
+            "<html><body><p>fine</p></body></html>",
+        ),
     )
     .unwrap();
 }
@@ -472,7 +624,10 @@ fn stored_epubs(dir: &std::path::Path) -> Vec<String> {
             let path = entry.unwrap().path();
             if path.is_dir() {
                 pending.push(path);
-            } else if path.extension().is_some_and(|extension| extension == "epub") {
+            } else if path
+                .extension()
+                .is_some_and(|extension| extension == "epub")
+            {
                 found.push(path.file_name().unwrap().to_string_lossy().into_owned());
             }
         }
@@ -500,23 +655,35 @@ async fn calibre_import_skips_a_book_whose_spine_document_is_above_the_reader_ca
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    let report: Value = serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let report: Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(report["books_imported"], 1, "{report}");
     assert_eq!(report["books_skipped"], 1, "{report}");
     let reason = report["errors"][0].as_str().unwrap();
     assert!(
-        reason.contains("Oversized Spine") && reason.contains("OEBPS/big.xml") && reason.contains("16 MiB"),
+        reason.contains("Oversized Spine")
+            && reason.contains("OEBPS/big.xml")
+            && reason.contains("16 MiB"),
         "{reason}"
     );
-    assert!(!reason.contains(calibre_tmp.path().to_str().unwrap()), "{reason}");
-    assert_eq!(stored_epubs(&app.dir.path().join("library")), vec!["Readable Book.epub".to_string()]);
+    assert!(
+        !reason.contains(calibre_tmp.path().to_str().unwrap()),
+        "{reason}"
+    );
+    assert_eq!(
+        stored_epubs(&app.dir.path().join("library")),
+        vec!["Readable Book.epub".to_string()]
+    );
 }
 
 async fn zipped_library_with_package_probes() -> Vec<u8> {
     let staging = tempdir().unwrap();
     let pool = SqlitePoolOptions::new()
         .max_connections(1)
-        .connect(&format!("sqlite://{}?mode=rwc", staging.path().join("metadata.db").display()))
+        .connect(&format!(
+            "sqlite://{}?mode=rwc",
+            staging.path().join("metadata.db").display()
+        ))
         .await
         .unwrap();
     for statement in [
@@ -535,17 +702,26 @@ async fn zipped_library_with_package_probes() -> Vec<u8> {
     pool.close().await;
     let books = [
         ("Lying Package", epub_with_lying_package()),
-        ("Huge Package", epub_with_large_package(PACKAGE_CAP_EXCEEDED)),
+        (
+            "Huge Package",
+            epub_with_large_package(PACKAGE_CAP_EXCEEDED),
+        ),
         ("Broken Package", b"PK\x05\x06 not an epub".to_vec()),
         (
             "Readable Book",
-            minimal_epub("Readable Book", "Package Author", "<html><body><p>fine</p></body></html>"),
+            minimal_epub(
+                "Readable Book",
+                "Package Author",
+                "<html><body><p>fine</p></body></html>",
+            ),
         ),
     ];
     let mut buffer = Vec::new();
     let mut zip = ZipWriter::new(std::io::Cursor::new(&mut buffer));
-    zip.start_file("metadata.db", SimpleFileOptions::default()).unwrap();
-    zip.write_all(&std::fs::read(staging.path().join("metadata.db")).unwrap()).unwrap();
+    zip.start_file("metadata.db", SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(&std::fs::read(staging.path().join("metadata.db")).unwrap())
+        .unwrap();
     for (index, (title, epub)) in books.iter().enumerate() {
         zip.start_file(
             format!("Package Author/{title} ({})/{title}.epub", index + 1),
@@ -571,13 +747,20 @@ async fn library_upload_skips_epubs_whose_package_cannot_be_read_within_bounds()
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::CREATED);
-    let report: Value = serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let report: Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(report["books_imported"], 1, "{report}");
     assert_eq!(report["books_skipped"], 3, "{report}");
     let reasons = report["errors"].to_string();
     for title in ["Lying Package", "Huge Package", "Broken Package"] {
         assert!(reasons.contains(title), "{title}: {reasons}");
     }
-    assert!(reasons.contains("OEBPS/content.opf") && reasons.contains("4 MiB"), "{reasons}");
-    assert_eq!(stored_epubs(&app.dir.path().join("library")), vec!["Readable Book.epub".to_string()]);
+    assert!(
+        reasons.contains("OEBPS/content.opf") && reasons.contains("4 MiB"),
+        "{reasons}"
+    );
+    assert_eq!(
+        stored_epubs(&app.dir.path().join("library")),
+        vec!["Readable Book.epub".to_string()]
+    );
 }

@@ -25,9 +25,21 @@ async fn every_catalog_dialog_is_named_by_its_heading() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    let html = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    let html = String::from_utf8(
+        response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
 
-    let dialogs: Vec<&str> = html.match_indices("<dialog").map(|(index, _)| &html[index..index + html[index..].find('>').unwrap()]).collect();
+    let dialogs: Vec<&str> = html
+        .match_indices("<dialog")
+        .map(|(index, _)| &html[index..index + html[index..].find('>').unwrap()])
+        .collect();
     assert!(dialogs.len() >= 3, "{dialogs:?}");
     for dialog in dialogs {
         let labelled_by = dialog
@@ -35,6 +47,9 @@ async fn every_catalog_dialog_is_named_by_its_heading() {
             .nth(1)
             .and_then(|rest| rest.split('"').next())
             .unwrap_or_else(|| panic!("dialog without aria-labelledby: {dialog}"));
-        assert!(html.contains(&format!("id=\"{labelled_by}\"")), "missing heading #{labelled_by}");
+        assert!(
+            html.contains(&format!("id=\"{labelled_by}\"")),
+            "missing heading #{labelled_by}"
+        );
     }
 }

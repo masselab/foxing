@@ -4,8 +4,8 @@ use super::{
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use domain::{
-    Book, BookFormat, BookPage, BookRepository, BookSortOrder, BookSummary, DomainError, PageAnchor,
-    PageRequest,
+    Book, BookFormat, BookPage, BookRepository, BookSortOrder, BookSummary, DomainError,
+    PageAnchor, PageRequest,
 };
 use sqlx::{AssertSqlSafe, Row, SqlitePool};
 use uuid::Uuid;
@@ -130,7 +130,10 @@ impl BookRepository for SqliteBookRepository {
 
         let items = match page.anchor() {
             None => self.positional_page(&filter, sort, page, total).await?,
-            Some(anchor) => self.anchored_page(&filter, sort, page, anchor, total).await?,
+            Some(anchor) => {
+                self.anchored_page(&filter, sort, page, anchor, total)
+                    .await?
+            }
         };
 
         Ok(BookPage {
@@ -141,7 +144,10 @@ impl BookRepository for SqliteBookRepository {
         })
     }
 
-    async fn find_summary_by_file_id(&self, file_id: Uuid) -> Result<Option<BookSummary>, DomainError> {
+    async fn find_summary_by_file_id(
+        &self,
+        file_id: Uuid,
+    ) -> Result<Option<BookSummary>, DomainError> {
         let sql = format!(
             "{} WHERE b.id = (SELECT book_id FROM book_files WHERE id = ?) GROUP BY b.id",
             summary_select()
@@ -281,12 +287,16 @@ impl SqliteBookRepository {
         };
         let key = CatalogSortKey::of(sort);
         let anchor_key = self.anchor_key(&key, anchor_id).await?;
-        let books_past = self.books_past(filter, sort, direction, &anchor_key).await?;
+        let books_past = self
+            .books_past(filter, sort, direction, &anchor_key)
+            .await?;
         if let Some(corrected) = corrected_anchored_page(direction, books_past, total, page)? {
             return Err(DomainError::MisplacedPageAnchor { page: corrected });
         }
         let sql = catalog_page_sql(sort, filter, PageWindow::Seek(direction));
-        let mut statement = filter.bind_all(sqlx::query(AssertSqlSafe(sql))).bind(&anchor_key[0]);
+        let mut statement = filter
+            .bind_all(sqlx::query(AssertSqlSafe(sql)))
+            .bind(&anchor_key[0]);
         for value in &anchor_key {
             statement = statement.bind(value);
         }
@@ -312,15 +322,26 @@ impl SqliteBookRepository {
         anchor_key: &[String],
     ) -> Result<u64, DomainError> {
         let sql = catalog_seek_count_sql(sort, filter, direction);
-        let mut statement = filter.bind_all(sqlx::query(AssertSqlSafe(sql))).bind(&anchor_key[0]);
+        let mut statement = filter
+            .bind_all(sqlx::query(AssertSqlSafe(sql)))
+            .bind(&anchor_key[0]);
         for value in anchor_key {
             statement = statement.bind(value);
         }
-        let count: i64 = statement.fetch_one(&self.pool).await.map_err(repository_error)?.get(0);
-        u64::try_from(count).map_err(|_| DomainError::RepositoryError("Negative book count".to_string()))
+        let count: i64 = statement
+            .fetch_one(&self.pool)
+            .await
+            .map_err(repository_error)?
+            .get(0);
+        u64::try_from(count)
+            .map_err(|_| DomainError::RepositoryError("Negative book count".to_string()))
     }
 
-    async fn anchor_key(&self, key: &CatalogSortKey, anchor_id: Uuid) -> Result<Vec<String>, DomainError> {
+    async fn anchor_key(
+        &self,
+        key: &CatalogSortKey,
+        anchor_id: Uuid,
+    ) -> Result<Vec<String>, DomainError> {
         let sql = format!(
             "SELECT {} FROM books b JOIN authors a ON b.author_id = a.id WHERE b.id = ?",
             key.stored_columns.join(", ")
@@ -331,9 +352,13 @@ impl SqliteBookRepository {
             .await
             .map_err(repository_error)?
             .ok_or_else(|| {
-                DomainError::NotFound(format!("The page anchor book '{anchor_id}' no longer exists"))
+                DomainError::NotFound(format!(
+                    "The page anchor book '{anchor_id}' no longer exists"
+                ))
             })?;
-        Ok((0..key.stored_columns.len()).map(|index| row.get(index)).collect())
+        Ok((0..key.stored_columns.len())
+            .map(|index| row.get(index))
+            .collect())
     }
 }
 
@@ -352,21 +377,26 @@ fn corrected_anchored_page(
     let corrected = match direction {
         ScanDirection::Forward => {
             let books_through_anchor = total.saturating_sub(books_past);
-            let anchor_page = books_through_anchor.checked_sub(1).map(|anchor| page_of_position(anchor, per_page));
+            let anchor_page = books_through_anchor
+                .checked_sub(1)
+                .map(|anchor| page_of_position(anchor, per_page));
             let first_shown_page = page_of_position(books_through_anchor, per_page);
             let tolerated = anchor_page == Some(requested - 1) || first_shown_page == requested;
             (!tolerated).then_some(first_shown_page)
         }
         ScanDirection::Backward => {
             let anchor_page = page_of_position(books_past, per_page);
-            let last_shown_page = books_past.checked_sub(1).map(|last| page_of_position(last, per_page));
+            let last_shown_page = books_past
+                .checked_sub(1)
+                .map(|last| page_of_position(last, per_page));
             let tolerated = anchor_page == requested + 1 || last_shown_page == Some(requested);
             (!tolerated).then_some((books_past / per_page).max(1))
         }
     };
     corrected
         .map(|corrected| {
-            u32::try_from(corrected).map_err(|_| DomainError::ValidationError("Page number is too large".to_string()))
+            u32::try_from(corrected)
+                .map_err(|_| DomainError::ValidationError("Page number is too large".to_string()))
         })
         .transpose()
 }
@@ -433,7 +463,11 @@ impl CatalogSortKey {
     }
 
     fn order_sql(&self, direction: ScanDirection) -> String {
-        let keyword = if self.scans_descending(direction) { "DESC" } else { "ASC" };
+        let keyword = if self.scans_descending(direction) {
+            "DESC"
+        } else {
+            "ASC"
+        };
         self.ordered_columns
             .iter()
             .map(|column| format!("{column} {keyword}"))
@@ -442,7 +476,11 @@ impl CatalogSortKey {
     }
 
     fn seek_sql(&self, direction: ScanDirection) -> String {
-        let (bound, strict) = if self.scans_descending(direction) { ("<=", "<") } else { (">=", ">") };
+        let (bound, strict) = if self.scans_descending(direction) {
+            ("<=", "<")
+        } else {
+            (">=", ">")
+        };
         let placeholders = vec!["?"; self.ordered_columns.len()].join(", ");
         format!(
             "{} {bound} ? AND ({}) {strict} ({placeholders})",
@@ -484,7 +522,11 @@ fn catalog_where_sql(filter: &CatalogFilter, seek: Option<String>) -> String {
     }
 }
 
-fn catalog_seek_count_sql(sort: BookSortOrder, filter: &CatalogFilter, direction: ScanDirection) -> String {
+fn catalog_seek_count_sql(
+    sort: BookSortOrder,
+    filter: &CatalogFilter,
+    direction: ScanDirection,
+) -> String {
     let key = CatalogSortKey::of(sort);
     format!(
         "SELECT COUNT(*) FROM {} {}",
@@ -608,8 +650,9 @@ fn map_summary_rows(rows: Vec<sqlx::sqlite::SqliteRow>) -> Result<Vec<BookSummar
 
         let mut file_ids = Vec::new();
         for fid_str in file_ids_concat.split(',').filter(|s| !s.is_empty()) {
-            let fid = Uuid::parse_str(fid_str)
-                .map_err(|e| DomainError::RepositoryError(format!("Invalid file UUID in group_concat: {e}")))?;
+            let fid = Uuid::parse_str(fid_str).map_err(|e| {
+                DomainError::RepositoryError(format!("Invalid file UUID in group_concat: {e}"))
+            })?;
             file_ids.push(fid);
         }
 

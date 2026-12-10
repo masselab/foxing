@@ -116,8 +116,17 @@ async fn test_reader_page_and_stream_and_chapter() {
         .unwrap();
     let res = app.clone().oneshot(stream_req).await.unwrap();
     assert_eq!(res.status(), StatusCode::OK);
-    assert_eq!(res.headers().get("content-type").unwrap(), "application/epub+zip");
-    assert!(res.headers().get("content-disposition").unwrap().to_str().unwrap().contains("inline"));
+    assert_eq!(
+        res.headers().get("content-type").unwrap(),
+        "application/epub+zip"
+    );
+    assert!(res
+        .headers()
+        .get("content-disposition")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .contains("inline"));
 
     let chapter_req = Request::builder()
         .uri(format!("/api/books/{}/chapter/0", book_file.id))
@@ -129,7 +138,10 @@ async fn test_reader_page_and_stream_and_chapter() {
     let body_bytes = res.into_body().collect().await.unwrap().to_bytes();
     let json: serde_json::Value = serde_json::from_slice(&body_bytes).unwrap();
     assert_eq!(json["total_pages"], 1);
-    assert!(json["html_content"].as_str().unwrap().contains("Saville-row"));
+    assert!(json["html_content"]
+        .as_str()
+        .unwrap()
+        .contains("Saville-row"));
 
     let non_existent_req = Request::builder()
         .uri(format!("/api/books/{}/chapter/0", uuid::Uuid::new_v4()))
@@ -157,7 +169,10 @@ async fn test_book_compression_endpoint() {
 
     assert!(json["original_size_bytes"].as_u64().unwrap() > 0);
     assert!(json["compressed_size_bytes"].as_u64().unwrap() > 0);
-    assert!(json["original_size_bytes"].as_u64().unwrap() >= json["compressed_size_bytes"].as_u64().unwrap());
+    assert!(
+        json["original_size_bytes"].as_u64().unwrap()
+            >= json["compressed_size_bytes"].as_u64().unwrap()
+    );
 
     let bad_compress_req = Request::builder()
         .uri(format!("/api/books/{}/compress", uuid::Uuid::new_v4()))
@@ -190,7 +205,10 @@ async fn test_update_book_metadata_endpoint() {
     let body_bytes = res.into_body().collect().await.unwrap().to_bytes();
     let json: serde_json::Value = serde_json::from_slice(&body_bytes).unwrap();
     assert_eq!(json["title"], "Voyage au Centre de la Terre");
-    assert_eq!(json["description"], "Exploration des profondeurs souterraines");
+    assert_eq!(
+        json["description"],
+        "Exploration des profondeurs souterraines"
+    );
 
     let bad_patch_req = Request::builder()
         .uri(format!("/api/books/{}", uuid::Uuid::new_v4()))

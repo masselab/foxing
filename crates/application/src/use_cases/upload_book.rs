@@ -170,7 +170,8 @@ impl UploadBookUseCase {
                 .get_config(preprocessor.id())
                 .await?
                 .unwrap_or((true, PluginConfig::default()));
-            let header_sample = read_prefix(self.file_storage.as_ref(), &temp_path, HEADER_SAMPLE_BYTES).await?;
+            let header_sample =
+                read_prefix(self.file_storage.as_ref(), &temp_path, HEADER_SAMPLE_BYTES).await?;
             if !enabled || !preprocessor.can_handle(format, &header_sample) {
                 continue;
             }
@@ -190,7 +191,8 @@ impl UploadBookUseCase {
                         .await?;
                 }
                 BookPreprocessorResult::Converted(_, converted_format) => {
-                    let converted_path = format!("tmp/{}.{}", Uuid::new_v4(), converted_format.extension());
+                    let converted_path =
+                        format!("tmp/{}.{}", Uuid::new_v4(), converted_format.extension());
                     staged.push(StagedPath::File(converted_path.clone()));
                     self.file_storage
                         .move_file(&processed_path, &converted_path)

@@ -124,7 +124,11 @@ fn lying_size_header_passes_inspection_but_cannot_inflate_past_the_entry_limit()
     let mut archive = open_bounded(Cursor::new(lying), TIGHT).unwrap();
     assert_eq!(archive.by_index_raw(0).unwrap().size(), 10);
     let target = tempfile::tempdir().unwrap();
-    assert!(security_error(extract_bounded(&mut archive, target.path(), TIGHT)));
+    assert!(security_error(extract_bounded(
+        &mut archive,
+        target.path(),
+        TIGHT
+    )));
     let inflated = std::fs::metadata(target.path().join("liar.txt"))
         .map(|metadata| metadata.len())
         .unwrap_or(0);
@@ -163,19 +167,28 @@ fn lying_epub(bomb_entry: &str) -> tempfile::NamedTempFile {
 #[test]
 fn verified_open_rejects_entries_whose_real_size_differs_from_the_declared_one() {
     let epub = lying_epub("filler.bin");
-    assert!(security_error(open_verified_file(epub.path(), ArchiveLimits::EPUB)));
+    assert!(security_error(open_verified_file(
+        epub.path(),
+        ArchiveLimits::EPUB
+    )));
 }
 
 #[tokio::test]
 async fn epub_metadata_extraction_refuses_a_lying_size_header() {
     let epub = lying_epub("META-INF/container.xml.bak");
-    assert!(security_error(EpubExtractor::new().extract_from_path(epub.path()).await));
+    assert!(security_error(
+        EpubExtractor::new().extract_from_path(epub.path()).await
+    ));
 }
 
 #[tokio::test]
 async fn epub_reader_refuses_a_lying_size_header() {
     let epub = lying_epub("cover.jpg");
-    assert!(security_error(EpubContentReader::new().read_chapter(&stored(epub.path()), 0).await));
+    assert!(security_error(
+        EpubContentReader::new()
+            .read_chapter(&stored(epub.path()), 0)
+            .await
+    ));
 }
 
 #[test]
@@ -199,7 +212,9 @@ fn entry_windows_return_exact_slices_and_still_count_skipped_bytes() {
         ..TIGHT
     });
     let mut sink = Vec::new();
-    assert!(security_error(budget.copy_entry_window(&mut entry, 600, 10, &mut sink)));
+    assert!(security_error(
+        budget.copy_entry_window(&mut entry, 600, 10, &mut sink)
+    ));
     assert!(sink.is_empty());
 }
 

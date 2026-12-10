@@ -94,7 +94,10 @@ async fn send(request: gloo_net::http::Request, fallback: &str) -> Result<Respon
 }
 
 async fn decode<R: DeserializeOwned>(response: Response) -> Result<R, String> {
-    response.json::<R>().await.map_err(|error| error.to_string())
+    response
+        .json::<R>()
+        .await
+        .map_err(|error| error.to_string())
 }
 
 fn json_request<B: Serialize>(builder: RequestBuilder, body: &B) -> Result<Request, String> {
@@ -102,7 +105,14 @@ fn json_request<B: Serialize>(builder: RequestBuilder, body: &B) -> Result<Reque
 }
 
 pub async fn get_json<R: DeserializeOwned>(url: &str, fallback: &str) -> Result<R, String> {
-    decode(send(Request::get(url).build().map_err(|e| e.to_string())?, fallback).await?).await
+    decode(
+        send(
+            Request::get(url).build().map_err(|e| e.to_string())?,
+            fallback,
+        )
+        .await?,
+    )
+    .await
 }
 
 pub async fn post_json_reporting_failure<B: Serialize>(
@@ -121,7 +131,10 @@ pub async fn post_json_explaining_failure<B: Serialize, R: DeserializeOwned>(
 ) -> Result<R, Failure> {
     let request = json_request(Request::post(url), body).map_err(Failure::unsent)?;
     let response = send_reporting_failure(request, fallback).await?;
-    response.json::<R>().await.map_err(|error| Failure::unsent(error.to_string()))
+    response
+        .json::<R>()
+        .await
+        .map_err(|error| Failure::unsent(error.to_string()))
 }
 
 pub async fn post_empty<R: DeserializeOwned>(url: &str, fallback: &str) -> Result<R, String> {
@@ -141,7 +154,10 @@ pub async fn patch_json<B: Serialize, R: DeserializeOwned>(
 ) -> Result<R, Failure> {
     let request = json_request(Request::patch(url), body).map_err(Failure::unsent)?;
     let response = send_reporting_failure(request, fallback).await?;
-    response.json::<R>().await.map_err(|error| Failure::unsent(error.to_string()))
+    response
+        .json::<R>()
+        .await
+        .map_err(|error| Failure::unsent(error.to_string()))
 }
 
 pub enum FragmentFailure {
@@ -157,18 +173,27 @@ fn landed_on_login(response: &Response) -> bool {
         && web_sys::Url::new(&response.url()).is_ok_and(|url| url.pathname() == LOGIN_PATH)
 }
 
-pub async fn get_html_fragment(url: &str, signal: &web_sys::AbortSignal) -> Result<String, FragmentFailure> {
+pub async fn get_html_fragment(
+    url: &str,
+    signal: &web_sys::AbortSignal,
+) -> Result<String, FragmentFailure> {
     let request = Request::get(url)
         .header("Accept", "text/html")
         .abort_signal(Some(signal))
         .build()
         .map_err(|_| FragmentFailure::Unavailable)?;
-    let response = request.send().await.map_err(|_| FragmentFailure::Unavailable)?;
+    let response = request
+        .send()
+        .await
+        .map_err(|_| FragmentFailure::Unavailable)?;
     if response.status() == UNAUTHORIZED || landed_on_login(&response) {
         return Err(FragmentFailure::SessionExpired);
     }
     if !response.ok() {
         return Err(FragmentFailure::Unavailable);
     }
-    response.text().await.map_err(|_| FragmentFailure::Unavailable)
+    response
+        .text()
+        .await
+        .map_err(|_| FragmentFailure::Unavailable)
 }

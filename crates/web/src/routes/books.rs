@@ -1,24 +1,24 @@
-use crate::extract::Checked;
-use crate::routes::paging::{page_request, stale_anchor_redirect};
+use crate::components::form_notice::UploadProblem;
 use crate::error::AppError;
+use crate::extract::Checked;
 use crate::i18n::Language;
-use crate::security::prefers_html;
-use crate::routes::file_response::{book_file_response, Disposition};
 use crate::reader_limits::{deadline_body, detached_chunks, ReaderClient};
+use crate::routes::file_response::{book_file_response, Disposition};
+use crate::routes::paging::{page_request, stale_anchor_redirect};
+use crate::security::prefers_html;
 use crate::state::AppState;
-use infrastructure::text::html_to_plain_text;
 use axum::body::Body;
 use axum::extract::{Multipart, Path, Query, State};
-use axum::Extension;
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
-use axum::Json;
-use crate::components::form_notice::UploadProblem;
-use axum::response::Redirect;
-use domain::{BookSummary, BookFormat, BookSortOrder, DomainError, PageRequest};
 use axum::http::Uri;
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::Redirect;
+use axum::response::{IntoResponse, Response};
+use axum::Extension;
+use axum::Json;
+use domain::{BookFormat, BookSortOrder, BookSummary, DomainError, PageRequest};
 use futures_util::{StreamExt, TryStreamExt};
+use infrastructure::text::html_to_plain_text;
 use serde::Deserialize;
 use std::io;
 use std::path::Path as FilePath;
@@ -55,7 +55,12 @@ impl SearchQuery {
     }
 
     pub fn page_request(&self, default_per_page: u32) -> Result<PageRequest, DomainError> {
-        page_request(self.page, self.per_page.unwrap_or(default_per_page), self.after, self.before)
+        page_request(
+            self.page,
+            self.per_page.unwrap_or(default_per_page),
+            self.after,
+            self.before,
+        )
     }
 }
 
@@ -67,7 +72,12 @@ pub async fn list_or_search_books(
     let page = params.page_request(API_DEFAULT_PER_PAGE)?;
     let result = match state
         .search_books_use_case
-        .execute_page(params.q.clone(), params.format_filter()?, params.sort_order()?, page)
+        .execute_page(
+            params.q.clone(),
+            params.format_filter()?,
+            params.sort_order()?,
+            page,
+        )
         .await
     {
         Err(error) => return stale_anchor_redirect(&error, page, &uri).ok_or(error.into()),
@@ -97,26 +107,28 @@ pub async fn upload_book(
     }
 }
 
-async fn store_upload(state: &AppState, mut multipart: Multipart) -> Result<BookSummary, DomainError> {
-    let field = loop {
-        match multipart
-            .next_field()
-            .await
-            .map_err(|e| DomainError::ValidationError(format!("Invalid multipart payload: {e}")))?
-        {
-            Some(field) => {
-                let name = field.name().unwrap_or_default().to_string();
-                if name == "file" || field.file_name().is_some() {
-                    break field;
+async fn store_upload(
+    state: &AppState,
+    mut multipart: Multipart,
+) -> Result<BookSummary, DomainError> {
+    let field =
+        loop {
+            match multipart.next_field().await.map_err(|e| {
+                DomainError::ValidationError(format!("Invalid multipart payload: {e}"))
+            })? {
+                Some(field) => {
+                    let name = field.name().unwrap_or_default().to_string();
+                    if name == "file" || field.file_name().is_some() {
+                        break field;
+                    }
+                }
+                None => {
+                    return Err(DomainError::ValidationError(
+                        "No file was uploaded in the request".to_string(),
+                    ));
                 }
             }
-            None => {
-                return Err(DomainError::ValidationError(
-                    "No file was uploaded in the request".to_string(),
-                ));
-            }
-        }
-    };
+        };
 
     let filename = field
         .file_name()
@@ -211,16 +223,25 @@ pub async fn read_book_chapter(
     Checked(Path((file_id, page))): Checked<Path<(Uuid, usize)>>,
 ) -> Result<Response, AppError> {
     let documents = &state.reader_gates.documents;
-    let located = state.read_book_chapter_use_case.locate(file_id, page).await?;
+    let located = state
+        .read_book_chapter_use_case
+        .locate(file_id, page)
+        .await?;
     let mut reservation = documents.reserve(&client, located.declared_bytes()).await?;
     let chapter = state.read_book_chapter_use_case.read(located).await?;
     let mut counter = ByteCounter::default();
-    serde_json::to_writer(&mut counter, &chapter).map_err(|e| chapter_serialization_failed(page, e))?;
+    serde_json::to_writer(&mut counter, &chapter)
+        .map_err(|e| chapter_serialization_failed(page, e))?;
     documents
-        .cover(&client, &mut reservation, chapter.html_content.len() as u64 + counter.0)
+        .cover(
+            &client,
+            &mut reservation,
+            chapter.html_content.len() as u64 + counter.0,
+        )
         .await?;
     let mut json = Vec::with_capacity(counter.0 as usize);
-    serde_json::to_writer(&mut json, &chapter).map_err(|e| chapter_serialization_failed(page, e))?;
+    serde_json::to_writer(&mut json, &chapter)
+        .map_err(|e| chapter_serialization_failed(page, e))?;
     drop(chapter);
     reservation.shrink_to(json.len() as u64);
     Ok((

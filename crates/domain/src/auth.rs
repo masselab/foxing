@@ -66,7 +66,11 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn new(token_hash: impl Into<String>, user_id: Uuid, ttl: Duration) -> Result<Self, DomainError> {
+    pub fn new(
+        token_hash: impl Into<String>,
+        user_id: Uuid,
+        ttl: Duration,
+    ) -> Result<Self, DomainError> {
         let token_hash = token_hash.into();
         if token_hash.trim().is_empty() {
             return Err(DomainError::ValidationError(
@@ -101,7 +105,11 @@ pub trait SessionTokenService: Send + Sync {
 #[async_trait]
 pub trait SessionRepository: Send + Sync {
     async fn insert(&self, session: &Session) -> Result<(), DomainError>;
-    async fn find_active_user(&self, token_hash: &str, now: DateTime<Utc>) -> Result<Option<User>, DomainError>;
+    async fn find_active_user(
+        &self,
+        token_hash: &str,
+        now: DateTime<Utc>,
+    ) -> Result<Option<User>, DomainError>;
     async fn delete(&self, token_hash: &str) -> Result<(), DomainError>;
     async fn delete_expired(&self, now: DateTime<Utc>) -> Result<u64, DomainError>;
 }

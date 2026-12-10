@@ -33,16 +33,25 @@ fn reject_longer_than(field: InputField, value: &str, max_chars: usize) -> Resul
 }
 
 pub fn normalized_description(description: Option<String>) -> Result<Option<String>, DomainError> {
-    let description = description.map(|d| d.trim().to_string()).filter(|d| !d.is_empty());
+    let description = description
+        .map(|d| d.trim().to_string())
+        .filter(|d| !d.is_empty());
     let has_forbidden_control = description.as_deref().is_some_and(|text| {
         text.chars()
             .any(|c| c.is_control() && !matches!(c, '\t' | '\n' | '\r'))
     });
     if has_forbidden_control {
-        return Err(invalid(InputField::BookDescription, InputProblem::ControlCharacters));
+        return Err(invalid(
+            InputField::BookDescription,
+            InputProblem::ControlCharacters,
+        ));
     }
     if let Some(text) = description.as_deref() {
-        reject_longer_than(InputField::BookDescription, text, MAX_BOOK_DESCRIPTION_CHARS)?;
+        reject_longer_than(
+            InputField::BookDescription,
+            text,
+            MAX_BOOK_DESCRIPTION_CHARS,
+        )?;
     }
     Ok(description)
 }
@@ -104,7 +113,9 @@ impl Book {
             title: validated_title(&title.into())?,
             author_id,
             description: normalized_description(description)?,
-            cover_path: cover_path.map(|c| c.trim().to_string()).filter(|c| !c.is_empty()),
+            cover_path: cover_path
+                .map(|c| c.trim().to_string())
+                .filter(|c| !c.is_empty()),
             created_at: Utc::now(),
         })
     }
@@ -235,7 +246,11 @@ impl PageRequest {
                 Self::MAX_PER_PAGE
             )));
         }
-        Ok(Self { page, per_page, anchor: None })
+        Ok(Self {
+            page,
+            per_page,
+            anchor: None,
+        })
     }
 
     pub fn anchored(page: u32, per_page: u32, anchor: PageAnchor) -> Result<Self, DomainError> {
@@ -244,7 +259,10 @@ impl PageRequest {
                 "The first page starts at the beginning of the list".to_string(),
             ));
         }
-        Ok(Self { anchor: Some(anchor), ..Self::new(page, per_page)? })
+        Ok(Self {
+            anchor: Some(anchor),
+            ..Self::new(page, per_page)?
+        })
     }
 
     pub fn anchor(&self) -> Option<PageAnchor> {
@@ -381,9 +399,13 @@ impl User {
                 "Username must be between 3 and 50 characters".to_string(),
             ));
         }
-        if !trimmed_name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') {
+        if !trimmed_name
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '_' || c == '-')
+        {
             return Err(DomainError::ValidationError(
-                "Username can only contain alphanumeric characters, underscores, and dashes".to_string(),
+                "Username can only contain alphanumeric characters, underscores, and dashes"
+                    .to_string(),
             ));
         }
 
@@ -558,7 +580,12 @@ impl SmtpConfig {
         }
 
         if port == 0 {
-            return Err(invalid(InputField::SmtpPort, InputProblem::Malformed { reason: "the port cannot be 0" }));
+            return Err(invalid(
+                InputField::SmtpPort,
+                InputProblem::Malformed {
+                    reason: "the port cannot be 0",
+                },
+            ));
         }
 
         let username = username.into().trim().to_string();
@@ -571,10 +598,13 @@ impl SmtpConfig {
             return Err(invalid(InputField::SmtpPassword, InputProblem::Empty));
         }
 
-        let sender_email = EmailAddress::parse(&sender_email.into()).map_err(|error| match error {
-            DomainError::InvalidInput(problem) => DomainError::InvalidInput(problem.for_field(InputField::SenderEmail)),
-            other => other,
-        })?;
+        let sender_email =
+            EmailAddress::parse(&sender_email.into()).map_err(|error| match error {
+                DomainError::InvalidInput(problem) => {
+                    DomainError::InvalidInput(problem.for_field(InputField::SenderEmail))
+                }
+                other => other,
+            })?;
 
         let sender_name = sender_name
             .map(|n| n.trim().to_string())
@@ -596,5 +626,3 @@ impl SmtpConfig {
         })
     }
 }
-
-

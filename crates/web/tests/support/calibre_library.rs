@@ -48,15 +48,24 @@ async fn metadata_db(books: &[CalibreBook<'_>]) -> Vec<u8> {
                 Some(position) => position + 1,
                 None => {
                     author_ids.push(author);
-                    statements.push(format!("INSERT INTO authors (id, name) VALUES ({}, {})", author_ids.len(), sql_text(author)));
+                    statements.push(format!(
+                        "INSERT INTO authors (id, name) VALUES ({}, {})",
+                        author_ids.len(),
+                        sql_text(author)
+                    ));
                     author_ids.len()
                 }
             };
-            statements.push(format!("INSERT INTO books_authors_link (book, author) VALUES ({book_id}, {author_id})"));
+            statements.push(format!(
+                "INSERT INTO books_authors_link (book, author) VALUES ({book_id}, {author_id})"
+            ));
         }
     }
     for statement in statements {
-        sqlx::query(AssertSqlSafe(statement)).execute(&pool).await.unwrap();
+        sqlx::query(AssertSqlSafe(statement))
+            .execute(&pool)
+            .await
+            .unwrap();
     }
     pool.close().await;
     std::fs::read(path).unwrap()
@@ -70,11 +79,15 @@ pub async fn calibre_library_zip(books: &[CalibreBook<'_>]) -> Vec<u8> {
     let metadata = metadata_db(books).await;
     let mut buffer = Vec::new();
     let mut zip = ZipWriter::new(std::io::Cursor::new(&mut buffer));
-    zip.start_file("metadata.db", SimpleFileOptions::default()).unwrap();
+    zip.start_file("metadata.db", SimpleFileOptions::default())
+        .unwrap();
     zip.write_all(&metadata).unwrap();
     for (index, book) in books.iter().enumerate() {
-        zip.start_file(format!("{}/{}.epub", book_folder(book, index + 1), book.title), SimpleFileOptions::default())
-            .unwrap();
+        zip.start_file(
+            format!("{}/{}.epub", book_folder(book, index + 1), book.title),
+            SimpleFileOptions::default(),
+        )
+        .unwrap();
         zip.write_all(&book.epub).unwrap();
     }
     zip.finish().unwrap();
@@ -89,7 +102,10 @@ pub fn calibre_upload_request(library_zip: &[u8]) -> Request<Body> {
     Request::builder()
         .uri("/api/import/calibre/upload")
         .method("POST")
-        .header(header::CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"))
+        .header(
+            header::CONTENT_TYPE,
+            format!("multipart/form-data; boundary={boundary}"),
+        )
         .header(header::ACCEPT, "application/json")
         .body(Body::from(body))
         .unwrap()

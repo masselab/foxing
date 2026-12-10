@@ -1,6 +1,6 @@
-use crate::components::page_shell::PageShell;
 use crate::components::form_notice::FormRefusal;
 use crate::components::language_switch::LanguageSwitch;
+use crate::components::page_shell::PageShell;
 use crate::components::site_footer::SiteFooter;
 use crate::i18n::Language;
 use crate::security::percent_encode_path;

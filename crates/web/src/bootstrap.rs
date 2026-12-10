@@ -16,9 +16,8 @@ use application::{
     UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
-    LibraryUnitOfWork,
     AuthorRepository, BookFileRepository, BookRepository, DeviceDeliveryService, DeviceRepository,
-    FileStorage, PluginConfigRepository, SessionRepository, SessionTokenService,
+    FileStorage, LibraryUnitOfWork, PluginConfigRepository, SessionRepository, SessionTokenService,
     SmtpConfigRepository, SmtpTester, UserRepository,
 };
 use infrastructure::auth::{Argon2PasswordHasher, RandomSessionTokenService};
@@ -31,8 +30,8 @@ use infrastructure::plugins::FsPluginInstaller;
 use infrastructure::reader::EpubContentReader;
 use infrastructure::sqlite::{
     SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository, SqliteDeviceRepository,
-    SqliteLibraryUnitOfWork, SqlitePluginConfigRepository, SqliteSessionRepository, SqliteSmtpConfigRepository,
-    SqliteUserRepository,
+    SqliteLibraryUnitOfWork, SqlitePluginConfigRepository, SqliteSessionRepository,
+    SqliteSmtpConfigRepository, SqliteUserRepository,
 };
 use infrastructure::storage::LocalFileStorage;
 use sqlx::SqlitePool;

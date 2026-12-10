@@ -106,7 +106,8 @@ pub fn settings_from_env() -> Result<RuntimeSettings, DomainError> {
 }
 
 pub fn islands_bundle_present(config: &AppConfig) -> bool {
-    config.islands_dir.join("boot.js").is_file() && config.islands_dir.join("islands_bg.wasm").is_file()
+    config.islands_dir.join("boot.js").is_file()
+        && config.islands_dir.join("islands_bg.wasm").is_file()
 }
 
 pub fn discover_plugins(config: &AppConfig) -> Result<PluginRegistry, DomainError> {
@@ -152,7 +153,9 @@ pub async fn warn_about_stored_text_above_limits(pool: &SqlitePool) {
                 );
             }
         }
-        Err(error) => tracing::error!("Cannot check stored text against the length limits: {error}"),
+        Err(error) => {
+            tracing::error!("Cannot check stored text against the length limits: {error}")
+        }
     }
 }
 

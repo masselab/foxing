@@ -1,8 +1,8 @@
 use domain::{AuthorRepository, BookFormat, BookRepository, CalibreLibraryImporter};
 use infrastructure::import::SqliteCalibreImporter;
 use infrastructure::sqlite::{
-    SqliteLibraryUnitOfWork,
     init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
+    SqliteLibraryUnitOfWork,
 };
 use infrastructure::storage::LocalFileStorage;
 use sqlx::sqlite::SqlitePoolOptions;
@@ -117,7 +117,11 @@ async fn test_calibre_import_from_path_and_idempotency() {
 
     let book1_dir = calibre_dir.path().join("J. R. R. Tolkien/The Hobbit (1)");
     std::fs::create_dir_all(&book1_dir).unwrap();
-    std::fs::write(book1_dir.join("The Hobbit - Tolkien.epub"), package_epub("The Hobbit", 0)).unwrap();
+    std::fs::write(
+        book1_dir.join("The Hobbit - Tolkien.epub"),
+        package_epub("The Hobbit", 0),
+    )
+    .unwrap();
     std::fs::write(book1_dir.join("cover.jpg"), b"dummy cover content").unwrap();
 
     let book2_dir = calibre_dir.path().join("Robert C. Martin/Clean Code (2)");
@@ -145,7 +149,10 @@ async fn test_calibre_import_from_path_and_idempotency() {
 
     let hobbit = summaries.iter().find(|b| b.title == "The Hobbit").unwrap();
     assert_eq!(hobbit.author_name, "J. R. R. Tolkien");
-    assert_eq!(hobbit.description.as_deref(), Some("A classic fantasy novel."));
+    assert_eq!(
+        hobbit.description.as_deref(),
+        Some("A classic fantasy novel.")
+    );
     assert!(hobbit.cover_path.is_some());
     assert_eq!(hobbit.formats, vec![BookFormat::Epub]);
 
@@ -191,7 +198,11 @@ async fn test_calibre_import_from_archive() {
 
     let book_dir = staging_dir.path().join("Mary Shelley/Frankenstein (1)");
     std::fs::create_dir_all(&book_dir).unwrap();
-    std::fs::write(book_dir.join("Frankenstein.epub"), package_epub("Frankenstein", 0)).unwrap();
+    std::fs::write(
+        book_dir.join("Frankenstein.epub"),
+        package_epub("Frankenstein", 0),
+    )
+    .unwrap();
 
     let mut zip_buffer = Vec::new();
     {
@@ -202,7 +213,8 @@ async fn test_calibre_import_from_archive() {
         let db_bytes = std::fs::read(&calibre_db_path).unwrap();
         zip.write_all(&db_bytes).unwrap();
 
-        zip.start_file("Mary Shelley/Frankenstein (1)/Frankenstein.epub", options).unwrap();
+        zip.start_file("Mary Shelley/Frankenstein (1)/Frankenstein.epub", options)
+            .unwrap();
         zip.write_all(&package_epub("Frankenstein", 0)).unwrap();
 
         zip.finish().unwrap();
@@ -219,7 +231,10 @@ async fn test_calibre_import_from_archive() {
     let upload_dir = tempdir().unwrap();
     let uploaded_archive = upload_dir.path().join("upload.bin");
     std::fs::write(&uploaded_archive, &zip_buffer).unwrap();
-    let report = importer.import_from_upload(&uploaded_archive, false).await.unwrap();
+    let report = importer
+        .import_from_upload(&uploaded_archive, false)
+        .await
+        .unwrap();
 
     assert_eq!(report.books_imported, 1);
     assert_eq!(report.authors_imported, 1);
@@ -273,13 +288,20 @@ async fn test_calibre_import_from_db_file() {
         file_storage.clone(),
     );
 
-    let report = importer.import_from_upload(&calibre_db_path, false).await.unwrap();
+    let report = importer
+        .import_from_upload(&calibre_db_path, false)
+        .await
+        .unwrap();
 
     assert_eq!(report.books_imported, 0);
     assert_eq!(report.authors_imported, 0);
     assert_eq!(report.files_imported, 0);
     assert_eq!(report.books_skipped, 1);
-    assert!(report.errors[0].contains("no importable EPUB/PDF file"), "{:?}", report.errors);
+    assert!(
+        report.errors[0].contains("no importable EPUB/PDF file"),
+        "{:?}",
+        report.errors
+    );
 
     assert!(book_repo.list_summaries().await.unwrap().is_empty());
     assert!(author_repo.list_all().await.unwrap().is_empty());
@@ -288,7 +310,6 @@ async fn test_calibre_import_from_db_file() {
         "a skipped book must not leave its author directory behind"
     );
 }
-
 
 fn importer_for(pool: &sqlx::SqlitePool, storage_root: &std::path::Path) -> SqliteCalibreImporter {
     SqliteCalibreImporter::new(
@@ -362,8 +383,11 @@ async fn archive_without_metadata_is_a_validation_error_and_leaves_no_trace() {
     let upload_dir = tempdir().unwrap();
     let archive_path = upload_dir.path().join("library.zip");
     let mut zip = ZipWriter::new(std::fs::File::create(&archive_path).unwrap());
-    zip.start_file("Some Author/Book (1)/Book.epub", SimpleFileOptions::default())
-        .unwrap();
+    zip.start_file(
+        "Some Author/Book (1)/Book.epub",
+        SimpleFileOptions::default(),
+    )
+    .unwrap();
     zip.write_all(b"not a calibre library").unwrap();
     zip.finish().unwrap();
 
@@ -397,19 +421,25 @@ async fn crafted_calibre_db(db_path: &std::path::Path, books: &[(i64, &str, &str
             .execute(&calibre_pool)
             .await
             .unwrap();
-        sqlx::query("INSERT INTO data (book, format, uncompressed_size, name) VALUES (?, 'EPUB', 1, ?)")
-            .bind(id)
-            .bind(data_name)
-            .execute(&calibre_pool)
-            .await
-            .unwrap();
+        sqlx::query(
+            "INSERT INTO data (book, format, uncompressed_size, name) VALUES (?, 'EPUB', 1, ?)",
+        )
+        .bind(id)
+        .bind(data_name)
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
     }
     calibre_pool.close().await;
 }
 
 fn plant_secret(dir: &std::path::Path, stem: &str) {
     std::fs::create_dir_all(dir).unwrap();
-    std::fs::write(dir.join(format!("{stem}.epub")), format!("secret epub {stem}")).unwrap();
+    std::fs::write(
+        dir.join(format!("{stem}.epub")),
+        format!("secret epub {stem}"),
+    )
+    .unwrap();
     std::fs::write(dir.join("cover.jpg"), format!("secret cover {stem}")).unwrap();
 }
 
@@ -423,11 +453,18 @@ fn assert_nothing_escaped(
     assert!(!report.errors.is_empty(), "{report:?}");
     let leaked_path = secret_root.display().to_string();
     assert!(
-        report.errors.iter().all(|error| !error.contains(&leaked_path) && !error.contains("/tmp")),
+        report
+            .errors
+            .iter()
+            .all(|error| !error.contains(&leaked_path) && !error.contains("/tmp")),
         "{report:?}"
     );
     let library = storage_root.join("library");
-    assert!(!library.exists() || files_under(&library).is_empty(), "{:?}", files_under(storage_root));
+    assert!(
+        !library.exists() || files_under(&library).is_empty(),
+        "{:?}",
+        files_under(storage_root)
+    );
 }
 
 #[tokio::test]
@@ -464,7 +501,11 @@ async fn calibre_paths_with_parent_segments_import_nothing_from_outside() {
         &[
             (1, "../secret", "first"),
             (2, "Escape Author/../../secret", "second"),
-            (3, "Escape Author/Inside (3)", "../../../Escape Author/Inside (3)/nested"),
+            (
+                3,
+                "Escape Author/Inside (3)",
+                "../../../Escape Author/Inside (3)/nested",
+            ),
         ],
     )
     .await;
@@ -487,11 +528,22 @@ async fn symlinks_inside_a_calibre_library_cannot_reach_outside_files() {
     let calibre_dir = tempdir().unwrap();
     let book_dir = calibre_dir.path().join("Escape Author/Linked (1)");
     std::fs::create_dir_all(&book_dir).unwrap();
-    std::os::unix::fs::symlink(secret_dir.path().join("secret.epub"), book_dir.join("Linked.epub")).unwrap();
-    std::os::unix::fs::symlink(secret_dir.path(), calibre_dir.path().join("Escape Author/Folder (2)")).unwrap();
+    std::os::unix::fs::symlink(
+        secret_dir.path().join("secret.epub"),
+        book_dir.join("Linked.epub"),
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(
+        secret_dir.path(),
+        calibre_dir.path().join("Escape Author/Folder (2)"),
+    )
+    .unwrap();
     crafted_calibre_db(
         &calibre_dir.path().join("metadata.db"),
-        &[(1, "Escape Author/Linked (1)", "Linked"), (2, "Escape Author/Folder (2)", "other")],
+        &[
+            (1, "Escape Author/Linked (1)", "Linked"),
+            (2, "Escape Author/Folder (2)", "other"),
+        ],
     )
     .await;
 
@@ -519,9 +571,15 @@ async fn calibre_comment_with_a_control_character_imports_with_a_space() {
         sqlx::query(statement).execute(&calibre_pool).await.unwrap();
     }
     calibre_pool.close().await;
-    let book_dir = calibre_dir.path().join("Comment Author/Form Feed Comment (1)");
+    let book_dir = calibre_dir
+        .path()
+        .join("Comment Author/Form Feed Comment (1)");
     std::fs::create_dir_all(&book_dir).unwrap();
-    std::fs::write(book_dir.join("Form Feed Comment.epub"), package_epub("Form Feed Comment", 0)).unwrap();
+    std::fs::write(
+        book_dir.join("Form Feed Comment.epub"),
+        package_epub("Form Feed Comment", 0),
+    )
+    .unwrap();
 
     let report = importer_for(&app_pool, storage_dir.path())
         .import_from_path(calibre_dir.path())
@@ -529,10 +587,11 @@ async fn calibre_comment_with_a_control_character_imports_with_a_space() {
         .unwrap();
 
     assert_eq!(report.books_imported, 1, "{report:?}");
-    let description: String = sqlx::query_scalar("SELECT description FROM books WHERE title = 'Form Feed Comment'")
-        .fetch_one(&app_pool)
-        .await
-        .unwrap();
+    let description: String =
+        sqlx::query_scalar("SELECT description FROM books WHERE title = 'Form Feed Comment'")
+            .fetch_one(&app_pool)
+            .await
+            .unwrap();
     assert_eq!(description, "Page Break Here");
 }
 
@@ -565,7 +624,11 @@ async fn oversized_cover_skips_its_book_with_a_reason_and_leaves_nothing_behind(
         .unwrap();
     let small_dir = calibre_dir.path().join("Cover Author/Small Cover (2)");
     std::fs::create_dir_all(&small_dir).unwrap();
-    std::fs::write(small_dir.join("Small Cover.pdf"), b"%PDF-1.4 small cover book").unwrap();
+    std::fs::write(
+        small_dir.join("Small Cover.pdf"),
+        b"%PDF-1.4 small cover book",
+    )
+    .unwrap();
     let small_cover: Vec<u8> = (0..=255u8).cycle().take(300_000).collect();
     std::fs::write(small_dir.join("cover.jpg"), &small_cover).unwrap();
 
@@ -582,12 +645,22 @@ async fn oversized_cover_skips_its_book_with_a_reason_and_leaves_nothing_behind(
     assert_eq!(report.books_imported, 1, "{:?}", report.errors);
     assert_eq!(report.books_skipped, 1);
     assert_eq!(report.errors.len(), 1);
-    assert!(report.errors[0].contains("Huge Cover") && report.errors[0].contains("limited to 20 MiB"), "{:?}", report.errors);
+    assert!(
+        report.errors[0].contains("Huge Cover") && report.errors[0].contains("limited to 20 MiB"),
+        "{:?}",
+        report.errors
+    );
     let summaries = book_repo.list_summaries().await.unwrap();
     assert_eq!(summaries.len(), 1);
     let cover_path = summaries[0].cover_path.clone().unwrap();
-    assert_eq!(std::fs::read(app_storage_dir.path().join(cover_path)).unwrap(), small_cover);
-    assert!(!app_storage_dir.path().join("library/Cover Author/Huge Cover").exists());
+    assert_eq!(
+        std::fs::read(app_storage_dir.path().join(cover_path)).unwrap(),
+        small_cover
+    );
+    assert!(!app_storage_dir
+        .path()
+        .join("library/Cover Author/Huge Cover")
+        .exists());
 }
 
 const PACKAGE_CONTAINER: &str = r#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
@@ -601,7 +674,8 @@ fn package_document(title: &str, padding_bytes: usize) -> Vec<u8> {
 
 fn epub_entries(entries: &[(&str, &[u8])]) -> Vec<u8> {
     let mut writer = ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    let deflated = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let deflated =
+        SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     for (name, content) in entries {
         writer.start_file(*name, deflated).unwrap();
         writer.write_all(content).unwrap();
@@ -614,12 +688,18 @@ fn package_epub(title: &str, padding_bytes: usize) -> Vec<u8> {
         ("mimetype", b"application/epub+zip"),
         ("META-INF/container.xml", PACKAGE_CONTAINER.as_bytes()),
         ("OEBPS/content.opf", &package_document(title, padding_bytes)),
-        ("OEBPS/ch1.xhtml", b"<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>x</p></body></html>"),
+        (
+            "OEBPS/ch1.xhtml",
+            b"<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>x</p></body></html>",
+        ),
     ])
 }
 
 fn understate_entry_size(mut epub: Vec<u8>, entry_name: &str, declared: u32) -> Vec<u8> {
-    let headers = [(*b"PK\x03\x04", 26usize, 30usize, 22usize), (*b"PK\x01\x02", 28, 46, 24)];
+    let headers = [
+        (*b"PK\x03\x04", 26usize, 30usize, 22usize),
+        (*b"PK\x01\x02", 28, 46, 24),
+    ];
     for (signature, name_length_offset, name_offset, size_offset) in headers {
         let offsets: Vec<usize> = epub
             .windows(4)
@@ -629,7 +709,8 @@ fn understate_entry_size(mut epub: Vec<u8>, entry_name: &str, declared: u32) -> 
             .collect();
         for offset in offsets {
             let length_field = offset + name_length_offset;
-            let name_length = u16::from_le_bytes([epub[length_field], epub[length_field + 1]]) as usize;
+            let name_length =
+                u16::from_le_bytes([epub[length_field], epub[length_field + 1]]) as usize;
             let name_start = offset + name_offset;
             if epub.get(name_start..name_start + name_length) == Some(entry_name.as_bytes()) {
                 let size_field = offset + size_offset;
@@ -672,14 +753,24 @@ async fn calibre_library_of(dir: &std::path::Path, books: &[(&str, Vec<u8>)]) {
 #[tokio::test]
 async fn epubs_with_unreadable_package_files_are_skipped_with_a_reason_and_leave_nothing_behind() {
     let app_dir = tempdir().unwrap();
-    let app_pool = init_sqlite_pool(&format!("sqlite://{}?mode=rwc", app_dir.path().join("app.db").display()))
-        .await
-        .unwrap();
+    let app_pool = init_sqlite_pool(&format!(
+        "sqlite://{}?mode=rwc",
+        app_dir.path().join("app.db").display()
+    ))
+    .await
+    .unwrap();
     let storage_dir = tempdir().unwrap();
     let calibre_dir = tempdir().unwrap();
     let five_mib = 5 * 1024 * 1024;
-    let lying_package = understate_entry_size(package_epub("Lying Package", 8 * 1024 * 1024), "OEBPS/content.opf", 1000);
-    let broken = epub_entries(&[("mimetype", b"application/epub+zip"), ("OEBPS/ch1.xhtml", b"<html/>")]);
+    let lying_package = understate_entry_size(
+        package_epub("Lying Package", 8 * 1024 * 1024),
+        "OEBPS/content.opf",
+        1000,
+    );
+    let broken = epub_entries(&[
+        ("mimetype", b"application/epub+zip"),
+        ("OEBPS/ch1.xhtml", b"<html/>"),
+    ]);
     calibre_library_of(
         calibre_dir.path(),
         &[
@@ -699,10 +790,16 @@ async fn epubs_with_unreadable_package_files_are_skipped_with_a_reason_and_leave
     assert_eq!(report.books_imported, 1, "{report:?}");
     assert_eq!(report.books_skipped, 3, "{report:?}");
     for title in ["Lying Package", "Huge Package", "Broken Package"] {
-        assert!(report.errors.iter().any(|reason| reason.contains(title)), "{title}: {report:?}");
+        assert!(
+            report.errors.iter().any(|reason| reason.contains(title)),
+            "{title}: {report:?}"
+        );
     }
     assert!(
-        report.errors.iter().any(|reason| reason.contains("OEBPS/content.opf") && reason.contains("4 MiB")),
+        report
+            .errors
+            .iter()
+            .any(|reason| reason.contains("OEBPS/content.opf") && reason.contains("4 MiB")),
         "{report:?}"
     );
     assert_eq!(
@@ -714,9 +811,12 @@ async fn epubs_with_unreadable_package_files_are_skipped_with_a_reason_and_leave
 #[tokio::test]
 async fn an_epub_with_malformed_package_xml_is_skipped_with_an_xml_reason() {
     let app_dir = tempdir().unwrap();
-    let app_pool = init_sqlite_pool(&format!("sqlite://{}?mode=rwc", app_dir.path().join("app.db").display()))
-        .await
-        .unwrap();
+    let app_pool = init_sqlite_pool(&format!(
+        "sqlite://{}?mode=rwc",
+        app_dir.path().join("app.db").display()
+    ))
+    .await
+    .unwrap();
     let storage_dir = tempdir().unwrap();
     let calibre_dir = tempdir().unwrap();
     let truncated_spine = String::from_utf8(package_document("Bad Spine", 0))
@@ -726,7 +826,10 @@ async fn an_epub_with_malformed_package_xml_is_skipped_with_an_xml_reason() {
         ("mimetype", b"application/epub+zip"),
         ("META-INF/container.xml", PACKAGE_CONTAINER.as_bytes()),
         ("OEBPS/content.opf", truncated_spine.as_bytes()),
-        ("OEBPS/ch1.xhtml", b"<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>x</p></body></html>"),
+        (
+            "OEBPS/ch1.xhtml",
+            b"<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>x</p></body></html>",
+        ),
     ]);
     calibre_library_of(calibre_dir.path(), &[("Bad Spine", bad_spine)]).await;
 
@@ -747,9 +850,12 @@ async fn an_epub_with_malformed_package_xml_is_skipped_with_an_xml_reason() {
 #[tokio::test]
 async fn books_with_text_above_the_length_limits_are_skipped_without_echoing_the_text() {
     let app_dir = tempdir().unwrap();
-    let app_pool = init_sqlite_pool(&format!("sqlite://{}?mode=rwc", app_dir.path().join("app.db").display()))
-        .await
-        .unwrap();
+    let app_pool = init_sqlite_pool(&format!(
+        "sqlite://{}?mode=rwc",
+        app_dir.path().join("app.db").display()
+    ))
+    .await
+    .unwrap();
     let storage_dir = tempdir().unwrap();
     let calibre_dir = tempdir().unwrap();
     calibre_library_of(
@@ -766,15 +872,31 @@ async fn books_with_text_above_the_length_limits_are_skipped_without_echoing_the
     let long_author = "A".repeat(1025);
     let calibre_pool = SqlitePoolOptions::new()
         .max_connections(1)
-        .connect(&format!("sqlite://{}", calibre_dir.path().join("metadata.db").display()))
+        .connect(&format!(
+            "sqlite://{}",
+            calibre_dir.path().join("metadata.db").display()
+        ))
         .await
         .unwrap();
     for (statement, value) in [
-        ("UPDATE books SET title = ? WHERE id = 2", long_title.clone()),
-        ("INSERT INTO comments (book, text) VALUES (3, ?)", "c".repeat(65_537)),
-        ("INSERT INTO authors (id, name) VALUES (2, ?)", long_author.clone()),
+        (
+            "UPDATE books SET title = ? WHERE id = 2",
+            long_title.clone(),
+        ),
+        (
+            "INSERT INTO comments (book, text) VALUES (3, ?)",
+            "c".repeat(65_537),
+        ),
+        (
+            "INSERT INTO authors (id, name) VALUES (2, ?)",
+            long_author.clone(),
+        ),
     ] {
-        sqlx::query(statement).bind(value).execute(&calibre_pool).await.unwrap();
+        sqlx::query(statement)
+            .bind(value)
+            .execute(&calibre_pool)
+            .await
+            .unwrap();
     }
     sqlx::query("UPDATE books_authors_link SET author = 2 WHERE book = 4")
         .execute(&calibre_pool)
@@ -794,10 +916,22 @@ async fn books_with_text_above_the_length_limits_are_skipped_without_echoing_the
         "Book description is longer than 65536 characters",
         "Author byline is longer than 1024 characters",
     ] {
-        assert!(report.errors.iter().any(|reason| reason.contains(expected)), "{expected}: {report:?}");
+        assert!(
+            report.errors.iter().any(|reason| reason.contains(expected)),
+            "{expected}: {report:?}"
+        );
     }
-    assert!(report.errors.iter().all(|reason| !reason.contains(&long_title) && !reason.contains(&long_author)));
-    assert!(report.errors.iter().all(|reason| !reason.contains("Validation error")), "{report:?}");
+    assert!(report
+        .errors
+        .iter()
+        .all(|reason| !reason.contains(&long_title) && !reason.contains(&long_author)));
+    assert!(
+        report
+            .errors
+            .iter()
+            .all(|reason| !reason.contains("Validation error")),
+        "{report:?}"
+    );
     assert_eq!(
         files_under(&storage_dir.path().join("library")),
         vec!["Package Author/Within Limits/Within Limits.epub".to_string()]
