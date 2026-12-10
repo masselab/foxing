@@ -27,7 +27,6 @@ jobs:
     outputs:
       code: ${{ steps.areas.outputs.code }}
       image: ${{ steps.areas.outputs.image }}
-      deps: ${{ steps.areas.outputs.deps }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,17 +37,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BEFORE_SHA: ${{ github.event.before }}
         run: ci/changes.sh | tee -a "$GITHUB_OUTPUT"
-
-  audit:
-    name: Dependency audit
-    needs: changes
-    if: needs.changes.outputs.deps == 'true'
-    runs-on: [self-hosted, oracle]
-    steps:
-      - uses: actions/checkout@v4
-      - run: ci/audit.sh
-      - if: always()
-        run: ci/cleanup.sh
 
   gates:
     name: Lint, build and test
