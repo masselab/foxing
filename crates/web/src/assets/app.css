@@ -79,6 +79,7 @@
     --danger-solid: #b3261e;
     --danger-solid-hover: #c62828;
     --on-danger-solid: #ffffff;
+    --pdf-page-paper: #ffffff;
     --success: #86efac;
     --success-subtle: rgba(74, 222, 128, 0.12);
     --success-border: rgba(74, 222, 128, 0.3);
@@ -1641,7 +1642,7 @@ a:focus-visible {
     display: block;
     width: 100%;
     height: auto;
-    background: #fff;
+    background: var(--pdf-page-paper);
     border: 1px solid var(--md-sys-color-outline-variant);
     border-radius: var(--radius-xs);
 }
