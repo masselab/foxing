@@ -6,6 +6,8 @@ use leptos::ev;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::{Deserialize, Serialize};
+use wasm_bindgen::closure::Closure;
+use wasm_bindgen::JsCast;
 
 const STORAGE_KEY: &str = "foxing-reader-prefs";
 const MIN_FONT: u32 = 12;
@@ -14,6 +16,31 @@ const FONT_STEP: u32 = 2;
 const DEFAULT_FONT: u32 = 18;
 const SWIPE_MIN_DISTANCE: f64 = 50.0;
 const SWIPE_HORIZONTAL_BIAS: f64 = 1.5;
+const SWIPE_MAX_MILLIS: f64 = 800.0;
+
+#[derive(Clone, Copy)]
+struct SwipeStart {
+    x: f64,
+    y: f64,
+    at: f64,
+}
+
+fn swipe_direction(start: SwipeStart, end_x: f64, end_y: f64, now: f64) -> Option<isize> {
+    let delta_x = end_x - start.x;
+    let delta_y = end_y - start.y;
+    let quick = now - start.at <= SWIPE_MAX_MILLIS;
+    let horizontal =
+        delta_x.abs() > SWIPE_MIN_DISTANCE && delta_x.abs() > delta_y.abs() * SWIPE_HORIZONTAL_BIAS;
+    (quick && horizontal).then_some(if delta_x < 0.0 { 1 } else { -1 })
+}
+
+fn key_direction(key: &str) -> Option<isize> {
+    match key {
+        "ArrowLeft" => Some(-1),
+        "ArrowRight" => Some(1),
+        _ => None,
+    }
+}
 
 #[derive(Clone, Copy, PartialEq)]
 enum ReaderTheme {
@@ -101,7 +128,9 @@ pub fn EpubReader(
     let theme = RwSignal::new(ReaderTheme::Dark);
     let font = RwSignal::new(DEFAULT_FONT);
     let dimmed = RwSignal::new(false);
-    let swipe_origin = StoredValue::new((0.0_f64, 0.0_f64));
+    let swipe_origin = StoredValue::new(None::<SwipeStart>);
+    let frame_listeners_ready = StoredValue::new(false);
+    let frame_listeners = StoredValue::new_local(Vec::<(&'static str, js_sys::Function)>::new());
     let frame = NodeRef::<leptos::html::Iframe>::new();
     let frame_generation = StoredValue::new(0_u64);
 
@@ -145,8 +174,88 @@ pub fn EpubReader(
         }
     });
 
+    let go_to = move |target: isize| {
+        if target >= 0 && (target as usize) < total_pages {
+            page.set(target as usize);
+            show_chapter();
+        }
+    };
+    let begin_swipe = move |event: &web_sys::TouchEvent| {
+        let single = event.touches().length() == 1;
+        let start = event
+            .changed_touches()
+            .item(0)
+            .filter(|_| single)
+            .map(|touch| SwipeStart {
+                x: f64::from(touch.client_x()),
+                y: f64::from(touch.client_y()),
+                at: js_sys::Date::now(),
+            });
+        swipe_origin.set_value(start);
+    };
+    let finish_swipe = move |event: &web_sys::TouchEvent| {
+        let Some(start) = swipe_origin.get_value() else {
+            return;
+        };
+        swipe_origin.set_value(None);
+        if event.touches().length() > 0 {
+            return;
+        }
+        let Some(touch) = event.changed_touches().item(0) else {
+            return;
+        };
+        let end = (f64::from(touch.client_x()), f64::from(touch.client_y()));
+        if let Some(direction) = swipe_direction(start, end.0, end.1, js_sys::Date::now()) {
+            go_to(page.get_untracked() as isize + direction);
+        }
+    };
+    let follow_key = move |event: &web_sys::KeyboardEvent| {
+        if let Some(direction) = key_direction(&event.key()) {
+            go_to(page.get_untracked() as isize + direction);
+        }
+    };
+
+    let listen_inside_frame =
+        move || {
+            if !frame_listeners_ready.get_value() {
+                frame_listeners_ready.set_value(true);
+                let touch_start = Closure::<dyn Fn(web_sys::TouchEvent)>::new(
+                    move |event: web_sys::TouchEvent| begin_swipe(&event),
+                );
+                let touch_end = Closure::<dyn Fn(web_sys::TouchEvent)>::new(
+                    move |event: web_sys::TouchEvent| finish_swipe(&event),
+                );
+                let key_down = Closure::<dyn Fn(web_sys::KeyboardEvent)>::new(
+                    move |event: web_sys::KeyboardEvent| follow_key(&event),
+                );
+                frame_listeners.set_value(vec![
+                    ("touchstart", touch_start.into_js_value().unchecked_into()),
+                    ("touchend", touch_end.into_js_value().unchecked_into()),
+                    ("keydown", key_down.into_js_value().unchecked_into()),
+                ]);
+            }
+            let Some(document) = frame
+                .get_untracked()
+                .and_then(|element| element.content_document())
+            else {
+                return;
+            };
+            frame_listeners.with_value(|listeners| {
+                for (name, listener) in listeners {
+                    let _ = document.add_event_listener_with_callback(name, listener);
+                }
+            });
+        };
+
+    Effect::new(move |_| {
+        if frame.get().is_some() {
+            listen_inside_frame();
+        }
+    });
+
     let follow_frame = move |_| {
         dimmed.set(false);
+        listen_inside_frame();
         let generation = frame_generation.get_value();
         let position_url = position_url.clone();
         spawn_local(async move {
@@ -160,12 +269,6 @@ pub fn EpubReader(
         });
     };
 
-    let go_to = move |target: isize| {
-        if target >= 0 && (target as usize) < total_pages {
-            page.set(target as usize);
-            show_chapter();
-        }
-    };
     let previous_chapter = move |_| go_to(page.get_untracked() as isize - 1);
     let next_chapter = move |_| go_to(page.get_untracked() as isize + 1);
 
@@ -193,32 +296,11 @@ pub fn EpubReader(
     };
 
     Effect::new(move |_| {
-        window_event_listener(ev::keydown, move |event| match event.key().as_str() {
-            "ArrowLeft" => go_to(page.get_untracked() as isize - 1),
-            "ArrowRight" => go_to(page.get_untracked() as isize + 1),
-            _ => {}
-        });
+        window_event_listener(ev::keydown, move |event| follow_key(&event));
     });
 
-    let swipe_start = move |event: ev::TouchEvent| {
-        if let Some(touch) = event.changed_touches().item(0) {
-            swipe_origin.set_value((f64::from(touch.client_x()), f64::from(touch.client_y())));
-        }
-    };
-    let swipe_end = move |event: ev::TouchEvent| {
-        let Some(touch) = event.changed_touches().item(0) else {
-            return;
-        };
-        let (start_x, start_y) = swipe_origin.get_value();
-        let delta_x = f64::from(touch.client_x()) - start_x;
-        let delta_y = f64::from(touch.client_y()) - start_y;
-        if delta_x.abs() > SWIPE_MIN_DISTANCE
-            && delta_x.abs() > delta_y.abs() * SWIPE_HORIZONTAL_BIAS
-        {
-            let direction = if delta_x < 0.0 { 1 } else { -1 };
-            go_to(page.get_untracked() as isize + direction);
-        }
-    };
+    let swipe_start = move |event: ev::TouchEvent| begin_swipe(&event);
+    let swipe_end = move |event: ev::TouchEvent| finish_swipe(&event);
 
     let position = move || format!("{} / {}", page.get() + 1, total_pages);
     let viewport_class = move || format!("epub-viewport theme-{}", theme.get().code());
@@ -271,7 +353,7 @@ pub fn EpubReader(
                     src=initial_frame_src
                     class="reader-viewer-frame"
                     title=lang.pick("Lecteur EPUB", "EPUB reader")
-                    sandbox=""
+                    sandbox="allow-same-origin"
                     referrerpolicy="no-referrer"
                     class:is-dimmed=move || dimmed.get()
                     on:load=follow_frame
