@@ -173,6 +173,37 @@ async fn test_settings_page_ssr_rendering() {
     assert!(body.contains("Installer un plugin"));
 }
 
+async fn settings_page_body(app: &TestApp) -> String {
+    let req = Request::builder()
+        .uri("/settings/plugins")
+        .method("GET")
+        .body(Body::empty())
+        .unwrap();
+    let res = app.router.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    String::from_utf8(res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap()
+}
+
+#[tokio::test]
+async fn settings_page_explains_that_upload_is_disabled_instead_of_showing_a_form_that_fails() {
+    let app = setup_test_app().await;
+    let body = settings_page_body(&app).await;
+    assert!(body.contains("ALLOW_PLUGIN_UPLOAD=true"));
+    assert!(!body.contains("action=\"/api/plugins/upload\""));
+}
+
+#[tokio::test]
+async fn settings_page_offers_the_upload_form_when_upload_is_allowed() {
+    let app = setup_test_app_with(SecurityConfig {
+        allow_plugin_upload: true,
+        ..SecurityConfig::default()
+    })
+    .await;
+    let body = settings_page_body(&app).await;
+    assert!(body.contains("action=\"/api/plugins/upload\""));
+    assert!(!body.contains("ALLOW_PLUGIN_UPLOAD=true"));
+}
+
 fn create_test_zip() -> Vec<u8> {
     use std::io::{Cursor, Write};
     use zip::write::SimpleFileOptions;

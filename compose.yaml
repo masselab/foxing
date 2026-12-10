@@ -19,7 +19,6 @@ services:
       IMPORT_ROOT: /import
     volumes:
       - foxing-data:/data
-      - ./plugins:/data/plugins:ro
       - ./calibre-import:/import:ro
     restart: unless-stopped
     stop_grace_period: 30s
