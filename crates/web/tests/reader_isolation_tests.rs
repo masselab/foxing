@@ -70,7 +70,8 @@ async fn chapter_redirects_to_sandboxed_grant_url_served_without_cookies() {
         .unwrap()
         .to_str()
         .unwrap();
-    assert!(policy.starts_with("sandbox;"));
+    assert!(policy.starts_with("sandbox allow-same-origin;"));
+    assert!(!policy.contains("allow-scripts"));
     assert!(policy.contains("default-src 'none'"));
     assert_eq!(headers.get("x-content-type-options").unwrap(), "nosniff");
     assert_eq!(headers.get("cache-control").unwrap(), "no-store");
@@ -140,7 +141,7 @@ async fn authenticated_content_route_is_isolated_too() {
         .unwrap()
         .to_str()
         .unwrap()
-        .starts_with("sandbox;"));
+        .starts_with("sandbox allow-same-origin;"));
     assert!(response
         .headers()
         .get("access-control-allow-origin")
