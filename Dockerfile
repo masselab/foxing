@@ -91,7 +91,7 @@ RUN apt-get update \
 
 RUN groupadd --system --gid 10001 foxing \
     && useradd --system --uid 10001 --gid foxing --home-dir /data --shell /usr/sbin/nologin foxing \
-    && mkdir -p /data/library /data/plugins /import /opt/foxing/plugins-default \
+    && mkdir -p /data/library /data/plugins /import /opt/foxing \
     && chown -R foxing:foxing /data
 
 COPY --from=builder /app/target/release/web /usr/local/bin/foxing
