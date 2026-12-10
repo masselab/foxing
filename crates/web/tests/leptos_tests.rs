@@ -165,8 +165,12 @@ fn test_leptos_format_empty_state_rendering() {
 }
 
 fn clear_button_markup(html: &str) -> &str {
-    let start = html.find("id=\"search-clear-btn\"").expect("clear button rendered");
-    let end = html[start..].find("</button>").expect("clear button closed");
+    let start = html
+        .find("id=\"search-clear-btn\"")
+        .expect("clear button rendered");
+    let end = html[start..]
+        .find("</button>")
+        .expect("clear button closed");
     &html[start..start + end]
 }
 
@@ -187,14 +191,22 @@ fn test_leptos_live_search_markup_rendering() {
     assert!(html_empty.contains("id=\"search-clear-btn\""));
     assert!(html_empty.contains("id=\"catalog-section\""));
     assert!(html_empty.contains("class=\"btn-search-clear\""));
-    assert!(carries_hidden_attribute(clear_button_markup(&html_empty)), "{}", clear_button_markup(&html_empty));
+    assert!(
+        carries_hidden_attribute(clear_button_markup(&html_empty)),
+        "{}",
+        clear_button_markup(&html_empty)
+    );
 
     let html_with_query = view! {
         <AppLayout books=vec![] query=Some("test".to_string()) />
     }
     .to_html();
 
-    assert!(!carries_hidden_attribute(clear_button_markup(&html_with_query)), "{}", clear_button_markup(&html_with_query));
+    assert!(
+        !carries_hidden_attribute(clear_button_markup(&html_with_query)),
+        "{}",
+        clear_button_markup(&html_with_query)
+    );
     assert!(html_with_query.contains("value=\"test\""));
 }
 
@@ -225,5 +237,3 @@ fn test_leptos_book_card_balanced_layout() {
     assert!(html.contains("<link rel=\"stylesheet\" href=\"/assets/app.css?v="));
     assert!(APP_CSS.contains("grid-template-columns: 1fr 1fr;"));
 }
-
-

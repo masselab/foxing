@@ -8,7 +8,16 @@ use tower::ServiceExt;
 use xml::reader::{EventReader, XmlEvent};
 
 async fn body_text(response: axum::response::Response) -> String {
-    String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap()
+    String::from_utf8(
+        response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap()
 }
 
 async fn get(app: &TestApp, uri: &str) -> (StatusCode, String) {
@@ -33,9 +42,12 @@ fn self_href(events: &[XmlEvent]) -> String {
     events
         .iter()
         .find_map(|event| match event {
-            XmlEvent::StartElement { name, attributes, .. }
-                if name.local_name == "link"
-                    && attributes.iter().any(|a| a.name.local_name == "rel" && a.value == "self") =>
+            XmlEvent::StartElement {
+                name, attributes, ..
+            } if name.local_name == "link"
+                && attributes
+                    .iter()
+                    .any(|a| a.name.local_name == "rel" && a.value == "self") =>
             {
                 attributes
                     .iter()
@@ -67,7 +79,10 @@ async fn upload_pdf(app: &TestApp, pdf: &[u8]) -> (StatusCode, String) {
             Request::builder()
                 .method("POST")
                 .uri("/api/books/upload")
-                .header(header::CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"))
+                .header(
+                    header::CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
                 .header(header::ACCEPT, "application/json")
                 .body(Body::from(body))
                 .unwrap(),
@@ -117,7 +132,11 @@ async fn control_characters_in_an_embedded_title_or_author_become_spaces_on_uplo
 
     let (status, body) = upload_pdf(&app, &pdf_titled(b"Ctl\x01Title")).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
-    let (status, body) = upload_pdf(&app, &pdf_with_metadata(b"\x02Second\x7f\x1bBook\x03", b"Bell\x07Author\t")).await;
+    let (status, body) = upload_pdf(
+        &app,
+        &pdf_with_metadata(b"\x02Second\x7f\x1bBook\x03", b"Bell\x07Author\t"),
+    )
+    .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
 
     let mut stored: Vec<(String, String)> = sqlx::query_as(
@@ -143,14 +162,25 @@ async fn upload_whose_embedded_title_is_only_control_characters_is_rejected() {
     let (status, body) = upload_pdf(&app, &pdf_titled(b"\x01\x02")).await;
 
     assert!(status.is_client_error(), "{status} {body}");
-    let books: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM books").fetch_one(&app.pool).await.unwrap();
+    let books: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM books")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
     assert_eq!(books, 0);
 }
 
 #[tokio::test]
 async fn edits_with_control_characters_are_rejected() {
     let app = TestApp::new().await;
-    let file_id = upload_epub(&app, minimal_epub("Clean Title", "Clean Author", "<html><body><p>x</p></body></html>")).await;
+    let file_id = upload_epub(
+        &app,
+        minimal_epub(
+            "Clean Title",
+            "Clean Author",
+            "<html><body><p>x</p></body></html>",
+        ),
+    )
+    .await;
     let book_id = book_id_of(&app, file_id).await;
 
     let rejected = [
@@ -159,7 +189,11 @@ async fn edits_with_control_characters_are_rejected() {
         serde_json::json!({"title": "Clean Title", "author_name": "Clean Author", "description": "Bell\u{0007}"}),
     ];
     for payload in rejected {
-        assert_eq!(edit(&app, &book_id, payload.clone()).await, StatusCode::BAD_REQUEST, "{payload}");
+        assert_eq!(
+            edit(&app, &book_id, payload.clone()).await,
+            StatusCode::BAD_REQUEST,
+            "{payload}"
+        );
     }
     let accepted = serde_json::json!({"title": "Clean Title", "author_name": "Clean Author", "description": "Line one\nLine\ttwo"});
     assert_eq!(edit(&app, &book_id, accepted).await, StatusCode::OK);
@@ -174,7 +208,15 @@ async fn edits_with_control_characters_are_rejected() {
 #[tokio::test]
 async fn feeds_stay_well_formed_with_a_stored_control_character() {
     let app = TestApp::new().await;
-    let file_id = upload_epub(&app, minimal_epub("Legacy Title", "Legacy Author", "<html><body><p>x</p></body></html>")).await;
+    let file_id = upload_epub(
+        &app,
+        minimal_epub(
+            "Legacy Title",
+            "Legacy Author",
+            "<html><body><p>x</p></body></html>",
+        ),
+    )
+    .await;
     let book_id = book_id_of(&app, file_id).await;
     sqlx::query("UPDATE books SET title = ?, description = ? WHERE id = ?")
         .bind("Legacy\u{0001}Title\u{000B}X")
@@ -202,7 +244,10 @@ async fn search_feed_escapes_the_query() {
 
     let (status, xml) = get(&app, "/opds/search?q=Paged%20%26%20x").await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(self_href(&parsed_feed(&xml)), "/opds/search?q=Paged%20%26%20x");
+    assert_eq!(
+        self_href(&parsed_feed(&xml)),
+        "/opds/search?q=Paged%20%26%20x"
+    );
 }
 
 #[tokio::test]
@@ -213,9 +258,10 @@ async fn upload_with_a_control_character_in_the_description_keeps_a_space() {
     let (status, body) = upload_pdf(&app, pdf).await;
 
     assert_eq!(status, StatusCode::CREATED, "{body}");
-    let description: String = sqlx::query_scalar("SELECT description FROM books WHERE title = 'Form Feed Notes'")
-        .fetch_one(&app.pool)
-        .await
-        .unwrap();
+    let description: String =
+        sqlx::query_scalar("SELECT description FROM books WHERE title = 'Form Feed Notes'")
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
     assert_eq!(description, "Page Break\tand\nlines");
 }

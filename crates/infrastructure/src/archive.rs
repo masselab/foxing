@@ -9,7 +9,9 @@ const COPY_BUFFER_BYTES: usize = 64 * 1024;
 
 fn inflate_error(name: &str, error: &std::io::Error) -> DomainError {
     if error.kind() == std::io::ErrorKind::InvalidData
-        && error.to_string().contains("larger than its declared uncompressed size")
+        && error
+            .to_string()
+            .contains("larger than its declared uncompressed size")
     {
         return DomainError::SecurityError(format!(
             "Archive entry '{name}' inflates beyond its declared size"
@@ -65,7 +67,10 @@ impl DecompressionBudget {
         }
     }
 
-    pub fn read_entry<R: Read + ?Sized>(&mut self, entry: &mut ZipFile<'_, R>) -> Result<Vec<u8>, DomainError> {
+    pub fn read_entry<R: Read + ?Sized>(
+        &mut self,
+        entry: &mut ZipFile<'_, R>,
+    ) -> Result<Vec<u8>, DomainError> {
         let mut buffer = Vec::new();
         self.copy_entry(entry, &mut buffer)?;
         Ok(buffer)
@@ -92,7 +97,9 @@ impl DecompressionBudget {
         let mut entry_bytes = 0u64;
         let mut written = 0u64;
         while entry_bytes < window_end {
-            let read = entry.read(&mut chunk).map_err(|e| inflate_error(&name, &e))?;
+            let read = entry
+                .read(&mut chunk)
+                .map_err(|e| inflate_error(&name, &e))?;
             if read == 0 {
                 break;
             }
@@ -114,8 +121,9 @@ impl DecompressionBudget {
             let keep_from = start.saturating_sub(chunk_start).min(read as u64) as usize;
             let keep_to = (window_end - chunk_start).min(read as u64) as usize;
             if keep_from < keep_to {
-                sink.write_all(&chunk[keep_from..keep_to])
-                    .map_err(|e| DomainError::StorageError(format!("Cannot write '{name}': {e}")))?;
+                sink.write_all(&chunk[keep_from..keep_to]).map_err(|e| {
+                    DomainError::StorageError(format!("Cannot write '{name}': {e}"))
+                })?;
                 written += (keep_to - keep_from) as u64;
             }
         }
@@ -227,7 +235,10 @@ pub fn extract_bounded<R: Read + Seek>(
             .by_index(index)
             .map_err(|e| DomainError::ExtractionError(format!("Cannot read archive entry: {e}")))?;
         let relative = entry.enclosed_name().ok_or_else(|| {
-            DomainError::SecurityError(format!("Suspicious archive entry path: {}", entry_name(&entry)))
+            DomainError::SecurityError(format!(
+                "Suspicious archive entry path: {}",
+                entry_name(&entry)
+            ))
         })?;
         let destination = target_dir.join(relative);
         if entry.is_dir() {

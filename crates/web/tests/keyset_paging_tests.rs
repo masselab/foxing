@@ -26,7 +26,13 @@ async fn fetch(app: &TestApp, uri: &str, accept: &str) -> Fetched {
     let response = app
         .router
         .clone()
-        .oneshot(Request::builder().uri(uri).header(header::ACCEPT, accept).body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri(uri)
+                .header(header::ACCEPT, accept)
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     let status = response.status();
@@ -34,8 +40,21 @@ async fn fetch(app: &TestApp, uri: &str, accept: &str) -> Fetched {
         .headers()
         .get(header::LOCATION)
         .map(|value| value.to_str().unwrap().to_string());
-    let body = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
-    Fetched { status, location, body }
+    let body = String::from_utf8(
+        response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
+    Fetched {
+        status,
+        location,
+        body,
+    }
 }
 
 async fn insert_author(app: &TestApp, name: &str) -> Uuid {
@@ -70,8 +89,18 @@ async fn library_with_ties(book_count: usize) -> TestApp {
             .execute(&app.pool)
             .await
             .unwrap();
-        let format = if index % 3 == 0 { BookFormat::Pdf } else { BookFormat::Epub };
-        let file = BookFile::new(id, format, format!("books/{index}.{}", format.extension()), 1024).unwrap();
+        let format = if index % 3 == 0 {
+            BookFormat::Pdf
+        } else {
+            BookFormat::Epub
+        };
+        let file = BookFile::new(
+            id,
+            format,
+            format!("books/{index}.{}", format.extension()),
+            1024,
+        )
+        .unwrap();
         support::store_book_file(&app, &file).await;
     }
     app
@@ -93,7 +122,11 @@ fn pager_link(html: &str, rel: &str) -> Option<String> {
 
 fn assert_once_each(walked: &[String], expected: &HashSet<String>, context: &str) {
     let distinct: HashSet<String> = walked.iter().cloned().collect();
-    assert_eq!(distinct.len(), walked.len(), "duplicate entries while {context}");
+    assert_eq!(
+        distinct.len(),
+        walked.len(),
+        "duplicate entries while {context}"
+    );
     assert_eq!(&distinct, expected, "missing entries while {context}");
 }
 
@@ -135,30 +168,52 @@ async fn catalog_pager_walks_every_book_once_under_every_sort_filter_and_search(
     .fetch_all(&app.pool)
     .await
     .unwrap();
-    let pdf: HashSet<String> = sqlx::query_scalar("SELECT book_id FROM book_files WHERE format = 'pdf'")
-        .fetch_all(&app.pool)
-        .await
-        .unwrap()
-        .into_iter()
-        .collect();
+    let pdf: HashSet<String> =
+        sqlx::query_scalar("SELECT book_id FROM book_files WHERE format = 'pdf'")
+            .fetch_all(&app.pool)
+            .await
+            .unwrap()
+            .into_iter()
+            .collect();
     for sort in SORTS {
         for (filter, expected) in [
-            ("", all.iter().map(|(id, _, _)| id.clone()).collect::<HashSet<_>>()),
+            (
+                "",
+                all.iter()
+                    .map(|(id, _, _)| id.clone())
+                    .collect::<HashSet<_>>(),
+            ),
             ("&format=pdf", pdf.clone()),
             (
                 "&q=twin",
-                all.iter().filter(|(_, title, _)| title.to_lowercase().contains("twin")).map(|(id, _, _)| id.clone()).collect(),
+                all.iter()
+                    .filter(|(_, title, _)| title.to_lowercase().contains("twin"))
+                    .map(|(id, _, _)| id.clone())
+                    .collect(),
             ),
             (
                 "&q=writer",
-                all.iter().filter(|(_, _, author)| author.to_lowercase().contains("writer")).map(|(id, _, _)| id.clone()).collect(),
+                all.iter()
+                    .filter(|(_, _, author)| author.to_lowercase().contains("writer"))
+                    .map(|(id, _, _)| id.clone())
+                    .collect(),
             ),
         ] {
-            assert!(expected.len() > 2 * PER_PAGE, "{filter} must span several pages");
+            assert!(
+                expected.len() > 2 * PER_PAGE,
+                "{filter} must span several pages"
+            );
             let first = format!("/?sort={sort}{filter}&per_page={PER_PAGE}");
             let (forward, backward) = walk_catalog(&app, &first).await;
-            assert_once_each(&forward, &expected, &format!("following next links from {first}"));
-            assert_eq!(backward, forward, "previous links from the last page of {first} must retrace the walk");
+            assert_once_each(
+                &forward,
+                &expected,
+                &format!("following next links from {first}"),
+            );
+            assert_eq!(
+                backward, forward,
+                "previous links from the last page of {first} must retrace the walk"
+            );
 
             let mut numbered = Vec::new();
             for number in 1..=expected.len().div_ceil(PER_PAGE) {
@@ -166,13 +221,19 @@ async fn catalog_pager_walks_every_book_once_under_every_sort_filter_and_search(
                 assert_eq!(fetched.status, StatusCode::OK);
                 numbered.extend(book_ids(&fetched.body));
             }
-            assert_eq!(numbered, forward, "numbered pages of {first} must match the anchored walk");
+            assert_eq!(
+                numbered, forward,
+                "numbered pages of {first} must match the anchored walk"
+            );
         }
     }
 }
 
 fn feed_entries(xml: &str) -> Vec<String> {
-    xml.split("<id>urn:uuid:").skip(1).map(|rest| rest[..36].to_string()).collect()
+    xml.split("<id>urn:uuid:")
+        .skip(1)
+        .map(|rest| rest[..36].to_string())
+        .collect()
 }
 
 fn feed_link(xml: &str, rel: &str) -> Option<String> {
@@ -187,8 +248,14 @@ fn feed_link(xml: &str, rel: &str) -> Option<String> {
 #[tokio::test]
 async fn opds_feeds_walk_every_book_once_across_ties_in_both_directions() {
     let app = library_with_ties(2 * OPDS_PAGE + 17).await;
-    let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM books").fetch_one(&app.pool).await.unwrap();
-    for (first, expected_total) in [("/opds/books", total as usize), ("/opds/recent", total as usize)] {
+    let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM books")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    for (first, expected_total) in [
+        ("/opds/books", total as usize),
+        ("/opds/recent", total as usize),
+    ] {
         let mut uri = first.to_string();
         let mut forward = Vec::new();
         let last_body = loop {
@@ -201,7 +268,11 @@ async fn opds_feeds_walk_every_book_once_across_ties_in_both_directions() {
             }
         };
         let distinct: HashSet<&String> = forward.iter().collect();
-        assert_eq!(distinct.len(), forward.len(), "duplicate entries in {first}");
+        assert_eq!(
+            distinct.len(),
+            forward.len(),
+            "duplicate entries in {first}"
+        );
         assert_eq!(forward.len(), expected_total, "missing entries in {first}");
 
         let last = feed_link(&last_body, "last").unwrap();
@@ -213,7 +284,10 @@ async fn opds_feeds_walk_every_book_once_across_ties_in_both_directions() {
             entries.extend(backward);
             backward = entries;
         }
-        assert_eq!(backward, forward, "previous links from {last} must retrace {first}");
+        assert_eq!(
+            backward, forward,
+            "previous links from {last} must retrace {first}"
+        );
     }
 }
 
@@ -222,13 +296,41 @@ async fn a_page_anchored_on_a_deleted_book_redirects_to_the_numbered_page() {
     let app = library_with_ties(12).await;
     let gone = Uuid::new_v4();
     for (uri, accept, target) in [
-        (format!("/?sort=title_asc&page=2&after={gone}&per_page=5"), CHROME_ACCEPT, "/?sort=title_asc&page=2&per_page=5"),
-        (format!("/fragments/books?page=2&before={gone}"), CHROME_ACCEPT, "/fragments/books?page=2"),
-        (format!("/opds/books?page=2&after={gone}"), OPDS_CLIENT_ACCEPT, "/opds/books?page=2"),
-        (format!("/opds/recent?page=2&before={gone}"), OPDS_CLIENT_ACCEPT, "/opds/recent?page=2"),
-        (format!("/opds/search?q=twin&page=2&after={gone}"), OPDS_CLIENT_ACCEPT, "/opds/search?q=twin&page=2"),
-        (format!("/opds/portal?page=2&after={gone}"), CHROME_ACCEPT, "/opds/portal?page=2"),
-        (format!("/kindle?page=2&after={gone}"), CHROME_ACCEPT, "/kindle?page=2"),
+        (
+            format!("/?sort=title_asc&page=2&after={gone}&per_page=5"),
+            CHROME_ACCEPT,
+            "/?sort=title_asc&page=2&per_page=5",
+        ),
+        (
+            format!("/fragments/books?page=2&before={gone}"),
+            CHROME_ACCEPT,
+            "/fragments/books?page=2",
+        ),
+        (
+            format!("/opds/books?page=2&after={gone}"),
+            OPDS_CLIENT_ACCEPT,
+            "/opds/books?page=2",
+        ),
+        (
+            format!("/opds/recent?page=2&before={gone}"),
+            OPDS_CLIENT_ACCEPT,
+            "/opds/recent?page=2",
+        ),
+        (
+            format!("/opds/search?q=twin&page=2&after={gone}"),
+            OPDS_CLIENT_ACCEPT,
+            "/opds/search?q=twin&page=2",
+        ),
+        (
+            format!("/opds/portal?page=2&after={gone}"),
+            CHROME_ACCEPT,
+            "/opds/portal?page=2",
+        ),
+        (
+            format!("/kindle?page=2&after={gone}"),
+            CHROME_ACCEPT,
+            "/kindle?page=2",
+        ),
     ] {
         let fetched = fetch(&app, &uri, accept).await;
         assert_eq!(fetched.status, StatusCode::SEE_OTHER, "{uri}");
@@ -249,16 +351,33 @@ async fn contradictory_or_misplaced_anchors_get_the_html_error_page() {
     ] {
         let fetched = fetch(&app, &uri, CHROME_ACCEPT).await;
         assert_eq!(fetched.status, StatusCode::BAD_REQUEST, "{uri}");
-        assert!(fetched.body.starts_with("<!DOCTYPE html>"), "{uri} must answer with the HTML error page");
+        assert!(
+            fetched.body.starts_with("<!DOCTYPE html>"),
+            "{uri} must answer with the HTML error page"
+        );
     }
-    let feed = fetch(&app, &format!("/opds/books?page=2&after={id}&before={id}"), OPDS_CLIENT_ACCEPT).await;
+    let feed = fetch(
+        &app,
+        &format!("/opds/books?page=2&after={id}&before={id}"),
+        OPDS_CLIENT_ACCEPT,
+    )
+    .await;
     assert_eq!(feed.status, StatusCode::BAD_REQUEST);
 }
 
 async fn redirected_target(app: &TestApp, uri: &str, expected_location: &str) -> Fetched {
     let fetched = fetch(app, uri, CHROME_ACCEPT).await;
-    assert_eq!(fetched.status, StatusCode::SEE_OTHER, "{uri}: {}", fetched.body);
-    assert_eq!(fetched.location.as_deref(), Some(expected_location), "{uri}");
+    assert_eq!(
+        fetched.status,
+        StatusCode::SEE_OTHER,
+        "{uri}: {}",
+        fetched.body
+    );
+    assert_eq!(
+        fetched.location.as_deref(),
+        Some(expected_location),
+        "{uri}"
+    );
     fetch(app, expected_location, CHROME_ACCEPT).await
 }
 
@@ -285,12 +404,25 @@ async fn an_anchor_on_another_page_redirects_to_the_page_it_lies_on() {
             )
             .await;
             assert_eq!(corrected.status, StatusCode::OK, "{base} page {requested}");
-            assert!(corrected.body.contains(&format!("Page 2 of {page_count}")), "{base}: {}", corrected.body);
-            assert_eq!(book_ids(&corrected.body), book_ids(&numbered_second.body), "{base} page {requested}");
+            assert!(
+                corrected.body.contains(&format!("Page 2 of {page_count}")),
+                "{base}: {}",
+                corrected.body
+            );
+            assert_eq!(
+                book_ids(&corrected.body),
+                book_ids(&numbered_second.body),
+                "{base} page {requested}"
+            );
         }
     }
     let before = book_ids(&numbered_second.body)[0].clone();
-    redirected_target(&app, &format!("/?{listing}&page=3&before={before}"), &format!("/?{listing}")).await;
+    redirected_target(
+        &app,
+        &format!("/?{listing}&page=3&before={before}"),
+        &format!("/?{listing}"),
+    )
+    .await;
 
     let kindle = fetch(&app, "/kindle", CHROME_ACCEPT).await;
     let kindle_after = anchor_of(&pager_link(&kindle.body, "next").unwrap());
@@ -307,13 +439,25 @@ async fn an_anchor_on_another_page_redirects_to_the_page_it_lies_on() {
     let feed = fetch(&app, "/opds/books", OPDS_CLIENT_ACCEPT).await;
     let feed_after = anchor_of(&feed_link(&feed.body, "next").unwrap());
     for (uri, accept, target) in [
-        (format!("/api/books?sort=title_asc&per_page={PER_PAGE}&page=3&after={after}"), "application/json", format!("/api/books?sort=title_asc&per_page={PER_PAGE}&page=2&after={after}")),
-        (format!("/opds/books?page=3&after={feed_after}"), OPDS_CLIENT_ACCEPT, format!("/opds/books?page=2&after={feed_after}")),
+        (
+            format!("/api/books?sort=title_asc&per_page={PER_PAGE}&page=3&after={after}"),
+            "application/json",
+            format!("/api/books?sort=title_asc&per_page={PER_PAGE}&page=2&after={after}"),
+        ),
+        (
+            format!("/opds/books?page=3&after={feed_after}"),
+            OPDS_CLIENT_ACCEPT,
+            format!("/opds/books?page=2&after={feed_after}"),
+        ),
     ] {
         let fetched = fetch(&app, &uri, accept).await;
         assert_eq!(fetched.status, StatusCode::SEE_OTHER, "{uri}");
         assert_eq!(fetched.location.as_deref(), Some(target.as_str()), "{uri}");
-        assert_eq!(fetch(&app, &target, accept).await.status, StatusCode::OK, "{target}");
+        assert_eq!(
+            fetch(&app, &target, accept).await.status,
+            StatusCode::OK,
+            "{target}"
+        );
     }
 }
 
@@ -325,20 +469,36 @@ enum LibraryChange {
 async fn change_library(app: &TestApp, change: LibraryChange, first_page: &[String]) {
     match change {
         LibraryChange::Upload => {
-            support::upload_epub(app, support::minimal_epub("Freshly Uploaded", "New Author", "<p>new</p>")).await;
+            support::upload_epub(
+                app,
+                support::minimal_epub("Freshly Uploaded", "New Author", "<p>new</p>"),
+            )
+            .await;
         }
         LibraryChange::DeleteFromFirstPage => {
-            app.state.book_repo.delete(Uuid::parse_str(&first_page[0]).unwrap()).await.unwrap();
+            app.state
+                .book_repo
+                .delete(Uuid::parse_str(&first_page[0]).unwrap())
+                .await
+                .unwrap();
         }
     }
 }
 
-async fn assert_stays_anchored(app: &TestApp, link: &str, expected: &[String], first_page: &[String]) {
+async fn assert_stays_anchored(
+    app: &TestApp,
+    link: &str,
+    expected: &[String],
+    first_page: &[String],
+) {
     let followed = fetch(app, link, CHROME_ACCEPT).await;
     assert_eq!(followed.status, StatusCode::OK, "{link} must not redirect");
     let ids = book_ids(&followed.body);
     assert_eq!(ids, expected, "{link}");
-    assert!(ids.iter().all(|id| !first_page.contains(id)), "{link} repeats a book of page 1");
+    assert!(
+        ids.iter().all(|id| !first_page.contains(id)),
+        "{link} repeats a book of page 1"
+    );
 }
 
 async fn next_link_after(change: LibraryChange) {
@@ -347,10 +507,18 @@ async fn next_link_after(change: LibraryChange) {
     let first = fetch(&app, &first_uri, CHROME_ACCEPT).await;
     let first_ids = book_ids(&first.body);
     let next = pager_link(&first.body, "next").unwrap();
-    let expected_second = book_ids(&fetch(&app, &format!("{first_uri}&page=2"), CHROME_ACCEPT).await.body);
+    let expected_second = book_ids(
+        &fetch(&app, &format!("{first_uri}&page=2"), CHROME_ACCEPT)
+            .await
+            .body,
+    );
 
     change_library(&app, change, &first_ids).await;
-    assert_ne!(book_ids(&fetch(&app, &first_uri, CHROME_ACCEPT).await.body), first_ids, "the first page must have shifted");
+    assert_ne!(
+        book_ids(&fetch(&app, &first_uri, CHROME_ACCEPT).await.body),
+        first_ids,
+        "the first page must have shifted"
+    );
 
     assert_stays_anchored(&app, &next, &expected_second, &first_ids).await;
 }
@@ -359,13 +527,21 @@ async fn previous_link_after(change: LibraryChange) {
     let app = library_with_ties(17).await;
     let first_uri = format!("/?sort=recent&per_page={PER_PAGE}");
     let first_ids = book_ids(&fetch(&app, &first_uri, CHROME_ACCEPT).await.body);
-    let second_ids = book_ids(&fetch(&app, &format!("{first_uri}&page=2"), CHROME_ACCEPT).await.body);
+    let second_ids = book_ids(
+        &fetch(&app, &format!("{first_uri}&page=2"), CHROME_ACCEPT)
+            .await
+            .body,
+    );
     let third = fetch(&app, &format!("{first_uri}&page=3"), CHROME_ACCEPT).await;
     let previous = pager_link(&third.body, "prev").unwrap();
     assert!(previous.contains("&before="), "{previous}");
 
     change_library(&app, change, &first_ids).await;
-    assert_ne!(book_ids(&fetch(&app, &first_uri, CHROME_ACCEPT).await.body), first_ids, "the first page must have shifted");
+    assert_ne!(
+        book_ids(&fetch(&app, &first_uri, CHROME_ACCEPT).await.body),
+        first_ids,
+        "the first page must have shifted"
+    );
 
     assert_stays_anchored(&app, &previous, &second_ids, &first_ids).await;
 }

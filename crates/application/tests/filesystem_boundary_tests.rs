@@ -22,10 +22,20 @@ fn names_the_filesystem_module(line: &str) -> bool {
 
 #[test]
 fn the_filesystem_module_check_catches_every_import_form() {
-    for line in ["tokio::fs::read(path)", "std::fs::File::open(path)", "use std::{fs, io};", "use tokio::fs;", "fs::write(path, data)"] {
+    for line in [
+        "tokio::fs::read(path)",
+        "std::fs::File::open(path)",
+        "use std::{fs, io};",
+        "use tokio::fs;",
+        "fs::write(path, data)",
+    ] {
         assert!(names_the_filesystem_module(line), "{line}");
     }
-    for line in ["let offsets = Vec::new();", "use std::sync::Arc;", "file_storage.open_file(path)"] {
+    for line in [
+        "let offsets = Vec::new();",
+        "use std::sync::Arc;",
+        "file_storage.open_file(path)",
+    ] {
         assert!(!names_the_filesystem_module(line), "{line}");
     }
 }
@@ -34,7 +44,11 @@ fn the_filesystem_module_check_catches_every_import_form() {
 fn the_application_layer_reaches_files_only_through_the_storage_port() {
     let source_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let sources = rust_sources_under(&source_root);
-    assert!(!sources.is_empty(), "no sources found under {}", source_root.display());
+    assert!(
+        !sources.is_empty(),
+        "no sources found under {}",
+        source_root.display()
+    );
 
     let violations: Vec<String> = sources
         .iter()
@@ -48,5 +62,9 @@ fn the_application_layer_reaches_files_only_through_the_storage_port() {
         })
         .collect();
 
-    assert!(violations.is_empty(), "filesystem access outside the storage port:\n{}", violations.join("\n"));
+    assert!(
+        violations.is_empty(),
+        "filesystem access outside the storage port:\n{}",
+        violations.join("\n")
+    );
 }

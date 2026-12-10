@@ -16,43 +16,57 @@ pub fn ImportPage(
     let brand_title = lang.import_title();
 
     let notification_view = if let Some(ref err) = error_msg {
-        Some(view! {
-            <div class="alert alert-error" role="alert">
-                <Icon name=IconName::Warning />
-                <span>{err.clone()}</span>
-            </div>
-        }.into_any())
-    } else {
-        match status.as_deref() {
-            Some("success") => Some(view! {
-                <div class="alert alert-success" role="alert">
-                    <Icon name=IconName::Check />
-                    <span>{lang.import_status_success().to_string()}</span>
-                </div>
-            }.into_any()),
-            Some("error") => Some(view! {
+        Some(
+            view! {
                 <div class="alert alert-error" role="alert">
                     <Icon name=IconName::Warning />
-                    <span>{lang.import_status_error().to_string()}</span>
+                    <span>{err.clone()}</span>
                 </div>
-            }.into_any()),
+            }
+            .into_any(),
+        )
+    } else {
+        match status.as_deref() {
+            Some("success") => Some(
+                view! {
+                    <div class="alert alert-success" role="alert">
+                        <Icon name=IconName::Check />
+                        <span>{lang.import_status_success().to_string()}</span>
+                    </div>
+                }
+                .into_any(),
+            ),
+            Some("error") => Some(
+                view! {
+                    <div class="alert alert-error" role="alert">
+                        <Icon name=IconName::Warning />
+                        <span>{lang.import_status_error().to_string()}</span>
+                    </div>
+                }
+                .into_any(),
+            ),
             _ => None,
         }
     };
 
     let report_view = report.map(|rep| {
-        let error_items = rep.errors.into_iter().map(|err| {
-            view! {
-                <li class="error-item">{err}</li>
-            }
-        }).collect::<Vec<_>>();
+        let error_items = rep
+            .errors
+            .into_iter()
+            .map(|err| {
+                view! {
+                    <li class="error-item">{err}</li>
+                }
+            })
+            .collect::<Vec<_>>();
 
         let errors_section = if error_items.is_empty() {
             view! {
                 <div class="notice-box notice-success">
                     <span>{lang.import_no_errors()}</span>
                 </div>
-            }.into_any()
+            }
+            .into_any()
         } else {
             view! {
                 <div class="notice-box notice-warning">
@@ -64,7 +78,8 @@ pub fn ImportPage(
                         {error_items}
                     </ul>
                 </div>
-            }.into_any()
+            }
+            .into_any()
         };
 
         view! {

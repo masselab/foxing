@@ -1,4 +1,7 @@
-use domain::{BookContentReader, BookFileRepository, BookFormat, BookResource, DomainError, FileStorage, StoredEpub};
+use domain::{
+    BookContentReader, BookFileRepository, BookFormat, BookResource, DomainError, FileStorage,
+    StoredEpub,
+};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -30,7 +33,9 @@ impl GetBookResourceUseCase {
             .book_file_repo
             .get_by_id(file_id)
             .await?
-            .ok_or_else(|| DomainError::NotFound(format!("Book file with ID '{file_id}' not found")))?;
+            .ok_or_else(|| {
+                DomainError::NotFound(format!("Book file with ID '{file_id}' not found"))
+            })?;
 
         if book_file.format != BookFormat::Epub {
             return Err(DomainError::ValidationError(
@@ -43,6 +48,8 @@ impl GetBookResourceUseCase {
             content_digest: self.book_file_repo.content_digest(file_id).await?,
             local_path: self.file_storage.get_local_path(&book_file.file_path)?,
         };
-        self.content_reader.open_resource(&epub, resource_path).await
+        self.content_reader
+            .open_resource(&epub, resource_path)
+            .await
     }
 }

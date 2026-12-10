@@ -14,7 +14,10 @@ pub struct BackfillContentDigestsUseCase {
 }
 
 impl BackfillContentDigestsUseCase {
-    pub fn new(book_file_repo: Arc<dyn BookFileRepository>, file_storage: Arc<dyn FileStorage>) -> Self {
+    pub fn new(
+        book_file_repo: Arc<dyn BookFileRepository>,
+        file_storage: Arc<dyn FileStorage>,
+    ) -> Self {
         Self {
             book_file_repo,
             file_storage,
@@ -29,11 +32,18 @@ impl BackfillContentDigestsUseCase {
         Ok(report)
     }
 
-    async fn backfill(&self, file: &BookFile, report: &mut DigestBackfillReport) -> Result<(), DomainError> {
+    async fn backfill(
+        &self,
+        file: &BookFile,
+        report: &mut DigestBackfillReport,
+    ) -> Result<(), DomainError> {
         let fingerprint = match self.file_storage.fingerprint(&file.file_path).await {
             Ok(fingerprint) => fingerprint,
             Err(error) => {
-                tracing::warn!("Cannot fingerprint '{}' to record its digest: {error}", file.file_path);
+                tracing::warn!(
+                    "Cannot fingerprint '{}' to record its digest: {error}",
+                    file.file_path
+                );
                 report.unreadable += 1;
                 return Ok(());
             }

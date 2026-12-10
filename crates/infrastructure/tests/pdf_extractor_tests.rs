@@ -15,15 +15,23 @@ async fn test_pdf_extractor_with_literal_strings() {
     let file_path = dir.path().join("test_literal.pdf");
 
     let pdf_content = b"%PDF-1.4\n1 0 obj\n<< /Title (The Rust Programming Language) /Author (Steve Klabnik) /Subject (Rust Systems Programming) >>\nendobj\ntrailer\n<< >>\n%%EOF";
-    tokio::fs::write(&file_path, pdf_content).await.expect("Write test PDF");
+    tokio::fs::write(&file_path, pdf_content)
+        .await
+        .expect("Write test PDF");
 
     let extractor = PdfExtractor::new();
     assert_eq!(extractor.supported_format(), BookFormat::Pdf);
 
-    let metadata = extractor.extract_from_path(&file_path).await.expect("Extract metadata");
+    let metadata = extractor
+        .extract_from_path(&file_path)
+        .await
+        .expect("Extract metadata");
     assert_eq!(metadata.title, "The Rust Programming Language");
     assert_eq!(metadata.author, "Steve Klabnik");
-    assert_eq!(metadata.description.as_deref(), Some("Rust Systems Programming"));
+    assert_eq!(
+        metadata.description.as_deref(),
+        Some("Rust Systems Programming")
+    );
     assert!(metadata.cover_image.is_none());
 }
 
@@ -33,10 +41,15 @@ async fn test_pdf_extractor_with_utf16be_hex_strings() {
     let file_path = dir.path().join("test_hex.pdf");
 
     let pdf_content = b"%PDF-1.7\n1 0 obj\n<< /Title <FEFF0043006C00650061006E00200043006F00640065> /Author <FEFF0052006F00620065007200740020004D0061007200740069006E> >>\nendobj\n%%EOF";
-    tokio::fs::write(&file_path, pdf_content).await.expect("Write test PDF");
+    tokio::fs::write(&file_path, pdf_content)
+        .await
+        .expect("Write test PDF");
 
     let extractor = PdfExtractor::new();
-    let metadata = extractor.extract_from_path(&file_path).await.expect("Extract hex metadata");
+    let metadata = extractor
+        .extract_from_path(&file_path)
+        .await
+        .expect("Extract hex metadata");
     assert_eq!(metadata.title, "Clean Code");
     assert_eq!(metadata.author, "Robert Martin");
 }
@@ -47,10 +60,15 @@ async fn test_pdf_extractor_with_xmp_metadata() {
     let file_path = dir.path().join("test_xmp.pdf");
 
     let pdf_content = b"%PDF-1.5\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n<rdf:Description xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Design Patterns</rdf:li></rdf:Alt></dc:title>\n<dc:creator><rdf:Seq><rdf:li>Gang of Four</rdf:li></rdf:Seq></dc:creator>\n<dc:description>Elements of Reusable Object-Oriented Software</dc:description>\n</rdf:Description>\n</rdf:RDF>\n</x:xmpmeta>\n%%EOF";
-    tokio::fs::write(&file_path, pdf_content).await.expect("Write test PDF");
+    tokio::fs::write(&file_path, pdf_content)
+        .await
+        .expect("Write test PDF");
 
     let extractor = PdfExtractor::new();
-    let metadata = extractor.extract_from_path(&file_path).await.expect("Extract XMP metadata");
+    let metadata = extractor
+        .extract_from_path(&file_path)
+        .await
+        .expect("Extract XMP metadata");
     assert_eq!(metadata.title, "Design Patterns");
     assert_eq!(metadata.author, "Gang of Four");
     assert_eq!(
@@ -62,13 +80,20 @@ async fn test_pdf_extractor_with_xmp_metadata() {
 #[tokio::test]
 async fn test_pdf_extractor_fallback_to_filename() {
     let dir = tempdir().expect("Create temp dir");
-    let file_path = dir.path().join("Arthur Conan Doyle - A Study in Scarlet.pdf");
+    let file_path = dir
+        .path()
+        .join("Arthur Conan Doyle - A Study in Scarlet.pdf");
 
     let pdf_content = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF";
-    tokio::fs::write(&file_path, pdf_content).await.expect("Write test PDF");
+    tokio::fs::write(&file_path, pdf_content)
+        .await
+        .expect("Write test PDF");
 
     let extractor = PdfExtractor::new();
-    let metadata = extractor.extract_from_path(&file_path).await.expect("Extract from filename");
+    let metadata = extractor
+        .extract_from_path(&file_path)
+        .await
+        .expect("Extract from filename");
     assert_eq!(metadata.title, "A Study in Scarlet");
     assert_eq!(metadata.author, "Arthur Conan Doyle");
 }
@@ -81,10 +106,15 @@ async fn test_pdf_extractor_fallback_with_uuid_prefix() {
     let file_path = dir.path().join(filename);
 
     let pdf_content = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF";
-    tokio::fs::write(&file_path, pdf_content).await.expect("Write test PDF");
+    tokio::fs::write(&file_path, pdf_content)
+        .await
+        .expect("Write test PDF");
 
     let extractor = PdfExtractor::new();
-    let metadata = extractor.extract_from_path(&file_path).await.expect("Extract from UUID prefixed filename");
+    let metadata = extractor
+        .extract_from_path(&file_path)
+        .await
+        .expect("Extract from UUID prefixed filename");
     assert_eq!(metadata.title, "War and Peace");
     assert_eq!(metadata.author, "Leo Tolstoy");
 }
@@ -95,14 +125,19 @@ async fn test_pdf_extractor_invalid_header_fails() {
     let file_path = dir.path().join("fake.pdf");
 
     let non_pdf_content = b"This is plain text and definitely not a PDF file";
-    tokio::fs::write(&file_path, non_pdf_content).await.expect("Write fake file");
+    tokio::fs::write(&file_path, non_pdf_content)
+        .await
+        .expect("Write fake file");
 
     let extractor = PdfExtractor::new();
     let result = extractor.extract_from_path(&file_path).await;
 
     match result {
         Err(DomainError::ExtractionError(msg)) => {
-            assert!(msg.contains("no '%PDF-' header") && !msg.contains(".pdf"), "{msg}");
+            assert!(
+                msg.contains("no '%PDF-' header") && !msg.contains(".pdf"),
+                "{msg}"
+            );
         }
         other => panic!("Expected ExtractionError, got {other:?}"),
     }
@@ -113,14 +148,19 @@ async fn test_pdf_extractor_empty_file_fails() {
     let dir = tempdir().expect("Create temp dir");
     let file_path = dir.path().join("empty.pdf");
 
-    tokio::fs::write(&file_path, b"").await.expect("Write empty file");
+    tokio::fs::write(&file_path, b"")
+        .await
+        .expect("Write empty file");
 
     let extractor = PdfExtractor::new();
     let result = extractor.extract_from_path(&file_path).await;
 
     match result {
         Err(DomainError::ExtractionError(msg)) => {
-            assert!(msg.contains("no '%PDF-' header") && !msg.contains(".pdf"), "{msg}");
+            assert!(
+                msg.contains("no '%PDF-' header") && !msg.contains(".pdf"),
+                "{msg}"
+            );
         }
         other => panic!("Expected ExtractionError, got {other:?}"),
     }
@@ -132,14 +172,19 @@ async fn test_pdf_extractor_missing_metadata_and_invalid_filename_fails() {
     let file_path = dir.path().join("unnamed_document.pdf");
 
     let pdf_content = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF";
-    tokio::fs::write(&file_path, pdf_content).await.expect("Write test PDF");
+    tokio::fs::write(&file_path, pdf_content)
+        .await
+        .expect("Write test PDF");
 
     let extractor = PdfExtractor::new();
     let result = extractor.extract_from_path(&file_path).await;
 
     match result {
         Err(DomainError::ExtractionError(msg)) => {
-            assert!(msg.contains("no title or no author") && !msg.contains(".pdf"), "{msg}");
+            assert!(
+                msg.contains("no title or no author") && !msg.contains(".pdf"),
+                "{msg}"
+            );
         }
         other => panic!("Expected ExtractionError, got {other:?}"),
     }
@@ -147,7 +192,11 @@ async fn test_pdf_extractor_missing_metadata_and_invalid_filename_fails() {
 
 const HEADER: &[u8] = b"%PDF-1.6\n";
 
-fn scan_with_marker_at(offset: u64, marker: &[u8], trailing_filler: u64) -> (EmbeddedPdfMetadata, SyntheticPdf) {
+fn scan_with_marker_at(
+    offset: u64,
+    marker: &[u8],
+    trailing_filler: u64,
+) -> (EmbeddedPdfMetadata, SyntheticPdf) {
     let mut source = SyntheticPdf::new(vec![
         Part::Bytes(HEADER.to_vec()),
         Part::Filler(offset - HEADER.len() as u64),
@@ -167,8 +216,16 @@ fn info_key_split_across_scan_windows_is_found() {
             b"/Title (Straddling Title) /Author (Straddling Author)",
             stride,
         );
-        assert_eq!(metadata.title.as_deref(), Some("Straddling Title"), "key at {key_start}");
-        assert_eq!(metadata.author.as_deref(), Some("Straddling Author"), "key at {key_start}");
+        assert_eq!(
+            metadata.title.as_deref(),
+            Some("Straddling Title"),
+            "key at {key_start}"
+        );
+        assert_eq!(
+            metadata.author.as_deref(),
+            Some("Straddling Author"),
+            "key at {key_start}"
+        );
         assert!(source.largest_read_request <= PDF_SCAN_BUFFER_BYTES);
         assert_eq!(source.bytes_served, source.total_len());
     }

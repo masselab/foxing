@@ -71,7 +71,9 @@ async fn test_send_book_to_device_success_flow() {
     assert_eq!(res_json["recipient_email"], "mon_kindle@kindle.com");
     assert_eq!(res_json["book_title"], "Les Miserables");
     assert_eq!(res_json["format"], "Epub");
-    let stored_size = std::fs::metadata(test_app.dir.path().join(&book_file.file_path)).unwrap().len();
+    let stored_size = std::fs::metadata(test_app.dir.path().join(&book_file.file_path))
+        .unwrap()
+        .len();
     assert_eq!(res_json["bytes_sent"].as_u64().unwrap(), stored_size);
 
     let outgoing_dir = test_app.dir.path().join("outgoing");
@@ -99,7 +101,13 @@ async fn a_stored_file_larger_than_the_delivery_limit_is_refused_even_when_its_r
     .await;
 
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert!(body["error"].as_str().unwrap().contains("maximum email size"), "{body}");
+    assert!(
+        body["error"]
+            .as_str()
+            .unwrap()
+            .contains("maximum email size"),
+        "{body}"
+    );
     let outgoing_dir = test_app.dir.path().join("outgoing");
     assert!(!outgoing_dir.exists() || std::fs::read_dir(outgoing_dir).unwrap().next().is_none());
 }
@@ -175,13 +183,23 @@ async fn post_json(app: &TestApp, uri: String, payload: Value) -> (StatusCode, V
 #[tokio::test]
 async fn send_without_smtp_reports_a_typed_not_configured_error_and_spools_nothing() {
     let test_app = TestApp::builder().smtp_delivery().build().await;
-    let author = test_app.author_repo.get_or_create("Victor Hugo").await.unwrap();
+    let author = test_app
+        .author_repo
+        .get_or_create("Victor Hugo")
+        .await
+        .unwrap();
     let book = Book::new("Les Miserables", author.id, None, None).unwrap();
     test_app.state.book_repo.insert(&book).await.unwrap();
     let disk_path = test_app.dir.path().join("books").join("miserables.epub");
     std::fs::create_dir_all(disk_path.parent().unwrap()).unwrap();
     create_sample_epub(&disk_path);
-    let book_file = BookFile::new(book.id, BookFormat::Epub, "books/miserables.epub".to_string(), 100).unwrap();
+    let book_file = BookFile::new(
+        book.id,
+        BookFormat::Epub,
+        "books/miserables.epub".to_string(),
+        100,
+    )
+    .unwrap();
     support::store_book_file(&test_app, &book_file).await;
 
     let (status, body) = post_json(

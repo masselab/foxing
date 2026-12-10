@@ -29,7 +29,7 @@ impl UserRepository for SqliteUserRepository {
              ON CONFLICT(id) DO UPDATE SET \
                  username = excluded.username, \
                  password_hash = excluded.password_hash, \
-                 role = excluded.role"
+                 role = excluded.role",
         )
         .bind(id_str)
         .bind(&user.username)
@@ -60,11 +60,13 @@ impl UserRepository for SqliteUserRepository {
     }
 
     async fn get_by_id(&self, id: Uuid) -> Result<Option<User>, DomainError> {
-        let row = sqlx::query("SELECT id, username, password_hash, role, created_at FROM users WHERE id = ?")
-            .bind(id.to_string())
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        let row = sqlx::query(
+            "SELECT id, username, password_hash, role, created_at FROM users WHERE id = ?",
+        )
+        .bind(id.to_string())
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
 
         if let Some(r) = row {
             let id_str: String = r.get("id");
@@ -92,11 +94,13 @@ impl UserRepository for SqliteUserRepository {
     }
 
     async fn get_by_username(&self, username: &str) -> Result<Option<User>, DomainError> {
-        let row = sqlx::query("SELECT id, username, password_hash, role, created_at FROM users WHERE username = ?")
-            .bind(username)
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        let row = sqlx::query(
+            "SELECT id, username, password_hash, role, created_at FROM users WHERE username = ?",
+        )
+        .bind(username)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
 
         if let Some(r) = row {
             let id_str: String = r.get("id");
@@ -124,10 +128,12 @@ impl UserRepository for SqliteUserRepository {
     }
 
     async fn list_all(&self) -> Result<Vec<User>, DomainError> {
-        let rows = sqlx::query("SELECT id, username, password_hash, role, created_at FROM users ORDER BY username ASC")
-            .fetch_all(&self.pool)
-            .await
-            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        let rows = sqlx::query(
+            "SELECT id, username, password_hash, role, created_at FROM users ORDER BY username ASC",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
 
         let mut users = Vec::with_capacity(rows.len());
         for r in rows {

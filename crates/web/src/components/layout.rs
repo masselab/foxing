@@ -1,12 +1,14 @@
-use crate::components::page_shell::PageShell;
 use crate::components::book_grid::BookGrid;
 use crate::components::catalog_nav::{catalog_url, PagerState};
 use crate::components::form_notice::{CatalogNotice, ErrorNotice, SuccessNotice, UploadProblem};
+use crate::components::page_shell::PageShell;
 use crate::components::site_frame::{FrameWidth, SiteFrame};
 use crate::components::site_header::NavSection;
 use crate::i18n::Language;
 use domain::BookSummary;
-use islands::{AddBookButton, SignedInUser, DevicePicker, SearchBar, SortOption, SortSelect, UploadDropzone};
+use islands::{
+    AddBookButton, DevicePicker, SearchBar, SignedInUser, SortOption, SortSelect, UploadDropzone,
+};
 use leptos::prelude::*;
 
 fn make_catalog_url(q: Option<&str>, format: Option<&str>, sort: Option<&str>) -> String {

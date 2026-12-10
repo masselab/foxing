@@ -9,7 +9,8 @@ pub struct PluginRegistry {
 
 fn poisoned_registry<Guard>(_: PoisonError<Guard>) -> DomainError {
     DomainError::Internal(
-        "The plugin registry is unusable because a plugin panicked while it was being updated".to_string(),
+        "The plugin registry is unusable because a plugin panicked while it was being updated"
+            .to_string(),
     )
 }
 
@@ -25,7 +26,10 @@ impl PluginRegistry {
         Ok(())
     }
 
-    pub fn register_preprocessor(&self, preprocessor: Arc<dyn BookPreprocessorPlugin>) -> Result<(), DomainError> {
+    pub fn register_preprocessor(
+        &self,
+        preprocessor: Arc<dyn BookPreprocessorPlugin>,
+    ) -> Result<(), DomainError> {
         {
             let mut preprocessors = self.preprocessors.write().map_err(poisoned_registry)?;
             preprocessors.retain(|p| p.id() != preprocessor.id());
@@ -41,7 +45,10 @@ impl PluginRegistry {
             plugins.retain(|p| p.id() != id);
             plugins.len() < initial_len
         };
-        self.preprocessors.write().map_err(poisoned_registry)?.retain(|p| p.id() != id);
+        self.preprocessors
+            .write()
+            .map_err(poisoned_registry)?
+            .retain(|p| p.id() != id);
         Ok(removed)
     }
 
@@ -55,6 +62,10 @@ impl PluginRegistry {
     }
 
     pub fn preprocessors(&self) -> Result<Vec<Arc<dyn BookPreprocessorPlugin>>, DomainError> {
-        Ok(self.preprocessors.read().map_err(poisoned_registry)?.clone())
+        Ok(self
+            .preprocessors
+            .read()
+            .map_err(poisoned_registry)?
+            .clone())
     }
 }

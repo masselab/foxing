@@ -7,8 +7,8 @@ use http_body_util::BodyExt;
 use infrastructure::plugins::{ExternalPreprocessorPlugin, PluginManifest};
 use std::sync::{Arc, Mutex};
 use support::{minimal_epub, upload_epub, TestApp};
-use web::security::SecurityConfig;
 use tower::ServiceExt;
+use web::security::SecurityConfig;
 
 async fn setup_test_app() -> TestApp {
     setup_test_app_with(SecurityConfig::default()).await
@@ -56,12 +56,17 @@ fn sample_tagger_plugin() -> Arc<ExternalPreprocessorPlugin> {
         }"#,
     )
     .unwrap();
-    Arc::new(ExternalPreprocessorPlugin::new(manifest, std::path::PathBuf::from("sample-tagger")))
+    Arc::new(ExternalPreprocessorPlugin::new(
+        manifest,
+        std::path::PathBuf::from("sample-tagger"),
+    ))
 }
 
 async fn setup_test_app_with(security: SecurityConfig) -> TestApp {
     let plugin_registry = PluginRegistry::new();
-    plugin_registry.register_preprocessor(sample_tagger_plugin()).unwrap();
+    plugin_registry
+        .register_preprocessor(sample_tagger_plugin())
+        .unwrap();
     TestApp::builder()
         .plugin_registry(plugin_registry)
         .security(security)
@@ -74,14 +79,19 @@ fn plugin_upload_request(zip_bytes: &[u8]) -> Request<Body> {
     let boundary = "---------------------------boundary123";
     let mut body = Vec::new();
     body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
-    body.extend_from_slice(b"Content-Disposition: form-data; name=\"plugin_file\"; filename=\"my_formatter.zip\"\r\n");
+    body.extend_from_slice(
+        b"Content-Disposition: form-data; name=\"plugin_file\"; filename=\"my_formatter.zip\"\r\n",
+    );
     body.extend_from_slice(b"Content-Type: application/zip\r\n\r\n");
     body.extend_from_slice(zip_bytes);
     body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
     Request::builder()
         .uri("/api/plugins/upload")
         .method("POST")
-        .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
+        .header(
+            "Content-Type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
         .header("Accept", "application/json")
         .body(Body::from(body))
         .unwrap()
@@ -148,7 +158,10 @@ async fn test_plugin_config_api_lifecycle() {
     let get_bytes = get_res.into_body().collect().await.unwrap().to_bytes();
     let get_json: serde_json::Value = serde_json::from_slice(&get_bytes).unwrap();
     assert_eq!(get_json["enabled"], true);
-    assert_eq!(get_json["config"]["values"]["extra_tags"], serde_json::json!(["fiction"]));
+    assert_eq!(
+        get_json["config"]["values"]["extra_tags"],
+        serde_json::json!(["fiction"])
+    );
 }
 
 #[tokio::test]
@@ -163,7 +176,8 @@ async fn test_settings_page_ssr_rendering() {
 
     let res = app.router.clone().oneshot(req).await.unwrap();
     assert_eq!(res.status(), StatusCode::OK);
-    let body = String::from_utf8(res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    let body =
+        String::from_utf8(res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
     assert!(body.contains("Configuration des Plugins"));
     assert!(body.contains("Sample Tagger"));
     assert!(body.contains("Étiquetage automatique"));
@@ -257,7 +271,16 @@ async fn test_plugin_upload_and_delete_web_flow() {
 
     let page_res = app.router.clone().oneshot(page_req).await.unwrap();
     assert_eq!(page_res.status(), StatusCode::OK);
-    let page_body = String::from_utf8(page_res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    let page_body = String::from_utf8(
+        page_res
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
     assert!(page_body.contains("Custom Formatter"));
     assert!(page_body.contains("/api/plugins/my_formatter/delete"));
 
@@ -278,7 +301,16 @@ async fn test_plugin_upload_and_delete_web_flow() {
         .unwrap();
 
     let page_after_res = app.router.clone().oneshot(page_after_req).await.unwrap();
-    let page_after_body = String::from_utf8(page_after_res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    let page_after_body = String::from_utf8(
+        page_after_res
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
     assert!(!page_after_body.contains("Custom Formatter"));
 }
 
@@ -339,7 +371,10 @@ impl domain::Plugin for HeaderRecordingPreprocessor {
 #[async_trait::async_trait]
 impl domain::BookPreprocessorPlugin for HeaderRecordingPreprocessor {
     fn can_handle(&self, _format: domain::BookFormat, header_sample: &[u8]) -> bool {
-        self.header_samples.lock().unwrap().push(header_sample.to_vec());
+        self.header_samples
+            .lock()
+            .unwrap()
+            .push(header_sample.to_vec());
         false
     }
 
@@ -358,15 +393,30 @@ impl domain::BookPreprocessorPlugin for HeaderRecordingPreprocessor {
 async fn preprocessors_see_the_first_kilobyte_of_the_stored_upload() {
     let recorder = Arc::new(HeaderRecordingPreprocessor::default());
     let plugin_registry = PluginRegistry::new();
-    plugin_registry.register_preprocessor(recorder.clone()).unwrap();
-    let app = TestApp::builder().plugin_registry(plugin_registry).file_database().build().await;
-    let varied_text: Vec<String> = (0..2_000u64).map(|index| (index * 7_919 % 10_007).to_string()).collect();
-    let epub = minimal_epub("Header Sample", "Sample Author", &format!("<p>{}</p>", varied_text.join(" ")));
+    plugin_registry
+        .register_preprocessor(recorder.clone())
+        .unwrap();
+    let app = TestApp::builder()
+        .plugin_registry(plugin_registry)
+        .file_database()
+        .build()
+        .await;
+    let varied_text: Vec<String> = (0..2_000u64)
+        .map(|index| (index * 7_919 % 10_007).to_string())
+        .collect();
+    let epub = minimal_epub(
+        "Header Sample",
+        "Sample Author",
+        &format!("<p>{}</p>", varied_text.join(" ")),
+    );
     assert!(epub.len() > 1024);
 
     upload_epub(&app, epub.clone()).await;
 
-    assert_eq!(*recorder.header_samples.lock().unwrap(), vec![epub[..1024].to_vec()]);
+    assert_eq!(
+        *recorder.header_samples.lock().unwrap(),
+        vec![epub[..1024].to_vec()]
+    );
 }
 
 struct PanickingIdPreprocessor;
@@ -425,7 +475,11 @@ async fn app_with_a_poisoned_plugin_registry() -> TestApp {
         let _ = poisoning.register(Arc::new(PanickingIdPreprocessor));
     });
     assert!(plugin_registration.join().is_err());
-    TestApp::builder().plugin_registry(plugin_registry).file_database().build().await
+    TestApp::builder()
+        .plugin_registry(plugin_registry)
+        .file_database()
+        .build()
+        .await
 }
 
 #[tokio::test]
@@ -444,7 +498,10 @@ async fn a_poisoned_plugin_registry_refuses_uploads_instead_of_skipping_its_prep
             Request::builder()
                 .method("POST")
                 .uri("/api/books/upload")
-                .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
+                .header(
+                    "Content-Type",
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
                 .header("Accept", "application/json")
                 .body(Body::from(body))
                 .unwrap(),
@@ -456,10 +513,25 @@ async fn a_poisoned_plugin_registry_refuses_uploads_instead_of_skipping_its_prep
     let listing = app
         .router
         .clone()
-        .oneshot(Request::builder().uri("/api/books").header("Accept", "application/json").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/books")
+                .header("Accept", "application/json")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
-    let listing = String::from_utf8(listing.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    let listing = String::from_utf8(
+        listing
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
     assert!(!listing.contains("Unprocessed"), "{listing}");
 }
 
@@ -470,7 +542,13 @@ async fn a_poisoned_plugin_registry_fails_the_plugin_list_instead_of_showing_non
     let response = app
         .router
         .clone()
-        .oneshot(Request::builder().uri("/api/plugins").header("Accept", "application/json").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/plugins")
+                .header("Accept", "application/json")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 

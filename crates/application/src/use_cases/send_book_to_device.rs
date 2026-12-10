@@ -1,8 +1,7 @@
 use crate::stored_bytes::read_whole;
 use domain::{
-    EmailAddress,
     BookFileRepository, BookRepository, DeviceDeliveryService, DeviceDeliverySummary, DomainError,
-    FileStorage, MessageLocale, MAX_DEVICE_DELIVERY_BYTES,
+    EmailAddress, FileStorage, MessageLocale, MAX_DEVICE_DELIVERY_BYTES,
 };
 use std::sync::Arc;
 use uuid::Uuid;
@@ -41,7 +40,9 @@ impl SendBookToDeviceUseCase {
             .book_file_repo
             .get_by_id(file_id)
             .await?
-            .ok_or_else(|| DomainError::NotFound(format!("Book file with ID '{file_id}' not found")))?;
+            .ok_or_else(|| {
+                DomainError::NotFound(format!("Book file with ID '{file_id}' not found"))
+            })?;
 
         if book_file.size_bytes > MAX_DEVICE_DELIVERY_BYTES {
             return Err(exceeds_delivery_limit(book_file.size_bytes));
@@ -51,7 +52,9 @@ impl SendBookToDeviceUseCase {
             .book_repo
             .get_by_id(book_file.book_id)
             .await?
-            .ok_or_else(|| DomainError::NotFound(format!("Book with ID '{}' not found", book_file.book_id)))?;
+            .ok_or_else(|| {
+                DomainError::NotFound(format!("Book with ID '{}' not found", book_file.book_id))
+            })?;
 
         let file_bytes = read_whole(
             self.file_storage.as_ref(),

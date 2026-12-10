@@ -29,35 +29,65 @@ async fn real_login_during_an_unknown_username_flood_is_answered_in_bounded_time
     let app = TestApp::builder().without_admin().build().await;
     app.state
         .create_user_use_case
-        .execute(TEST_ADMIN_USERNAME, TEST_ADMIN_PASSWORD, domain::UserRole::Admin)
+        .execute(
+            TEST_ADMIN_USERNAME,
+            TEST_ADMIN_PASSWORD,
+            domain::UserRole::Admin,
+        )
         .await
         .unwrap();
     let probe_started = Instant::now();
-    let probe = json_login(app.anonymous_router.clone(), "probe-unknown".to_string(), "x").await;
+    let probe = json_login(
+        app.anonymous_router.clone(),
+        "probe-unknown".to_string(),
+        "x",
+    )
+    .await;
     assert_eq!(probe.status(), StatusCode::UNAUTHORIZED);
     let one_hash = probe_started.elapsed().max(Duration::from_millis(1));
-    let queued_rounds = (PASSWORD_HASH_QUEUE_TIMEOUT.as_secs_f64() * 3.0 / one_hash.as_secs_f64()).ceil() as usize;
+    let queued_rounds =
+        (PASSWORD_HASH_QUEUE_TIMEOUT.as_secs_f64() * 3.0 / one_hash.as_secs_f64()).ceil() as usize;
     let flood_size = (queued_rounds * 4).clamp(16, 2_000);
 
     let flood: Vec<_> = (0..flood_size)
         .map(|index| {
             let router = app.anonymous_router.clone();
-            tokio::spawn(async move { json_login(router, format!("flood-{index}"), "guess").await.status() })
+            tokio::spawn(async move {
+                json_login(router, format!("flood-{index}"), "guess")
+                    .await
+                    .status()
+            })
         })
         .collect();
     tokio::time::sleep(Duration::from_millis(50)).await;
 
     let started = Instant::now();
-    let response = json_login(app.anonymous_router.clone(), TEST_ADMIN_USERNAME.to_string(), TEST_ADMIN_PASSWORD).await;
+    let response = json_login(
+        app.anonymous_router.clone(),
+        TEST_ADMIN_USERNAME.to_string(),
+        TEST_ADMIN_PASSWORD,
+    )
+    .await;
     let waited = started.elapsed();
 
-    let scheduling_slack = if cfg!(debug_assertions) { Duration::from_secs(3) } else { Duration::from_secs(1) };
+    let scheduling_slack = if cfg!(debug_assertions) {
+        Duration::from_secs(3)
+    } else {
+        Duration::from_secs(1)
+    };
     let bound = PASSWORD_HASH_QUEUE_TIMEOUT + one_hash * 2 + scheduling_slack;
-    assert!(waited <= bound, "login took {waited:?} with {flood_size} queued checks (bound {bound:?})");
+    assert!(
+        waited <= bound,
+        "login took {waited:?} with {flood_size} queued checks (bound {bound:?})"
+    );
     match response.status() {
         StatusCode::OK => {}
         StatusCode::SERVICE_UNAVAILABLE => {
-            let retry_after: u64 = response.headers()[RETRY_AFTER].to_str().unwrap().parse().unwrap();
+            let retry_after: u64 = response.headers()[RETRY_AFTER]
+                .to_str()
+                .unwrap()
+                .parse()
+                .unwrap();
             assert_eq!(retry_after, PASSWORD_HASH_QUEUE_TIMEOUT.as_secs());
         }
         other => panic!("unexpected status {other}"),

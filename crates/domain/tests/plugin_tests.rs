@@ -20,8 +20,12 @@ fn test_plugin_config_field_validation() {
 #[test]
 fn test_plugin_config_schema_builder() {
     let schema = PluginConfigSchema::new()
-        .add_field(PluginConfigField::boolean("auto_run", "Auto Run", "Run automatically", true).unwrap())
-        .add_field(PluginConfigField::string_list("serials", "Serials", "Device serials", false).unwrap());
+        .add_field(
+            PluginConfigField::boolean("auto_run", "Auto Run", "Run automatically", true).unwrap(),
+        )
+        .add_field(
+            PluginConfigField::string_list("serials", "Serials", "Device serials", false).unwrap(),
+        );
 
     assert_eq!(schema.fields.len(), 2);
     assert_eq!(schema.fields[0].name, "auto_run");
@@ -40,21 +44,34 @@ fn test_plugin_config_accessors() {
     let config = PluginConfig::new(values);
 
     assert_eq!(config.get_string("username"), Some("john_doe".to_string()));
-    assert_eq!(config.get_secret("secret_token"), Some("xyz123".to_string()));
+    assert_eq!(
+        config.get_secret("secret_token"),
+        Some("xyz123".to_string())
+    );
     assert_eq!(config.get_bool("enabled"), Some(true));
     assert_eq!(config.get_number("timeout"), Some(42.5));
-    assert_eq!(config.get_string_list("tags"), Some(vec!["scifi".to_string(), "fantasy".to_string()]));
+    assert_eq!(
+        config.get_string_list("tags"),
+        Some(vec!["scifi".to_string(), "fantasy".to_string()])
+    );
     assert_eq!(config.get_string("nonexistent"), None);
 }
 
 #[test]
 fn test_plugin_config_newline_separated_string_list() {
     let mut values = HashMap::new();
-    values.insert("lines".to_string(), serde_json::json!("serial1\nserial2\n\nserial3 "));
+    values.insert(
+        "lines".to_string(),
+        serde_json::json!("serial1\nserial2\n\nserial3 "),
+    );
     let config = PluginConfig::new(values);
 
     assert_eq!(
         config.get_string_list("lines"),
-        Some(vec!["serial1".to_string(), "serial2".to_string(), "serial3".to_string()])
+        Some(vec![
+            "serial1".to_string(),
+            "serial2".to_string(),
+            "serial3".to_string()
+        ])
     );
 }

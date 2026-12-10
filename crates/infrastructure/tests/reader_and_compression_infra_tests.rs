@@ -93,7 +93,11 @@ async fn test_epub_compressor_compresses_epub() {
 
     assert!(new_size > 0);
     assert_eq!(new_size, std::fs::metadata(&copy_path).unwrap().len());
-    assert_eq!(std::fs::read(&epub_path).unwrap(), original_bytes, "the source must stay untouched");
+    assert_eq!(
+        std::fs::read(&epub_path).unwrap(),
+        original_bytes,
+        "the source must stay untouched"
+    );
 
     let reader = EpubContentReader::new();
     let chapter = reader.read_chapter(&stored(&copy_path), 0).await.unwrap();

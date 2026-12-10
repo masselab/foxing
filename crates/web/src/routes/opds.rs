@@ -1,20 +1,20 @@
-use crate::extract::Checked;
-use crate::routes::paging::{page_request, stale_anchor_redirect};
-use uuid::Uuid;
-use crate::components::language_switch::return_target;
 use crate::components::catalog_nav::PagerState;
+use crate::components::language_switch::return_target;
 use crate::components::OpdsPortalPage;
 use crate::error::AppError;
+use crate::extract::Checked;
 use crate::public_origin::PublicOrigin;
+use crate::routes::paging::{page_request, stale_anchor_redirect};
 use crate::state::AppState;
 use application::{OpdsFeedType, OPDS_PAGE_SIZE};
 use axum::extract::{Query, State};
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, VARY};
 use axum::http::{HeaderMap, HeaderValue, Uri};
-use domain::{DomainError, PageRequest};
 use axum::response::{Html, IntoResponse, Response};
+use domain::{DomainError, PageRequest};
 use leptos::prelude::*;
 use serde::Deserialize;
+use uuid::Uuid;
 
 const OPDS_MIME_TYPE: &str = "application/atom+xml;profile=opds-catalog;charset=utf-8";
 
@@ -42,7 +42,10 @@ fn best_preference(accept: &str, media_types: &[&str]) -> Option<MediaPreference
                 .unwrap_or(1.0)
                 .clamp(0.0, 1.0);
             let quality_per_mille = (quality * 1000.0).round() as u16;
-            Some(MediaPreference { quality_per_mille, position })
+            Some(MediaPreference {
+                quality_per_mille,
+                position,
+            })
         })
         .filter(|preference| preference.quality_per_mille > 0)
         .max_by(|a, b| {
@@ -132,7 +135,11 @@ pub async fn root_opds_catalog(
     let wants_html = query.format.as_deref() != Some("xml") && prefers_html_over_feed(accept);
 
     if wants_html {
-        let position = OpdsPageQuery { page: query.page, after: query.after, before: query.before };
+        let position = OpdsPageQuery {
+            page: query.page,
+            after: query.after,
+            before: query.before,
+        };
         return render_opds_portal(state, lang, &uri, &headers, &position).await;
     }
 
@@ -162,7 +169,11 @@ async fn render_opds_portal(
 ) -> Result<Response, AppError> {
     let origin = PublicOrigin::of_request(uri, headers, state.security.secure_cookies)?;
     let page = position.page_request()?;
-    let result = match state.search_books_use_case.execute_page(None, None, None, page).await {
+    let result = match state
+        .search_books_use_case
+        .execute_page(None, None, None, page)
+        .await
+    {
         Ok(result) => result,
         Err(error) => return stale_anchor_redirect(&error, page, uri).ok_or(error.into()),
     };

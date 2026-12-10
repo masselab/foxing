@@ -6,13 +6,15 @@ use axum::response::Response;
 use domain::MAX_READER_DOCUMENT_BYTES;
 use http_body_util::BodyExt;
 use std::time::Duration;
-use support::reader_fixtures::{
-    epub3_with_cover_image, epub_with_cover, epub_with_extra, epub_with_large_package, epub_with_large_toc, epub_with_lying_package,
-    epub_with_package_body, epub_with_spine_document,
-    granted_prefix, oversized_document, replace_stored_book, PACKAGE_CAP_EXCEEDED, SMALL_CHAPTER,
-};
 use support::hostile_packages::{
-    attribute_entity_epub, container_doctype_epub, described_epub, external_doctype_epub, namespace_epub, parameter_entity_epub, single_byte_package_epub, text_entity_epub, utf16_package_epub,
+    attribute_entity_epub, container_doctype_epub, described_epub, external_doctype_epub,
+    namespace_epub, parameter_entity_epub, single_byte_package_epub, text_entity_epub,
+    utf16_package_epub,
+};
+use support::reader_fixtures::{
+    epub3_with_cover_image, epub_with_cover, epub_with_extra, epub_with_large_package,
+    epub_with_large_toc, epub_with_lying_package, epub_with_package_body, epub_with_spine_document,
+    granted_prefix, oversized_document, replace_stored_book, PACKAGE_CAP_EXCEEDED, SMALL_CHAPTER,
 };
 use support::{upload_epub, TestApp};
 use tower::ServiceExt;
@@ -20,7 +22,11 @@ use web::reader_limits::{ReaderClient, ReaderQuotas};
 use zip::CompressionMethod;
 
 const IDLE_RESOURCE_REQUESTS: usize = 6;
-const DOWNLOAD_DEADLINE: Duration = if cfg!(debug_assertions) { Duration::from_secs(15) } else { Duration::from_secs(3) };
+const DOWNLOAD_DEADLINE: Duration = if cfg!(debug_assertions) {
+    Duration::from_secs(15)
+} else {
+    Duration::from_secs(3)
+};
 
 async fn send(app: &TestApp, uri: &str) -> Response {
     app.router
@@ -31,7 +37,13 @@ async fn send(app: &TestApp, uri: &str) -> Response {
 }
 
 async fn body_of(response: Response) -> Vec<u8> {
-    response.into_body().collect().await.unwrap().to_bytes().to_vec()
+    response
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes()
+        .to_vec()
 }
 
 async fn upload_response(app: &TestApp, epub: Vec<u8>) -> Response {
@@ -45,7 +57,10 @@ async fn upload_response(app: &TestApp, epub: Vec<u8>) -> Response {
             Request::builder()
                 .method("POST")
                 .uri("/api/books/upload")
-                .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
+                .header(
+                    "Content-Type",
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
                 .header("Accept", "application/json")
                 .body(Body::from(body))
                 .unwrap(),
@@ -66,7 +81,10 @@ async fn uploading_an_epub_with_a_document_above_the_reader_cap_is_refused_with_
 
     assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
     let message = String::from_utf8(body_of(response).await).unwrap();
-    assert!(message.contains("OEBPS/big.xhtml") && message.contains("16 MiB"), "{message}");
+    assert!(
+        message.contains("OEBPS/big.xhtml") && message.contains("16 MiB"),
+        "{message}"
+    );
     let listed = send(&app, "/api/books").await;
     assert_eq!(body_of(listed).await, b"[]");
 
@@ -83,11 +101,22 @@ async fn uploading_an_epub_with_a_document_above_the_reader_cap_is_refused_with_
 async fn upload_finds_reader_documents_by_media_type_and_spine_not_by_extension() {
     let app = TestApp::builder().file_database().build().await;
     let oversized = oversized_document();
-    for (href, media_type) in [("big.xml", "application/xhtml+xml"), ("big.dat", "application/octet-stream")] {
-        let response = upload_response(&app, epub_with_spine_document(href, media_type, &oversized)).await;
-        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{href}");
+    for (href, media_type) in [
+        ("big.xml", "application/xhtml+xml"),
+        ("big.dat", "application/octet-stream"),
+    ] {
+        let response =
+            upload_response(&app, epub_with_spine_document(href, media_type, &oversized)).await;
+        assert_eq!(
+            response.status(),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{href}"
+        );
         let message = String::from_utf8(body_of(response).await).unwrap();
-        assert!(message.contains(&format!("OEBPS/{href}")) && message.contains("16 MiB"), "{message}");
+        assert!(
+            message.contains(&format!("OEBPS/{href}")) && message.contains("16 MiB"),
+            "{message}"
+        );
     }
     let listed = send(&app, "/api/books").await;
     assert_eq!(body_of(listed).await, b"[]");
@@ -105,7 +134,11 @@ async fn oversized_documents_already_in_the_library_are_refused_with_413_on_both
     let app = TestApp::builder().file_database().build().await;
     let file_id = upload_epub(
         &app,
-        epub_with_extra(&[("OEBPS/big.xhtml", CompressionMethod::Deflated, b"<p>small</p>")]),
+        epub_with_extra(&[(
+            "OEBPS/big.xhtml",
+            CompressionMethod::Deflated,
+            b"<p>small</p>",
+        )]),
     )
     .await;
     let oversized = vec![b'x'; MAX_READER_DOCUMENT_BYTES as usize + 1];
@@ -124,7 +157,11 @@ async fn oversized_documents_already_in_the_library_are_refused_with_413_on_both
         let message = String::from_utf8(body_of(response).await).unwrap();
         assert!(message.contains("16 MiB"), "{message}");
     }
-    let chapter = send(&app, &format!("/api/books/{file_id}/content/OEBPS/ch1.xhtml")).await;
+    let chapter = send(
+        &app,
+        &format!("/api/books/{file_id}/content/OEBPS/ch1.xhtml"),
+    )
+    .await;
     assert_eq!(chapter.status(), StatusCode::OK);
 }
 
@@ -138,7 +175,9 @@ fn idle_resource_responses_leave_downloads_responsive() {
         .unwrap();
     runtime.block_on(async {
         tokio::time::timeout(Duration::from_secs(60), async {
-            let media: Vec<u8> = (0..2 * 1024 * 1024u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8).collect();
+            let media: Vec<u8> = (0..2 * 1024 * 1024u32)
+                .map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8)
+                .collect();
             let app = TestApp::new().await;
             let epub = epub_with_extra(&[
                 ("OEBPS/stored.bin", CompressionMethod::Stored, &media),
@@ -149,7 +188,8 @@ fn idle_resource_responses_leave_downloads_responsive() {
             let mut idle = Vec::new();
             for entry in ["stored.bin", "deflated.bin"] {
                 for _ in 0..IDLE_RESOURCE_REQUESTS {
-                    let response = send(&app, &format!("/api/books/{file_id}/content/OEBPS/{entry}")).await;
+                    let response =
+                        send(&app, &format!("/api/books/{file_id}/content/OEBPS/{entry}")).await;
                     assert_eq!(response.status(), StatusCode::OK);
                     idle.push(response);
                 }
@@ -190,7 +230,11 @@ async fn chapters_reserve_their_render_budget_before_reading_and_redirects_never
     replace_stored_book(
         &app,
         file_id,
-        &epub_with_extra(&[("OEBPS/ch1.xhtml", CompressionMethod::Deflated, &[0xff, 0xfe, 0xfd])]),
+        &epub_with_extra(&[(
+            "OEBPS/ch1.xhtml",
+            CompressionMethod::Deflated,
+            &[0xff, 0xfe, 0xfd],
+        )]),
     )
     .await;
 
@@ -200,7 +244,14 @@ async fn chapters_reserve_their_render_budget_before_reading_and_redirects_never
     let mut whole_budget = Vec::new();
     for owner in 0..4u128 {
         let client = ReaderClient::Account(uuid::Uuid::from_u128(owner));
-        whole_budget.push(app.state.reader_gates.documents.reserve(&client, u64::MAX).await.unwrap());
+        whole_budget.push(
+            app.state
+                .reader_gates
+                .documents
+                .reserve(&client, u64::MAX)
+                .await
+                .unwrap(),
+        );
     }
     let chapter = send(&app, &format!("/api/books/{file_id}/chapter/0")).await;
     assert_eq!(chapter.status(), StatusCode::SERVICE_UNAVAILABLE);
@@ -240,7 +291,9 @@ async fn chapter_json_stays_within_the_render_reservation_whatever_the_chapter_h
         );
         let parsed: serde_json::Value = serde_json::from_slice(&json).unwrap();
         let html = parsed["html_content"].as_str().unwrap();
-        assert!(html.chars().all(|c| c >= ' ' || matches!(c, '\t' | '\n' | '\r')));
+        assert!(html
+            .chars()
+            .all(|c| c >= ' ' || matches!(c, '\t' | '\n' | '\r')));
         assert!(html.ends_with("</p></body></html>"));
     }
 }
@@ -251,7 +304,10 @@ async fn upload_refuses_package_files_above_the_package_cap_with_422() {
     let response = upload_response(&app, epub_with_large_package(PACKAGE_CAP_EXCEEDED)).await;
     assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
     let message = String::from_utf8(body_of(response).await).unwrap();
-    assert!(message.contains("OEBPS/content.opf") && message.contains("4 MiB"), "{message}");
+    assert!(
+        message.contains("OEBPS/content.opf") && message.contains("4 MiB"),
+        "{message}"
+    );
     let lying = upload_response(&app, epub_with_lying_package()).await;
     assert!(lying.status().is_client_error(), "{}", lying.status());
     let listed = send(&app, "/api/books").await;
@@ -270,20 +326,35 @@ async fn a_book_whose_unread_ncx_is_above_the_package_cap_uploads_and_reads() {
     let response = send(&app, &format!("/api/books/{file_id}/chapter/0")).await;
     assert_eq!(response.status(), StatusCode::OK);
     let chapter: serde_json::Value = serde_json::from_slice(&body_of(response).await).unwrap();
-    assert!(chapter["html_content"].as_str().unwrap().contains("small"), "{chapter}");
+    assert!(
+        chapter["html_content"].as_str().unwrap().contains("small"),
+        "{chapter}"
+    );
 }
 
 #[tokio::test]
 async fn both_reader_routes_refuse_a_stored_book_whose_package_is_above_the_cap() {
     let app = TestApp::builder().file_database().build().await;
     let file_id = upload_epub(&app, epub_with_extra(&[])).await;
-    replace_stored_book(&app, file_id, &epub_with_large_package(PACKAGE_CAP_EXCEEDED)).await;
+    replace_stored_book(
+        &app,
+        file_id,
+        &epub_with_large_package(PACKAGE_CAP_EXCEEDED),
+    )
+    .await;
 
     for route in ["chapter", "chapter-html"] {
         let response = send(&app, &format!("/api/books/{file_id}/{route}/0")).await;
-        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{route}");
+        assert_eq!(
+            response.status(),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{route}"
+        );
         let message = String::from_utf8(body_of(response).await).unwrap();
-        assert!(message.contains("OEBPS/content.opf") && message.contains("4 MiB"), "{route}: {message}");
+        assert!(
+            message.contains("OEBPS/content.opf") && message.contains("4 MiB"),
+            "{route}: {message}"
+        );
     }
 }
 
@@ -295,7 +366,10 @@ fn files_named(root: &std::path::Path, file_name: &str) -> usize {
             let path = entry.path();
             if path.is_dir() {
                 pending.push(path);
-            } else if path.file_name().is_some_and(|name| name.to_string_lossy().starts_with(file_name)) {
+            } else if path
+                .file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with(file_name))
+            {
                 found += 1;
             }
         }
@@ -306,7 +380,9 @@ fn files_named(root: &std::path::Path, file_name: &str) -> usize {
 #[tokio::test]
 async fn upload_keeps_a_book_whose_cover_is_above_the_cover_cap_without_its_cover() {
     let app = TestApp::builder().file_database().build().await;
-    let oversized_cover: Vec<u8> = (0..25 * 1024 * 1024).map(|index: usize| (index % 251) as u8).collect();
+    let oversized_cover: Vec<u8> = (0..25 * 1024 * 1024)
+        .map(|index: usize| (index % 251) as u8)
+        .collect();
 
     let response = upload_response(&app, epub_with_cover(&oversized_cover)).await;
 
@@ -326,7 +402,11 @@ const PROBE_MANIFEST: &str = r#"<manifest><item id="ch1" href="ch1.xhtml" media-
 
 async fn assert_upload_refused(app: &TestApp, package_body: &str, expected: &str) {
     let response = upload_response(app, epub_with_package_body(package_body)).await;
-    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{expected}");
+    assert_eq!(
+        response.status(),
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{expected}"
+    );
     let message = String::from_utf8(body_of(response).await).unwrap();
     assert!(message.contains(expected), "{message}");
     let listed = send(app, "/api/books").await;
@@ -336,20 +416,33 @@ async fn assert_upload_refused(app: &TestApp, package_body: &str, expected: &str
 #[tokio::test]
 async fn upload_refuses_a_package_with_two_spines_with_422() {
     let app = TestApp::builder().file_database().build().await;
-    let package_body = format!(r#"{PROBE_MANIFEST}<spine toc="ncx"><itemref idref="ch1"/></spine><spine></spine>"#);
+    let package_body = format!(
+        r#"{PROBE_MANIFEST}<spine toc="ncx"><itemref idref="ch1"/></spine><spine></spine>"#
+    );
     assert_upload_refused(&app, &package_body, "more than one <spine>").await;
 }
 
 #[tokio::test]
 async fn upload_refuses_a_package_with_malformed_xml_in_its_spine_with_422() {
     let app = TestApp::builder().file_database().build().await;
-    let package_body = format!(r#"{PROBE_MANIFEST}<spine><itemref idref="ch1"/><itemref idref="ncx" linear="no&"/></spine>"#);
-    assert_upload_refused(&app, &package_body, "'OEBPS/content.opf' is not well-formed XML").await;
+    let package_body = format!(
+        r#"{PROBE_MANIFEST}<spine><itemref idref="ch1"/><itemref idref="ncx" linear="no&"/></spine>"#
+    );
+    assert_upload_refused(
+        &app,
+        &package_body,
+        "'OEBPS/content.opf' is not well-formed XML",
+    )
+    .await;
 }
 
 async fn assert_epub_refused(app: &TestApp, epub: Vec<u8>, expected: &str) {
     let response = upload_response(app, epub).await;
-    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{expected}");
+    assert_eq!(
+        response.status(),
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{expected}"
+    );
     let message = String::from_utf8(body_of(response).await).unwrap();
     assert!(message.contains(expected), "{message}");
     let listed = send(app, "/api/books").await;
@@ -359,9 +452,24 @@ async fn assert_epub_refused(app: &TestApp, epub: Vec<u8>, expected: &str) {
 #[tokio::test]
 async fn upload_refuses_package_files_whose_doctype_has_an_internal_subset_with_422() {
     let app = TestApp::builder().file_database().build().await;
-    assert_epub_refused(&app, text_entity_epub(16 * 1024, 64), "'OEBPS/content.opf' declares a DOCTYPE with an internal subset").await;
-    assert_epub_refused(&app, attribute_entity_epub(16 * 1024, 64, 2), "'OEBPS/content.opf' declares a DOCTYPE with an internal subset").await;
-    assert_epub_refused(&app, container_doctype_epub(), "'META-INF/container.xml' declares a DOCTYPE with an internal subset").await;
+    assert_epub_refused(
+        &app,
+        text_entity_epub(16 * 1024, 64),
+        "'OEBPS/content.opf' declares a DOCTYPE with an internal subset",
+    )
+    .await;
+    assert_epub_refused(
+        &app,
+        attribute_entity_epub(16 * 1024, 64, 2),
+        "'OEBPS/content.opf' declares a DOCTYPE with an internal subset",
+    )
+    .await;
+    assert_epub_refused(
+        &app,
+        container_doctype_epub(),
+        "'META-INF/container.xml' declares a DOCTYPE with an internal subset",
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -382,31 +490,62 @@ async fn packages_whose_doctype_has_only_an_external_id_upload_and_read() {
 #[tokio::test]
 async fn html_character_entities_in_a_package_upload_and_read_with_their_characters() {
     let app = TestApp::builder().file_database().build().await;
-    let file_id = upload_epub(&app, described_epub("Caf&eacute;&nbsp;&copy;&mdash;Tales", "Une &laquo;histoire&raquo;&hellip; &copy; 2024&nbsp;&mdash; fin")).await;
+    let file_id = upload_epub(
+        &app,
+        described_epub(
+            "Caf&eacute;&nbsp;&copy;&mdash;Tales",
+            "Une &laquo;histoire&raquo;&hellip; &copy; 2024&nbsp;&mdash; fin",
+        ),
+    )
+    .await;
 
-    let listed: serde_json::Value = serde_json::from_slice(&body_of(send(&app, "/api/books").await).await).unwrap();
+    let listed: serde_json::Value =
+        serde_json::from_slice(&body_of(send(&app, "/api/books").await).await).unwrap();
     assert_eq!(listed[0]["title"], "Caf\u{e9}\u{a0}\u{a9}\u{2014}Tales");
-    assert_eq!(listed[0]["description"], "Une \u{ab}histoire\u{bb}\u{2026} \u{a9} 2024 \u{2014} fin");
+    assert_eq!(
+        listed[0]["description"],
+        "Une \u{ab}histoire\u{bb}\u{2026} \u{a9} 2024 \u{2014} fin"
+    );
     let response = send(&app, &format!("/api/books/{file_id}/chapter/0")).await;
     assert_eq!(response.status(), StatusCode::OK);
 
     let empty_library = TestApp::builder().file_database().build().await;
-    assert_epub_refused(&empty_library, described_epub("Unknown", "A &hearts; B"), "is not well-formed XML").await;
+    assert_epub_refused(
+        &empty_library,
+        described_epub("Unknown", "A &hearts; B"),
+        "is not well-formed XML",
+    )
+    .await;
 }
 
 #[tokio::test]
 async fn latin1_and_windows_1252_package_documents_upload_with_their_accented_titles() {
     let app = TestApp::builder().file_database().build().await;
-    let cases = [("ISO-8859-1", "Caf\u{e9} No\u{eb}l"), ("windows-1252", "L\u{2019}\u{153}uvre \u{e0} 5\u{20ac}")];
+    let cases = [
+        ("ISO-8859-1", "Caf\u{e9} No\u{eb}l"),
+        ("windows-1252", "L\u{2019}\u{153}uvre \u{e0} 5\u{20ac}"),
+    ];
     for (encoding, title) in cases {
         let file_id = upload_epub(&app, single_byte_package_epub(encoding, title)).await;
         let response = send(&app, &format!("/api/books/{file_id}/chapter/0")).await;
         assert_eq!(response.status(), StatusCode::OK, "{encoding}");
     }
-    let listed: serde_json::Value = serde_json::from_slice(&body_of(send(&app, "/api/books").await).await).unwrap();
-    let mut titles: Vec<&str> = listed.as_array().unwrap().iter().map(|book| book["title"].as_str().unwrap()).collect();
+    let listed: serde_json::Value =
+        serde_json::from_slice(&body_of(send(&app, "/api/books").await).await).unwrap();
+    let mut titles: Vec<&str> = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|book| book["title"].as_str().unwrap())
+        .collect();
     titles.sort_unstable();
-    assert_eq!(titles, vec!["Caf\u{e9} No\u{eb}l", "L\u{2019}\u{153}uvre \u{e0} 5\u{20ac}"]);
+    assert_eq!(
+        titles,
+        vec![
+            "Caf\u{e9} No\u{eb}l",
+            "L\u{2019}\u{153}uvre \u{e0} 5\u{20ac}"
+        ]
+    );
 }
 
 #[tokio::test]
@@ -423,7 +562,12 @@ async fn a_utf16_package_document_uploads_and_reads() {
 #[tokio::test]
 async fn upload_refuses_a_package_with_more_than_32_namespaces_in_scope_with_422() {
     let app = TestApp::builder().file_database().build().await;
-    assert_epub_refused(&app, namespace_epub(200, 2_000), "more than 32 XML namespaces in scope").await;
+    assert_epub_refused(
+        &app,
+        namespace_epub(200, 2_000),
+        "more than 32 XML namespaces in scope",
+    )
+    .await;
 
     let within_limit = upload_response(&app, namespace_epub(20, 2_000)).await;
     assert_eq!(within_limit.status(), StatusCode::CREATED);
@@ -437,9 +581,16 @@ async fn both_reader_routes_refuse_a_stored_book_whose_doctype_has_an_internal_s
 
     for route in ["chapter", "chapter-html"] {
         let response = send(&app, &format!("/api/books/{file_id}/{route}/0")).await;
-        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{route}");
+        assert_eq!(
+            response.status(),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{route}"
+        );
         let message = String::from_utf8(body_of(response).await).unwrap();
-        assert!(message.contains("declares a DOCTYPE with an internal subset"), "{route}: {message}");
+        assert!(
+            message.contains("declares a DOCTYPE with an internal subset"),
+            "{route}: {message}"
+        );
     }
 }
 
@@ -462,18 +613,46 @@ async fn upload_reads_an_epub3_cover_image_and_its_first_creator() {
     let book: serde_json::Value = serde_json::from_slice(&body_of(response).await).unwrap();
     assert_eq!(book["title"], "Cover Three", "{book}");
     assert_eq!(book["author_name"], "First Author", "{book}");
-    assert!(book["cover_path"].as_str().is_some_and(|path| path.ends_with(".png")), "{book}");
-    let served = body_of(send(&app, &format!("/api/covers/{}", book["id"].as_str().unwrap())).await).await;
+    assert!(
+        book["cover_path"]
+            .as_str()
+            .is_some_and(|path| path.ends_with(".png")),
+        "{book}"
+    );
+    let served = body_of(
+        send(
+            &app,
+            &format!("/api/covers/{}", book["id"].as_str().unwrap()),
+        )
+        .await,
+    )
+    .await;
     assert_eq!(served, cover);
 }
 
 fn three_chapter_epub(first_chapter: &[u8]) -> Vec<u8> {
     let opf = r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Three Chapters</dc:title><dc:creator>Chapter Author</dc:creator><dc:identifier id="id">three</dc:identifier></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml"/><item id="ch3" href="ch3.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch1"/><itemref idref="ch2"/><itemref idref="ch3"/></spine></package>"#;
     epub_with_extra(&[
-        ("OEBPS/content.opf", CompressionMethod::Deflated, opf.as_bytes()),
-        ("OEBPS/ch1.xhtml", CompressionMethod::Deflated, first_chapter),
-        ("OEBPS/ch2.xhtml", CompressionMethod::Deflated, SMALL_CHAPTER.as_bytes()),
-        ("OEBPS/ch3.xhtml", CompressionMethod::Deflated, SMALL_CHAPTER.as_bytes()),
+        (
+            "OEBPS/content.opf",
+            CompressionMethod::Deflated,
+            opf.as_bytes(),
+        ),
+        (
+            "OEBPS/ch1.xhtml",
+            CompressionMethod::Deflated,
+            first_chapter,
+        ),
+        (
+            "OEBPS/ch2.xhtml",
+            CompressionMethod::Deflated,
+            SMALL_CHAPTER.as_bytes(),
+        ),
+        (
+            "OEBPS/ch3.xhtml",
+            CompressionMethod::Deflated,
+            SMALL_CHAPTER.as_bytes(),
+        ),
     ])
 }
 
@@ -486,7 +665,11 @@ async fn reader_page(app: &TestApp, file_id: uuid::Uuid) -> (StatusCode, String)
 #[tokio::test]
 async fn the_reader_page_counts_chapters_from_the_spine_when_the_first_chapter_cannot_be_read() {
     let app = TestApp::builder().file_database().build().await;
-    let file_id = upload_epub(&app, three_chapter_epub(b"<html><body><p>\xff\xfe not text</p></body></html>")).await;
+    let file_id = upload_epub(
+        &app,
+        three_chapter_epub(b"<html><body><p>\xff\xfe not text</p></body></html>"),
+    )
+    .await;
 
     for first_chapter in [None, Some(oversized_document())] {
         if let Some(document) = &first_chapter {
@@ -494,7 +677,10 @@ async fn the_reader_page_counts_chapters_from_the_spine_when_the_first_chapter_c
         }
         let (status, html) = reader_page(&app, file_id).await;
         assert_eq!(status, StatusCode::OK);
-        assert!(html.contains(">1 / 3<") && !html.contains(">1 / 1<"), "{html:.2000}");
+        assert!(
+            html.contains(">1 / 3<") && !html.contains(">1 / 1<"),
+            "{html:.2000}"
+        );
         let second = send(&app, &format!("/api/books/{file_id}/chapter/1")).await;
         assert_eq!(second.status(), StatusCode::OK);
         let first = send(&app, &format!("/api/books/{file_id}/chapter/0")).await;
@@ -537,15 +723,34 @@ async fn a_chapter_at_the_reader_cap_is_served_by_the_chapter_route_whatever_it_
         .await;
         drop(chapter);
 
-        let resource = send(&app, &format!("/api/books/{file_id}/content/OEBPS/ch1.xhtml")).await;
-        assert_eq!(resource.status(), StatusCode::OK, "filler {filler:#x}: resource route");
+        let resource = send(
+            &app,
+            &format!("/api/books/{file_id}/content/OEBPS/ch1.xhtml"),
+        )
+        .await;
+        assert_eq!(
+            resource.status(),
+            StatusCode::OK,
+            "filler {filler:#x}: resource route"
+        );
         drop(body_of(resource).await);
 
         let response = send(&app, &format!("/api/books/{file_id}/chapter/0")).await;
-        assert_eq!(response.status(), StatusCode::OK, "filler {filler:#x}: chapter route");
+        assert_eq!(
+            response.status(),
+            StatusCode::OK,
+            "filler {filler:#x}: chapter route"
+        );
         let parsed: serde_json::Value = serde_json::from_slice(&body_of(response).await).unwrap();
         let html = parsed["html_content"].as_str().unwrap();
-        assert_eq!(html.len(), MAX_READER_DOCUMENT_BYTES as usize, "filler {filler:#x}");
-        assert_eq!(app.state.reader_gates.memory.available_bytes(), ReaderQuotas::DEFAULT.render_budget_bytes);
+        assert_eq!(
+            html.len(),
+            MAX_READER_DOCUMENT_BYTES as usize,
+            "filler {filler:#x}"
+        );
+        assert_eq!(
+            app.state.reader_gates.memory.available_bytes(),
+            ReaderQuotas::DEFAULT.render_budget_bytes
+        );
     }
 }

@@ -64,13 +64,23 @@ fn load_prefs() -> (ReaderTheme, u32) {
     let stored: StoredPrefs = stored_value(STORAGE_KEY)
         .and_then(|raw| serde_json::from_str(&raw).ok())
         .unwrap_or_default();
-    let theme = stored.theme.as_deref().and_then(ReaderTheme::from_code).unwrap_or(ReaderTheme::Dark);
-    let font = stored.font.filter(|size| (MIN_FONT..=MAX_FONT).contains(size)).unwrap_or(DEFAULT_FONT);
+    let theme = stored
+        .theme
+        .as_deref()
+        .and_then(ReaderTheme::from_code)
+        .unwrap_or(ReaderTheme::Dark);
+    let font = stored
+        .font
+        .filter(|size| (MIN_FONT..=MAX_FONT).contains(size))
+        .unwrap_or(DEFAULT_FONT);
     (theme, font)
 }
 
 fn save_prefs(theme: ReaderTheme, font: u32) {
-    let prefs = StoredPrefs { theme: Some(theme.code().to_string()), font: Some(font) };
+    let prefs = StoredPrefs {
+        theme: Some(theme.code().to_string()),
+        font: Some(font),
+    };
     if let Ok(raw) = serde_json::to_string(&prefs) {
         store_value(STORAGE_KEY, &raw);
     }
@@ -105,14 +115,21 @@ pub fn EpubReader(
             )
         }
     });
-    let initial_frame_src = chapter_url.with_value(|url| url(initial_page, ReaderTheme::Dark, DEFAULT_FONT, 0));
+    let initial_frame_src =
+        chapter_url.with_value(|url| url(initial_page, ReaderTheme::Dark, DEFAULT_FONT, 0));
     let position_url = format!("/api/books/{file_id}/reader-position/{view_id}");
 
     let show_chapter = move || {
         frame_generation.update_value(|generation| *generation += 1);
         let turn = frame_generation.get_value();
-        let url =
-            chapter_url.with_value(|url| url(page.get_untracked(), theme.get_untracked(), font.get_untracked(), turn));
+        let url = chapter_url.with_value(|url| {
+            url(
+                page.get_untracked(),
+                theme.get_untracked(),
+                font.get_untracked(),
+                turn,
+            )
+        });
         dimmed.set(true);
         if let Some(element) = frame.get_untracked() {
             element.set_src(&url);
@@ -133,7 +150,9 @@ pub fn EpubReader(
         let generation = frame_generation.get_value();
         let position_url = position_url.clone();
         spawn_local(async move {
-            let Ok(position) = get_json::<ReaderPosition>(&position_url, "").await else { return };
+            let Ok(position) = get_json::<ReaderPosition>(&position_url, "").await else {
+                return;
+            };
             let current = frame_generation.try_get_value() == Some(generation);
             if current && position.page < total_pages && position.page != page.get_untracked() {
                 page.set(position.page);
@@ -187,11 +206,15 @@ pub fn EpubReader(
         }
     };
     let swipe_end = move |event: ev::TouchEvent| {
-        let Some(touch) = event.changed_touches().item(0) else { return };
+        let Some(touch) = event.changed_touches().item(0) else {
+            return;
+        };
         let (start_x, start_y) = swipe_origin.get_value();
         let delta_x = f64::from(touch.client_x()) - start_x;
         let delta_y = f64::from(touch.client_y()) - start_y;
-        if delta_x.abs() > SWIPE_MIN_DISTANCE && delta_x.abs() > delta_y.abs() * SWIPE_HORIZONTAL_BIAS {
+        if delta_x.abs() > SWIPE_MIN_DISTANCE
+            && delta_x.abs() > delta_y.abs() * SWIPE_HORIZONTAL_BIAS
+        {
             let direction = if delta_x < 0.0 { 1 } else { -1 };
             go_to(page.get_untracked() as isize + direction);
         }

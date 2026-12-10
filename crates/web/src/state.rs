@@ -1,3 +1,10 @@
+use crate::reader_limits::ReaderGates;
+use crate::reader_positions::ReaderPositions;
+use crate::security::SecurityConfig;
+use application::{
+    AccountDirectoryUseCase, BootstrapAdminUseCase, LoginUseCase, LogoutUseCase,
+    ResolveSessionUseCase,
+};
 use application::{
     AuthenticateUserUseCase, CompressBookUseCase, CreateDeviceUseCase, CreateUserUseCase,
     DeleteBookUseCase, DeleteDeviceUseCase, DeletePluginUseCase, DownloadBookUseCase,
@@ -8,14 +15,9 @@ use application::{
     UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
-    MessageSigner,
-    BookContentReader, BookFileRepository, BookRepository, DeviceRepository, FileStorage, SmtpConfigRepository,
-    UserRepository,
+    BookContentReader, BookFileRepository, BookRepository, DeviceRepository, FileStorage,
+    MessageSigner, SmtpConfigRepository, UserRepository,
 };
-use crate::reader_limits::ReaderGates;
-use crate::reader_positions::ReaderPositions;
-use crate::security::SecurityConfig;
-use application::{AccountDirectoryUseCase, BootstrapAdminUseCase, LoginUseCase, LogoutUseCase, ResolveSessionUseCase};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -64,4 +66,3 @@ pub struct AppState {
     pub reader_gates: ReaderGates,
     pub reader_positions: Arc<ReaderPositions>,
 }
-

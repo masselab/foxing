@@ -22,13 +22,19 @@ pub fn epub_with_extra(entries: &[(&str, CompressionMethod, &[u8])]) -> Vec<u8> 
         let mut content = Vec::new();
         entry.read_to_end(&mut content).unwrap();
         writer
-            .start_file(name, SimpleFileOptions::default().compression_method(method))
+            .start_file(
+                name,
+                SimpleFileOptions::default().compression_method(method),
+            )
             .unwrap();
         writer.write_all(&content).unwrap();
     }
     for (name, method, content) in entries {
         writer
-            .start_file(*name, SimpleFileOptions::default().compression_method(*method))
+            .start_file(
+                *name,
+                SimpleFileOptions::default().compression_method(*method),
+            )
             .unwrap();
         writer.write_all(content).unwrap();
     }
@@ -48,13 +54,28 @@ pub async fn granted_prefix(app: &TestApp, file_id: uuid::Uuid) -> String {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::TEMPORARY_REDIRECT);
-    let location = response.headers().get("location").unwrap().to_str().unwrap();
+    let location = response
+        .headers()
+        .get("location")
+        .unwrap()
+        .to_str()
+        .unwrap();
     location.trim_end_matches("ch1.xhtml").to_string()
 }
 
 pub async fn replace_stored_book(app: &TestApp, file_id: uuid::Uuid, epub: &[u8]) {
-    let stored = app.state.file_repo.get_by_id(file_id).await.unwrap().unwrap();
-    let local_path = app.state.file_storage.get_local_path(&stored.file_path).unwrap();
+    let stored = app
+        .state
+        .file_repo
+        .get_by_id(file_id)
+        .await
+        .unwrap()
+        .unwrap();
+    let local_path = app
+        .state
+        .file_storage
+        .get_local_path(&stored.file_path)
+        .unwrap();
     std::fs::write(local_path, epub).unwrap();
 }
 
@@ -63,8 +84,16 @@ pub fn epub_with_spine_document(href: &str, media_type: &str, document: &[u8]) -
         r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Spine Probe</dc:title><dc:creator>Spine Author</dc:creator><dc:identifier id="id">spine-probe</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="big" href="{href}" media-type="{media_type}"/></manifest><spine><itemref idref="ch1"/><itemref idref="big"/></spine></package>"#
     );
     epub_with_extra(&[
-        ("OEBPS/content.opf", CompressionMethod::Deflated, opf.as_bytes()),
-        (&format!("OEBPS/{href}"), CompressionMethod::Deflated, document),
+        (
+            "OEBPS/content.opf",
+            CompressionMethod::Deflated,
+            opf.as_bytes(),
+        ),
+        (
+            &format!("OEBPS/{href}"),
+            CompressionMethod::Deflated,
+            document,
+        ),
     ])
 }
 
@@ -97,13 +126,20 @@ pub fn epub_with_large_toc(ncx_bytes: usize) -> Vec<u8> {
     ncx.resize(ncx.len() + ncx_bytes, b' ');
     ncx.extend_from_slice(b"<navMap/></ncx>");
     epub_with_extra(&[
-        ("OEBPS/content.opf", CompressionMethod::Deflated, &package_with_padding(0, r#" toc="ncx""#)),
+        (
+            "OEBPS/content.opf",
+            CompressionMethod::Deflated,
+            &package_with_padding(0, r#" toc="ncx""#),
+        ),
         ("OEBPS/toc.ncx", CompressionMethod::Deflated, &ncx),
     ])
 }
 
 pub fn understate_entry_size(mut epub: Vec<u8>, entry_name: &str, declared: u32) -> Vec<u8> {
-    let headers = [(*b"PK\x03\x04", 26usize, 30usize, 22usize), (*b"PK\x01\x02", 28, 46, 24)];
+    let headers = [
+        (*b"PK\x03\x04", 26usize, 30usize, 22usize),
+        (*b"PK\x01\x02", 28, 46, 24),
+    ];
     for (signature, name_length_offset, name_offset, size_offset) in headers {
         let offsets: Vec<usize> = epub
             .windows(4)
@@ -113,7 +149,8 @@ pub fn understate_entry_size(mut epub: Vec<u8>, entry_name: &str, declared: u32)
             .collect();
         for offset in offsets {
             let length_field = offset + name_length_offset;
-            let name_length = u16::from_le_bytes([epub[length_field], epub[length_field + 1]]) as usize;
+            let name_length =
+                u16::from_le_bytes([epub[length_field], epub[length_field + 1]]) as usize;
             let name_start = offset + name_offset;
             if epub.get(name_start..name_start + name_length) == Some(entry_name.as_bytes()) {
                 let size_field = offset + size_offset;
@@ -125,13 +162,21 @@ pub fn understate_entry_size(mut epub: Vec<u8>, entry_name: &str, declared: u32)
 }
 
 pub fn epub_with_lying_package() -> Vec<u8> {
-    understate_entry_size(epub_with_large_package(8 * 1024 * 1024), "OEBPS/content.opf", 1000)
+    understate_entry_size(
+        epub_with_large_package(8 * 1024 * 1024),
+        "OEBPS/content.opf",
+        1000,
+    )
 }
 
 pub fn epub_with_cover(cover: &[u8]) -> Vec<u8> {
     let opf = r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Cover Probe</dc:title><dc:creator>Cover Author</dc:creator><dc:identifier id="id">cover-probe</dc:identifier><meta name="cover" content="cover"/></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="cover" href="cover.jpg" media-type="image/jpeg"/></manifest><spine><itemref idref="ch1"/></spine></package>"#;
     epub_with_extra(&[
-        ("OEBPS/content.opf", CompressionMethod::Deflated, opf.as_bytes()),
+        (
+            "OEBPS/content.opf",
+            CompressionMethod::Deflated,
+            opf.as_bytes(),
+        ),
         ("OEBPS/cover.jpg", CompressionMethod::Deflated, cover),
     ])
 }
@@ -140,13 +185,21 @@ pub fn epub_with_package_body(package_body: &str) -> Vec<u8> {
     let opf = format!(
         r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Package Probe</dc:title><dc:creator>Package Author</dc:creator><dc:identifier id="id">package-probe</dc:identifier></metadata>{package_body}</package>"#
     );
-    epub_with_extra(&[("OEBPS/content.opf", CompressionMethod::Deflated, opf.as_bytes())])
+    epub_with_extra(&[(
+        "OEBPS/content.opf",
+        CompressionMethod::Deflated,
+        opf.as_bytes(),
+    )])
 }
 
 pub fn epub3_with_cover_image(cover: &[u8]) -> Vec<u8> {
     let opf = r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Cover Three</dc:title><dc:creator>First Author</dc:creator><dc:creator>Second Author</dc:creator><dc:identifier id="id">cover-three</dc:identifier></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="art" href="art.png" media-type="image/png" properties="cover-image"/></manifest><spine><itemref idref="ch1"/></spine></package>"#;
     epub_with_extra(&[
-        ("OEBPS/content.opf", CompressionMethod::Deflated, opf.as_bytes()),
+        (
+            "OEBPS/content.opf",
+            CompressionMethod::Deflated,
+            opf.as_bytes(),
+        ),
         ("OEBPS/art.png", CompressionMethod::Deflated, cover),
     ])
 }
@@ -164,7 +217,11 @@ pub fn element_dense_epub() -> Vec<u8> {
     let opf = dense(opf_head, opf_tail);
     let ncx = dense(ncx_head, ncx_tail);
     epub_with_extra(&[
-        ("OEBPS/content.opf", CompressionMethod::Deflated, opf.as_bytes()),
+        (
+            "OEBPS/content.opf",
+            CompressionMethod::Deflated,
+            opf.as_bytes(),
+        ),
         ("OEBPS/toc.ncx", CompressionMethod::Deflated, ncx.as_bytes()),
     ])
 }

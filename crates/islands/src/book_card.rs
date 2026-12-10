@@ -1,5 +1,5 @@
-use crate::bus;
 use crate::browser::{alert, open_modal};
+use crate::bus;
 use crate::http::{patch_json, post_empty};
 use crate::icon::{Icon, IconName};
 use crate::lang::Lang;
@@ -83,7 +83,9 @@ fn FileActionRow(file: BookFileData, title: RwSignal<String>, lang: Lang) -> imp
             spawn_local(async move {
                 let failure = lang.pick("Erreur lors de la compression", "Compression failed");
                 match post_empty::<CompressionSummary>(&url, failure).await {
-                    Ok(summary) => compress.set(CompressState::Done(human_size(summary.bytes_saved))),
+                    Ok(summary) => {
+                        compress.set(CompressState::Done(human_size(summary.bytes_saved)))
+                    }
                     Err(message) => {
                         compress.set(CompressState::Idle);
                         alert(&message);
@@ -110,7 +112,8 @@ fn FileActionRow(file: BookFileData, title: RwSignal<String>, lang: Lang) -> imp
         if is_sent() {
             lang.pick("Envoyé", "Sent").to_string()
         } else {
-            lang.pick("Envoyer à la liseuse", "Send to e-reader").to_string()
+            lang.pick("Envoyer à la liseuse", "Send to e-reader")
+                .to_string()
         }
     };
 
@@ -240,11 +243,17 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
         let new_author = edit_author.get_untracked().trim().to_string();
         let new_description = edit_description.get_untracked().trim().to_string();
         if new_title.is_empty() {
-            alert(lang.pick("Le titre ne peut pas être vide.", "The title cannot be empty."));
+            alert(lang.pick(
+                "Le titre ne peut pas être vide.",
+                "The title cannot be empty.",
+            ));
             return;
         }
         if new_author.is_empty() {
-            alert(lang.pick("L'auteur ne peut pas être vide.", "The author cannot be empty."));
+            alert(lang.pick(
+                "L'auteur ne peut pas être vide.",
+                "The author cannot be empty.",
+            ));
             return;
         }
         saving.set(true);
@@ -255,7 +264,10 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
             description: (!new_description.is_empty()).then_some(new_description),
         };
         spawn_local(async move {
-            let failure = lang.pick("Erreur lors de la mise à jour des métadonnées", "Could not update the metadata");
+            let failure = lang.pick(
+                "Erreur lors de la mise à jour des métadonnées",
+                "Could not update the metadata",
+            );
             match patch_json::<_, UpdatedBook>(&url, &payload, failure).await {
                 Ok(updated) => {
                     let updated_description = non_blank(updated.description);
@@ -274,12 +286,17 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
     };
 
     let details_aria = move || {
-        format!("{} {}", lang.pick("Voir les détails de", "View details of"), title.get())
+        format!(
+            "{} {}",
+            lang.pick("Voir les détails de", "View details of"),
+            title.get()
+        )
     };
 
     let cover = if book.has_cover {
         let cover_url = format!("/api/covers/{}", book.id);
-        view! { <img src=cover_url alt=move || title.get() class="book-cover" loading="lazy" /> }.into_any()
+        view! { <img src=cover_url alt=move || title.get() class="book-cover" loading="lazy" /> }
+            .into_any()
     } else {
         view! {
             <span class="placeholder-cover">

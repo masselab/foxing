@@ -81,7 +81,16 @@ async fn login_form_renders_a_translated_lockout_message() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
     assert!(retry_after_seconds(&response) > 0);
-    let html = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    let html = String::from_utf8(
+        response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
     assert!(html.contains("Too many failed attempts"));
 }
 
@@ -90,7 +99,8 @@ async fn opds_basic_auth_shares_the_same_lockout() {
     let app = TestApp::new().await;
     exhaust_attempts(&app.anonymous_router).await;
 
-    let credentials = BASE64_STANDARD.encode(format!("{TEST_ADMIN_USERNAME}:{TEST_ADMIN_PASSWORD}"));
+    let credentials =
+        BASE64_STANDARD.encode(format!("{TEST_ADMIN_USERNAME}:{TEST_ADMIN_PASSWORD}"));
     let response = app
         .anonymous_router
         .clone()
@@ -115,7 +125,12 @@ async fn existing_sessions_keep_working_while_the_username_is_locked() {
     let response = app
         .router
         .clone()
-        .oneshot(Request::builder().uri("/api/auth/me").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/auth/me")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);

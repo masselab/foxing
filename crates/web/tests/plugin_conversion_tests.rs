@@ -11,18 +11,27 @@ use std::path::Path;
 use support::{minimal_epub, TestApp};
 use tower::ServiceExt;
 
-const SCANNED_PDF: &[u8] = b"%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n";
+const SCANNED_PDF: &[u8] =
+    b"%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n";
 
 fn install_converter(plugins_dir: &Path, manifest_fields: &str) {
     let plugin_dir = plugins_dir.join("scan-converter");
     fs::create_dir_all(&plugin_dir).unwrap();
     fs::write(
         plugin_dir.join("book.epub"),
-        minimal_epub("Le Moulin", "Céline Moreau", "<html><body><p>Le vieux meunier</p></body></html>"),
+        minimal_epub(
+            "Le Moulin",
+            "Céline Moreau",
+            "<html><body><p>Le vieux meunier</p></body></html>",
+        ),
     )
     .unwrap();
     let script = plugin_dir.join("run.sh");
-    fs::write(&script, "#!/bin/sh\nset -e\ncp \"$FOXING_PLUGIN_DIR/book.epub\" \"$3\"\n").unwrap();
+    fs::write(
+        &script,
+        "#!/bin/sh\nset -e\ncp \"$FOXING_PLUGIN_DIR/book.epub\" \"$3\"\n",
+    )
+    .unwrap();
     fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
     fs::write(
         plugin_dir.join("plugin.json"),
@@ -38,7 +47,11 @@ async fn app_with_plugins_from(plugins_dir: &Path) -> TestApp {
     for plugin in discover_external_plugins(plugins_dir).unwrap() {
         registry.register_preprocessor(plugin).unwrap();
     }
-    TestApp::builder().plugin_registry(registry).file_database().build().await
+    TestApp::builder()
+        .plugin_registry(registry)
+        .file_database()
+        .build()
+        .await
 }
 
 async fn upload_pdf(app: &TestApp, pdf: &[u8]) -> (StatusCode, serde_json::Value) {
@@ -54,7 +67,10 @@ async fn upload_pdf(app: &TestApp, pdf: &[u8]) -> (StatusCode, serde_json::Value
             Request::builder()
                 .method("POST")
                 .uri("/api/books/upload")
-                .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
+                .header(
+                    "Content-Type",
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
                 .header("Accept", "application/json")
                 .body(Body::from(body))
                 .unwrap(),
@@ -63,7 +79,10 @@ async fn upload_pdf(app: &TestApp, pdf: &[u8]) -> (StatusCode, serde_json::Value
         .unwrap();
     let status = response.status();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    (status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null))
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null),
+    )
 }
 
 async fn download(app: &TestApp, file_id: &str) -> (StatusCode, Vec<u8>) {
@@ -79,7 +98,16 @@ async fn download(app: &TestApp, file_id: &str) -> (StatusCode, Vec<u8>) {
         .await
         .unwrap();
     let status = response.status();
-    (status, response.into_body().collect().await.unwrap().to_bytes().to_vec())
+    (
+        status,
+        response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
 }
 
 #[tokio::test]
@@ -103,8 +131,13 @@ async fn uploaded_pdf_is_stored_as_the_epub_its_converter_wrote() {
     assert!(rows[0].1.ends_with(".epub"), "{}", rows[0].1);
     let (status, bytes) = download(&app, summary["file_ids"][0].as_str().unwrap()).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(bytes, fs::read(plugins.path().join("scan-converter").join("book.epub")).unwrap());
-    let leftovers: Vec<_> = fs::read_dir(app.dir.path().join("tmp")).map(|dir| dir.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+    assert_eq!(
+        bytes,
+        fs::read(plugins.path().join("scan-converter").join("book.epub")).unwrap()
+    );
+    let leftovers: Vec<_> = fs::read_dir(app.dir.path().join("tmp"))
+        .map(|dir| dir.flatten().map(|e| e.path()).collect())
+        .unwrap_or_default();
     assert!(leftovers.is_empty(), "{leftovers:?}");
 }
 
@@ -117,6 +150,9 @@ async fn converter_without_output_format_is_read_in_the_upload_format() {
     let (status, summary) = upload_pdf(&app, SCANNED_PDF).await;
 
     assert_ne!(status, StatusCode::CREATED, "{summary}");
-    let books: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM book_files").fetch_one(&app.pool).await.unwrap();
+    let books: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM book_files")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
     assert_eq!(books.0, 0);
 }

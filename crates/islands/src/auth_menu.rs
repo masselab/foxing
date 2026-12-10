@@ -49,7 +49,6 @@ struct Credentials {
     password: String,
 }
 
-
 const USERNAME_INPUT_ID: &str = "auth-username-input";
 const PASSWORD_INPUT_ID: &str = "auth-password-input";
 const ERROR_BANNER_ID: &str = "auth-error-banner";
@@ -81,7 +80,8 @@ enum AuthRequest {
 }
 
 fn refused_fields(request: AuthRequest, status: Option<u16>, password: &str) -> Vec<AuthField> {
-    let password_fits = (PASSWORD_MIN_CHARS..=PASSWORD_MAX_CHARS).contains(&password.chars().count());
+    let password_fits =
+        (PASSWORD_MIN_CHARS..=PASSWORD_MAX_CHARS).contains(&password.chars().count());
     match (request, status) {
         (AuthRequest::SignIn, Some(UNAUTHORIZED)) => vec![AuthField::Username, AuthField::Password],
         (AuthRequest::Register, Some(CONFLICT)) => vec![AuthField::Username],
@@ -108,7 +108,11 @@ impl AuthText {
     fn button_name(self, status: &AuthStatus) -> String {
         match &status.user {
             Some(user) if status.loaded && status.authenticated => {
-                format!("{}{}", self.lang.pick("Compte : ", "Account: "), user.username)
+                format!(
+                    "{}{}",
+                    self.lang.pick("Compte : ", "Account: "),
+                    user.username
+                )
             }
             _ => self.button(status),
         }
@@ -132,8 +136,10 @@ impl AuthText {
 
     fn toggle(self, register: bool) -> &'static str {
         if register {
-            self.lang
-                .pick("Se connecter à un compte existant", "Sign in to existing account")
+            self.lang.pick(
+                "Se connecter à un compte existant",
+                "Sign in to existing account",
+            )
         } else {
             self.lang.pick("Créer un compte", "Create an account")
         }
@@ -181,7 +187,10 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
     let password = RwSignal::new(String::new());
     let dialog = NodeRef::<leptos::html::Dialog>::new();
 
-    let status_failure = lang.pick("Impossible de vérifier la session", "Could not check the session");
+    let status_failure = lang.pick(
+        "Impossible de vérifier la session",
+        "Could not check the session",
+    );
 
     Effect::new(move |_| {
         spawn_local(async move {
@@ -225,9 +234,20 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
         error.set(None);
         refused.set(Vec::new());
         spawn_local(async move {
-            let credentials = Credentials { username: name, password: secret };
-            let request = if registering { AuthRequest::Register } else { AuthRequest::SignIn };
-            let endpoint = if registering { "/api/auth/register" } else { "/api/auth/login" };
+            let credentials = Credentials {
+                username: name,
+                password: secret,
+            };
+            let request = if registering {
+                AuthRequest::Register
+            } else {
+                AuthRequest::SignIn
+            };
+            let endpoint = if registering {
+                "/api/auth/register"
+            } else {
+                "/api/auth/login"
+            };
             let request_failed = lang.pick("Erreur lors de la requête", "Request failed");
             match post_json_reporting_failure(endpoint, &credentials, request_failed).await {
                 Ok(()) => {
@@ -273,7 +293,14 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
     let described_by = move |field: AuthField| is_refused(field).then_some(ERROR_BANNER_ID);
 
     let signed_in = move || status.with(|s| s.authenticated && s.user.is_some());
-    let display_name = move || status.with(|s| s.user.as_ref().map(|u| u.username.clone()).unwrap_or_default());
+    let display_name = move || {
+        status.with(|s| {
+            s.user
+                .as_ref()
+                .map(|u| u.username.clone())
+                .unwrap_or_default()
+        })
+    };
     let display_role = move || {
         status.with(|s| {
             s.user
@@ -428,11 +455,26 @@ mod tests {
 
     #[test]
     fn refusals_point_at_the_field_the_server_rejected() {
-        assert_eq!(refused_fields(AuthRequest::SignIn, Some(401), "whatever"), vec![AuthField::Username, AuthField::Password]);
-        assert_eq!(refused_fields(AuthRequest::Register, Some(409), "long-enough"), vec![AuthField::Username]);
-        assert_eq!(refused_fields(AuthRequest::Register, Some(400), "short"), vec![AuthField::Password]);
-        assert_eq!(refused_fields(AuthRequest::Register, Some(400), &"x".repeat(129)), vec![AuthField::Password]);
-        assert_eq!(refused_fields(AuthRequest::Register, Some(400), "long-enough"), vec![AuthField::Username]);
+        assert_eq!(
+            refused_fields(AuthRequest::SignIn, Some(401), "whatever"),
+            vec![AuthField::Username, AuthField::Password]
+        );
+        assert_eq!(
+            refused_fields(AuthRequest::Register, Some(409), "long-enough"),
+            vec![AuthField::Username]
+        );
+        assert_eq!(
+            refused_fields(AuthRequest::Register, Some(400), "short"),
+            vec![AuthField::Password]
+        );
+        assert_eq!(
+            refused_fields(AuthRequest::Register, Some(400), &"x".repeat(129)),
+            vec![AuthField::Password]
+        );
+        assert_eq!(
+            refused_fields(AuthRequest::Register, Some(400), "long-enough"),
+            vec![AuthField::Username]
+        );
         assert!(refused_fields(AuthRequest::SignIn, Some(429), "whatever").is_empty());
         assert!(refused_fields(AuthRequest::Register, Some(401), "long-enough").is_empty());
         assert!(refused_fields(AuthRequest::SignIn, None, "whatever").is_empty());

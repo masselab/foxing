@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use domain::{
-    BookFormat, DeviceDeliveryService, DeviceDeliverySummary, DomainError, MessageLocale, SmtpConfig,
-    SmtpConfigRepository, SmtpEncryption, SmtpTester, MAX_DEVICE_DELIVERY_BYTES,
+    BookFormat, DeviceDeliveryService, DeviceDeliverySummary, DomainError, MessageLocale,
+    SmtpConfig, SmtpConfigRepository, SmtpEncryption, SmtpTester, MAX_DEVICE_DELIVERY_BYTES,
 };
 use lettre::message::header::ContentType;
 use lettre::message::{Attachment, Mailbox, Message, MultiPart, SinglePart};
@@ -43,9 +43,9 @@ impl DeviceDeliveryService for LocalDeviceDeliveryService {
         }
 
         if !self.spool_dir.exists() {
-            fs::create_dir_all(&self.spool_dir)
-                .await
-                .map_err(|e| DomainError::StorageError(format!("Failed to create delivery spool: {e}")))?;
+            fs::create_dir_all(&self.spool_dir).await.map_err(|e| {
+                DomainError::StorageError(format!("Failed to create delivery spool: {e}"))
+            })?;
         }
 
         let delivery_id = Uuid::new_v4();
@@ -62,7 +62,9 @@ impl DeviceDeliveryService for LocalDeviceDeliveryService {
 
         fs::write(&delivery_file_path, file_bytes)
             .await
-            .map_err(|e| DomainError::StorageError(format!("Failed to write outgoing ebook: {e}")))?;
+            .map_err(|e| {
+                DomainError::StorageError(format!("Failed to write outgoing ebook: {e}"))
+            })?;
 
         let meta_filename = format!("{delivery_id}.json");
         let meta_path = self.spool_dir.join(&meta_filename);
@@ -79,7 +81,9 @@ impl DeviceDeliveryService for LocalDeviceDeliveryService {
 
         fs::write(&meta_path, meta_json.to_string())
             .await
-            .map_err(|e| DomainError::StorageError(format!("Failed to write delivery metadata: {e}")))?;
+            .map_err(|e| {
+                DomainError::StorageError(format!("Failed to write delivery metadata: {e}"))
+            })?;
 
         Ok(DeviceDeliverySummary {
             file_id,
@@ -116,13 +120,11 @@ pub fn build_smtp_transport(
                 .credentials(credentials)
                 .build()
         }
-        SmtpEncryption::Tls => {
-            AsyncSmtpTransport::<Tokio1Executor>::relay(&config.host)
-                .map_err(|e| DomainError::DeliveryError(format!("SMTP relay error: {e}")))?
-                .port(config.port)
-                .credentials(credentials)
-                .build()
-        }
+        SmtpEncryption::Tls => AsyncSmtpTransport::<Tokio1Executor>::relay(&config.host)
+            .map_err(|e| DomainError::DeliveryError(format!("SMTP relay error: {e}")))?
+            .port(config.port)
+            .credentials(credentials)
+            .build(),
         SmtpEncryption::None => {
             AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&config.host)
                 .port(config.port)
@@ -143,8 +145,12 @@ fn delivery_subject(locale: MessageLocale, book_title: &str) -> String {
 
 fn delivery_body(locale: MessageLocale, book_title: &str) -> String {
     match locale {
-        MessageLocale::French => format!("Veuillez trouver ci-joint l'ebook '{book_title}' envoyé depuis Foxing."),
-        MessageLocale::English => format!("Please find attached the ebook '{book_title}' sent from Foxing."),
+        MessageLocale::French => {
+            format!("Veuillez trouver ci-joint l'ebook '{book_title}' envoyé depuis Foxing.")
+        }
+        MessageLocale::English => {
+            format!("Please find attached the ebook '{book_title}' sent from Foxing.")
+        }
     }
 }
 
@@ -174,7 +180,10 @@ pub struct OutgoingBook<'a> {
     pub locale: MessageLocale,
 }
 
-pub fn build_email_message(config: &SmtpConfig, book: OutgoingBook<'_>) -> Result<Message, DomainError> {
+pub fn build_email_message(
+    config: &SmtpConfig,
+    book: OutgoingBook<'_>,
+) -> Result<Message, DomainError> {
     let OutgoingBook {
         recipient_email,
         book_title,
@@ -192,9 +201,9 @@ pub fn build_email_message(config: &SmtpConfig, book: OutgoingBook<'_>) -> Resul
         .parse::<Mailbox>()
         .map_err(|e| DomainError::ValidationError(format!("Invalid sender email format: {e}")))?;
 
-    let to_mailbox = recipient_email
-        .parse::<Mailbox>()
-        .map_err(|e| DomainError::ValidationError(format!("Invalid recipient email format: {e}")))?;
+    let to_mailbox = recipient_email.parse::<Mailbox>().map_err(|e| {
+        DomainError::ValidationError(format!("Invalid recipient email format: {e}"))
+    })?;
 
     let safe_title = book_title
         .chars()
@@ -258,7 +267,9 @@ pub async fn test_smtp_connection(
         .to(to_mailbox)
         .subject(smtp_test_subject(locale))
         .singlepart(SinglePart::plain(smtp_test_body(locale).to_string()))
-        .map_err(|e| DomainError::DeliveryError(format!("Failed to build test email message: {e}")))?;
+        .map_err(|e| {
+            DomainError::DeliveryError(format!("Failed to build test email message: {e}"))
+        })?;
 
     transport
         .send(message)

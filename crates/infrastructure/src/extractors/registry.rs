@@ -1,8 +1,8 @@
 use crate::text::{single_line_text, spaces_for_control_characters};
 use async_trait::async_trait;
 use domain::{
-    normalized_description, validated_author_name, validated_title, BookFormat, DomainError, ExtractedMetadata,
-    FormatExtractor, MetadataExtractorService,
+    normalized_description, validated_author_name, validated_title, BookFormat, DomainError,
+    ExtractedMetadata, FormatExtractor, MetadataExtractorService,
 };
 use std::collections::HashMap;
 use std::path::Path;
@@ -19,20 +19,28 @@ impl MetadataExtractorRegistry {
     }
 
     pub fn register(&mut self, extractor: Arc<dyn FormatExtractor>) {
-        self.extractors.insert(extractor.supported_format(), extractor);
+        self.extractors
+            .insert(extractor.supported_format(), extractor);
     }
 }
 
 #[async_trait]
 impl MetadataExtractorService for MetadataExtractorRegistry {
-    async fn extract(&self, format: BookFormat, file_path: &Path) -> Result<ExtractedMetadata, DomainError> {
-        let extractor = self.extractors.get(&format).ok_or_else(|| {
-            DomainError::UnsupportedFormat(format.to_string())
-        })?;
+    async fn extract(
+        &self,
+        format: BookFormat,
+        file_path: &Path,
+    ) -> Result<ExtractedMetadata, DomainError> {
+        let extractor = self
+            .extractors
+            .get(&format)
+            .ok_or_else(|| DomainError::UnsupportedFormat(format.to_string()))?;
 
         let mut metadata = extractor.extract_from_path(file_path).await?;
-        metadata.title = validated_title(&single_line_text(&metadata.title)).map_err(unusable_metadata)?;
-        metadata.author = validated_author_name(&single_line_text(&metadata.author)).map_err(unusable_metadata)?;
+        metadata.title =
+            validated_title(&single_line_text(&metadata.title)).map_err(unusable_metadata)?;
+        metadata.author = validated_author_name(&single_line_text(&metadata.author))
+            .map_err(unusable_metadata)?;
         metadata.description = normalized_description(
             metadata
                 .description
@@ -45,12 +53,12 @@ impl MetadataExtractorService for MetadataExtractorRegistry {
 
 pub(crate) fn unusable_metadata(error: DomainError) -> DomainError {
     match error {
-        DomainError::ValidationError(reason) => {
-            DomainError::UnusableMetadata(format!("The book's embedded metadata cannot be used: {reason}"))
-        }
-        DomainError::InvalidInput(problem) => {
-            DomainError::UnusableMetadata(format!("The book's embedded metadata cannot be used: {problem}"))
-        }
+        DomainError::ValidationError(reason) => DomainError::UnusableMetadata(format!(
+            "The book's embedded metadata cannot be used: {reason}"
+        )),
+        DomainError::InvalidInput(problem) => DomainError::UnusableMetadata(format!(
+            "The book's embedded metadata cannot be used: {problem}"
+        )),
         other => other,
     }
 }

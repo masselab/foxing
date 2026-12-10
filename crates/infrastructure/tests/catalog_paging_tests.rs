@@ -1,7 +1,9 @@
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
-use domain::{BookFormat, BookPage, BookRepository, BookSortOrder, DomainError, PageAnchor, PageRequest};
+use domain::{
+    BookFormat, BookPage, BookRepository, BookSortOrder, DomainError, PageAnchor, PageRequest,
+};
 use infrastructure::sqlite::{init_sqlite_pool, SqliteBookRepository};
 use sqlx::SqlitePool;
 use uuid::Uuid;
@@ -36,18 +38,33 @@ struct Filter {
 }
 
 const FILTERS: [Filter; 4] = [
-    Filter { query: None, format: None },
-    Filter { query: None, format: Some(BookFormat::Epub) },
-    Filter { query: Some("a"), format: None },
-    Filter { query: Some("writer"), format: Some(BookFormat::Pdf) },
+    Filter {
+        query: None,
+        format: None,
+    },
+    Filter {
+        query: None,
+        format: Some(BookFormat::Epub),
+    },
+    Filter {
+        query: Some("a"),
+        format: None,
+    },
+    Filter {
+        query: Some("writer"),
+        format: Some(BookFormat::Pdf),
+    },
 ];
 
 impl Filter {
     fn keeps(&self, book: &SeededBook) -> bool {
         let matches_query = self.query.is_none_or(|query| {
-            book.title.to_lowercase().contains(query) || book.author_name.to_lowercase().contains(query)
+            book.title.to_lowercase().contains(query)
+                || book.author_name.to_lowercase().contains(query)
         });
-        let matches_format = self.format.is_none_or(|format| book.formats.contains(&format));
+        let matches_format = self
+            .format
+            .is_none_or(|format| book.formats.contains(&format));
         matches_query && matches_format
     }
 }
@@ -65,18 +82,56 @@ async fn insert_author(pool: &SqlitePool, name: &str) -> Uuid {
 
 async fn seeded_library() -> Library {
     let dir = tempfile::tempdir().unwrap();
-    let pool = init_sqlite_pool(&format!("sqlite://{}?mode=rwc", dir.path().join("paging.db").display()))
-        .await
-        .unwrap();
+    let pool = init_sqlite_pool(&format!(
+        "sqlite://{}?mode=rwc",
+        dir.path().join("paging.db").display()
+    ))
+    .await
+    .unwrap();
     let mut authors = Vec::new();
-    for name in ["Ada Writer", "ada writer", "ADA WRITER", "Zed Tie", "Mona Lisa"] {
+    for name in [
+        "Ada Writer",
+        "ada writer",
+        "ADA WRITER",
+        "Zed Tie",
+        "Mona Lisa",
+    ] {
         authors.push((insert_author(&pool, name).await, name.to_string()));
     }
     let titles = [
-        "Same Title", "Same Title", "Same Title", "same title", "SAME TITLE", "Alpha", "alpha",
-        "ALPHA", "Tie Breaker", "Tie Breaker", "Beta", "Gamma", "delta", "Epsilon", "zeta",
-        "Eta", "Theta", "iota", "Kappa", "Lambda", "Mu", "Nu", "Xi", "Omicron", "Pi", "Rho",
-        "Sigma", "Tau", "Upsilon", "Phi", "Chi", "Psi", "Omega",
+        "Same Title",
+        "Same Title",
+        "Same Title",
+        "same title",
+        "SAME TITLE",
+        "Alpha",
+        "alpha",
+        "ALPHA",
+        "Tie Breaker",
+        "Tie Breaker",
+        "Beta",
+        "Gamma",
+        "delta",
+        "Epsilon",
+        "zeta",
+        "Eta",
+        "Theta",
+        "iota",
+        "Kappa",
+        "Lambda",
+        "Mu",
+        "Nu",
+        "Xi",
+        "Omicron",
+        "Pi",
+        "Rho",
+        "Sigma",
+        "Tau",
+        "Upsilon",
+        "Phi",
+        "Chi",
+        "Psi",
+        "Omega",
     ];
     let mut books = Vec::new();
     for (index, title) in titles.iter().enumerate() {
@@ -115,7 +170,11 @@ async fn seeded_library() -> Library {
             formats,
         });
     }
-    Library { _dir: dir, pool, books }
+    Library {
+        _dir: dir,
+        pool,
+        books,
+    }
 }
 
 fn nocase(value: &str) -> String {
@@ -127,11 +186,25 @@ fn expected_order(books: &[SeededBook], filter: &Filter, sort: BookSortOrder) ->
     let id_text = |book: &SeededBook| book.id.to_string();
     kept.sort_by(|left, right| -> Ordering {
         match sort {
-            BookSortOrder::Recent => (&right.created_at, id_text(right)).cmp(&(&left.created_at, id_text(left))),
-            BookSortOrder::TitleAsc => (nocase(&left.title), id_text(left)).cmp(&(nocase(&right.title), id_text(right))),
-            BookSortOrder::TitleDesc => (nocase(&right.title), id_text(right)).cmp(&(nocase(&left.title), id_text(left))),
-            BookSortOrder::AuthorAsc => (nocase(&left.author_name), left.author_id.to_string(), id_text(left))
-                .cmp(&(nocase(&right.author_name), right.author_id.to_string(), id_text(right))),
+            BookSortOrder::Recent => {
+                (&right.created_at, id_text(right)).cmp(&(&left.created_at, id_text(left)))
+            }
+            BookSortOrder::TitleAsc => {
+                (nocase(&left.title), id_text(left)).cmp(&(nocase(&right.title), id_text(right)))
+            }
+            BookSortOrder::TitleDesc => {
+                (nocase(&right.title), id_text(right)).cmp(&(nocase(&left.title), id_text(left)))
+            }
+            BookSortOrder::AuthorAsc => (
+                nocase(&left.author_name),
+                left.author_id.to_string(),
+                id_text(left),
+            )
+                .cmp(&(
+                    nocase(&right.author_name),
+                    right.author_id.to_string(),
+                    id_text(right),
+                )),
         }
     });
     kept.into_iter().map(|book| book.id).collect()
@@ -143,7 +216,8 @@ async fn fetch(
     sort: BookSortOrder,
     request: PageRequest,
 ) -> Result<BookPage, DomainError> {
-    repo.search_page(filter.query, filter.format, sort, request).await
+    repo.search_page(filter.query, filter.format, sort, request)
+        .await
 }
 
 fn ids(page: &BookPage) -> Vec<Uuid> {
@@ -152,8 +226,15 @@ fn ids(page: &BookPage) -> Vec<Uuid> {
 
 fn assert_walk(walked: &[Uuid], expected: &[Uuid], context: &str) {
     let distinct: HashSet<&Uuid> = walked.iter().collect();
-    assert_eq!(distinct.len(), walked.len(), "duplicate entries while {context}");
-    assert_eq!(walked, expected, "missing or misplaced entries while {context}");
+    assert_eq!(
+        distinct.len(),
+        walked.len(),
+        "duplicate entries while {context}"
+    );
+    assert_eq!(
+        walked, expected,
+        "missing or misplaced entries while {context}"
+    );
 }
 
 #[tokio::test]
@@ -163,15 +244,34 @@ async fn walking_numbered_pages_lists_every_book_once_under_every_sort_and_filte
     for sort in SORTS {
         for filter in &FILTERS {
             let expected = expected_order(&library.books, filter, sort);
-            assert!(expected.len() > 2 * PER_PAGE as usize, "the filter must span several pages");
-            let first = fetch(&repo, filter, sort, PageRequest::new(1, PER_PAGE).unwrap()).await.unwrap();
+            assert!(
+                expected.len() > 2 * PER_PAGE as usize,
+                "the filter must span several pages"
+            );
+            let first = fetch(&repo, filter, sort, PageRequest::new(1, PER_PAGE).unwrap())
+                .await
+                .unwrap();
             assert_eq!(first.total, expected.len() as u64);
             let mut walked = Vec::new();
             for number in 1..=first.page_count() {
-                let page = fetch(&repo, filter, sort, PageRequest::new(number, PER_PAGE).unwrap()).await.unwrap();
+                let page = fetch(
+                    &repo,
+                    filter,
+                    sort,
+                    PageRequest::new(number, PER_PAGE).unwrap(),
+                )
+                .await
+                .unwrap();
                 walked.extend(ids(&page));
             }
-            assert_walk(&walked, &expected, &format!("walking numbered pages by {sort:?} with {:?}/{:?}", filter.query, filter.format));
+            assert_walk(
+                &walked,
+                &expected,
+                &format!(
+                    "walking numbered pages by {sort:?} with {:?}/{:?}",
+                    filter.query, filter.format
+                ),
+            );
         }
     }
 }
@@ -185,29 +285,69 @@ async fn following_next_and_previous_anchors_lists_every_book_once_under_every_s
             let expected = expected_order(&library.books, filter, sort);
             let context = format!("{sort:?} with {:?}/{:?}", filter.query, filter.format);
 
-            let mut page = fetch(&repo, filter, sort, PageRequest::new(1, PER_PAGE).unwrap()).await.unwrap();
+            let mut page = fetch(&repo, filter, sort, PageRequest::new(1, PER_PAGE).unwrap())
+                .await
+                .unwrap();
             let page_count = page.page_count();
             let mut forward = ids(&page);
             for number in 2..=page_count {
                 let after = PageAnchor::After(*forward.last().unwrap());
-                page = fetch(&repo, filter, sort, PageRequest::anchored(number, PER_PAGE, after).unwrap()).await.unwrap();
+                page = fetch(
+                    &repo,
+                    filter,
+                    sort,
+                    PageRequest::anchored(number, PER_PAGE, after).unwrap(),
+                )
+                .await
+                .unwrap();
                 assert_eq!(page.page, number);
                 forward.extend(ids(&page));
             }
-            assert_walk(&forward, &expected, &format!("following next anchors by {context}"));
+            assert_walk(
+                &forward,
+                &expected,
+                &format!("following next anchors by {context}"),
+            );
 
-            let mut backward_pages = vec![ids(
-                &fetch(&repo, filter, sort, PageRequest::new(page_count, PER_PAGE).unwrap()).await.unwrap(),
-            )];
+            let mut backward_pages = vec![ids(&fetch(
+                &repo,
+                filter,
+                sort,
+                PageRequest::new(page_count, PER_PAGE).unwrap(),
+            )
+            .await
+            .unwrap())];
             for number in (2..page_count).rev() {
                 let before = PageAnchor::Before(backward_pages.last().unwrap()[0]);
-                let page = fetch(&repo, filter, sort, PageRequest::anchored(number, PER_PAGE, before).unwrap()).await.unwrap();
-                assert_eq!(page.items.len(), PER_PAGE as usize, "a previous page is always full ({context})");
+                let page = fetch(
+                    &repo,
+                    filter,
+                    sort,
+                    PageRequest::anchored(number, PER_PAGE, before).unwrap(),
+                )
+                .await
+                .unwrap();
+                assert_eq!(
+                    page.items.len(),
+                    PER_PAGE as usize,
+                    "a previous page is always full ({context})"
+                );
                 backward_pages.push(ids(&page));
             }
-            backward_pages.push(ids(&fetch(&repo, filter, sort, PageRequest::new(1, PER_PAGE).unwrap()).await.unwrap()));
+            backward_pages.push(ids(&fetch(
+                &repo,
+                filter,
+                sort,
+                PageRequest::new(1, PER_PAGE).unwrap(),
+            )
+            .await
+            .unwrap()));
             let backward: Vec<Uuid> = backward_pages.into_iter().rev().flatten().collect();
-            assert_walk(&backward, &expected, &format!("following previous anchors by {context}"));
+            assert_walk(
+                &backward,
+                &expected,
+                &format!("following previous anchors by {context}"),
+            );
         }
     }
 }
@@ -216,17 +356,30 @@ async fn following_next_and_previous_anchors_lists_every_book_once_under_every_s
 async fn an_anchor_whose_book_is_gone_is_reported_as_not_found() {
     let library = seeded_library().await;
     let repo = SqliteBookRepository::new(library.pool.clone());
-    let filter = Filter { query: None, format: None };
+    let filter = Filter {
+        query: None,
+        format: None,
+    };
     let gone = PageRequest::anchored(2, PER_PAGE, PageAnchor::After(Uuid::new_v4())).unwrap();
-    let error = fetch(&repo, &filter, BookSortOrder::TitleAsc, gone).await.unwrap_err();
+    let error = fetch(&repo, &filter, BookSortOrder::TitleAsc, gone)
+        .await
+        .unwrap_err();
     assert!(matches!(error, DomainError::NotFound(_)), "{error:?}");
 
-    let last = expected_order(&library.books, &filter, BookSortOrder::TitleAsc).pop().unwrap();
+    let last = expected_order(&library.books, &filter, BookSortOrder::TitleAsc)
+        .pop()
+        .unwrap();
     let misplaced = PageRequest::anchored(2, PER_PAGE, PageAnchor::After(last)).unwrap();
-    let error = fetch(&repo, &filter, BookSortOrder::TitleAsc, misplaced).await.unwrap_err();
-    let DomainError::MisplacedPageAnchor { page } = error else { panic!("{error:?}") };
+    let error = fetch(&repo, &filter, BookSortOrder::TitleAsc, misplaced)
+        .await
+        .unwrap_err();
+    let DomainError::MisplacedPageAnchor { page } = error else {
+        panic!("{error:?}")
+    };
     let past_the_end = PageRequest::anchored(page, PER_PAGE, PageAnchor::After(last)).unwrap();
-    let error = fetch(&repo, &filter, BookSortOrder::TitleAsc, past_the_end).await.unwrap_err();
+    let error = fetch(&repo, &filter, BookSortOrder::TitleAsc, past_the_end)
+        .await
+        .unwrap_err();
     assert!(matches!(error, DomainError::NotFound(_)), "{error:?}");
 }
 
@@ -239,10 +392,17 @@ async fn an_anchor_on_another_page_reports_the_page_it_lies_on() {
             let expected = expected_order(&library.books, filter, sort);
             let context = format!("{sort:?} with {:?}/{:?}", filter.query, filter.format);
             let per_page = PER_PAGE as usize;
-            assert!(expected.len() > 3 * per_page, "{context} must span four pages");
+            assert!(
+                expected.len() > 3 * per_page,
+                "{context} must span four pages"
+            );
             let end_of_first = PageAnchor::After(expected[per_page - 1]);
             let start_of_third = PageAnchor::Before(expected[2 * per_page]);
-            for (number, anchor) in [(3, end_of_first), (u32::MAX, end_of_first), (3, start_of_third)] {
+            for (number, anchor) in [
+                (3, end_of_first),
+                (u32::MAX, end_of_first),
+                (3, start_of_third),
+            ] {
                 let request = PageRequest::anchored(number, PER_PAGE, anchor).unwrap();
                 let error = fetch(&repo, filter, sort, request).await.unwrap_err();
                 assert!(
@@ -253,7 +413,11 @@ async fn an_anchor_on_another_page_reports_the_page_it_lies_on() {
             for (number, anchor) in [(2, end_of_first), (2, start_of_third)] {
                 let request = PageRequest::anchored(number, PER_PAGE, anchor).unwrap();
                 let page = fetch(&repo, filter, sort, request).await.unwrap();
-                assert_eq!(ids(&page), expected[per_page..2 * per_page], "page {number} {anchor:?} by {context}");
+                assert_eq!(
+                    ids(&page),
+                    expected[per_page..2 * per_page],
+                    "page {number} {anchor:?} by {context}"
+                );
             }
         }
     }

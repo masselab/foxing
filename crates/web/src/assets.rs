@@ -13,6 +13,11 @@ pub const ISLANDS_ROUTE: &str = "/islands/*asset";
 pub const ISLANDS_BOOT_PATH: &str = "/islands/boot.js";
 
 pub static APP_CSS_VERSION: LazyLock<String> = LazyLock::new(|| {
-    Sha256::digest(APP_CSS.as_bytes()).iter().take(8).map(|byte| format!("{byte:02x}")).collect()
+    Sha256::digest(APP_CSS.as_bytes())
+        .iter()
+        .take(8)
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 });
-pub static APP_CSS_HREF: LazyLock<String> = LazyLock::new(|| format!("{APP_CSS_PATH}?v={}", *APP_CSS_VERSION));
+pub static APP_CSS_HREF: LazyLock<String> =
+    LazyLock::new(|| format!("{APP_CSS_PATH}?v={}", *APP_CSS_VERSION));

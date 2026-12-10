@@ -13,9 +13,15 @@ use leptos::prelude::*;
 
 const API_PREFIX: &str = "/api/";
 
-fn render_error_page(lang: Language, status: StatusCode, problem: PageProblem, uri: &Uri) -> Response {
+fn render_error_page(
+    lang: Language,
+    status: StatusCode,
+    problem: PageProblem,
+    uri: &Uri,
+) -> Response {
     let return_to = return_target(uri);
-    let html = view! { <ErrorPage lang=lang status=status problem=problem return_to=return_to /> }.to_html();
+    let html = view! { <ErrorPage lang=lang status=status problem=problem return_to=return_to /> }
+        .to_html();
     (status, Html(html)).into_response()
 }
 
@@ -32,7 +38,8 @@ fn is_api_path(path: &str) -> bool {
 }
 
 pub async fn html_error_pages(lang: Language, uri: Uri, request: Request, next: Next) -> Response {
-    let browser_navigation = matches!(*request.method(), Method::GET | Method::HEAD) && prefers_html(request.headers());
+    let browser_navigation =
+        matches!(*request.method(), Method::GET | Method::HEAD) && prefers_html(request.headers());
     let response = next.run(request).await;
     if !browser_navigation || is_html(&response) {
         return response;
@@ -52,5 +59,9 @@ pub async fn unknown_route(lang: Language, uri: Uri, headers: HeaderMap) -> Resp
     if prefers_html(&headers) && !is_api_path(uri.path()) {
         return render_error_page(lang, StatusCode::NOT_FOUND, PageProblem::NotFound, &uri);
     }
-    (StatusCode::NOT_FOUND, Json(ErrorResponse::new("No route matches this address"))).into_response()
+    (
+        StatusCode::NOT_FOUND,
+        Json(ErrorResponse::new("No route matches this address")),
+    )
+        .into_response()
 }

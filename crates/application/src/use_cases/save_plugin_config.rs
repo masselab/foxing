@@ -31,7 +31,9 @@ impl SavePluginConfigUseCase {
                     if let Some(new_val) = new_config.values.get(&field.name) {
                         if new_val == "******" {
                             if let Some(old_val) = old_config.values.get(&field.name) {
-                                new_config.values.insert(field.name.clone(), old_val.clone());
+                                new_config
+                                    .values
+                                    .insert(field.name.clone(), old_val.clone());
                             }
                         }
                     }
@@ -40,7 +42,9 @@ impl SavePluginConfigUseCase {
         }
 
         plugin.validate_config(&new_config)?;
-        self.repo.save_config(plugin_id, enabled, &new_config).await?;
+        self.repo
+            .save_config(plugin_id, enabled, &new_config)
+            .await?;
 
         Ok(())
     }

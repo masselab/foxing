@@ -20,10 +20,17 @@ pub struct ExtractedCover {
 #[async_trait]
 pub trait FormatExtractor: Send + Sync {
     fn supported_format(&self) -> BookFormat;
-    async fn extract_from_path(&self, file_path: &std::path::Path) -> Result<ExtractedMetadata, DomainError>;
+    async fn extract_from_path(
+        &self,
+        file_path: &std::path::Path,
+    ) -> Result<ExtractedMetadata, DomainError>;
 }
 
 #[async_trait]
 pub trait MetadataExtractorService: Send + Sync {
-    async fn extract(&self, format: BookFormat, file_path: &std::path::Path) -> Result<ExtractedMetadata, DomainError>;
+    async fn extract(
+        &self,
+        format: BookFormat,
+        file_path: &std::path::Path,
+    ) -> Result<ExtractedMetadata, DomainError>;
 }

@@ -26,23 +26,47 @@ async fn book_id_of(app: &TestApp, file_id: uuid::Uuid) -> uuid::Uuid {
 #[tokio::test]
 async fn rejected_title_creates_no_author() {
     let app = TestApp::builder().file_database().build().await;
-    let file_id = upload_epub(&app, minimal_epub("Original", "Old Author", "<html><body><p>x</p></body></html>")).await;
+    let file_id = upload_epub(
+        &app,
+        minimal_epub(
+            "Original",
+            "Old Author",
+            "<html><body><p>x</p></body></html>",
+        ),
+    )
+    .await;
     let book_id = book_id_of(&app, file_id).await;
 
     let outcome = app
         .state
         .update_book_metadata_use_case
-        .execute(book_id, "   ".to_string(), "Brand New Author".to_string(), None)
+        .execute(
+            book_id,
+            "   ".to_string(),
+            "Brand New Author".to_string(),
+            None,
+        )
         .await;
 
-    assert!(matches!(outcome, Err(DomainError::InvalidInput(_))), "{outcome:?}");
+    assert!(
+        matches!(outcome, Err(DomainError::InvalidInput(_))),
+        "{outcome:?}"
+    );
     assert_eq!(author_count(&app, "Brand New Author").await, 0);
 }
 
 #[tokio::test]
 async fn failed_book_update_rolls_back_the_new_author() {
     let app = TestApp::builder().file_database().build().await;
-    let file_id = upload_epub(&app, minimal_epub("Original", "Old Author", "<html><body><p>x</p></body></html>")).await;
+    let file_id = upload_epub(
+        &app,
+        minimal_epub(
+            "Original",
+            "Old Author",
+            "<html><body><p>x</p></body></html>",
+        ),
+    )
+    .await;
     let book_id = book_id_of(&app, file_id).await;
     sqlx::query("CREATE TRIGGER refuse_book_updates BEFORE UPDATE ON books BEGIN SELECT RAISE(ABORT, 'refused'); END;")
         .execute(&app.pool)
@@ -52,7 +76,12 @@ async fn failed_book_update_rolls_back_the_new_author() {
     let outcome = app
         .state
         .update_book_metadata_use_case
-        .execute(book_id, "Renamed".to_string(), "Brand New Author".to_string(), None)
+        .execute(
+            book_id,
+            "Renamed".to_string(),
+            "Brand New Author".to_string(),
+            None,
+        )
         .await;
 
     assert!(outcome.is_err());
@@ -62,13 +91,26 @@ async fn failed_book_update_rolls_back_the_new_author() {
 #[tokio::test]
 async fn accepted_edit_moves_the_book_to_the_new_author() {
     let app = TestApp::builder().file_database().build().await;
-    let file_id = upload_epub(&app, minimal_epub("Original", "Old Author", "<html><body><p>x</p></body></html>")).await;
+    let file_id = upload_epub(
+        &app,
+        minimal_epub(
+            "Original",
+            "Old Author",
+            "<html><body><p>x</p></body></html>",
+        ),
+    )
+    .await;
     let book_id = book_id_of(&app, file_id).await;
 
     let revised = app
         .state
         .update_book_metadata_use_case
-        .execute(book_id, " Renamed ".to_string(), "Brand New Author".to_string(), Some("About".to_string()))
+        .execute(
+            book_id,
+            " Renamed ".to_string(),
+            "Brand New Author".to_string(),
+            Some("About".to_string()),
+        )
         .await
         .unwrap();
 
@@ -80,11 +122,20 @@ async fn accepted_edit_moves_the_book_to_the_new_author() {
     .fetch_one(&app.pool)
     .await
     .unwrap();
-    assert_eq!((title.as_str(), author.as_str()), ("Renamed", "Brand New Author"));
+    assert_eq!(
+        (title.as_str(), author.as_str()),
+        ("Renamed", "Brand New Author")
+    );
 }
 
-async fn edit_author_through_the_api(app: &TestApp, book_id: uuid::Uuid, title: &str, author_name: &str) {
-    let payload = serde_json::json!({ "title": title, "author_name": author_name, "description": null });
+async fn edit_author_through_the_api(
+    app: &TestApp,
+    book_id: uuid::Uuid,
+    title: &str,
+    author_name: &str,
+) {
+    let payload =
+        serde_json::json!({ "title": title, "author_name": author_name, "description": null });
     let status = app
         .router
         .clone()
@@ -105,7 +156,15 @@ async fn edit_author_through_the_api(app: &TestApp, book_id: uuid::Uuid, title: 
 #[tokio::test]
 async fn moving_the_only_book_of_an_author_removes_that_author() {
     let app = TestApp::builder().file_database().build().await;
-    let file_id = upload_epub(&app, minimal_epub("Lonely", "Single Book Author", "<html><body><p>x</p></body></html>")).await;
+    let file_id = upload_epub(
+        &app,
+        minimal_epub(
+            "Lonely",
+            "Single Book Author",
+            "<html><body><p>x</p></body></html>",
+        ),
+    )
+    .await;
     let book_id = book_id_of(&app, file_id).await;
 
     edit_author_through_the_api(&app, book_id, "Lonely", "Adopting Author").await;
@@ -117,8 +176,24 @@ async fn moving_the_only_book_of_an_author_removes_that_author() {
 #[tokio::test]
 async fn moving_one_of_several_books_keeps_the_author() {
     let app = TestApp::builder().file_database().build().await;
-    let first = upload_epub(&app, minimal_epub("First", "Prolific Author", "<html><body><p>one</p></body></html>")).await;
-    upload_epub(&app, minimal_epub("Second", "Prolific Author", "<html><body><p>two</p></body></html>")).await;
+    let first = upload_epub(
+        &app,
+        minimal_epub(
+            "First",
+            "Prolific Author",
+            "<html><body><p>one</p></body></html>",
+        ),
+    )
+    .await;
+    upload_epub(
+        &app,
+        minimal_epub(
+            "Second",
+            "Prolific Author",
+            "<html><body><p>two</p></body></html>",
+        ),
+    )
+    .await;
     let book_id = book_id_of(&app, first).await;
 
     edit_author_through_the_api(&app, book_id, "First", "Adopting Author").await;

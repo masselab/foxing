@@ -12,11 +12,17 @@ const CHROME_ACCEPT: &str = "text/html,application/xhtml+xml,application/xml;q=0
 const PORTAL_PATHS: [&str; 2] = ["/kindle", "/opds/portal"];
 
 async fn portal(router: &Router, path: &str, headers: &[(&str, &str)]) -> (StatusCode, String) {
-    let mut request = Request::builder().uri(path).header(header::ACCEPT, CHROME_ACCEPT);
+    let mut request = Request::builder()
+        .uri(path)
+        .header(header::ACCEPT, CHROME_ACCEPT);
     for (name, value) in headers {
         request = request.header(*name, *value);
     }
-    let response = router.clone().oneshot(request.body(Body::empty()).unwrap()).await.unwrap();
+    let response = router
+        .clone()
+        .oneshot(request.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
     let status = response.status();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     (status, String::from_utf8(bytes.to_vec()).unwrap())
@@ -32,8 +38,14 @@ async fn the_portal_html_carries_the_kindle_address_of_the_requested_host() {
     for path in PORTAL_PATHS {
         let (status, html) = portal(&app.router, path, &[("host", "library.example:8443")]).await;
         assert_eq!(status, StatusCode::OK, "{path}");
-        assert!(html.contains(&address_badge("http://library.example:8443/kindle")), "{path}: {html}");
-        assert!(!html.contains("http://.../kindle"), "{path} still renders a placeholder");
+        assert!(
+            html.contains(&address_badge("http://library.example:8443/kindle")),
+            "{path}: {html}"
+        );
+        assert!(
+            !html.contains("http://.../kindle"),
+            "{path} still renders a placeholder"
+        );
     }
 }
 
@@ -43,11 +55,17 @@ async fn the_portal_uses_https_behind_a_tls_proxy() {
     let (status, html) = portal(
         &app.router,
         "/kindle",
-        &[("host", "books.example.org"), ("x-forwarded-proto", "https")],
+        &[
+            ("host", "books.example.org"),
+            ("x-forwarded-proto", "https"),
+        ],
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert!(html.contains(&address_badge("https://books.example.org/kindle")), "{html}");
+    assert!(
+        html.contains(&address_badge("https://books.example.org/kindle")),
+        "{html}"
+    );
 }
 
 #[tokio::test]
@@ -58,7 +76,12 @@ async fn the_portal_rejects_a_request_without_a_usable_host() {
     let (missing, _) = portal(&without_default_host, "/kindle", &[("cookie", &cookie)]).await;
     assert_eq!(missing, StatusCode::BAD_REQUEST);
     for hostile in ["evil.example/<script>", "a b", "", "host\"onmouseover"] {
-        let (status, html) = portal(&without_default_host, "/kindle", &[("cookie", &cookie), ("host", hostile)]).await;
+        let (status, html) = portal(
+            &without_default_host,
+            "/kindle",
+            &[("cookie", &cookie), ("host", hostile)],
+        )
+        .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{hostile:?}: {html}");
     }
 }

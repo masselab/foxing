@@ -52,7 +52,9 @@ pub fn origin() -> Option<String> {
 pub fn field_value(id: &str) -> String {
     document()
         .and_then(|document| document.get_element_by_id(id))
-        .and_then(|element| js_sys::Reflect::get(&element, &wasm_bindgen::JsValue::from_str("value")).ok())
+        .and_then(|element| {
+            js_sys::Reflect::get(&element, &wasm_bindgen::JsValue::from_str("value")).ok()
+        })
         .and_then(|value| value.as_string())
         .unwrap_or_default()
 }

@@ -1,5 +1,5 @@
-use crate::extract::Checked;
 use crate::error::AppError;
+use crate::extract::Checked;
 use crate::security::prefers_html;
 use crate::state::AppState;
 use axum::extract::{Form, Path, State};
@@ -16,9 +16,7 @@ pub struct SavePluginConfigJsonPayload {
     pub config: HashMap<String, serde_json::Value>,
 }
 
-pub async fn list_plugins(
-    State(state): State<AppState>,
-) -> Result<impl IntoResponse, AppError> {
+pub async fn list_plugins(State(state): State<AppState>) -> Result<impl IntoResponse, AppError> {
     let plugins = state.list_plugins_use_case.execute().await?;
     Ok(Json(plugins))
 }
@@ -50,7 +48,10 @@ pub async fn save_plugin_config_form(
     headers: HeaderMap,
     Checked(Form(raw_form)): Checked<Form<HashMap<String, String>>>,
 ) -> Result<impl IntoResponse, AppError> {
-    let enabled = raw_form.get("enabled").map(|v| v == "on" || v == "true" || v == "1").unwrap_or(false);
+    let enabled = raw_form
+        .get("enabled")
+        .map(|v| v == "on" || v == "true" || v == "1")
+        .unwrap_or(false);
     let mut config_values = HashMap::new();
 
     for (k, v) in raw_form {
@@ -103,27 +104,23 @@ pub async fn upload_plugin(
     }
 
     let mut zip_bytes = Vec::new();
-    while let Some(field) = multipart
-        .next_field()
-        .await
-        .map_err(|e| domain::DomainError::ValidationError(format!("Invalid multipart payload: {e}")))?
-    {
+    while let Some(field) = multipart.next_field().await.map_err(|e| {
+        domain::DomainError::ValidationError(format!("Invalid multipart payload: {e}"))
+    })? {
         let name = field.name().unwrap_or_default().to_string();
         if name == "plugin_file" || name == "file" || field.file_name().is_some() {
-            let bytes = field
-                .bytes()
-                .await
-                .map_err(|e| domain::DomainError::ValidationError(format!("Failed to read uploaded file: {e}")))?;
+            let bytes = field.bytes().await.map_err(|e| {
+                domain::DomainError::ValidationError(format!("Failed to read uploaded file: {e}"))
+            })?;
             zip_bytes = bytes.to_vec();
             break;
         }
     }
 
     if zip_bytes.is_empty() {
-        return Err(domain::DomainError::ValidationError(
-            "No plugin archive uploaded".to_string(),
-        )
-        .into());
+        return Err(
+            domain::DomainError::ValidationError("No plugin archive uploaded".to_string()).into(),
+        );
     }
 
     let metadata = state.install_plugin_use_case.execute(zip_bytes).await?;

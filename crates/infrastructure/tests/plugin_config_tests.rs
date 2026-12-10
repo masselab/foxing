@@ -18,7 +18,9 @@ async fn test_sqlite_plugin_config_lifecycle() {
     values.insert("extra_tags".to_string(), serde_json::json!(["fiction"]));
     let config = PluginConfig::new(values);
 
-    repo.save_config("sample-tagger", true, &config).await.unwrap();
+    repo.save_config("sample-tagger", true, &config)
+        .await
+        .unwrap();
 
     let loaded = repo.get_config("sample-tagger").await.unwrap();
     assert!(loaded.is_some());
@@ -33,7 +35,9 @@ async fn test_sqlite_plugin_config_lifecycle() {
     let mut updated_values = HashMap::new();
     updated_values.insert("auto_tag".to_string(), serde_json::json!(false));
     let updated_config = PluginConfig::new(updated_values);
-    repo.save_config("sample-tagger", false, &updated_config).await.unwrap();
+    repo.save_config("sample-tagger", false, &updated_config)
+        .await
+        .unwrap();
 
     let reloaded = repo.get_config("sample-tagger").await.unwrap();
     assert!(reloaded.is_some());

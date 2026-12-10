@@ -3,8 +3,8 @@ use crate::reader::oversized_document_in;
 use crate::text::html_to_plain_text;
 use async_trait::async_trait;
 use domain::{
-    BookFormat, DomainError, ExtractedCover, ExtractedMetadata,
-    FormatExtractor, MAX_COVER_BYTES, MAX_READER_DOCUMENT_BYTES,
+    BookFormat, DomainError, ExtractedCover, ExtractedMetadata, FormatExtractor, MAX_COVER_BYTES,
+    MAX_READER_DOCUMENT_BYTES,
 };
 use std::io::{Read, Seek};
 use std::path::Path;
@@ -45,15 +45,18 @@ impl FormatExtractor for EpubExtractor {
             .clone()
             .acquire_owned()
             .await
-            .map_err(|e| DomainError::Internal(format!("EPUB package read permits are closed: {e}")))?;
+            .map_err(|e| {
+                DomainError::Internal(format!("EPUB package read permits are closed: {e}"))
+            })?;
         tokio::task::spawn_blocking(move || {
             let _package_read = package_read;
             extract_epub_metadata(&path)
         })
-            .await
-            .map_err(|e| DomainError::ExtractionError(format!("Metadata extraction task failed: {e}")))?
+        .await
+        .map_err(|e| {
+            DomainError::ExtractionError(format!("Metadata extraction task failed: {e}"))
+        })?
     }
-
 }
 
 fn extract_epub_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainError> {
@@ -72,7 +75,9 @@ fn extract_epub_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainEr
         .filter(|title| !title.is_empty())
         .map(str::to_string)
         .ok_or_else(|| {
-            DomainError::ExtractionError("The EPUB is missing its mandatory 'title' metadata".to_string())
+            DomainError::ExtractionError(
+                "The EPUB is missing its mandatory 'title' metadata".to_string(),
+            )
         })?;
 
     let author = package
@@ -81,7 +86,9 @@ fn extract_epub_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainEr
         .filter(|author| !author.is_empty())
         .map(str::to_string)
         .ok_or_else(|| {
-            DomainError::ExtractionError("The EPUB is missing its mandatory 'creator' (author) metadata".to_string())
+            DomainError::ExtractionError(
+                "The EPUB is missing its mandatory 'creator' (author) metadata".to_string(),
+            )
         })?;
 
     let description = package
@@ -132,6 +139,8 @@ fn cover_within_cap<R: Read + Seek>(
     let read = (&mut entry)
         .take(MAX_COVER_BYTES)
         .read_to_end(&mut data)
-        .map_err(|e| DomainError::ExtractionError(format!("Cannot read the EPUB cover '{entry_name}': {e}")));
+        .map_err(|e| {
+            DomainError::ExtractionError(format!("Cannot read the EPUB cover '{entry_name}': {e}"))
+        });
     Some(read.map(|_| (data, cover.media_type.to_string())))
 }

@@ -1,9 +1,9 @@
+use crate::components::form_notice::{ErrorNotice, FieldMarks, FormRefusal, FORM_ERROR_ID};
 use crate::components::page_shell::PageShell;
 use crate::components::settings_header::{SettingsFrame, SettingsTab};
 use crate::i18n::Language;
 use domain::{SmtpConfig, SmtpEncryption};
 use islands::{Icon, IconName, SmtpTestPanel};
-use crate::components::form_notice::{ErrorNotice, FieldMarks, FormRefusal, FORM_ERROR_ID};
 use leptos::prelude::*;
 use std::str::FromStr;
 
@@ -29,12 +29,24 @@ struct SmtpFormValues {
 impl SmtpFormValues {
     fn from_config(config: Option<&SmtpConfig>) -> Self {
         Self {
-            host: config.map(|c| c.host.clone()).unwrap_or_else(|| "smtp.gmail.com".to_string()),
-            port: config.map(|c| c.port.to_string()).unwrap_or_else(|| "587".to_string()),
+            host: config
+                .map(|c| c.host.clone())
+                .unwrap_or_else(|| "smtp.gmail.com".to_string()),
+            port: config
+                .map(|c| c.port.to_string())
+                .unwrap_or_else(|| "587".to_string()),
             username: config.map(|c| c.username.clone()).unwrap_or_default(),
-            encryption: Some(config.map(|c| c.encryption).unwrap_or(SmtpEncryption::StartTls)),
-            sender_email: config.map(|c| c.sender_email.to_string()).unwrap_or_default(),
-            sender_name: config.and_then(|c| c.sender_name.clone()).unwrap_or_else(|| "Foxing".to_string()),
+            encryption: Some(
+                config
+                    .map(|c| c.encryption)
+                    .unwrap_or(SmtpEncryption::StartTls),
+            ),
+            sender_email: config
+                .map(|c| c.sender_email.to_string())
+                .unwrap_or_default(),
+            sender_name: config
+                .and_then(|c| c.sender_name.clone())
+                .unwrap_or_else(|| "Foxing".to_string()),
         }
     }
 
@@ -111,7 +123,11 @@ pub fn SmtpPage(
         "Gmail & Amazon Kindle Setup Guide"
     };
 
-    let guide_specs_title = if lang == Language::Fr { "Spécifications :" } else { "Specifications:" };
+    let guide_specs_title = if lang == Language::Fr {
+        "Spécifications :"
+    } else {
+        "Specifications:"
+    };
     let guide_specs_text = if lang == Language::Fr {
         "25 Mo (Gmail) / 50 Mo (Amazon) • Formats EPUB & PDF"
     } else {

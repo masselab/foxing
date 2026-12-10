@@ -1,8 +1,8 @@
+use crate::catalog::{ContentDigest, FileFingerprint};
 use crate::entities::{
     Author, Book, BookFile, BookFormat, BookPage, BookSortOrder, BookSummary, Device, PageRequest,
     SmtpConfig, User,
 };
-use crate::catalog::{ContentDigest, FileFingerprint};
 use crate::errors::DomainError;
 use async_trait::async_trait;
 use uuid::Uuid;
@@ -34,21 +34,33 @@ pub trait BookRepository: Send + Sync {
         sort: BookSortOrder,
         page: PageRequest,
     ) -> Result<BookPage, DomainError>;
-    async fn find_summary_by_file_id(&self, file_id: Uuid) -> Result<Option<BookSummary>, DomainError>;
+    async fn find_summary_by_file_id(
+        &self,
+        file_id: Uuid,
+    ) -> Result<Option<BookSummary>, DomainError>;
     async fn update(&self, book: &Book) -> Result<(), DomainError>;
     async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
-    async fn find_by_title_and_author(&self, title: &str, author_id: Uuid) -> Result<Option<Book>, DomainError>;
+    async fn find_by_title_and_author(
+        &self,
+        title: &str,
+        author_id: Uuid,
+    ) -> Result<Option<Book>, DomainError>;
 }
 
 #[async_trait]
 pub trait BookFileRepository: Send + Sync {
     async fn get_by_id(&self, id: Uuid) -> Result<Option<BookFile>, DomainError>;
     async fn get_by_book_id(&self, book_id: Uuid) -> Result<Vec<BookFile>, DomainError>;
-    async fn find_by_digest(&self, digest: &ContentDigest) -> Result<Option<BookFile>, DomainError>;
+    async fn find_by_digest(&self, digest: &ContentDigest)
+        -> Result<Option<BookFile>, DomainError>;
     async fn content_digest(&self, id: Uuid) -> Result<Option<ContentDigest>, DomainError>;
     async fn update_content(&self, id: Uuid, content: &FileFingerprint) -> Result<(), DomainError>;
     async fn list_without_digest(&self) -> Result<Vec<BookFile>, DomainError>;
-    async fn record_missing_digest(&self, id: Uuid, digest: &ContentDigest) -> Result<(), DomainError>;
+    async fn record_missing_digest(
+        &self,
+        id: Uuid,
+        digest: &ContentDigest,
+    ) -> Result<(), DomainError>;
     async fn delete(&self, id: Uuid) -> Result<(), DomainError>;
 }
 
@@ -75,5 +87,3 @@ pub trait SmtpConfigRepository: Send + Sync {
     async fn get_config(&self) -> Result<Option<SmtpConfig>, DomainError>;
     async fn save_config(&self, config: &SmtpConfig) -> Result<(), DomainError>;
 }
-
-

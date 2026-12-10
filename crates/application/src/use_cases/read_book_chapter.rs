@@ -1,6 +1,6 @@
 use domain::{
-    BookContentReader, BookFile, BookFileRepository, BookFormat, ChapterLocation, DomainError, EpubChapter,
-    FileStorage, StoredEpub,
+    BookContentReader, BookFile, BookFileRepository, BookFormat, ChapterLocation, DomainError,
+    EpubChapter, FileStorage, StoredEpub,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -41,7 +41,11 @@ impl ReadBookChapterUseCase {
         }
     }
 
-    pub async fn execute(&self, file_id: Uuid, page_index: usize) -> Result<EpubChapter, DomainError> {
+    pub async fn execute(
+        &self,
+        file_id: Uuid,
+        page_index: usize,
+    ) -> Result<EpubChapter, DomainError> {
         let located = self.locate(file_id, page_index).await?;
         self.read(located).await
     }
@@ -69,12 +73,22 @@ impl ReadBookChapterUseCase {
                 None
             }
         };
-        Ok(ReadableBook { file, epub_chapters })
+        Ok(ReadableBook {
+            file,
+            epub_chapters,
+        })
     }
 
-    pub async fn locate(&self, file_id: Uuid, page_index: usize) -> Result<LocatedChapter, DomainError> {
+    pub async fn locate(
+        &self,
+        file_id: Uuid,
+        page_index: usize,
+    ) -> Result<LocatedChapter, DomainError> {
         let epub = self.stored_epub(file_id).await?;
-        let location = self.content_reader.locate_chapter(&epub, page_index).await?;
+        let location = self
+            .content_reader
+            .locate_chapter(&epub, page_index)
+            .await?;
         Ok(LocatedChapter {
             local_path: epub.local_path,
             location,
@@ -85,7 +99,9 @@ impl ReadBookChapterUseCase {
         self.book_file_repo
             .get_by_id(file_id)
             .await?
-            .ok_or_else(|| DomainError::NotFound(format!("Book file with ID '{file_id}' not found")))
+            .ok_or_else(|| {
+                DomainError::NotFound(format!("Book file with ID '{file_id}' not found"))
+            })
     }
 
     async fn stored_epub(&self, file_id: Uuid) -> Result<StoredEpub, DomainError> {

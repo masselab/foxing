@@ -59,7 +59,11 @@ pub fn SettingsFrame(
                 _ => tab.label(lang).to_string(),
             };
             let is_active = tab == active;
-            let class = if is_active { "tab-item active" } else { "tab-item" };
+            let class = if is_active {
+                "tab-item active"
+            } else {
+                "tab-item"
+            };
             view! {
                 <a href=tab.href() class=class aria-current=is_active.then_some("page")>
                     <Icon name=tab.icon() />

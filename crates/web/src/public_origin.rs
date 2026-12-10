@@ -9,19 +9,36 @@ const MAX_AUTHORITY_LENGTH: usize = 255;
 pub struct PublicOrigin(String);
 
 impl PublicOrigin {
-    pub fn of_request(uri: &Uri, headers: &HeaderMap, served_over_https: bool) -> Result<Self, DomainError> {
+    pub fn of_request(
+        uri: &Uri,
+        headers: &HeaderMap,
+        served_over_https: bool,
+    ) -> Result<Self, DomainError> {
         let authority = match uri.authority() {
             Some(authority) => authority.as_str(),
             None => headers
                 .get(HOST)
-                .ok_or_else(|| DomainError::ValidationError("The request names no host".to_string()))?
+                .ok_or_else(|| {
+                    DomainError::ValidationError("The request names no host".to_string())
+                })?
                 .to_str()
-                .map_err(|_| DomainError::ValidationError("The request host is not ASCII".to_string()))?,
+                .map_err(|_| {
+                    DomainError::ValidationError("The request host is not ASCII".to_string())
+                })?,
         };
-        if authority.is_empty() || authority.len() > MAX_AUTHORITY_LENGTH || !authority.bytes().all(is_authority_byte) {
-            return Err(DomainError::ValidationError("The request host is not a valid host name".to_string()));
+        if authority.is_empty()
+            || authority.len() > MAX_AUTHORITY_LENGTH
+            || !authority.bytes().all(is_authority_byte)
+        {
+            return Err(DomainError::ValidationError(
+                "The request host is not a valid host name".to_string(),
+            ));
         }
-        let scheme = if served_over_https || forwarded_as_https(headers) { "https" } else { "http" };
+        let scheme = if served_over_https || forwarded_as_https(headers) {
+            "https"
+        } else {
+            "http"
+        };
         Ok(Self(format!("{scheme}://{authority}")))
     }
 

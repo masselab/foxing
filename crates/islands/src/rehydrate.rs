@@ -50,7 +50,11 @@ fn hydrate_book_card(element: &HtmlElement, props: &str) -> Option<HydratedIslan
 
 fn hydrate_add_book_button(element: &HtmlElement, props: &str) -> Option<HydratedIsland> {
     let AddBookButtonPropsSerialized { lang, class, hint } = serde_json::from_str(props).ok()?;
-    let props = AddBookButtonProps::builder().lang(lang).class(class).hint(hint).build();
+    let props = AddBookButtonProps::builder()
+        .lang(lang)
+        .class(class)
+        .hint(hint)
+        .build();
     Some(hydrate_view(AddBookButton(props), element))
 }
 
@@ -69,7 +73,9 @@ pub fn is_swappable_island(component: &str) -> bool {
 fn hydrate_island(island: &web_sys::Element) -> Option<HydratedIsland> {
     let component = island.get_attribute("data-component")?;
     let Some(hydrator) = hydrator_for(&component) else {
-        leptos::logging::error!("island {component} cannot be released after a catalog swap, so it was not hydrated");
+        leptos::logging::error!(
+            "island {component} cannot be released after a catalog swap, so it was not hydrated"
+        );
         return None;
     };
     let props = island.get_attribute("data-props")?;
@@ -105,7 +111,8 @@ pub fn replace_swapped_islands(root: &web_sys::Element) {
 #[cfg(feature = "hydrate")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn hydrate_catalog_section() {
-    let section = crate::browser::document().and_then(|document| document.get_element_by_id(CATALOG_SECTION_ID));
+    let section = crate::browser::document()
+        .and_then(|document| document.get_element_by_id(CATALOG_SECTION_ID));
     if let Some(section) = section {
         replace_swapped_islands(&section);
     }

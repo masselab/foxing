@@ -4,15 +4,15 @@ use domain::{
     ensure_package_document_fits, longer_than_limit, DomainError, MAX_AUTHOR_BYLINE_CHARS,
     MAX_BOOK_DESCRIPTION_CHARS, MAX_BOOK_TITLE_CHARS, MAX_PACKAGE_DOCUMENT_BYTES,
 };
+use quick_xml::escape::resolve_xml_entity;
+use quick_xml::events::{BytesRef, BytesStart, Event};
+use quick_xml::name::{NamespaceError, ResolveResult};
+use quick_xml::{NsReader, XmlVersion};
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
 use std::fs::File;
 use std::io::{Read, Seek};
 use std::path::Path;
-use quick_xml::escape::resolve_xml_entity;
-use quick_xml::events::{BytesRef, BytesStart, Event};
-use quick_xml::name::{NamespaceError, ResolveResult};
-use quick_xml::{NsReader, XmlVersion};
 use zip::ZipArchive;
 
 const CONTAINER_PATH: &str = "META-INF/container.xml";
@@ -71,7 +71,10 @@ impl EpubPackage {
     }
 
     pub fn cover(&self) -> Option<EpubCover<'_>> {
-        let cover_id = self.cover_image_id.as_ref().or(self.metadata.cover_id.as_ref())?;
+        let cover_id = self
+            .cover_image_id
+            .as_ref()
+            .or(self.metadata.cover_id.as_ref())?;
         self.manifest.get(cover_id).map(|item| EpubCover {
             path: &item.path,
             media_type: &item.media_type,
@@ -101,11 +104,11 @@ impl EpubPackage {
     }
 
     pub fn document_paths(&self) -> BTreeSet<String> {
-        let manifest_documents = self
-            .manifest
-            .values()
-            .filter(|item| item.is_document());
-        let spine_documents = self.spine.iter().filter_map(|idref| self.manifest.get(idref));
+        let manifest_documents = self.manifest.values().filter(|item| item.is_document());
+        let spine_documents = self
+            .spine
+            .iter()
+            .filter_map(|idref| self.manifest.get(idref));
         manifest_documents
             .chain(spine_documents)
             .map(|item| item.path.clone())
@@ -119,15 +122,23 @@ pub fn open_epub_package(path: &Path) -> Result<(ZipArchive<File>, EpubPackage),
     Ok((archive, package))
 }
 
-pub(crate) fn read_package<R: Read + Seek>(archive: &mut ZipArchive<R>) -> Result<EpubPackage, DomainError> {
+pub(crate) fn read_package<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
+) -> Result<EpubPackage, DomainError> {
     let declared_root_file = read_package_document(archive, CONTAINER_PATH, root_file_path)??;
-    let ArchiveHref::Entry(root_file) = resolve_archive_href("", &declared_root_file, CONTAINER_PATH)? else {
+    let ArchiveHref::Entry(root_file) =
+        resolve_archive_href("", &declared_root_file, CONTAINER_PATH)?
+    else {
         return Err(DomainError::ExtractionError(format!(
             "The EPUB file '{CONTAINER_PATH}' names a package document outside the archive"
         )));
     };
-    let root_base = root_file.rsplit_once('/').map_or("", |(directory, _)| directory);
-    read_package_document(archive, &root_file, |document| parse_opf(document, root_base, &root_file))?
+    let root_base = root_file
+        .rsplit_once('/')
+        .map_or("", |(directory, _)| directory);
+    read_package_document(archive, &root_file, |document| {
+        parse_opf(document, root_base, &root_file)
+    })?
 }
 
 enum ArchiveHref {
@@ -140,12 +151,16 @@ fn has_url_scheme(href: &str) -> bool {
         return false;
     };
     scheme.starts_with(|first: char| first.is_ascii_alphabetic())
-        && scheme
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '+' | '-' | '.'))
+        && scheme.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '+' | '-' | '.')
+        })
 }
 
-fn resolve_archive_href(base_directory: &str, href: &str, referrer: &str) -> Result<ArchiveHref, DomainError> {
+fn resolve_archive_href(
+    base_directory: &str,
+    href: &str,
+    referrer: &str,
+) -> Result<ArchiveHref, DomainError> {
     if has_url_scheme(href) {
         return Ok(ArchiveHref::Remote);
     }
@@ -154,10 +169,13 @@ fn resolve_archive_href(base_directory: &str, href: &str, referrer: &str) -> Res
             "The EPUB package file '{referrer}' refers to '{href}', which {reason}"
         ))
     };
-    let decoded = percent_decoded(href).ok_or_else(|| refused("is not UTF-8 once percent-decoded"))?;
+    let decoded =
+        percent_decoded(href).ok_or_else(|| refused("is not UTF-8 once percent-decoded"))?;
     match normalised_archive_path(base_directory, &decoded) {
         Ok(entry) => Ok(ArchiveHref::Entry(entry)),
-        Err(ArchivePathRefusal::ForbiddenCharacter) => Err(refused("holds a NUL character or a backslash")),
+        Err(ArchivePathRefusal::ForbiddenCharacter) => {
+            Err(refused("holds a NUL character or a backslash"))
+        }
         Err(ArchivePathRefusal::OutsideArchive) => Err(refused("points outside the archive")),
     }
 }
@@ -168,14 +186,20 @@ pub(crate) enum ArchivePathRefusal {
     OutsideArchive,
 }
 
-pub(crate) fn normalised_archive_path(base_directory: &str, decoded: &str) -> Result<String, ArchivePathRefusal> {
+pub(crate) fn normalised_archive_path(
+    base_directory: &str,
+    decoded: &str,
+) -> Result<String, ArchivePathRefusal> {
     if decoded.contains(['\0', '\\']) {
         return Err(ArchivePathRefusal::ForbiddenCharacter);
     }
     let mut segments: Vec<&str> = if decoded.starts_with('/') {
         Vec::new()
     } else {
-        base_directory.split('/').filter(|segment| !segment.is_empty()).collect()
+        base_directory
+            .split('/')
+            .filter(|segment| !segment.is_empty())
+            .collect()
     };
     for segment in decoded.split('/') {
         match segment {
@@ -190,11 +214,18 @@ pub(crate) fn normalised_archive_path(base_directory: &str, decoded: &str) -> Re
 }
 
 fn is_document_media_type(media_type: &str) -> bool {
-    let essence = media_type.split_once(';').map_or(media_type, |(essence, _)| essence).trim();
-    essence.eq_ignore_ascii_case("application/xhtml+xml") || essence.eq_ignore_ascii_case("text/html")
+    let essence = media_type
+        .split_once(';')
+        .map_or(media_type, |(essence, _)| essence)
+        .trim();
+    essence.eq_ignore_ascii_case("application/xhtml+xml")
+        || essence.eq_ignore_ascii_case("text/html")
 }
 
-pub(crate) fn package_entry_name<R: Read + Seek>(archive: &ZipArchive<R>, name: &str) -> Option<String> {
+pub(crate) fn package_entry_name<R: Read + Seek>(
+    archive: &ZipArchive<R>,
+    name: &str,
+) -> Option<String> {
     if archive.index_for_name(name).is_some() {
         return Some(name.to_string());
     }
@@ -231,17 +262,22 @@ fn read_package_document<R: Read + Seek, T>(
     name: &str,
     parse: impl FnOnce(PackageReader<'_>) -> T,
 ) -> Result<T, DomainError> {
-    let entry_name = package_entry_name(archive, name)
-        .ok_or_else(|| DomainError::ExtractionError(format!("The EPUB package file '{name}' is missing")))?;
-    let mut entry = archive
-        .by_name(&entry_name)
-        .map_err(|e| DomainError::ExtractionError(format!("Cannot read EPUB package file '{entry_name}': {e}")))?;
+    let entry_name = package_entry_name(archive, name).ok_or_else(|| {
+        DomainError::ExtractionError(format!("The EPUB package file '{name}' is missing"))
+    })?;
+    let mut entry = archive.by_name(&entry_name).map_err(|e| {
+        DomainError::ExtractionError(format!("Cannot read EPUB package file '{entry_name}': {e}"))
+    })?;
     ensure_package_document_fits(&entry_name, entry.size())?;
     let mut bytes = Vec::new();
     (&mut entry)
         .take(MAX_PACKAGE_DOCUMENT_BYTES)
         .read_to_end(&mut bytes)
-        .map_err(|e| DomainError::ExtractionError(format!("Cannot read EPUB package file '{entry_name}': {e}")))?;
+        .map_err(|e| {
+            DomainError::ExtractionError(format!(
+                "Cannot read EPUB package file '{entry_name}': {e}"
+            ))
+        })?;
     let text = package_text(bytes, &entry_name)?;
     Ok(parse(PackageReader::new(&text, &entry_name)))
 }
@@ -274,7 +310,10 @@ fn declared_encoding_label(bytes: &[u8]) -> Option<&str> {
     let declaration = std::str::from_utf8(&window[..end]).ok()?;
     let (_, after_name) = declaration.split_once("encoding")?;
     let value = after_name.trim_start().strip_prefix('=')?.trim_start();
-    let quote = value.chars().next().filter(|quote| matches!(quote, '"' | '\''))?;
+    let quote = value
+        .chars()
+        .next()
+        .filter(|quote| matches!(quote, '"' | '\''))?;
     value[1..].split(quote).next()
 }
 
@@ -293,7 +332,10 @@ fn windows_1252_char(byte: u8) -> char {
 }
 
 fn windows_1252_text(bytes: &[u8]) -> String {
-    let decoded_bytes = bytes.iter().map(|&byte| windows_1252_char(byte).len_utf8()).sum();
+    let decoded_bytes = bytes
+        .iter()
+        .map(|&byte| windows_1252_char(byte).len_utf8())
+        .sum();
     let mut text = String::with_capacity(decoded_bytes);
     text.extend(bytes.iter().map(|&byte| windows_1252_char(byte)));
     text
@@ -306,10 +348,17 @@ fn package_text(bytes: Vec<u8>, entry_name: &str) -> Result<String, DomainError>
         ))
     };
     let declared = match bytes.as_slice() {
-        [0xEF, 0xBB, 0xBF, rest @ ..] => return String::from_utf8(rest.to_vec()).map_err(|_| undecodable()),
-        [0xFF, 0xFE, rest @ ..] => return utf16_text(rest, u16::from_le_bytes).ok_or_else(undecodable),
-        [0xFE, 0xFF, rest @ ..] => return utf16_text(rest, u16::from_be_bytes).ok_or_else(undecodable),
-        _ => declared_encoding_label(&bytes).map(|label| (label.to_string(), DeclaredEncoding::from_label(label))),
+        [0xEF, 0xBB, 0xBF, rest @ ..] => {
+            return String::from_utf8(rest.to_vec()).map_err(|_| undecodable())
+        }
+        [0xFF, 0xFE, rest @ ..] => {
+            return utf16_text(rest, u16::from_le_bytes).ok_or_else(undecodable)
+        }
+        [0xFE, 0xFF, rest @ ..] => {
+            return utf16_text(rest, u16::from_be_bytes).ok_or_else(undecodable)
+        }
+        _ => declared_encoding_label(&bytes)
+            .map(|label| (label.to_string(), DeclaredEncoding::from_label(label))),
     };
     match declared {
         None | Some((_, Some(DeclaredEncoding::Utf8))) => String::from_utf8(bytes).map_err(|_| undecodable()),
@@ -449,10 +498,14 @@ impl<'a> PackageReader<'a> {
     fn next_event(&mut self) -> Result<Option<PackageEvent<'a>>, DomainError> {
         loop {
             let (namespace, event) = match self.reader.read_resolved_event() {
-                Ok((ResolveResult::Bound(namespace), event)) => (Some(namespace.as_ref().to_string()), event),
+                Ok((ResolveResult::Bound(namespace), event)) => {
+                    (Some(namespace.as_ref().to_string()), event)
+                }
                 Ok((ResolveResult::Unbound, event)) => (None, event),
                 Ok((ResolveResult::Unknown(prefix), _)) => {
-                    return Err(self.limit_refusal(format_args!("the namespace prefix '{prefix}' is not declared")));
+                    return Err(self.limit_refusal(format_args!(
+                        "the namespace prefix '{prefix}' is not declared"
+                    )));
                 }
                 Err(error) => return Err(self.parser_refusal(error)),
             };
@@ -478,7 +531,9 @@ impl<'a> PackageReader<'a> {
                 }
                 Event::CData(data) => {
                     self.ensure_inside_root("character data")?;
-                    return Ok(Some(PackageEvent::Text(data.xml_content(XmlVersion::Implicit1_0))));
+                    return Ok(Some(PackageEvent::Text(
+                        data.xml_content(XmlVersion::Implicit1_0),
+                    )));
                 }
                 Event::GeneralRef(reference) => {
                     self.ensure_inside_root("an entity reference")?;
@@ -490,7 +545,9 @@ impl<'a> PackageReader<'a> {
                 Event::Eof if self.open_elements > 0 => {
                     return Err(self.limit_refusal("the document ends inside an open element"));
                 }
-                Event::Eof if !self.root_closed => return Err(self.limit_refusal("the document has no root element")),
+                Event::Eof if !self.root_closed => {
+                    return Err(self.limit_refusal("the document has no root element"))
+                }
                 Event::Eof => return Ok(None),
                 Event::Empty(_) | Event::Decl(_) | Event::PI(_) | Event::Comment(_) => {}
             }
@@ -532,7 +589,11 @@ impl<'a> PackageReader<'a> {
         })
     }
 
-    fn start(&mut self, namespace: Option<String>, start: &BytesStart<'_>) -> Result<PackageEvent<'a>, DomainError> {
+    fn start(
+        &mut self,
+        namespace: Option<String>,
+        start: &BytesStart<'_>,
+    ) -> Result<PackageEvent<'a>, DomainError> {
         if self.root_closed {
             return Err(self.limit_refusal("the document has more than one root element"));
         }
@@ -544,7 +605,9 @@ impl<'a> PackageReader<'a> {
             )));
         }
         if start.name().as_ref().len() > MAX_XML_NAME_BYTES {
-            return Err(self.limit_refusal(format_args!("an element name is longer than {MAX_XML_NAME_BYTES} bytes")));
+            return Err(self.limit_refusal(format_args!(
+                "an element name is longer than {MAX_XML_NAME_BYTES} bytes"
+            )));
         }
         let mut attributes = Vec::new();
         for (index, attribute) in start.attributes().enumerate() {
@@ -555,7 +618,9 @@ impl<'a> PackageReader<'a> {
             }
             let attribute = attribute.map_err(|error| self.limit_refusal(error))?;
             if attribute.key.as_ref().len() > MAX_XML_NAME_BYTES {
-                return Err(self.limit_refusal(format_args!("an attribute name is longer than {MAX_XML_NAME_BYTES} bytes")));
+                return Err(self.limit_refusal(format_args!(
+                    "an attribute name is longer than {MAX_XML_NAME_BYTES} bytes"
+                )));
             }
             if attribute.value.len() > MAX_ESCAPED_ATTRIBUTE_VALUE_BYTES {
                 return Err(self.limit_refusal(format_args!(
@@ -588,8 +653,15 @@ impl<'a> PackageReader<'a> {
 
 fn root_file_path(mut container: PackageReader<'_>) -> Result<String, DomainError> {
     while let Some(event) = container.next_event()? {
-        if let PackageEvent::Start { local_name, attributes, .. } = event {
-            let full_path = (local_name == "rootfile").then(|| attribute(&attributes, "full-path")).flatten();
+        if let PackageEvent::Start {
+            local_name,
+            attributes,
+            ..
+        } = event
+        {
+            let full_path = (local_name == "rootfile")
+                .then(|| attribute(&attributes, "full-path"))
+                .flatten();
             if let Some(full_path) = full_path {
                 return Ok(full_path);
             }
@@ -678,7 +750,10 @@ struct StructuralElementsSeen([bool; STRUCTURAL_ELEMENTS.len()]);
 
 impl StructuralElementsSeen {
     fn record(&mut self, local_name: &str, root_file: &str) -> Result<(), DomainError> {
-        let Some(index) = STRUCTURAL_ELEMENTS.iter().position(|element| *element == local_name) else {
+        let Some(index) = STRUCTURAL_ELEMENTS
+            .iter()
+            .position(|element| *element == local_name)
+        else {
             return Ok(());
         };
         if std::mem::replace(&mut self.0[index], true) {
@@ -705,7 +780,11 @@ fn attribute(attributes: &[PackageAttribute], local_name: &str) -> Option<String
 }
 
 fn is_cover_image(properties: Option<&str>) -> bool {
-    properties.is_some_and(|properties| properties.split_ascii_whitespace().any(|property| property == "cover-image"))
+    properties.is_some_and(|properties| {
+        properties
+            .split_ascii_whitespace()
+            .any(|property| property == "cover-image")
+    })
 }
 
 fn insert_manifest_item(
@@ -728,14 +807,22 @@ fn insert_manifest_item(
     let ArchiveHref::Entry(path) = resolve_archive_href(root_base, &href, root_file)? else {
         return Ok(());
     };
-    if package.cover_image_id.is_none() && is_cover_image(attribute(attributes, "properties").as_deref()) {
+    if package.cover_image_id.is_none()
+        && is_cover_image(attribute(attributes, "properties").as_deref())
+    {
         package.cover_image_id = Some(id.clone());
     }
-    package.manifest.insert(id, ManifestItem { path, media_type });
+    package
+        .manifest
+        .insert(id, ManifestItem { path, media_type });
     Ok(())
 }
 
-fn parse_opf(mut opf: PackageReader<'_>, root_base: &str, root_file: &str) -> Result<EpubPackage, DomainError> {
+fn parse_opf(
+    mut opf: PackageReader<'_>,
+    root_base: &str,
+    root_file: &str,
+) -> Result<EpubPackage, DomainError> {
     let mut package = EpubPackage {
         metadata: PackageMetadata::default(),
         manifest: HashMap::new(),
@@ -773,7 +860,8 @@ fn parse_opf(mut opf: PackageReader<'_>, root_base: &str, root_file: &str) -> Re
                         package.metadata.cover_id = attribute(&attributes, "content");
                     }
                     (OpfSection::Metadata, local_name)
-                        if capture.is_none() && namespace.as_deref() == Some(DUBLIN_CORE_NAMESPACE) =>
+                        if capture.is_none()
+                            && namespace.as_deref() == Some(DUBLIN_CORE_NAMESPACE) =>
                     {
                         capture = MetadataField::from_dublin_core(local_name)
                             .filter(|field| field.slot(&mut package.metadata).is_none())

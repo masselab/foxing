@@ -67,12 +67,22 @@ impl fmt::Display for InvalidInput {
         match self.problem {
             InputProblem::Empty => write!(f, "{} cannot be empty", self.field.label()),
             InputProblem::TooLong { max_chars } => {
-                write!(f, "{} is longer than {max_chars} characters", self.field.length_label())
+                write!(
+                    f,
+                    "{} is longer than {max_chars} characters",
+                    self.field.length_label()
+                )
             }
             InputProblem::ControlCharacters => {
-                write!(f, "{} cannot contain control characters", self.field.label())
+                write!(
+                    f,
+                    "{} cannot contain control characters",
+                    self.field.label()
+                )
             }
-            InputProblem::Malformed { reason } => write!(f, "{} is not valid: {reason}", self.field.label()),
+            InputProblem::Malformed { reason } => {
+                write!(f, "{} is not valid: {reason}", self.field.label())
+            }
         }
     }
 }

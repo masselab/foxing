@@ -1,9 +1,7 @@
 use crate::error::ErrorResponse;
 use axum::async_trait;
-use axum::extract::rejection::{
-    FormRejection, JsonRejection, PathRejection, QueryRejection,
-};
 use axum::extract::multipart::MultipartRejection;
+use axum::extract::rejection::{FormRejection, JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{FromRequest, FromRequestParts, Request};
 use axum::http::request::Parts;
 use axum::http::StatusCode;

@@ -1,12 +1,12 @@
-use crate::extract::Checked;
 use crate::error::AppError;
+use crate::extract::Checked;
 use crate::i18n::Language;
 use crate::security::is_safe_redirect_target;
-use domain::DomainError;
 use axum::extract::Query;
 use axum::http::header::SET_COOKIE;
 use axum::http::HeaderValue;
 use axum::response::{IntoResponse, Redirect, Response};
+use domain::DomainError;
 use serde::Deserialize;
 
 #[derive(Deserialize)]

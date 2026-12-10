@@ -13,14 +13,17 @@ use tokio::time::Instant;
 const DETACHED_CHUNK_BYTES: usize = 64 * 1024;
 
 pub fn detached_chunks(content: Bytes) -> StaticByteStream {
-    Box::pin(futures_util::stream::unfold(content, |mut rest| async move {
-        if rest.is_empty() {
-            return None;
-        }
-        let chunk = Bytes::copy_from_slice(&rest[..rest.len().min(DETACHED_CHUNK_BYTES)]);
-        rest.advance(chunk.len());
-        Some((Ok(chunk), rest))
-    }))
+    Box::pin(futures_util::stream::unfold(
+        content,
+        |mut rest| async move {
+            if rest.is_empty() {
+                return None;
+            }
+            let chunk = Bytes::copy_from_slice(&rest[..rest.len().min(DETACHED_CHUNK_BYTES)]);
+            rest.advance(chunk.len());
+            Some((Ok(chunk), rest))
+        },
+    ))
 }
 
 struct InFlight {
@@ -69,7 +72,8 @@ impl SendState {
     fn deadline(&self) -> Instant {
         let progress = locked(&self.progress);
         let idle_deadline = progress.last_poll + self.pace.idle_timeout;
-        let pace_deadline = self.started + self.pace.grace + self.pace.time_to_send(progress.sent_bytes);
+        let pace_deadline =
+            self.started + self.pace.grace + self.pace.time_to_send(progress.sent_bytes);
         idle_deadline.min(pace_deadline)
     }
 }
