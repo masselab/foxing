@@ -37,6 +37,7 @@ web-sys = { version = "0.3", features = [
     "HtmlElement",
     "HtmlFormElement",
     "HtmlIFrameElement",
+    "HtmlImageElement",
     "HtmlInputElement",
     "HtmlTemplateElement",
     "KeyboardEvent",

@@ -8,6 +8,14 @@ use web_sys::HtmlInputElement;
 
 const FILE_INPUT_ID: &str = "hidden-file-input";
 
+fn carries_files(event: &web_sys::DragEvent) -> bool {
+    event.data_transfer().is_some_and(|transfer| {
+        transfer
+            .types()
+            .includes(&wasm_bindgen::JsValue::from_str("Files"), 0)
+    })
+}
+
 #[island]
 pub fn UploadDropzone(lang: Lang) -> impl IntoView {
     let drag_depth = RwSignal::new(0_i32);
@@ -28,15 +36,26 @@ pub fn UploadDropzone(lang: Lang) -> impl IntoView {
 
     Effect::new(move |_| {
         window_event_listener(ev::dragenter, move |event| {
-            event.prevent_default();
-            drag_depth.update(|depth| *depth += 1);
+            if carries_files(&event) {
+                event.prevent_default();
+                drag_depth.update(|depth| *depth += 1);
+            }
         });
-        window_event_listener(ev::dragover, move |event| event.prevent_default());
+        window_event_listener(ev::dragover, move |event| {
+            if carries_files(&event) {
+                event.prevent_default();
+            }
+        });
         window_event_listener(ev::dragleave, move |event| {
-            event.prevent_default();
-            drag_depth.update(|depth| *depth = (*depth - 1).max(0));
+            if carries_files(&event) {
+                event.prevent_default();
+                drag_depth.update(|depth| *depth = (*depth - 1).max(0));
+            }
         });
         window_event_listener(ev::drop, move |event| {
+            if !carries_files(&event) {
+                return;
+            }
             event.prevent_default();
             drag_depth.set(0);
             let dropped = event.data_transfer().and_then(|transfer| transfer.files());

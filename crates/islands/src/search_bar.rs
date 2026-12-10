@@ -262,6 +262,7 @@ pub fn SearchBar(initial_query: Option<String>, lang: Lang) -> impl IntoView {
                     placeholder=placeholder
                     aria-label=search_aria
                     autocomplete="off"
+                    enterkeyhint="search"
                     node_ref=input
                     value=initial_value
                     prop:value=move || query.get()

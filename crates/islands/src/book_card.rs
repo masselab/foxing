@@ -293,31 +293,61 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
         )
     };
 
-    let cover = if book.has_cover {
-        let cover_url = format!("/api/covers/{}", book.id);
-        view! { <img src=cover_url alt=move || title.get() class="book-cover" loading="lazy" /> }
-            .into_any()
-    } else {
-        view! {
-            <span class="placeholder-cover">
-                <span class="placeholder-title">{move || title.get()}</span>
-                <span class="placeholder-author">{move || author.get()}</span>
-            </span>
+    let has_cover = book.has_cover;
+    let cover_broken = RwSignal::new(false);
+    let cover_image = NodeRef::<leptos::html::Img>::new();
+    Effect::new(move |_| {
+        if let Some(image) = cover_image.get() {
+            if image.complete() && image.natural_width() == 0 {
+                cover_broken.set(true);
+            }
         }
-        .into_any()
+    });
+    let show_cover = move || has_cover && !cover_broken.get();
+    let cover_url = format!("/api/covers/{}", book.id);
+
+    let cover = {
+        let cover_url = cover_url.clone();
+        move || {
+            if show_cover() {
+                view! {
+                    <img
+                        src=cover_url.clone()
+                        alt=move || title.get()
+                        class="book-cover"
+                        loading="lazy"
+                        node_ref=cover_image
+                        on:error=move |_| cover_broken.set(true)
+                    />
+                }
+                .into_any()
+            } else {
+                view! {
+                    <span class="placeholder-cover">
+                        <span class="placeholder-title">{move || title.get()}</span>
+                        <span class="placeholder-author">{move || author.get()}</span>
+                    </span>
+                }
+                .into_any()
+            }
+        }
     };
-    let modal_cover = if book.has_cover {
-        let cover_url = format!("/api/covers/{}", book.id);
-        let alt = move || format!("{} {}", lang.pick("Couverture de", "Cover of"), title.get());
-        view! { <img src=cover_url alt=alt class="modal-cover" loading="lazy" /> }.into_any()
-    } else {
-        view! {
-            <div class="modal-placeholder-cover">
-                <span class="placeholder-title">{move || title.get()}</span>
-                <span class="placeholder-author">{move || author.get()}</span>
-            </div>
+    let modal_cover = move || {
+        if show_cover() {
+            let alt = move || format!("{} {}", lang.pick("Couverture de", "Cover of"), title.get());
+            view! {
+                <img src=cover_url.clone() alt=alt class="modal-cover" loading="lazy" on:error=move |_| cover_broken.set(true) />
+            }
+            .into_any()
+        } else {
+            view! {
+                <div class="modal-placeholder-cover">
+                    <span class="placeholder-title">{move || title.get()}</span>
+                    <span class="placeholder-author">{move || author.get()}</span>
+                </div>
+            }
+            .into_any()
         }
-        .into_any()
     };
 
     let formats_line = book
