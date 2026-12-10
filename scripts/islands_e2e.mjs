@@ -47,7 +47,7 @@ const isDisplayed = (selector) => `(() => { const el = document.querySelector(${
 async function inReaderFrame(page, expression) {
   const { targetInfos } = await page.send("Target.getTargets");
   const frame = targetInfos.find((info) => info.type === "iframe" && info.url.includes("/reader-content/"));
-  if (!frame) return null;
+  if (!frame) return evaluate(page, `(() => { const doc = document.getElementById('epub-frame')?.contentDocument; return doc ? (() => { const document = doc; return ${expression}; })() : null; })()`);
   const { sessionId } = await page.send("Target.attachToTarget", { targetId: frame.targetId, flatten: true });
   try {
     const { result } = await page.send("Runtime.evaluate", { expression, returnByValue: true }, sessionId);
@@ -310,9 +310,22 @@ const scenarios = [
     async run(page) {
       await openHydrated(page, `${baseUrl}/`);
       const before = await evaluate(page, `${bookTitles}.length`);
-      await evaluate(page, "window.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true }))");
-      await waitFor(page, isDisplayed("#upload-dropzone"), "the drop overlay");
+      await evaluate(page, `(() => {
+        const text = new DataTransfer();
+        text.setData('text/plain', 'not a file');
+        window.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: text }));
+      })()`);
+      await new Promise((r) => setTimeout(r, 200));
+      if (await evaluate(page, isDisplayed("#upload-dropzone"))) throw new Error("dragging text showed the drop overlay");
       await evaluate(page, "window.dispatchEvent(new DragEvent('dragleave', { bubbles: true, cancelable: true }))");
+      const fileDrag = (type) => `(() => {
+        const transfer = new DataTransfer();
+        transfer.items.add(new File(['x'], 'probe.epub', { type: 'application/epub+zip' }));
+        window.dispatchEvent(new DragEvent('${type}', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+      })()`;
+      await evaluate(page, fileDrag("dragenter"));
+      await waitFor(page, isDisplayed("#upload-dropzone"), "the drop overlay");
+      await evaluate(page, fileDrag("dragleave"));
       await waitFor(page, `!(${isDisplayed("#upload-dropzone")})`, "the drop overlay to hide");
 
       const epub = buildEpub("Dropped Volume", "Eli Frost").toString("base64");
@@ -507,18 +520,7 @@ const scenarios = [
         en: "This chapter cannot be read from the book.",
         fr: "Ce chapitre ne peut pas être lu dans ce livre.",
       };
-      const frameText = async () => {
-        const { targetInfos } = await page.send("Target.getTargets");
-        const frame = targetInfos.find((info) => info.type === "iframe" && info.url.includes("/reader-content/"));
-        if (!frame) return "";
-        const { sessionId } = await page.send("Target.attachToTarget", { targetId: frame.targetId, flatten: true });
-        try {
-          const { result } = await page.send("Runtime.evaluate", { expression: "document.body ? document.body.innerText : ''", returnByValue: true }, sessionId);
-          return result.value ?? "";
-        } finally {
-          await page.send("Target.detachFromTarget", { sessionId }).catch(() => {});
-        }
-      };
+      const frameText = async () => (await inReaderFrame(page, "document.body ? document.body.innerText : ''")) ?? "";
       try {
         for (const [language, message] of Object.entries(expected)) {
           await navigate(page, `${baseUrl}/set-language?lang=${language}&return_to=/reader/${fileId}`);
