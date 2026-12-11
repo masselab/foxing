@@ -1675,12 +1675,15 @@ a:focus-visible {
 }
 .theme-dark {
     background: var(--reader-paper-dark);
+    color-scheme: dark;
 }
 .theme-sepia {
     background: var(--reader-paper-sepia);
+    color-scheme: light;
 }
 .theme-light {
     background: var(--reader-paper-light);
+    color-scheme: light;
 }
 .reader-bottom-bar {
     display: flex;
