@@ -1,0 +1,51 @@
+name: Prepare the CI image and caches
+description: Frees disk space on the GitHub-hosted runner and restores the caches used by ci/run.sh.
+
+inputs:
+  target:
+    description: Name of the cargo target cache to restore, or empty for none.
+    default: ""
+  cargo-home:
+    description: Restore the cargo registry and git caches.
+    default: "true"
+  advisory-db:
+    description: Restore the cargo audit advisory database.
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Free disk space
+      shell: bash
+      run: |
+        sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+        df -h "$HOME"
+    - id: keys
+      shell: bash
+      run: |
+        echo "recipe=$(ci/run.sh --recipe)" >> "$GITHUB_OUTPUT"
+        echo "lock=${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v4
+      with:
+        path: ~/.cache/foxing-ci/image
+        key: ci-image-${{ runner.arch }}-${{ steps.keys.outputs.recipe }}
+    - if: inputs.cargo-home == 'true'
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cache/foxing-ci/cargo-registry
+          ~/.cache/foxing-ci/cargo-git
+        key: cargo-home-${{ runner.arch }}-${{ steps.keys.outputs.lock }}
+        restore-keys: cargo-home-${{ runner.arch }}-
+    - if: inputs.target != ''
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/foxing-ci/cargo-target
+        key: cargo-target-${{ inputs.target }}-${{ runner.arch }}-${{ steps.keys.outputs.lock }}
+        restore-keys: cargo-target-${{ inputs.target }}-${{ runner.arch }}-
+    - if: inputs.advisory-db == 'true'
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/foxing-ci/advisory-db
+        key: advisory-db-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: advisory-db-

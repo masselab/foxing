@@ -16,12 +16,17 @@ concurrency:
 jobs:
   audit:
     name: Audit the dependencies on main
-    runs-on: [self-hosted, oracle]
+    runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ github.token }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      CI_SAVE_IMAGE: "1"
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/prepare-ci
+        with:
+          cargo-home: "false"
+          advisory-db: "true"
       - id: audit
         shell: bash
         run: ci/audit.sh --color never 2>&1 | tee audit-report.txt
@@ -31,5 +36,3 @@ jobs:
       - name: Close the issue once the advisories are gone
         if: success()
         run: ci/report_audit.sh passed audit-report.txt
-      - if: always()
-        run: ci/cleanup.sh
