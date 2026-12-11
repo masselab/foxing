@@ -101,6 +101,15 @@ impl AppPasswordRepository for SqliteAppPasswordRepository {
         Ok(result.rows_affected() == 1)
     }
 
+    async fn delete_all_for_user(&self, user_id: Uuid) -> Result<(), DomainError> {
+        sqlx::query("DELETE FROM app_passwords WHERE user_id = ?")
+            .bind(user_id.to_string())
+            .execute(&self.pool)
+            .await
+            .map_err(database_error)?;
+        Ok(())
+    }
+
     async fn record_use(
         &self,
         id: Uuid,

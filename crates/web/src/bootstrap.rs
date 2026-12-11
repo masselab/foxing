@@ -17,9 +17,10 @@ use application::{
     TestSmtpConnectionUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
-    AuthorRepository, BookFileRepository, BookRepository, DeviceDeliveryService, DeviceRepository,
-    FileStorage, LibraryUnitOfWork, PluginConfigRepository, SessionRepository, SessionTokenService,
-    SmtpConfigRepository, SmtpTester, UserRepository,
+    AppPasswordRepository, AuthorRepository, BookFileRepository, BookRepository,
+    DeviceDeliveryService, DeviceRepository, FileStorage, LibraryUnitOfWork,
+    PluginConfigRepository, SessionRepository, SessionTokenService, SmtpConfigRepository,
+    SmtpTester, UserRepository,
 };
 use infrastructure::auth::{
     Argon2PasswordHasher, RandomAppPasswordGenerator, RandomSessionTokenService,
@@ -84,6 +85,8 @@ pub fn build_app_state(
     let session_repo =
         Arc::new(SqliteSessionRepository::new(pool.clone())) as Arc<dyn SessionRepository>;
     let session_tokens = Arc::new(RandomSessionTokenService::new()) as Arc<dyn SessionTokenService>;
+    let app_password_repo =
+        Arc::new(SqliteAppPasswordRepository::new(pool.clone())) as Arc<dyn AppPasswordRepository>;
 
     let library_catalog =
         Arc::new(SqliteLibraryUnitOfWork::new(pool.clone())) as Arc<dyn LibraryUnitOfWork>;
@@ -205,13 +208,14 @@ pub fn build_app_state(
         authenticate_user_use_case: authenticate_user_use_case.clone(),
         create_user_use_case: create_user_use_case.clone(),
         manage_app_passwords_use_case: Arc::new(ManageAppPasswordsUseCase::new(
-            Arc::new(SqliteAppPasswordRepository::new(pool.clone())),
+            app_password_repo.clone(),
             user_repo.clone(),
             Arc::new(RandomAppPasswordGenerator::new()),
         )),
         manage_users_use_case: Arc::new(ManageUsersUseCase::new(
             user_repo.clone(),
             session_repo.clone(),
+            app_password_repo,
             password_hasher.clone(),
             create_user_use_case.clone(),
         )),
