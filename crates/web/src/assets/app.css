@@ -2515,15 +2515,20 @@ leptos-children {
 }
 .user-inline-form {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-2);
     align-items: center;
 }
 .user-inline-form .form-control {
-    flex: 1;
+    flex: 1 1 10rem;
     min-width: 0;
 }
 .user-form-submit {
     margin-top: var(--space-4);
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.25;
 }
 .auth-profile .btn-block + .btn-block {
     margin-top: var(--space-2);
