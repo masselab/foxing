@@ -288,6 +288,42 @@ async fn leaving_the_admin_group_demotes_the_account_on_the_next_request() {
 }
 
 #[tokio::test]
+async fn the_last_admin_outside_the_admin_group_keeps_one_session() {
+    let app = app_with(TrustedProxySettings {
+        admin_group: Some("foxing-admins".to_string()),
+        ..settings("192.0.2.10")
+    })
+    .await;
+    let first = call(
+        &app,
+        Call::get("/settings")
+            .from(PROXY)
+            .header("Remote-User", TEST_ADMIN_USERNAME)
+            .header("Remote-Groups", "readers"),
+    )
+    .await;
+    assert_eq!(first.status, StatusCode::OK);
+    let session = first.session.unwrap();
+
+    let second = call(
+        &app,
+        Call::get("/settings")
+            .from(PROXY)
+            .header("Remote-User", TEST_ADMIN_USERNAME)
+            .header("Remote-Groups", "readers")
+            .header("Cookie", session_cookie(&session)),
+    )
+    .await;
+
+    assert_eq!(second.status, StatusCode::OK);
+    assert_eq!(second.session, None);
+    assert_eq!(
+        role_of(&app, TEST_ADMIN_USERNAME).await,
+        Some(UserRole::Admin)
+    );
+}
+
+#[tokio::test]
 async fn the_proxy_user_replaces_a_session_of_another_account() {
     let app = app_with(settings("192.0.2.10")).await;
     let admin_session = app.admin_session.clone().unwrap();

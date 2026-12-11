@@ -77,7 +77,7 @@ impl ProxySignInUseCase {
         }
     }
 
-    async fn synchronize_role(&self, user: User, role: ProxyRole) -> Result<User, DomainError> {
+    pub async fn synchronize_role(&self, user: User, role: ProxyRole) -> Result<User, DomainError> {
         let wanted = match role {
             ProxyRole::Admin => UserRole::Admin,
             ProxyRole::Member => UserRole::Member,
