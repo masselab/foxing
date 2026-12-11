@@ -12,3 +12,4 @@ tmp/
 .env
 calibre-import/
 islands-pkg/
+/docs/book/

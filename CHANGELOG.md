@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Documentation
+- Documentation site at <https://masselab.github.io/foxing/>, built with mdBook from the README, changelog, contributing guide and security policy.
+
 ## 0.3.0 — 2026-12-11
 
 ### Breaking changes

@@ -2,7 +2,7 @@
 
 Thanks for your interest. Bug reports, fixes and small focused features are welcome. For a larger change, open an issue first so we can agree on the approach.
 
-By contributing, you agree that your contribution is licensed under the [Apache License 2.0](LICENSE), like the rest of the project.
+By contributing, you agree that your contribution is licensed under the [Apache License 2.0](https://github.com/masselab/foxing/blob/main/LICENSE), like the rest of the project.
 
 ## Development setup
 
@@ -12,7 +12,7 @@ Requires the Rust toolchain pinned in `rust-toolchain.toml` (rustup installs it,
 APP_SECRET=$(openssl rand -hex 32) ADMIN_USERNAME=admin ADMIN_PASSWORD=changeme cargo run -p web
 ```
 
-The interactive parts of the pages are Leptos islands in `crates/islands`, compiled to WebAssembly. See [Interactive islands](README.md#interactive-islands-webassembly) in the README to build them.
+The interactive parts of the pages are Leptos islands in `crates/islands`, compiled to WebAssembly. See [Interactive islands](https://github.com/masselab/foxing#interactive-islands-webassembly) in the README to build them.
 
 ## Architecture
 
@@ -23,6 +23,14 @@ The workspace follows a hexagonal layout:
 - `crates/infrastructure`: SQLite (sqlx), file storage, parsers, SMTP, plugins. Implements the `domain` traits.
 - `crates/web`: Axum routes and server-rendered Leptos pages.
 - `crates/islands`: the WebAssembly islands.
+
+## Documentation
+
+The documentation site (<https://masselab.github.io/foxing/>) is an [mdBook](https://rust-lang.github.io/mdBook/) in `docs/`. Its pages include sections of `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md` and `SECURITY.md` instead of copying them, so edit those files as usual: the site is rebuilt and deployed by `.github/workflows/pages.yml` on every push to `main` that touches them.
+
+- A new `##` section in `README.md` must be wrapped in `<!-- ANCHOR: name -->` / `<!-- ANCHOR_END: name -->` and included by a page in `docs/src` (or added to an existing anchor). `./scripts/lint_docs.sh` fails otherwise, and the workflow runs it on pull requests.
+- Use full GitHub URLs for links to files that are not documentation pages (such as `LICENSE`).
+- Preview locally with `mdbook serve docs` (mdBook 0.5).
 
 ## Code rules
 

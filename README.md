@@ -1,7 +1,12 @@
 # Foxing
 
+<!-- ANCHOR: intro -->
 A self-hosted ebook server written in Rust (Axum + Leptos islands + SQLite). Upload EPUB and PDF files, browse and read your library in the browser, send books to e-readers, import an existing Calibre library, and serve an OPDS catalog to reading apps.
+<!-- ANCHOR_END: intro -->
 
+Documentation: <https://masselab.github.io/foxing/>
+
+<!-- ANCHOR: features -->
 ## Features
 
 - **Library**: upload EPUB and PDF by drag and drop; metadata is read from the file (EPUB OPF, PDF Info and XMP); duplicates are detected by SHA-256; edit title, author and description.
@@ -12,7 +17,9 @@ A self-hosted ebook server written in Rust (Axum + Leptos islands + SQLite). Upl
 - **Accounts**: admin and member roles, Argon2id passwords, sign-in lockout, CSRF checks.
 - **Plugins**: external programs that can convert uploads (disabled for upload by default).
 - **Deployment**: one Docker image for linux/amd64 and linux/arm64, Docker Compose, all data in one volume.
+<!-- ANCHOR_END: features -->
 
+<!-- ANCHOR: install -->
 ## Quick start (Docker Compose)
 
 ```sh
@@ -39,7 +46,9 @@ All state (SQLite database and book files) lives in the `foxing-data` named volu
 ### Importing a Calibre library
 
 Put (or symlink) your Calibre library under `./calibre-import/` next to `compose.yaml`. It is mounted read-only at `/import` and server-side import paths must stay inside that directory (for example `/import/Foxing Library`).
+<!-- ANCHOR_END: install -->
 
+<!-- ANCHOR: sharing -->
 ## Sharing
 
 ### On your local network
@@ -53,7 +62,9 @@ Use [Tailscale](https://tailscale.com/) (reach `http://<tailscale-ip>:3000` from
 ## OPDS for e-readers
 
 Add the catalog `http(s)://<host>:<port>/opds` in your reading app (KOReader, Moon+ Reader, Thorium, Panels...). It uses HTTP Basic authentication with your account username and password, so only expose it over HTTPS outside your LAN.
+<!-- ANCHOR_END: sharing -->
 
+<!-- ANCHOR: operations -->
 ## Backup and restore
 
 Stop the app so SQLite is quiescent, then archive the volume:
@@ -96,7 +107,9 @@ Compose prefixes volume names with the project name (`foxing`, set in `compose.y
      ```
 
 Database migrations run automatically at startup. They are not reversible: to go back to an older version, restore the backup taken before the upgrade. Pin `FOXING_IMAGE` to a version tag (for example `ghcr.io/masselab/foxing:0.2`) rather than `latest` to choose when you upgrade. Release notes are in [CHANGELOG.md](CHANGELOG.md).
+<!-- ANCHOR_END: operations -->
 
+<!-- ANCHOR: security -->
 ## Security notes
 
 - The container runs as the non-root user `foxing` (uid 10001).
@@ -106,7 +119,9 @@ Database migrations run automatically at startup. They are not reversible: to go
 - Never commit `.env`. Use a long random `APP_SECRET`.
 - Behind HTTPS always set `COOKIE_SECURE=true`. Without it, the `Secure` flag follows the first value of `X-Forwarded-Proto`, so the proxy must overwrite that header, not append to it (Caddy, nginx and Traefik overwrite it by default).
 - The SMTP **Test** button (admin only) opens a connection to whatever host and port the admin enters. Admins can use it to probe hosts reachable from the server.
+<!-- ANCHOR_END: security -->
 
+<!-- ANCHOR: plugins -->
 ## Plugins
 
 Foxing ships no plugins. You add them at runtime, without rebuilding the image, and keep them wherever you like (a private repository works).
@@ -146,7 +161,9 @@ A plugin is a folder, or a `.zip` of it (the folder may be at the root of the ar
 The plugin also receives `FOXING_PLUGIN_FORMAT`, `FOXING_PLUGIN_INPUT`, `FOXING_PLUGIN_OUTPUT`, `FOXING_PLUGIN_DIR` (its own folder) and `FOXING_PLUGIN_CONFIG` (its saved settings as a JSON object).
 
 Calibre plugins do not run as they are: they are Python modules written against Calibre's own API. Wrap the logic you need in a Foxing plugin instead.
+<!-- ANCHOR_END: plugins -->
 
+<!-- ANCHOR: development -->
 ## Local development without Docker
 
 Requires the Rust toolchain pinned in `rust-toolchain.toml`.
@@ -182,6 +199,7 @@ ISLANDS_E2E_ONLY="live search" ./scripts/islands_e2e.sh
 ```
 
 To build, test and contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
+<!-- ANCHOR_END: development -->
 
 ## License
 
