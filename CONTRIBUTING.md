@@ -30,6 +30,7 @@ The documentation site (<https://masselab.github.io/foxing/>) is an [mdBook](htt
 
 - A new `##` section in `README.md` must be wrapped in `<!-- ANCHOR: name -->` / `<!-- ANCHOR_END: name -->` and included by a page in `docs/src` (or added to an existing anchor). `./scripts/lint_docs.sh` fails otherwise, and the workflow runs it on pull requests.
 - Use full GitHub URLs for links to files that are not documentation pages (such as `LICENSE`).
+- Every environment variable the server reads, the image or `compose.yaml` sets, or a plugin receives must appear in the README (the **Configuration** tables, or **Writing a plugin**). `./scripts/lint_docs.sh` reads the code, `Dockerfile`, `compose.yaml` and `.env.example` and fails on a variable the README does not name.
 - Preview locally with `mdbook serve docs` (mdBook 0.5).
 
 ## Code rules
@@ -50,6 +51,7 @@ cargo fmt --all --check
 ./scripts/lint_no_comments.sh
 ./scripts/lint_ui_structure.sh
 ./scripts/lint_css_spacing.sh
+./scripts/lint_docs.sh
 cargo check --workspace --all-targets
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace

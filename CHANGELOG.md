@@ -4,6 +4,7 @@
 
 ### Documentation
 - Documentation site at <https://masselab.github.io/foxing/>, built with mdBook from the README, changelog, contributing guide and security policy.
+- The README documents every environment variable the server reads, with its default for the binary and for the image, the accepted boolean values, the `.app_secret` file created when `APP_SECRET` is unset, and the exact environment a plugin receives.
 
 ## 0.3.0 — 2026-12-11
 
