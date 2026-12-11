@@ -1,0 +1,18 @@
+[book]
+title = "Foxing"
+description = "Foxing, a self-hosted ebook server written in Rust: install, configure, share, back up, extend."
+language = "en"
+src = "src"
+
+[build]
+create-missing = false
+
+[output.html]
+site-url = "/foxing/"
+git-repository-url = "https://github.com/masselab/foxing"
+default-theme = "light"
+preferred-dark-theme = "navy"
+no-section-label = true
+
+[output.html.search]
+enable = true
