@@ -27,6 +27,7 @@ sha2 = { workspace = true }
 
 islands = { path = "../islands", features = ["ssr"] }
 leptos = { version = "0.8", features = ["islands", "ssr"] }
+ipnet = "2.12.3"
 
 [target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
 libc = "0.2"

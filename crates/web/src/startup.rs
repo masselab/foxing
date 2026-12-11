@@ -2,6 +2,7 @@ use crate::bootstrap::{AppConfig, DeliveryBackend};
 use crate::reader_limits::ReaderQuotas;
 use crate::security::SecurityConfig;
 use crate::state::AppState;
+use crate::trusted_proxy::{TrustedProxyConfig, TrustedProxySettings};
 use application::{AdminBootstrapOutcome, BackfillContentDigestsUseCase, PluginRegistry};
 use domain::DomainError;
 use infrastructure::crypto::{AppSecret, SecretCipher};
@@ -87,6 +88,14 @@ pub fn settings_from_env() -> Result<RuntimeSettings, DomainError> {
             .filter(|root| !root.trim().is_empty())
             .map(PathBuf::from),
         secure_cookies: env_flag("COOKIE_SECURE")?,
+        trusted_proxy: TrustedProxyConfig::from_settings(TrustedProxySettings {
+            enabled: env_flag("TRUSTED_PROXY_AUTH")?,
+            cidrs: non_blank_env("TRUSTED_PROXY_CIDRS"),
+            user_header: non_blank_env("TRUSTED_PROXY_USER_HEADER"),
+            groups_header: non_blank_env("TRUSTED_PROXY_GROUPS_HEADER"),
+            admin_users: non_blank_env("TRUSTED_PROXY_ADMIN_USERS"),
+            admin_group: non_blank_env("TRUSTED_PROXY_ADMIN_GROUP"),
+        })?,
         ..SecurityConfig::default()
     };
     Ok(RuntimeSettings {

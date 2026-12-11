@@ -7,6 +7,10 @@
 - **My account** page, linked from the account dialog: every user can change their own password, which closes their other sessions.
 - **App passwords** for OPDS apps under **My account**: one per device, shown once, read-only, revocable, with the date of last use. They keep working while the account password is locked out.
 
+### Single sign-on
+- Optional trusted reverse-proxy sign-in (`TRUSTED_PROXY_AUTH`, off by default): behind an authenticating (forward-auth) reverse proxy, Foxing signs in the user named by `Remote-User`, creates the account on first sight and can map an admin list or group to the admin role. The proxy is recognised by its TCP address (`TRUSTED_PROXY_CIDRS`, required), never by `X-Forwarded-For`.
+- The OPDS feed links covers and downloads under `/opds/covers/…` and `/opds/books/…/download`, so a proxy can leave only `/opds/*` outside its sign-in. The `/api/…` paths keep working.
+
 ### Security
 - HTTP Basic credentials only open read-only `GET` routes. Settings, account pages and every change (uploads, edits, deletions, sending to a device) now need a web session; a script that used Basic auth for those must sign in through `/api/auth/login` instead.
 

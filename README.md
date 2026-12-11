@@ -45,6 +45,7 @@ Foxing reads its settings from environment variables. With Docker Compose you se
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | required on first start | Creates the first admin when the database has no account: username 3 to 50 characters (letters, digits, `_` or `-`), password 6 to 128 characters. Setting only one of them stops startup. Ignored once an account exists. |
 | `ALLOW_PLUGIN_UPLOAD` | `false` | Allow admins to upload plugin archives |
 | `COOKIE_SECURE` | `false` | Mark session cookies `Secure` and make OPDS links use `https`; must be `true` behind HTTPS |
+| `TRUSTED_PROXY_AUTH`, `TRUSTED_PROXY_CIDRS`, `TRUSTED_PROXY_USER_HEADER`, `TRUSTED_PROXY_GROUPS_HEADER`, `TRUSTED_PROXY_ADMIN_USERS`, `TRUSTED_PROXY_ADMIN_GROUP` | `false` / unset | Single sign-on through a reverse proxy, passed to the server as is; see the table below. |
 | `FOXING_IMAGE` | `foxing:latest` | Image to run; set `ghcr.io/masselab/foxing:<version>` to use a published image instead of building. Read by Compose only. |
 
 **Read by the server**
@@ -63,6 +64,12 @@ These apply when you run the binary or the image without our `compose.yaml`. The
 | `IMPORT_ROOT` | unset: server-side Calibre import is refused | `/import` | Directory that server-side Calibre import paths must stay inside |
 | `ALLOW_PLUGIN_UPLOAD` | `false` | `false` | Same as above |
 | `COOKIE_SECURE` | `false` | `false` | Same as above |
+| `TRUSTED_PROXY_AUTH` | `false` | `false` | Trust the user named by a reverse proxy (see [Single sign-on through a reverse proxy](#single-sign-on-through-a-reverse-proxy)). The other `TRUSTED_PROXY_*` variables are refused unless this is `true`. |
+| `TRUSTED_PROXY_CIDRS` | unset | unset | Required with `TRUSTED_PROXY_AUTH=true`: comma-separated addresses or CIDR blocks of the proxy, matched against the TCP peer (never `X-Forwarded-For`). `0.0.0.0/0` and `::/0` are refused. |
+| `TRUSTED_PROXY_USER_HEADER` | `Remote-User` | unset | Header that carries the user name |
+| `TRUSTED_PROXY_GROUPS_HEADER` | `Remote-Groups` | unset | Header that carries the comma-separated groups |
+| `TRUSTED_PROXY_ADMIN_USERS` | unset | unset | Comma-separated user names that get the admin role |
+| `TRUSTED_PROXY_ADMIN_GROUP` | unset | unset | Group whose members get the admin role |
 | `RUST_LOG` | `info,web=debug,tower_http=debug` | `info` | Log filter, in [`tracing` `EnvFilter`](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html) syntax |
 
 Boolean variables accept `1`, `true`, `yes` or `on`, and `0`, `false`, `no`, `off` or an empty value, in any case. Any other value stops the server at startup with an error that names the variable.
@@ -82,6 +89,24 @@ Put (or symlink) your Calibre library under `./calibre-import/` next to `compose
 ### Without opening ports
 
 Use [Tailscale](https://tailscale.com/) (reach `http://<tailscale-ip>:3000` from your tailnet, or `tailscale serve` / `tailscale funnel` for HTTPS) or a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) pointing at `http://localhost:3000`. When the tunnel terminates HTTPS, set `COOKIE_SECURE=true`.
+
+### Single sign-on through a reverse proxy
+
+Behind an authenticating reverse proxy (one that signs users in itself and passes the user name to the application in a header, often called forward auth), Foxing can trust that user name instead of showing its own sign-in form. Set `TRUSTED_PROXY_AUTH=true` and `TRUSTED_PROXY_CIDRS` to the proxy's address, then:
+
+- A request whose TCP peer is in `TRUSTED_PROXY_CIDRS`, that carries `Remote-User` and no `Authorization` header, is signed in as that user. The account is created on first sight with no usable password (the role is member unless `TRUSTED_PROXY_ADMIN_USERS` or `TRUSTED_PROXY_ADMIN_GROUP` say admin), and the response sets the normal `foxing_session` cookie so the pages, covers and downloads keep working.
+- With `TRUSTED_PROXY_ADMIN_USERS` or `TRUSTED_PROXY_ADMIN_GROUP` set, the role follows the proxy on every request: leaving the group demotes the account (the last admin is never demoted). Without them, roles stay as set under **Settings → Users**.
+- When the proxy names another user than the session cookie, or a different role, the old session is closed and a new one is issued.
+- A user name that does not fit Foxing's rules (3 to 50 letters, digits, `_` or `-`) is refused with `403`. Some identity providers send a name built from an e-mail address (with `@` or `.`); configure the proxy to send a plain user name.
+- The header is ignored from any other peer, on public pages (`/login`, `/healthz`...) and when the request carries Basic credentials, so OPDS apps keep using [app passwords](#opds-for-e-readers).
+- `/login` keeps working as a local fallback, and accounts created by the proxy have no password until an admin sets one.
+
+The proxy must be the only way to reach Foxing, and it must never forward an identity header sent by the client:
+
+- Don't publish Foxing's port: with `ports:` in Compose, LAN clients reach it through Docker's gateway address, which is inside the Docker network's CIDR. Give the proxy a fixed address and trust only that address (for example `192.0.2.10/32`), not the whole network.
+- Remove `Remote-User`, `Remote-Groups` and the other identity headers from client requests on every route, including the routes the proxy lets through without signing in (such as `/opds/*` for e-readers). Many proxies only replace these headers on the routes they authenticate; check that a request sent with a forged `Remote-User` on an unauthenticated route reaches Foxing without it.
+
+Every link in the OPDS feed (covers and downloads included) lives under `/opds/`, so exempting `/opds/*` from the proxy's sign-in is enough for e-readers. Foxing reads only the user and groups headers.
 
 ## OPDS for e-readers
 
