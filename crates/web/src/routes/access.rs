@@ -60,8 +60,6 @@ pub const ROUTE_POLICIES: &[RoutePolicy] = &[
     rule("GET", "/opds", Reader),
     rule("GET", "/opds/portal", Reader),
     rule("GET", "/kindle", Reader),
-    rule("GET", "/account", Reader),
-    rule("POST", "/account/password", Reader),
     rule("GET", "/opds/books", Reader),
     rule("GET", "/opds/recent", Reader),
     rule("GET", "/opds/search", Reader),
@@ -83,6 +81,8 @@ pub const ROUTE_POLICIES: &[RoutePolicy] = &[
     rule("POST", "/api/books/:file_id/compress", Member),
     rule("POST", "/api/books/:file_id/send-to-device", Member),
     rule("GET", "/api/devices", Member),
+    rule("GET", "/account", Member),
+    rule("POST", "/account/password", Member),
     rule("DELETE", "/api/books/:id", Admin),
     rule("POST", "/api/books/:id/delete", Admin),
     rule("GET", "/settings", Admin),
@@ -143,25 +143,25 @@ pub async fn access_guard(
     let policy = policy_for(request.method(), matched_path.as_str());
 
     if is_cross_origin_write(request.method(), request.headers()) {
-        return deny(&request, Denial::Forbidden("Cross-origin request rejected"));
+        return deny(
+            &request,
+            Denial::Forbidden("Cross-origin request rejected"),
+            CredentialSources::SessionOnly,
+        );
     }
 
-    let credentials = if policy == Public {
-        CredentialSources::SessionOnly
-    } else {
-        CredentialSources::SessionOrBasic
-    };
+    let credentials = credential_sources(policy, request.method());
     let (user, reader_client) = match resolve_caller(&state, request.headers(), credentials).await {
         Ok(Some((user, reader_client))) => (Some(user), reader_client),
         Ok(None) => (None, ReaderClient::Anonymous),
         Err(DomainError::AuthenticationError(_)) => {
-            return deny(&request, Denial::Unauthenticated);
+            return deny(&request, Denial::Unauthenticated, credentials);
         }
         Err(other) => return AppError(other).into_response(),
     };
 
     if let Err(denial) = evaluate(policy, user.as_ref()) {
-        return deny(&request, denial);
+        return deny(&request, denial, credentials);
     }
 
     request.extensions_mut().insert(CurrentUser(user));
@@ -179,10 +179,19 @@ fn evaluate(policy: AccessPolicy, user: Option<&User>) -> Result<(), Denial> {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum CredentialSources {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CredentialSources {
     SessionOnly,
     SessionOrBasic,
+}
+
+pub fn credential_sources(policy: AccessPolicy, method: &Method) -> CredentialSources {
+    let reads = method == Method::GET || method == Method::HEAD;
+    if policy == Reader && reads {
+        CredentialSources::SessionOrBasic
+    } else {
+        CredentialSources::SessionOnly
+    }
 }
 
 async fn resolve_caller(
@@ -243,7 +252,7 @@ fn authority_of(url: &str) -> Option<&str> {
     without_scheme.split('/').next().filter(|a| !a.is_empty())
 }
 
-fn deny(request: &Request, denial: Denial) -> Response {
+fn deny(request: &Request, denial: Denial, credentials: CredentialSources) -> Response {
     let headers = request.headers();
     match denial {
         Denial::Forbidden(message) => (
@@ -265,7 +274,9 @@ fn deny(request: &Request, denial: Denial) -> Response {
                 Json(serde_json::json!({ "error": "Authentication required" })),
             )
                 .into_response();
-            if !headers.contains_key("sec-fetch-mode") {
+            if credentials == CredentialSources::SessionOrBasic
+                && !headers.contains_key("sec-fetch-mode")
+            {
                 response.headers_mut().insert(
                     WWW_AUTHENTICATE,
                     HeaderValue::from_static("Basic realm=\"Foxing Library\", charset=\"UTF-8\""),
