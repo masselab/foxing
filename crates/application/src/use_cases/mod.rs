@@ -16,6 +16,7 @@ pub mod login_attempts;
 pub mod manage_devices;
 pub mod manage_sessions;
 pub mod manage_smtp;
+pub mod manage_users;
 pub mod read_book_chapter;
 pub mod read_pdf_page;
 pub mod save_plugin_config;
@@ -27,7 +28,7 @@ pub mod upload_book;
 pub use authenticate_user::AuthenticateUserUseCase;
 pub use backfill_content_digests::{BackfillContentDigestsUseCase, DigestBackfillReport};
 pub use compress_book::CompressBookUseCase;
-pub use create_user::CreateUserUseCase;
+pub use create_user::{validate_password, CreateUserUseCase};
 pub use delete_book::DeleteBookUseCase;
 pub use delete_plugin::DeletePluginUseCase;
 pub use download_book::{DownloadBookUseCase, OpenedBookFile};
@@ -50,6 +51,7 @@ pub use manage_smtp::{
     GetSmtpConfigUseCase, SaveSmtpConfigInput, SaveSmtpConfigUseCase, SmtpPasswordInput,
     TestSmtpConnectionUseCase,
 };
+pub use manage_users::{ChangeOwnPasswordUseCase, ManageUsersUseCase};
 pub use read_book_chapter::{LocatedChapter, ReadBookChapterUseCase, ReadableBook};
 pub use read_pdf_page::{ReadPdfPageUseCase, PDF_PAGE_WIDTHS};
 pub use save_plugin_config::SavePluginConfigUseCase;

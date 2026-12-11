@@ -14,7 +14,7 @@ Documentation: <https://masselab.github.io/foxing/>
 - **Reader**: in-browser EPUB reader with sandboxed book content.
 - **E-readers**: OPDS 1.2 catalog for reading apps, a browser portal with a Kindle guide, and send-to-device by email.
 - **Calibre import**: from a `metadata.db` upload, a zipped library or a folder on the server.
-- **Accounts**: admin and member roles, Argon2id passwords, sign-in lockout, CSRF checks.
+- **Accounts**: admin and member roles managed from **Settings → Users**, self-service password change under **My account**, Argon2id passwords, sign-in lockout, CSRF checks.
 - **Plugins**: external programs that can convert uploads (disabled for upload by default).
 - **Deployment**: one Docker image for linux/amd64 and linux/arm64, Docker Compose, all data in one volume.
 <!-- ANCHOR_END: features -->
@@ -139,6 +139,7 @@ Database migrations run automatically at startup. They are not reversible: to go
 - The container runs as the non-root user `foxing` (uid 10001).
 - Plugin upload is disabled by default (`ALLOW_PLUGIN_UPLOAD=false`). Plugins are trusted code: each one runs as a normal process with the server's user and file access, with a minimal environment (only the variables listed under "Writing a plugin" in the Plugins section, none of the server's), a throwaway working directory and a timeout (30 seconds unless the plugin sets `timeout_secs`, at most one hour). This limits accidents, it is not a sandbox. Install only plugins you have read, and enable uploads only if you trust every admin. Foxing ships no plugins.
 - Settings (SMTP, plugins, Calibre import, devices, users) are admin-only.
+- Admins create accounts, change roles, reset passwords and delete accounts under **Settings → Users**. A reset or a deletion closes that account's sessions; changing your own password under **My account** closes your other sessions. Admins cannot change their own role or delete themselves there, and the last admin can never be demoted or deleted.
 - After 5 failed sign-ins within 15 minutes, a username is locked for 15 minutes (web form, JSON API and OPDS Basic auth alike; the server answers `429` with `Retry-After`). Sessions that are already open keep working. The counter lives in memory and is cleared by a restart, which is also how an admin who locked themselves out gets back in. The lock is keyed on the username only (behind a proxy every client shares one IP), so anyone who knows a username can keep it locked; keep an existing session open or restart the server if that happens.
 - Never commit `.env`. Use a long random `APP_SECRET`.
 - Behind HTTPS always set `COOKIE_SECURE=true`. Without it, the `Secure` flag follows the first value of `X-Forwarded-Proto`, so the proxy must overwrite that header, not append to it (Caddy, nginx and Traefik overwrite it by default).

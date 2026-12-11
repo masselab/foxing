@@ -435,6 +435,9 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
                                 "You are signed in. Your credentials can be used to sync your e-reader via OPDS.",
                             )}
                         </p>
+                        <a href="/account" class="btn btn-ghost btn-block">
+                            <span>{lang.pick("Mon compte", "My account")}</span>
+                        </a>
                         <button
                             type="button"
                             class="btn btn-secondary btn-block"

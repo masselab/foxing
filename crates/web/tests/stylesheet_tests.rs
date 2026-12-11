@@ -140,6 +140,8 @@ async fn every_page_links_the_shared_stylesheet_without_duplicating_tokens() {
         "/settings/smtp",
         "/settings/import",
         "/settings/plugins",
+        "/settings/users",
+        "/account",
         "/kindle",
         reader_uri.as_str(),
     ];
@@ -361,7 +363,11 @@ fn danger_button_text_reaches_wcag_aa() {
     }
 }
 
-const MARKUP_SOURCES: [(&str, &str); 22] = [
+const MARKUP_SOURCES: [(&str, &str); 24] = [
+    (
+        "web/account_page.rs",
+        include_str!("../src/components/account_page.rs"),
+    ),
     (
         "islands/auth_menu.rs",
         include_str!("../../islands/src/auth_menu.rs"),
@@ -440,6 +446,10 @@ const MARKUP_SOURCES: [(&str, &str); 22] = [
     (
         "web/smtp_page.rs",
         include_str!("../src/components/smtp_page.rs"),
+    ),
+    (
+        "web/users_page.rs",
+        include_str!("../src/components/users_page.rs"),
     ),
 ];
 

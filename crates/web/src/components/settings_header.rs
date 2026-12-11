@@ -10,10 +10,17 @@ pub enum SettingsTab {
     Smtp,
     Plugins,
     Import,
+    Users,
 }
 
 impl SettingsTab {
-    const ALL: [SettingsTab; 4] = [Self::Devices, Self::Smtp, Self::Plugins, Self::Import];
+    const ALL: [SettingsTab; 5] = [
+        Self::Devices,
+        Self::Smtp,
+        Self::Plugins,
+        Self::Import,
+        Self::Users,
+    ];
 
     fn href(self) -> &'static str {
         match self {
@@ -21,6 +28,7 @@ impl SettingsTab {
             Self::Smtp => "/settings/smtp",
             Self::Plugins => "/settings/plugins",
             Self::Import => "/settings/import",
+            Self::Users => "/settings/users",
         }
     }
 
@@ -30,6 +38,7 @@ impl SettingsTab {
             Self::Smtp => IconName::Mail,
             Self::Plugins => IconName::Package,
             Self::Import => IconName::Library,
+            Self::Users => IconName::Account,
         }
     }
 
@@ -39,6 +48,7 @@ impl SettingsTab {
             Self::Smtp => lang.tab_smtp(),
             Self::Plugins => lang.tab_plugins(),
             Self::Import => lang.tab_import(),
+            Self::Users => lang.tab_users(),
         }
     }
 }

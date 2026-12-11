@@ -1,3 +1,4 @@
+pub mod account_page;
 pub mod book_card;
 pub mod book_grid;
 pub mod catalog_nav;
@@ -17,7 +18,9 @@ pub mod site_footer;
 pub mod site_frame;
 pub mod site_header;
 pub mod smtp_page;
+pub mod users_page;
 
+pub use account_page::AccountPage;
 pub use book_card::BookCard;
 pub use book_grid::BookGrid;
 pub use devices_page::DevicesPage;
@@ -32,3 +35,4 @@ pub use reader::ReaderPage;
 pub use settings::SettingsPage;
 pub use settings_header::{SettingsFrame, SettingsTab};
 pub use smtp_page::SmtpPage;
+pub use users_page::UsersPage;
