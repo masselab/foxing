@@ -8,7 +8,6 @@ use crate::security::{
 };
 use crate::state::AppState;
 use crate::trusted_proxy::ProxyIdentity;
-use application::ProxyRole;
 use axum::extract::{ConnectInfo, MatchedPath, Request, State};
 use axum::http::header::{HOST, ORIGIN, REFERER, SET_COOKIE, WWW_AUTHENTICATE};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
@@ -209,14 +208,6 @@ fn peer_ip(request: &Request) -> Option<IpAddr> {
         .map(|ConnectInfo(address)| address.ip())
 }
 
-fn wanted_role(current: UserRole, role: ProxyRole) -> bool {
-    match role {
-        ProxyRole::Unmanaged => true,
-        ProxyRole::Admin => current == UserRole::Admin,
-        ProxyRole::Member => current == UserRole::Member,
-    }
-}
-
 async fn proxy_caller(
     state: &AppState,
     headers: &HeaderMap,
@@ -244,10 +235,19 @@ async fn proxy_caller(
             .execute(token)
             .await
             .map_err(|_| Denial::Forbidden("The session could not be checked"))?;
-        if let Some(resolved) = current {
-            if resolved.user.username == username && wanted_role(resolved.user.role, role) {
+        if let Some(resolved) = current.filter(|resolved| resolved.user.username == username) {
+            let session_role = resolved.user.role;
+            let user = state
+                .proxy_sign_in_use_case
+                .synchronize_role(resolved.user, role)
+                .await
+                .map_err(|error| {
+                    tracing::error!("Trusted proxy role sync failed for '{username}': {error}");
+                    Denial::Forbidden("The proxy sign-in failed")
+                })?;
+            if user.role == session_role {
                 return Ok(Some(ProxiedCaller {
-                    user: resolved.user,
+                    user,
                     new_session_cookie: None,
                 }));
             }
