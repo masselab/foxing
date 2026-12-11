@@ -236,7 +236,9 @@ impl PasswordHasher for AdminActsDuringRehash {
         password: &str,
         stored_hash: &str,
     ) -> Result<PasswordVerification, DomainError> {
-        SimpleTestHasher.verify_password(password, stored_hash).await
+        SimpleTestHasher
+            .verify_password(password, stored_hash)
+            .await
     }
 
     async fn verify_against_decoy(&self, password: &str) -> Result<(), DomainError> {
