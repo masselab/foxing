@@ -2,10 +2,13 @@ mod support;
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode};
+use base64::prelude::*;
 use domain::UserRole;
-use support::{session_cookie, TestApp};
+use support::{session_cookie, TestApp, TEST_ADMIN_PASSWORD, TEST_ADMIN_USERNAME};
 use tower::ServiceExt;
-use web::routes::access::{policy_for, AccessPolicy, ROUTE_POLICIES};
+use web::routes::access::{
+    credential_sources, policy_for, AccessPolicy, CredentialSources, ROUTE_POLICIES,
+};
 
 const SAMPLE_ID: &str = "00000000-0000-4000-8000-000000000001";
 
@@ -219,6 +222,72 @@ fn policy_table_has_no_duplicate_entries() {
             "duplicate {} {}",
             route.method,
             route.path
+        );
+    }
+}
+
+#[tokio::test]
+async fn account_password_over_basic_only_opens_read_routes() {
+    let app = TestApp::new().await;
+    let basic = format!(
+        "Basic {}",
+        BASE64_STANDARD.encode(format!("{TEST_ADMIN_USERNAME}:{TEST_ADMIN_PASSWORD}"))
+    );
+    let mut violations = Vec::new();
+
+    for route in ROUTE_POLICIES
+        .iter()
+        .filter(|r| r.policy != AccessPolicy::Public)
+    {
+        let path = concrete_path(route.path);
+        let method = Method::from_bytes(route.method.as_bytes()).unwrap();
+        let request = Request::builder()
+            .method(method.clone())
+            .uri(&path)
+            .header("Authorization", &basic)
+            .body(Body::empty())
+            .unwrap();
+        let response = app.anonymous_router.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let challenges = response.headers().contains_key("www-authenticate");
+        let read_route =
+            credential_sources(route.policy, &method) == CredentialSources::SessionOrBasic;
+        let expected = if read_route {
+            status != StatusCode::UNAUTHORIZED
+        } else {
+            status == StatusCode::UNAUTHORIZED && !challenges
+        };
+        if !expected {
+            violations.push(format!("{} {} -> {status}", route.method, path));
+        }
+    }
+
+    assert!(
+        violations.is_empty(),
+        "Basic credentials honoured outside read routes, or refused on them: {violations:#?}"
+    );
+}
+
+#[test]
+fn basic_credentials_are_limited_to_reader_reads() {
+    assert_eq!(
+        credential_sources(AccessPolicy::Reader, &Method::GET),
+        CredentialSources::SessionOrBasic
+    );
+    assert_eq!(
+        credential_sources(AccessPolicy::Reader, &Method::HEAD),
+        CredentialSources::SessionOrBasic
+    );
+    for (policy, method) in [
+        (AccessPolicy::Reader, Method::POST),
+        (AccessPolicy::Member, Method::GET),
+        (AccessPolicy::Admin, Method::GET),
+        (AccessPolicy::Public, Method::GET),
+    ] {
+        assert_eq!(
+            credential_sources(policy, &method),
+            CredentialSources::SessionOnly,
+            "{policy:?} {method}"
         );
     }
 }
