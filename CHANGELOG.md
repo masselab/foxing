@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 — 2026-12-10
+## 0.3.0 — 2026-12-11
 
 ### Breaking changes
 - On an empty database the server refuses to start unless `ADMIN_USERNAME` and `ADMIN_PASSWORD` are both set.
@@ -15,6 +15,7 @@
 - Plugin uploads work with Docker Compose: plugins are stored in the `foxing-data` volume instead of a read-only `./plugins` mount.
 
 ### Reader and interface
+- PDF reader for phones and tablets: pages are rendered on the server as images.
 - Swipe and the arrow keys turn pages on the chapter text; the chapter frame stays sandboxed without scripts.
 - Previous and Next bar on touch tablets; the reader fits the dynamic viewport height.
 - Account dialog buttons are no longer squeezed on small screens; keyboard hints are hidden on touch screens; mobile keyboards show a search key.
