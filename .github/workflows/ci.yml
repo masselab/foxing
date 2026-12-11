@@ -18,12 +18,13 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"
+  CI_SAVE_IMAGE: "1"
 
 jobs:
   changes:
     name: Changed areas
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, oracle]
+    runs-on: ubuntu-24.04
     outputs:
       code: ${{ steps.areas.outputs.code }}
       image: ${{ steps.areas.outputs.image }}
@@ -42,9 +43,12 @@ jobs:
     name: Lint, build and test
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: [self-hosted, oracle]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/prepare-ci
+        with:
+          target: gates
       - run: ci/run.sh cargo fmt --all --check
       - run: ci/run.sh ./scripts/lint_no_comments.sh
       - run: ci/run.sh ./scripts/lint_ui_structure.sh
@@ -54,34 +58,29 @@ jobs:
       - run: ci/run.sh cargo test --workspace
       - run: ci/run.sh cargo test -p web --test access_control
       - run: ci/run.sh rust-analyzer diagnostics .
-      - if: always()
-        run: ci/cleanup.sh
 
   browser:
     name: Islands and browser checks
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: [self-hosted, oracle]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/prepare-ci
+        with:
+          target: browser
       - run: ci/run.sh ./scripts/build_islands.sh --clippy
       - run: ci/run.sh ./scripts/islands_e2e.sh
       - run: ci/run.sh ./scripts/eval_ui_harmony.sh
-      - if: always()
-        run: ci/cleanup.sh
 
   compose:
     name: Docker Compose smoke test
     needs: changes
     if: needs.changes.outputs.image == 'true'
-    runs-on: [self-hosted, oracle]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Name the smoke stack after the runner
-        run: |
-          echo "COMPOSE_PROJECT_NAME=foxing-smoke-$RUNNER_NAME" >> "$GITHUB_ENV"
-          echo "FOXING_IMAGE=foxing-smoke:$RUNNER_NAME" >> "$GITHUB_ENV"
-          echo "SMOKE_PORT=$((3900 + $(printf '%s' "$RUNNER_NAME" | cksum | cut -d' ' -f1) % 100))" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/prepare-ci
+        with:
+          cargo-home: "false"
       - run: ci/run.sh --docker ./scripts/smoke_compose.sh
-      - if: always()
-        run: ci/cleanup.sh

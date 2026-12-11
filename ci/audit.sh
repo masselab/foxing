@@ -2,13 +2,12 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-runner="${RUNNER_NAME:-local}"
-cache="${CI_CACHE_DIR:-/opt/runner-cache}"
+cache="${CI_CACHE_DIR:-$HOME/.cache/foxing-ci}"
 attempts="${CI_AUDIT_ATTEMPTS:-4}"
 network_error="couldn't fetch|error sending request|error occurred when talking to the server|Could not resolve host|timed out|Connection reset"
 
-mkdir -p "$cache/advisory-db-foxing-$runner"
-export CI_EXTRA_MOUNT="$cache/advisory-db-foxing-$runner:/advisory-db"
+mkdir -p "$cache/advisory-db"
+export CI_EXTRA_MOUNT="$cache/advisory-db:/advisory-db"
 db=/advisory-db/db
 
 report="$(mktemp)"
@@ -29,8 +28,8 @@ for attempt in $(seq 1 "$attempts"); do
     fi
 done
 
-if [ ! -d "$cache/advisory-db-foxing-$runner/db" ]; then
-    echo "::error::cargo audit could not reach the network and runner $runner has no cached advisory database"
+if [ ! -d "$cache/advisory-db/db" ]; then
+    echo "::error::cargo audit could not reach the network and there is no cached advisory database"
     exit 1
 fi
 

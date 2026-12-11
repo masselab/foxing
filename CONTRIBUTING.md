@@ -59,6 +59,8 @@ The scripts need `python3`, `openssl`, `curl`, `zip`, Node 22 and Chrome or Chro
 
 CI runs inside the image from `ci/Dockerfile`: `ci/run.sh <command>` builds it with the local Docker and runs the command in it (`ci/run.sh --docker` also passes the Docker socket and the host network, for the smoke test). The smoke test uses its own Compose project (`foxing-smoke`), a temporary env file and port `SMOKE_PORT` (default 3900), and removes its volumes when done.
 
+The workflows run on GitHub-hosted runners (`ubuntu-24.04`, and `ubuntu-24.04-arm` for the arm64 release image). `ci/run.sh` keeps the cargo registry, the target directory, the advisory database and a saved copy of the CI image under `CI_CACHE_DIR` (default `~/.cache/foxing-ci`); the `prepare-ci` action in `.github/actions` restores that directory with `actions/cache` and frees disk space on the runner first.
+
 ## Commits and pull requests
 
 - Commit messages: `type(scope): description`, for example `fix(reader): keep the chapter counter in step`.
