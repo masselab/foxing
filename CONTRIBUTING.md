@@ -16,13 +16,7 @@ The interactive parts of the pages are Leptos islands in `crates/islands`, compi
 
 ## Architecture
 
-The workspace follows a hexagonal layout:
-
-- `crates/domain`: entities, value types, repository traits and errors. No I/O.
-- `crates/application`: use cases. Depends only on `domain` traits.
-- `crates/infrastructure`: SQLite (sqlx), file storage, parsers, SMTP, plugins. Implements the `domain` traits.
-- `crates/web`: Axum routes and server-rendered Leptos pages.
-- `crates/islands`: the WebAssembly islands.
+The workspace follows a hexagonal layout: `domain` (entities and traits, no I/O), `application` (use cases), `infrastructure` (SQLite, files, SMTP, plugins), `web` (Axum routes and server-rendered pages) and `islands` (WebAssembly). [ARCHITECTURE.md](https://github.com/masselab/foxing/blob/main/ARCHITECTURE.md) is the code map: where each concern lives and the invariants each crate keeps. Update it when you add, move or rename something it names.
 
 ## Documentation
 
@@ -30,6 +24,9 @@ The documentation site (<https://masselab.github.io/foxing/>) is an [mdBook](htt
 
 - A new `##` section in `README.md` must be wrapped in `<!-- ANCHOR: name -->` / `<!-- ANCHOR_END: name -->` and included by a page in `docs/src` (or added to an existing anchor). `./scripts/lint_docs.sh` fails otherwise, and the workflow runs it on pull requests.
 - Use full GitHub URLs for links to files that are not documentation pages (such as `LICENSE`).
+- Every environment variable the server reads, the image or `compose.yaml` sets, or a plugin receives must appear in the README (the **Configuration** tables, or **Writing a plugin**). `./scripts/lint_docs.sh` reads the code, `Dockerfile`, `compose.yaml` and `.env.example` and fails on a variable the README does not name.
+- Every path written in `ARCHITECTURE.md` must exist, and every crate needs a section there: the same script checks both, so a rename that forgets the code map fails CI.
+- The code itself carries no doc comments (see **No comments** below), so there is no rustdoc site: explanations belong in `ARCHITECTURE.md`, the README or the pull request.
 - Preview locally with `mdbook serve docs` (mdBook 0.5).
 
 ## Code rules
@@ -50,6 +47,7 @@ cargo fmt --all --check
 ./scripts/lint_no_comments.sh
 ./scripts/lint_ui_structure.sh
 ./scripts/lint_css_spacing.sh
+./scripts/lint_docs.sh
 cargo check --workspace --all-targets
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace

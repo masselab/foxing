@@ -43,8 +43,42 @@ for number, line in enumerate(readme.read_text().splitlines(), 1):
         if title not in SKIPPED_SECTIONS and not published:
             errors.append(f"README.md:{number}: section '{title}' is not on the documentation site; wrap it in an ANCHOR used by a page in docs/src")
 
+readme_text = readme.read_text()
+SERVER_SOURCES = [p for p in pathlib.Path("crates").rglob("*.rs") if "/tests/" not in p.as_posix() and "crates/islands/" not in p.as_posix()]
+READ_ENV = re.compile(r'\b(?:env::var|env::var_os|env_or|env_flag|non_blank_env)\(\s*"([A-Z][A-Z0-9_]+)"')
+PASSED_ENV = re.compile(r'\.env\(\s*"([A-Z][A-Z0-9_]+)"')
+documented_env = set()
+for source in SERVER_SOURCES:
+    text = source.read_text()
+    for name in READ_ENV.findall(text) + PASSED_ENV.findall(text):
+        documented_env.add((name, source.as_posix()))
+    if "EnvFilter::try_from_default_env" in text or "EnvFilter::from_default_env" in text:
+        documented_env.add(("RUST_LOG", source.as_posix()))
+for line in pathlib.Path("Dockerfile").read_text().splitlines():
+    for name in re.findall(r'(?:^ENV\s+|^\s+)([A-Z][A-Z0-9_]+)=', line):
+        documented_env.add((name, "Dockerfile"))
+for name in re.findall(r'^([A-Z][A-Z0-9_]+)=', pathlib.Path(".env.example").read_text(), re.M):
+    documented_env.add((name, ".env.example"))
+for name in re.findall(r'^# ([A-Z][A-Z0-9_]+)=', pathlib.Path(".env.example").read_text(), re.M):
+    documented_env.add((name, ".env.example"))
+for name in re.findall(r'\$\{([A-Z][A-Z0-9_]+)', pathlib.Path("compose.yaml").read_text()):
+    documented_env.add((name, "compose.yaml"))
+BUILD_ONLY_ENV = {"CARGO_TARGET_DIR"}
+for name, origin in sorted(documented_env):
+    if name not in BUILD_ONLY_ENV and f"`{name}" not in readme_text:
+        errors.append(f"{origin}: environment variable {name} is not documented in README.md")
+
+architecture = pathlib.Path("ARCHITECTURE.md")
+architecture_text = architecture.read_text()
+for path in sorted(set(re.findall(r'`((?:crates|scripts|ci|migrations|docs|\.github)(?:/[^`\s]*)?|[A-Za-z_]+\.(?:md|toml|yaml|yml)|Dockerfile)`', architecture_text))):
+    if not pathlib.Path(path).exists():
+        errors.append(f"ARCHITECTURE.md: {path} does not exist")
+for crate in sorted(pathlib.Path("crates").iterdir()):
+    if crate.is_dir() and f"### `crates/{crate.name}`" not in architecture_text:
+        errors.append(f"ARCHITECTURE.md: crate crates/{crate.name} has no section in the code map")
+
 if errors:
     print("\n".join(errors), file=sys.stderr)
     sys.exit(1)
-print("Documentation includes are consistent.")
+print("Documentation includes, environment variables and architecture paths are consistent.")
 PYEOF

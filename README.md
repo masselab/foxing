@@ -34,14 +34,38 @@ All state (SQLite database and book files) lives in the `foxing-data` named volu
 
 ### Configuration
 
+Foxing reads its settings from environment variables. With Docker Compose you set the first group in `.env`; `compose.yaml` and the image fill in the rest.
+
+**In `.env` (Docker Compose)**
+
 | Variable | Default | Purpose |
 |---|---|---|
-| `PORT` | `3000` | Host port published by Compose |
-| `APP_SECRET` | required | At least 32 characters. Encrypts the stored SMTP password and signs reader grants. Keep it stable: changing it invalidates those values. |
-| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | required on first start | Creates the first admin when the database has no account: username 3 to 50 characters (letters, digits, `_` or `-`), password 6 to 128 characters. Ignored once an account exists. |
+| `PORT` | `3000` | Host port published by Compose. The container always listens on 3000. |
+| `APP_SECRET` | required by Compose | At least 32 characters (after trimming spaces). Encrypts the stored SMTP password and signs reader grants. Keep it stable: changing it invalidates those values. |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | required on first start | Creates the first admin when the database has no account: username 3 to 50 characters (letters, digits, `_` or `-`), password 6 to 128 characters. Setting only one of them stops startup. Ignored once an account exists. |
 | `ALLOW_PLUGIN_UPLOAD` | `false` | Allow admins to upload plugin archives |
-| `COOKIE_SECURE` | `false` | Mark session cookies `Secure`; must be `true` behind HTTPS |
-| `FOXING_IMAGE` | `foxing:latest` | Image to run; set `ghcr.io/masselab/foxing:<version>` to use a published image instead of building |
+| `COOKIE_SECURE` | `false` | Mark session cookies `Secure` and make OPDS links use `https`; must be `true` behind HTTPS |
+| `FOXING_IMAGE` | `foxing:latest` | Image to run; set `ghcr.io/masselab/foxing:<version>` to use a published image instead of building. Read by Compose only. |
+
+**Read by the server**
+
+These apply when you run the binary or the image without our `compose.yaml`. The second column is the value when the variable is unset; the image's own value, when it sets one, is in the third.
+
+| Variable | Default (binary) | In the image | Purpose |
+|---|---|---|---|
+| `PORT` | `3000` | `3000` | Port the server listens on |
+| `APP_SECRET` | `<LIBRARY_PATH>/.app_secret` | none | Same rule as above. When unset, the server creates a random secret in `<LIBRARY_PATH>/.app_secret` on first start and logs a warning: back that file up with the data. |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | unset | unset | Same as above |
+| `DATABASE_URL` | `sqlite://library.db?mode=rwc` | `sqlite:///data/library.db?mode=rwc` | SQLite database. It runs in WAL mode, so `library.db-wal` and `library.db-shm` sit next to it. |
+| `LIBRARY_PATH` | `./library` | `/data/library` | Book files and the generated `.app_secret` |
+| `PLUGINS_PATH` | `./plugins` | `/data/plugins` | Installed plugins |
+| `ISLANDS_PATH` | `./islands-pkg` | `/opt/foxing/islands` | WebAssembly bundle of the interactive parts |
+| `IMPORT_ROOT` | unset: server-side Calibre import is refused | `/import` | Directory that server-side Calibre import paths must stay inside |
+| `ALLOW_PLUGIN_UPLOAD` | `false` | `false` | Same as above |
+| `COOKIE_SECURE` | `false` | `false` | Same as above |
+| `RUST_LOG` | `info,web=debug,tower_http=debug` | `info` | Log filter, in [`tracing` `EnvFilter`](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html) syntax |
+
+Boolean variables accept `1`, `true`, `yes` or `on`, and `0`, `false`, `no`, `off` or an empty value, in any case. Any other value stops the server at startup with an error that names the variable.
 
 ### Importing a Calibre library
 
@@ -113,7 +137,7 @@ Database migrations run automatically at startup. They are not reversible: to go
 ## Security notes
 
 - The container runs as the non-root user `foxing` (uid 10001).
-- Plugin upload is disabled by default (`ALLOW_PLUGIN_UPLOAD=false`). Plugins are trusted code: each one runs as a normal process with the server's user and file access, with an empty environment, a throwaway working directory and a timeout (30 seconds unless the plugin sets `timeout_secs`, at most one hour). This limits accidents, it is not a sandbox. Install only plugins you have read, and enable uploads only if you trust every admin. Foxing ships no plugins.
+- Plugin upload is disabled by default (`ALLOW_PLUGIN_UPLOAD=false`). Plugins are trusted code: each one runs as a normal process with the server's user and file access, with a minimal environment (only the variables listed under "Writing a plugin" in the Plugins section, none of the server's), a throwaway working directory and a timeout (30 seconds unless the plugin sets `timeout_secs`, at most one hour). This limits accidents, it is not a sandbox. Install only plugins you have read, and enable uploads only if you trust every admin. Foxing ships no plugins.
 - Settings (SMTP, plugins, Calibre import, devices, users) are admin-only.
 - After 5 failed sign-ins within 15 minutes, a username is locked for 15 minutes (web form, JSON API and OPDS Basic auth alike; the server answers `429` with `Retry-After`). Sessions that are already open keep working. The counter lives in memory and is cleared by a restart, which is also how an admin who locked themselves out gets back in. The lock is keyed on the username only (behind a proxy every client shares one IP), so anyone who knows a username can keep it locked; keep an existing session open or restart the server if that happens.
 - Never commit `.env`. Use a long random `APP_SECRET`.
@@ -158,7 +182,7 @@ A plugin is a folder, or a `.zip` of it (the folder may be at the root of the ar
 - `timeout_secs` (optional, 1 to 3600, default 30): the plugin is stopped after this time and the upload fails. The upload request waits for the plugin.
 - `config_schema` (optional): settings shown on the plugin's card in **Settings > Plugins**. Each field has `name`, `label`, `description`, `field_type` (`Text`, `Secret`, `File`, `StringList`, `Boolean` or `Number`), `required` and `default_value`.
 
-The plugin also receives `FOXING_PLUGIN_FORMAT`, `FOXING_PLUGIN_INPUT`, `FOXING_PLUGIN_OUTPUT`, `FOXING_PLUGIN_DIR` (its own folder) and `FOXING_PLUGIN_CONFIG` (its saved settings as a JSON object).
+The plugin runs with only these environment variables, none of the server's: `FOXING_PLUGIN_FORMAT`, `FOXING_PLUGIN_INPUT` and `FOXING_PLUGIN_OUTPUT` (the same values as its arguments), `FOXING_PLUGIN_DIR` (its own folder), `FOXING_PLUGIN_CONFIG` (its saved settings as a JSON object), `PATH` (as above), `HOME` and `TMPDIR` (both its throwaway working directory) and `LANG=C.UTF-8`.
 
 Calibre plugins do not run as they are: they are Python modules written against Calibre's own API. Wrap the logic you need in a Foxing plugin instead.
 <!-- ANCHOR_END: plugins -->
@@ -172,7 +196,7 @@ Requires the Rust toolchain pinned in `rust-toolchain.toml`.
 APP_SECRET=$(openssl rand -hex 32) ADMIN_USERNAME=admin ADMIN_PASSWORD=changeme cargo run -p web
 ```
 
-Defaults: database `library.db` and library `./library` in the current directory, plugins from `./plugins`, port 3000.
+Defaults: database `library.db` and library `./library` in the current directory, plugins from `./plugins`, port 3000. The "Configuration" section lists the variables that change them.
 
 ### Interactive islands (WebAssembly)
 
