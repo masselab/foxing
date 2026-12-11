@@ -298,7 +298,7 @@ a:focus-visible {
     gap: 0.5rem;
     flex: 0 0 auto;
 }
-.site-tools .btn:not(dialog .btn) {
+.site-tools .btn-settings {
     width: var(--touch-target);
     min-width: var(--touch-target);
     height: var(--touch-target);
@@ -1037,7 +1037,7 @@ a:focus-visible {
 .modal-header-actions {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: var(--space-2);
 }
 .modal-title {
     font-size: 1.25rem;
@@ -1046,33 +1046,33 @@ a:focus-visible {
     margin: 0;
     letter-spacing: -0.01em;
     min-width: 0;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
 }
 .btn-modal-close {
-    background: transparent;
-    border: none;
-    color: var(--text-muted);
-    font-size: 0.875rem;
-    cursor: pointer;
-    min-width: 44px;
-    min-height: 44px;
-    display: flex;
+    flex-shrink: 0;
+    width: var(--touch-target);
+    height: var(--touch-target);
+    display: inline-flex;
     align-items: center;
-    gap: var(--space-1);
     justify-content: center;
+    padding: 0;
+    background: transparent;
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-control);
-    padding: 0 var(--space-2);
-    transition: color 120ms ease;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
 }
 .btn-modal-close:hover {
-    color: var(--md-sys-color-on-surface);
-    background-color: var(--md-sys-color-surface-container-highest);
+    color: var(--text-primary);
+    background: var(--bg-surface);
+    border-color: var(--border-default);
 }
 .modal-body {
     display: flex;
     flex-direction: row;
-    gap: 1.5rem;
-    padding: 1.75rem;
+    gap: var(--space-5);
+    padding: var(--space-5);
 }
 .modal-media {
     width: 170px;
@@ -1107,7 +1107,8 @@ a:focus-visible {
 }
 .modal-meta {
     font-size: 0.875rem;
-    margin-bottom: 0.4rem;
+    line-height: 1.5;
+    margin-bottom: var(--space-1);
 }
 .meta-label {
     color: var(--md-sys-color-on-surface-variant);
@@ -1118,13 +1119,16 @@ a:focus-visible {
     overflow-wrap: anywhere;
 }
 .modal-synopsis {
-    margin-top: 0.85rem;
-    padding: 1rem;
+    margin-top: var(--space-4);
+    padding: var(--space-3) var(--space-4);
     background: var(--md-sys-color-surface-container);
     border: 1px solid var(--md-sys-color-outline-variant);
     border-radius: var(--md-sys-shape-corner-medium);
     max-height: 180px;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-default) transparent;
 }
 .modal-synopsis h4 {
     font-size: 0.875rem;
@@ -1146,16 +1150,23 @@ a:focus-visible {
     font-style: italic;
 }
 .modal-actions {
-    margin-top: 1.5rem;
+    margin-top: var(--space-5);
     display: flex;
-    gap: 0.75rem;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: var(--space-3);
 }
 .modal-file-action-row {
-    display: flex;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-    align-items: center;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+}
+.modal-file-action-row .btn {
+    width: 100%;
+    padding: var(--space-2) var(--space-3);
+    font-size: 0.9375rem;
+    line-height: 1.2;
+    white-space: normal;
+    text-align: center;
 }
 .modal-file-action-row .btn.is-success {
     color: var(--success);
@@ -1201,11 +1212,8 @@ a:focus-visible {
     gap: var(--space-2);
     align-items: center;
 }
-.btn-compress-modal, .btn-edit-toggle {
-    font-size: 0.85rem;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
+.btn-edit-toggle {
+    font-size: 0.875rem;
 }
 .modal-edit-pane input, .modal-edit-pane textarea {
     width: 100%;
@@ -1389,12 +1397,13 @@ a:focus-visible {
         flex-direction: column;
     }
     .modal-header {
-        padding: 1rem 1.25rem;
+        padding: var(--space-3) var(--space-4);
     }
     .modal-body {
         flex-direction: column;
         align-items: center;
-        padding: 1rem 1.25rem;
+        gap: var(--space-4);
+        padding: var(--space-4);
         overflow-y: auto;
         -webkit-overflow-scrolling: touch;
     }
@@ -1406,20 +1415,18 @@ a:focus-visible {
     }
     .modal-actions {
         width: 100%;
-        margin-top: 1rem;
-    }
-    .modal-file-action-row {
-        width: 100%;
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 0.5rem;
+        margin-top: var(--space-4);
     }
     .modal-file-action-row .btn {
-        min-height: 44px;
-        width: 100%;
-        justify-content: center;
-        font-size: 0.775rem;
-        padding: 0.45rem 0.25rem;
+        font-size: 0.875rem;
+        padding: var(--space-2);
+    }
+    .btn-edit-toggle {
+        width: var(--touch-target);
+        padding: 0;
+    }
+    .btn-edit-toggle .btn-label {
+        display: none;
     }
     .modal-synopsis {
         max-height: 140px;
@@ -1993,6 +2000,9 @@ a:focus-visible {
     margin-bottom: 0.25rem;
 }
 .plugin-name {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
     font-size: 1.15rem;
     font-weight: 700;
     color: var(--text-primary);
@@ -2045,10 +2055,21 @@ a:focus-visible {
     align-items: center;
     flex-wrap: wrap;
 }
-.plugins-page .file-input {
-    flex: 1;
-    min-width: 200px;
-    cursor: pointer;
+.upload-row .file-picker {
+    flex: 1 1 16rem;
+    min-width: 0;
+}
+.upload-row .btn-upload {
+    flex: 0 0 auto;
+}
+@media (max-width: 600px) {
+    .upload-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .upload-row .file-picker {
+        flex-basis: auto;
+    }
 }
 .plugins-page .form-group {
     margin-bottom: 0.85rem;
@@ -2213,13 +2234,19 @@ a:focus-visible {
     margin-top: 0.5rem;
 }
 .form-submit-row {
-    margin-top: 1rem;
+    margin-top: var(--space-4);
 }
 .form-submit-row .btn {
     max-width: 100%;
+    padding-block: var(--space-2);
     white-space: normal;
     line-height: 1.25;
     text-align: center;
+}
+@media (max-width: 600px) {
+    .form-submit-row .btn {
+        width: 100%;
+    }
 }
 .form-submit-row-end {
     margin-top: 1.25rem;
@@ -2229,8 +2256,50 @@ a:focus-visible {
 .btn-wide {
     min-width: min(200px, 100%);
 }
-.form-control.file-picker {
-    padding: 0.5rem;
+.file-picker {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 44px;
+    padding: var(--space-1);
+    padding-right: var(--space-3);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-control);
+    cursor: pointer;
+    transition: border-color 120ms ease;
+}
+.file-picker:hover {
+    border-color: var(--border-default);
+}
+.file-picker-input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    pointer-events: none;
+}
+.file-picker:focus-within {
+    border-color: var(--text-primary);
+    box-shadow: 0 0 0 2px var(--focus-ring);
+}
+.file-picker .file-picker-button {
+    flex: 0 0 auto;
+    min-height: 36px;
+    pointer-events: none;
+}
+.file-picker-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-primary);
+}
+.file-picker-name-empty {
+    color: var(--text-muted);
 }
 .btn-block {
     width: 100%;
@@ -2249,8 +2318,8 @@ a:focus-visible {
 }
 .modal-body.modal-body-stack {
     flex-direction: column;
-    padding: 1.5rem;
-    gap: 1rem;
+    align-items: stretch;
+    gap: var(--space-4);
 }
 .modal-subtitle {
     display: block;
@@ -2312,27 +2381,43 @@ a:focus-visible {
     font-size: 1rem;
 }
 .auth-profile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     text-align: center;
-    padding: 0.75rem 0;
 }
 .auth-avatar {
-    font-size: 3rem;
-    margin-bottom: 0.5rem;
+    width: 64px;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: var(--space-3);
+    border-radius: var(--radius-full);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-primary);
+}
+.auth-avatar .icon {
+    width: 28px;
+    height: 28px;
 }
 .auth-username {
     font-size: 1.25rem;
     font-weight: 700;
-    margin: 0 0 0.35rem 0;
+    margin: 0 0 var(--space-2);
     color: var(--md-sys-color-on-surface);
     overflow-wrap: anywhere;
 }
 .auth-role {
-    margin-bottom: 1.5rem;
+    margin-bottom: var(--space-4);
 }
 .auth-note {
     font-size: 0.875rem;
+    line-height: 1.5;
+    max-width: 40ch;
     color: var(--md-sys-color-on-surface-variant);
-    margin-bottom: 1.5rem;
+    margin-bottom: var(--space-5);
 }
 .picker-error {
     color: var(--danger);

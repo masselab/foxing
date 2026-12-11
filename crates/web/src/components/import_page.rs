@@ -2,7 +2,7 @@ use crate::components::page_shell::PageShell;
 use crate::components::settings_header::{SettingsFrame, SettingsTab};
 use crate::i18n::Language;
 use domain::CalibreImportReport;
-use islands::{Icon, IconName};
+use islands::{FilePicker, Icon, IconName};
 use leptos::prelude::*;
 
 #[component]
@@ -157,13 +157,11 @@ pub fn ImportPage(
 
                             <form action="/api/import/calibre/upload" method="post" enctype="multipart/form-data" class="import-form">
                                 <div class="form-group">
-                                    <input
-                                        type="file"
-                                        id="import-file"
-                                        name="file"
-                                        accept=".db,.zip"
-                                        required
-                                        class="form-control file-picker"
+                                    <FilePicker
+                                        lang=lang.island_lang()
+                                        input_id="import-file".to_string()
+                                        name="file".to_string()
+                                        accept=".db,.zip".to_string()
                                     />
                                 </div>
 

@@ -104,6 +104,29 @@ fn test_devices_page_bilingual_rendering() {
 }
 
 #[test]
+fn test_file_pickers_speak_the_page_language() {
+    use web::components::import_page::ImportPage;
+    use web::components::SettingsPage;
+
+    let plugins_fr = view! {
+        <SettingsPage plugins=vec![] lang=Language::Fr upload_allowed=true />
+    }
+    .to_html();
+    assert!(plugins_fr.contains("Choisir un fichier"));
+    assert!(plugins_fr.contains("Aucun fichier choisi"));
+    assert!(plugins_fr.contains("class=\"file-picker-input\""));
+    assert!(plugins_fr.contains("name=\"plugin_file\""));
+
+    let import_en = view! {
+        <ImportPage lang=Language::En status=None error_msg=None report=None />
+    }
+    .to_html();
+    assert!(import_en.contains("Choose a file"));
+    assert!(import_en.contains("No file chosen"));
+    assert!(import_en.contains("accept=\".db,.zip\""));
+}
+
+#[test]
 fn test_delete_buttons_render_disabled_until_the_island_hydrates() {
     let device =
         domain::Device::new("Kobo Libra", "libra@kobo.com", domain::DeviceKind::Kobo).unwrap();
