@@ -273,7 +273,7 @@ async fn test_sqlite_device_repository_crud() {
 
     let device1 = Device::new(
         "Kindle Paperwhite",
-        "vincent@kindle.com",
+        "camille@kindle.com",
         DeviceKind::Kindle,
     )
     .unwrap();
@@ -291,7 +291,7 @@ async fn test_sqlite_device_repository_crud() {
 
     let fetched = repo.get_by_id(device1.id).await.unwrap();
     assert!(fetched.is_some());
-    assert_eq!(fetched.unwrap().email.as_str(), "vincent@kindle.com");
+    assert_eq!(fetched.unwrap().email.as_str(), "camille@kindle.com");
 
     let deleted = repo.delete(device1.id).await.unwrap();
     assert!(deleted);

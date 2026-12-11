@@ -1075,7 +1075,7 @@ async fn test_manage_devices_use_cases() {
     let device1 = create_uc
         .execute(
             "Kindle Paperwhite",
-            "vincent@kindle.com",
+            "camille@kindle.com",
             DeviceKind::Kindle,
         )
         .await

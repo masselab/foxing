@@ -37,8 +37,8 @@ async fn test_devices_api_and_settings_page_lifecycle() {
     assert!(empty_html.contains("Aucune liseuse enregistrée"));
 
     let create_payload = serde_json::json!({
-        "name": "Kindle Paperwhite de Vincent",
-        "email": "vincent@kindle.com",
+        "name": "Kindle Paperwhite de Camille",
+        "email": "camille@kindle.com",
         "kind": "kindle"
     });
     let res_create_json = app
@@ -63,8 +63,8 @@ async fn test_devices_api_and_settings_page_lifecycle() {
         .to_bytes();
     let created_dev: Value = serde_json::from_slice(&create_resp_bytes).unwrap();
     let device_id = created_dev["id"].as_str().unwrap().to_string();
-    assert_eq!(created_dev["name"], "Kindle Paperwhite de Vincent");
-    assert_eq!(created_dev["email"], "vincent@kindle.com");
+    assert_eq!(created_dev["name"], "Kindle Paperwhite de Camille");
+    assert_eq!(created_dev["email"], "camille@kindle.com");
     assert_eq!(created_dev["kind"], "Kindle");
 
     let res_list = app
@@ -131,8 +131,8 @@ async fn test_devices_api_and_settings_page_lifecycle() {
             .to_vec(),
     )
     .unwrap();
-    assert!(page_html.contains("Kindle Paperwhite de Vincent"));
-    assert!(page_html.contains("vincent@kindle.com"));
+    assert!(page_html.contains("Kindle Paperwhite de Camille"));
+    assert!(page_html.contains("camille@kindle.com"));
     assert!(page_html.contains("Kobo Clara HD"));
     assert!(page_html.contains("marie@kobo.com"));
 
