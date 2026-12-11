@@ -320,3 +320,34 @@ async fn deleting_an_account_revokes_its_app_passwords() {
         StatusCode::UNAUTHORIZED
     );
 }
+
+#[tokio::test]
+async fn an_admin_password_reset_revokes_the_account_app_passwords() {
+    let app = TestApp::new().await;
+    let token = member_session(&app).await;
+    let secret = create(&app, &token, "KOReader").await;
+    let member = app
+        .state
+        .user_repo
+        .get_by_username(MEMBER)
+        .await
+        .unwrap()
+        .unwrap();
+    let admin_token = app.admin_session.clone().unwrap();
+
+    let reply = send(
+        &app.anonymous_router,
+        post_form(
+            &format!("/settings/users/{}/password", member.id),
+            &admin_token,
+            "password=nouveau-2026",
+        ),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::SEE_OTHER);
+
+    assert_eq!(
+        opds_status(&app, MEMBER, &secret).await,
+        StatusCode::UNAUTHORIZED
+    );
+}

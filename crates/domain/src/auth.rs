@@ -217,6 +217,7 @@ pub trait AppPasswordRepository: Send + Sync {
     async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<AppPassword>, DomainError>;
     async fn find_by_hash(&self, token_hash: &str) -> Result<Option<AppPassword>, DomainError>;
     async fn delete_for_user(&self, user_id: Uuid, id: Uuid) -> Result<bool, DomainError>;
+    async fn delete_all_for_user(&self, user_id: Uuid) -> Result<(), DomainError>;
     async fn record_use(
         &self,
         id: Uuid,

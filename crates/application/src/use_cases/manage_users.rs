@@ -1,8 +1,8 @@
 use crate::use_cases::create_user::validate_password;
 use crate::use_cases::{AuthenticateUserUseCase, CreateUserUseCase};
 use domain::{
-    DomainError, PasswordHasher, SessionRepository, SessionToken, SessionTokenService, User,
-    UserRepository, UserRole,
+    AppPasswordRepository, DomainError, PasswordHasher, SessionRepository, SessionToken,
+    SessionTokenService, User, UserRepository, UserRole,
 };
 use std::sync::Arc;
 use uuid::Uuid;
@@ -10,6 +10,7 @@ use uuid::Uuid;
 pub struct ManageUsersUseCase {
     users: Arc<dyn UserRepository>,
     sessions: Arc<dyn SessionRepository>,
+    app_passwords: Arc<dyn AppPasswordRepository>,
     password_hasher: Arc<dyn PasswordHasher>,
     create_user: Arc<CreateUserUseCase>,
 }
@@ -18,12 +19,14 @@ impl ManageUsersUseCase {
     pub fn new(
         users: Arc<dyn UserRepository>,
         sessions: Arc<dyn SessionRepository>,
+        app_passwords: Arc<dyn AppPasswordRepository>,
         password_hasher: Arc<dyn PasswordHasher>,
         create_user: Arc<CreateUserUseCase>,
     ) -> Self {
         Self {
             users,
             sessions,
+            app_passwords,
             password_hasher,
             create_user,
         }
@@ -79,6 +82,7 @@ impl ManageUsersUseCase {
             return Err(account_not_found(target));
         }
         self.sessions.delete_for_user(target, None).await?;
+        self.app_passwords.delete_all_for_user(target).await?;
         Ok(())
     }
 
