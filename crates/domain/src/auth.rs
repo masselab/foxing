@@ -4,6 +4,8 @@ use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
 
+pub const NO_PASSWORD_HASH: &str = "!no-password";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PasswordVerification {
     Valid,

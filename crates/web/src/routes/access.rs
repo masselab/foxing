@@ -7,13 +7,16 @@ use crate::security::{
     basic_credentials_from, percent_encode_path, prefers_html, session_token_from, CurrentUser,
 };
 use crate::state::AppState;
-use axum::extract::{MatchedPath, Request, State};
-use axum::http::header::{HOST, ORIGIN, REFERER, WWW_AUTHENTICATE};
+use crate::trusted_proxy::ProxyIdentity;
+use application::ProxyRole;
+use axum::extract::{ConnectInfo, MatchedPath, Request, State};
+use axum::http::header::{HOST, ORIGIN, REFERER, SET_COOKIE, WWW_AUTHENTICATE};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::Json;
 use domain::{DomainError, User, UserRole};
+use std::net::{IpAddr, SocketAddr};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccessPolicy {
@@ -63,11 +66,11 @@ pub const ROUTE_POLICIES: &[RoutePolicy] = &[
     rule("GET", "/opds/books", Reader),
     rule("GET", "/opds/recent", Reader),
     rule("GET", "/opds/search", Reader),
+    rule("GET", "/opds/covers/:book_id", Reader),
+    rule("GET", "/opds/books/:file_id/download", Reader),
     rule("GET", "/api/books", Reader),
     rule("GET", "/api/books/:file_id/download", Reader),
     rule("GET", "/api/books/:file_id/stream", Reader),
-    rule("GET", "/opds/covers/:book_id", Reader),
-    rule("GET", "/opds/books/:file_id/download", Reader),
     rule("GET", "/api/books/:file_id/pdf-page/:page", Reader),
     rule("GET", "/api/books/:file_id/chapter/:page", Reader),
     rule("GET", "/api/books/:file_id/chapter-html/:page", Reader),
@@ -155,7 +158,23 @@ pub async fn access_guard(
     }
 
     let credentials = credential_sources(policy, request.method());
-    let (user, reader_client) = match resolve_caller(&state, request.headers(), credentials).await {
+    let peer = peer_ip(&request);
+    let proxied = match proxy_caller(&state, request.headers(), peer, policy).await {
+        Ok(proxied) => proxied,
+        Err(denial) => return deny(&request, denial, CredentialSources::SessionOnly),
+    };
+    let (proxied_user, new_session_cookie) = match proxied {
+        Some(caller) => (Some(caller.user), caller.new_session_cookie),
+        None => (None, None),
+    };
+    let resolved = match proxied_user {
+        Some(user) => {
+            let reader_client = ReaderClient::Account(user.id);
+            Ok(Some((user, reader_client)))
+        }
+        None => resolve_caller(&state, request.headers(), credentials).await,
+    };
+    let (user, reader_client) = match resolved {
         Ok(Some((user, reader_client))) => (Some(user), reader_client),
         Ok(None) => (None, ReaderClient::Anonymous),
         Err(DomainError::AuthenticationError(_)) => {
@@ -164,13 +183,103 @@ pub async fn access_guard(
         Err(other) => return AppError(other).into_response(),
     };
 
-    if let Err(denial) = evaluate(policy, user.as_ref()) {
-        return deny(&request, denial, credentials);
+    let mut response = match evaluate(policy, user.as_ref()) {
+        Err(denial) => deny(&request, denial, credentials),
+        Ok(()) => {
+            request.extensions_mut().insert(CurrentUser(user));
+            request.extensions_mut().insert(reader_client);
+            next.run(request).await
+        }
+    };
+    if let Some(cookie) = new_session_cookie {
+        response.headers_mut().append(SET_COOKIE, cookie);
     }
+    response
+}
 
-    request.extensions_mut().insert(CurrentUser(user));
-    request.extensions_mut().insert(reader_client);
-    next.run(request).await
+struct ProxiedCaller {
+    user: User,
+    new_session_cookie: Option<HeaderValue>,
+}
+
+fn peer_ip(request: &Request) -> Option<IpAddr> {
+    request
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|ConnectInfo(address)| address.ip())
+}
+
+fn wanted_role(current: UserRole, role: ProxyRole) -> bool {
+    match role {
+        ProxyRole::Unmanaged => true,
+        ProxyRole::Admin => current == UserRole::Admin,
+        ProxyRole::Member => current == UserRole::Member,
+    }
+}
+
+async fn proxy_caller(
+    state: &AppState,
+    headers: &HeaderMap,
+    peer: Option<IpAddr>,
+    policy: AccessPolicy,
+) -> Result<Option<ProxiedCaller>, Denial> {
+    let Some(proxy) = state.security.trusted_proxy.as_ref() else {
+        return Ok(None);
+    };
+    if policy == Public {
+        return Ok(None);
+    }
+    let (username, role) = match proxy.identity(peer, headers) {
+        ProxyIdentity::Absent => return Ok(None),
+        ProxyIdentity::Unusable(reason) => {
+            tracing::warn!("Refused a trusted proxy request: {reason}");
+            return Err(Denial::Forbidden("The proxy identity is unusable"));
+        }
+        ProxyIdentity::Asserted { username, role } => (username, role),
+    };
+    let session_token = session_token_from(headers);
+    if let Some(token) = session_token.as_deref() {
+        let current = state
+            .resolve_session_use_case
+            .execute(token)
+            .await
+            .map_err(|_| Denial::Forbidden("The session could not be checked"))?;
+        if let Some(resolved) = current {
+            if resolved.user.username == username && wanted_role(resolved.user.role, role) {
+                return Ok(Some(ProxiedCaller {
+                    user: resolved.user,
+                    new_session_cookie: None,
+                }));
+            }
+        }
+    }
+    let issued = match state.proxy_sign_in_use_case.execute(&username, role).await {
+        Ok(issued) => issued,
+        Err(DomainError::ValidationError(reason)) => {
+            tracing::warn!("Refused the trusted proxy user '{username}': {reason}");
+            return Err(Denial::Forbidden(
+                "The proxy user name is not a valid Foxing user name (3 to 50 letters, digits, '_' or '-')",
+            ));
+        }
+        Err(error) => {
+            tracing::error!("Trusted proxy sign-in failed for '{username}': {error}");
+            return Err(Denial::Forbidden("The proxy sign-in failed"));
+        }
+    };
+    if let Some(token) = session_token.as_deref() {
+        if let Err(error) = state.logout_use_case.execute(token).await {
+            tracing::warn!("Could not close the replaced session: {error}");
+        }
+    }
+    let cookie = state
+        .security
+        .session_cookie(issued.token.as_str(), headers);
+    let cookie = HeaderValue::from_str(&cookie)
+        .map_err(|_| Denial::Forbidden("The proxy sign-in failed"))?;
+    Ok(Some(ProxiedCaller {
+        user: issued.user,
+        new_session_cookie: Some(cookie),
+    }))
 }
 
 fn evaluate(policy: AccessPolicy, user: Option<&User>) -> Result<(), Denial> {

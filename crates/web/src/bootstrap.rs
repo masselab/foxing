@@ -12,9 +12,9 @@ use application::{
     DownloadBookUseCase, GenerateOpdsFeedUseCase, GetBookCoverUseCase, GetBookResourceUseCase,
     GetPluginConfigUseCase, GetSmtpConfigUseCase, ImportCalibreUseCase, InstallPluginUseCase,
     ListDevicesUseCase, ListPluginsUseCase, ManageAppPasswordsUseCase, ManageUsersUseCase,
-    PluginRegistry, ReadBookChapterUseCase, ReadPdfPageUseCase, SavePluginConfigUseCase,
-    SaveSmtpConfigUseCase, SearchBooksUseCase, SendBookToDeviceUseCase, TestSmtpConnectionUseCase,
-    UpdateBookMetadataUseCase, UploadBookUseCase,
+    PluginRegistry, ProxySignInUseCase, ReadBookChapterUseCase, ReadPdfPageUseCase,
+    SavePluginConfigUseCase, SaveSmtpConfigUseCase, SearchBooksUseCase, SendBookToDeviceUseCase,
+    TestSmtpConnectionUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
     AuthorRepository, BookFileRepository, BookRepository, DeviceDeliveryService, DeviceRepository,
@@ -221,6 +221,12 @@ pub fn build_app_state(
             password_hasher,
             session_repo.clone(),
             session_tokens.clone(),
+        )),
+        proxy_sign_in_use_case: Arc::new(ProxySignInUseCase::new(
+            user_repo.clone(),
+            session_repo.clone(),
+            session_tokens.clone(),
+            config.security.session_ttl,
         )),
         login_use_case: Arc::new(LoginUseCase::new(
             authenticate_user_use_case,

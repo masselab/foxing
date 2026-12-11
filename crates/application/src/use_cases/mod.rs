@@ -18,6 +18,7 @@ pub mod manage_devices;
 pub mod manage_sessions;
 pub mod manage_smtp;
 pub mod manage_users;
+pub mod proxy_sign_in;
 pub mod read_book_chapter;
 pub mod read_pdf_page;
 pub mod save_plugin_config;
@@ -54,6 +55,7 @@ pub use manage_smtp::{
     TestSmtpConnectionUseCase,
 };
 pub use manage_users::{ChangeOwnPasswordUseCase, ManageUsersUseCase};
+pub use proxy_sign_in::{ProxyRole, ProxySignInUseCase};
 pub use read_book_chapter::{LocatedChapter, ReadBookChapterUseCase, ReadableBook};
 pub use read_pdf_page::{ReadPdfPageUseCase, PDF_PAGE_WIDTHS};
 pub use save_plugin_config::SavePluginConfigUseCase;

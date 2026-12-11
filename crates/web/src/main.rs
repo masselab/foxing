@@ -110,9 +110,12 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     );
     let backfill_state = state.clone();
     tokio::spawn(async move { backfill_content_digests(&backfill_state).await });
-    axum::serve(listener, app_router(state))
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    axum::serve(
+        listener,
+        app_router(state).into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await?;
 
     tracing::info!("Server stopped cleanly.");
     Ok(())

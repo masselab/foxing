@@ -1,3 +1,4 @@
+use crate::trusted_proxy::TrustedProxyConfig;
 use axum::http::header::{ACCEPT, AUTHORIZATION, COOKIE};
 use axum::http::HeaderMap;
 use base64::prelude::*;
@@ -13,6 +14,7 @@ pub struct SecurityConfig {
     pub import_root: Option<PathBuf>,
     pub secure_cookies: bool,
     pub session_ttl: Duration,
+    pub trusted_proxy: Option<TrustedProxyConfig>,
 }
 
 impl Default for SecurityConfig {
@@ -22,6 +24,7 @@ impl Default for SecurityConfig {
             import_root: None,
             secure_cookies: false,
             session_ttl: Duration::days(30),
+            trusted_proxy: None,
         }
     }
 }

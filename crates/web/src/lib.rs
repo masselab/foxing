@@ -13,6 +13,7 @@ pub mod routes;
 pub mod security;
 pub mod startup;
 pub mod state;
+pub mod trusted_proxy;
 
 pub use components::*;
 pub use error::*;
