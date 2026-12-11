@@ -68,8 +68,17 @@ impl AuthenticateUserUseCase {
             )),
             PasswordVerification::Valid => Ok(user),
             PasswordVerification::ValidNeedsRehash => {
-                user.password_hash = self.password_hasher.hash_password(password).await?;
-                self.user_repo.save(&user).await?;
+                let rehashed = self.password_hasher.hash_password(password).await?;
+                if !self
+                    .user_repo
+                    .update_password_hash(user.id, &rehashed)
+                    .await?
+                {
+                    return Err(DomainError::AuthenticationError(
+                        "Invalid username or password".to_string(),
+                    ));
+                }
+                user.password_hash = rehashed;
                 Ok(user)
             }
         }
