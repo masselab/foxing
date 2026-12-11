@@ -69,6 +69,13 @@ impl ReaderTheme {
             Self::Light => ("#fcfcfc", "#1a1a1a", "#1a56db"),
         }
     }
+
+    fn color_scheme(self) -> &'static str {
+        match self {
+            Self::Dark => "dark",
+            Self::Sepia | Self::Light => "light",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -243,13 +250,16 @@ fn reader_stylesheet(prefs: ReaderPrefs) -> String {
     let (background, foreground, link) = prefs.theme.palette();
     format!(
         r#"<style id="foxing-reader-injected-style">
+:root {{ color-scheme: {scheme} !important; }}
 html, body {{ background: {background} !important; color: {foreground} !important; margin: 0 !important; padding: 0 !important; }}
+body * {{ color: inherit !important; -webkit-text-fill-color: currentColor !important; background-color: transparent !important; }}
 body {{ font-size: {font}px !important; line-height: 1.75 !important; margin: 0 auto !important; padding: 2rem 1.25rem 5rem !important; max-width: 50rem !important; box-sizing: border-box !important; overflow-x: hidden !important; overflow-wrap: anywhere !important; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important; }}
 img, svg {{ display: block !important; margin: 0 auto !important; max-width: 100% !important; max-height: calc(100vh - 4rem) !important; height: auto !important; object-fit: contain !important; }}
 div, p, span, h1, h2, h3, h4, h5, h6 {{ max-width: 100% !important; }}
-a {{ color: {link} !important; }}
+body a, body a * {{ color: {link} !important; }}
 </style>"#,
-        font = prefs.font_px
+        font = prefs.font_px,
+        scheme = prefs.theme.color_scheme()
     )
 }
 

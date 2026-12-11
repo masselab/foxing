@@ -35,6 +35,7 @@ const seededBooks = [
   { title: "Serial Saga", author: "Di Ashe", chapters: 3 },
   { title: "Broken Opening", author: "Ev Rook", chapters: 3, firstChapter: Buffer.from([0x3c, 0x70, 0x3e, 0xff, 0xfe, 0x3c, 0x2f, 0x70, 0x3e]) },
   { title: "Linked Saga", author: "Fa Lynn", chapters: 3, firstChapter: '<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>Linked Saga chapter 1</h1><p><a id="to-second" href="ch2.xhtml">Read on</a></p></body></html>' },
+  { title: "Painted Pages", author: "Gil Hue", chapters: 2, firstChapter: '<html xmlns="http://www.w3.org/1999/xhtml"><head><style>h1, p { color: #ffffff; background-color: #000000; } @media (prefers-color-scheme: dark) { body, h1, p, span { color: #fefefe; } }</style></head><body><h1 id="styled-title">Painted Pages chapter 1</h1><p id="styled-text">Body <span id="styled-span" style="color: #ffff00">text</span> and <a id="styled-link" href="ch2.xhtml"><em>a link</em></a></p></body></html>' },
 ];
 const seededFiles = new Map();
 
@@ -428,6 +429,44 @@ const scenarios = [
       await openHydrated(page, `${baseUrl}/reader/${fileId}`);
       await waitFor(page, `${frameSrc}.includes('theme=sepia') && ${frameSrc}.includes('font=16')`, "saved preferences restored after reload");
       await waitFor(page, "document.getElementById('epub-viewport').classList.contains('theme-sepia')", "saved theme applied to the viewport");
+    },
+  },
+  {
+    name: "every reader theme overrides the book's own colours, even in dark mode",
+    async run(page) {
+      const fileId = seededFiles.get("Painted Pages");
+      if (!fileId) throw new Error("no file id recorded for the Painted Pages fixture");
+      await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+      try {
+        await evaluate(page, "localStorage.removeItem('foxing-reader-prefs')");
+        await openHydrated(page, `${baseUrl}/reader/${fileId}`);
+        const frameSrc = "document.getElementById('epub-frame').getAttribute('src')";
+        const palettes = [
+          { theme: "dark", background: "rgb(17, 19, 24)", text: "rgb(226, 226, 233)", link: "rgb(168, 199, 250)" },
+          { theme: "sepia", background: "rgb(244, 236, 216)", text: "rgb(91, 70, 54)", link: "rgb(139, 94, 60)" },
+          { theme: "light", background: "rgb(252, 252, 252)", text: "rgb(26, 26, 26)", link: "rgb(26, 86, 219)" },
+        ];
+        const probe = `JSON.stringify((() => { const c = (id, prop) => getComputedStyle(document.getElementById(id))[prop]; return { body: getComputedStyle(document.body).backgroundColor, title: c('styled-title', 'color'), titleFill: c('styled-title', 'webkitTextFillColor'), titleBg: c('styled-title', 'backgroundColor'), text: c('styled-text', 'color'), span: c('styled-span', 'color'), link: c('styled-link', 'color'), linkChild: getComputedStyle(document.querySelector('#styled-link em')).color }; })())`;
+        for (const [index, palette] of palettes.entries()) {
+          if (index > 0) await evaluate(page, "document.getElementById('theme-btn').click()");
+          await waitFor(page, `${frameSrc}.includes('theme=${palette.theme}') && document.getElementById('epub-viewport').classList.contains('theme-${palette.theme}')`, `${palette.theme} theme`);
+          await waitForFrameText(page, "Painted Pages chapter 1", `the styled chapter in the ${palette.theme} theme`);
+          const deadline = Date.now() + 8000;
+          let seen = null;
+          const expected = { body: palette.background, title: palette.text, titleFill: palette.text, titleBg: "rgba(0, 0, 0, 0)", text: palette.text, span: palette.text, link: palette.link, linkChild: palette.link };
+          while (Date.now() < deadline) {
+            seen = JSON.parse((await inReaderFrame(page, probe).catch(() => null)) ?? "null");
+            if (seen && Object.entries(expected).every(([key, value]) => seen[key] === value)) break;
+            await new Promise((r) => setTimeout(r, 150));
+          }
+          if (!seen || !Object.entries(expected).every(([key, value]) => seen[key] === value)) {
+            throw new Error(`${palette.theme} theme colours: expected ${JSON.stringify(expected)}, saw ${JSON.stringify(seen)}`);
+          }
+        }
+      } finally {
+        await page.send("Emulation.setEmulatedMedia", { features: [] });
+        await evaluate(page, "localStorage.removeItem('foxing-reader-prefs')");
+      }
     },
   },
   {
