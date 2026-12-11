@@ -5,6 +5,7 @@
 ### Accounts
 - **Settings → Users** page for admins: list accounts, create one with a role, change a role, reset a password (closes that account's sessions) and delete an account. The last admin cannot be demoted or deleted.
 - **My account** page, linked from the account dialog: every user can change their own password, which closes their other sessions.
+- **App passwords** for OPDS apps under **My account**: one per device, shown once, read-only, revocable, with the date of last use. They keep working while the account password is locked out.
 
 ### Security
 - HTTP Basic credentials only open read-only `GET` routes. Settings, account pages and every change (uploads, edits, deletions, sending to a device) now need a web session; a script that used Basic auth for those must sign in through `/api/auth/login` instead.

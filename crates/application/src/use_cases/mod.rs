@@ -13,6 +13,7 @@ pub mod import_calibre;
 pub mod install_plugin;
 pub mod list_plugins;
 pub mod login_attempts;
+pub mod manage_app_passwords;
 pub mod manage_devices;
 pub mod manage_sessions;
 pub mod manage_smtp;
@@ -42,6 +43,7 @@ pub use import_calibre::ImportCalibreUseCase;
 pub use install_plugin::InstallPluginUseCase;
 pub use list_plugins::{ListPluginsUseCase, PluginSummary};
 pub use login_attempts::{LoginAttemptLimiter, LoginAttemptPolicy};
+pub use manage_app_passwords::{IssuedAppPassword, ManageAppPasswordsUseCase};
 pub use manage_devices::{CreateDeviceUseCase, DeleteDeviceUseCase, ListDevicesUseCase};
 pub use manage_sessions::{
     AccountDirectoryUseCase, AdminBootstrapOutcome, BootstrapAdminUseCase, IssuedSession,

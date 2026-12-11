@@ -1,4 +1,5 @@
 use crate::components::account_page::{AccountField, AccountPage};
+use crate::components::app_passwords_section::AppPasswordsPanel;
 use crate::components::form_notice::FormRefusal;
 use crate::components::language_switch::return_target;
 use crate::components::users_page::{
@@ -256,32 +257,49 @@ pub async fn delete_user_form(
 }
 
 pub async fn render_account_page(
+    State(state): State<AppState>,
     Extension(current): Extension<CurrentUser>,
     Checked(Query(query)): Checked<Query<StatusQuery>>,
     uri: Uri,
     lang: Language,
 ) -> Result<Html<String>, AppError> {
     let user = signed_in(current)?;
-    let password_changed = query.status.as_deref() == Some("password");
+    let status = query.status.as_deref();
+    let password_changed = status == Some("password");
+    let mut app_passwords =
+        AppPasswordsPanel::listing(state.manage_app_passwords_use_case.list(&user).await?);
+    app_passwords.revoked = status == Some("app-password-revoked");
     let return_to = return_target(&uri);
     Ok(Html(
         view! {
-            <AccountPage user=user lang=lang return_to=return_to password_changed=password_changed />
+            <AccountPage
+                user=user
+                lang=lang
+                return_to=return_to
+                password_changed=password_changed
+                app_passwords=app_passwords
+            />
         }
         .to_html(),
     ))
 }
 
-fn account_refusal(
+async fn account_refusal(
+    state: &AppState,
     user: User,
     lang: Language,
     status: StatusCode,
     message: String,
     fields: Vec<AccountField>,
-) -> Response {
+) -> Result<Response, AppError> {
     let refusal = FormRefusal::new(message, fields);
-    let html = view! { <AccountPage user=user lang=lang error=Some(refusal) /> }.to_html();
-    (status, Html(html)).into_response()
+    let app_passwords =
+        AppPasswordsPanel::listing(state.manage_app_passwords_use_case.list(&user).await?);
+    let html = view! {
+        <AccountPage user=user lang=lang error=Some(refusal) app_passwords=app_passwords />
+    }
+    .to_html();
+    Ok((status, Html(html)).into_response())
 }
 
 fn with_retry_after(mut response: Response, retry_after_seconds: u64) -> Response {
@@ -308,35 +326,25 @@ pub async fn change_own_password_form(
     });
     let Some((Some(current_password), Some(new_password), Some(confirm_password))) = fields else {
         let message = lang.form_incomplete().to_string();
-        return Ok(account_refusal(
+        return account_refusal(
+            &state,
             user,
             lang,
             StatusCode::BAD_REQUEST,
             message,
             Vec::new(),
-        ));
+        )
+        .await;
     };
     if validate_password(&new_password).is_err() {
         let message = lang.password_rules().to_string();
         let fields = vec![AccountField::NewPassword];
-        return Ok(account_refusal(
-            user,
-            lang,
-            StatusCode::BAD_REQUEST,
-            message,
-            fields,
-        ));
+        return account_refusal(&state, user, lang, StatusCode::BAD_REQUEST, message, fields).await;
     }
     if new_password != confirm_password {
         let message = lang.account_passwords_differ().to_string();
         let fields = vec![AccountField::ConfirmPassword];
-        return Ok(account_refusal(
-            user,
-            lang,
-            StatusCode::BAD_REQUEST,
-            message,
-            fields,
-        ));
+        return account_refusal(&state, user, lang, StatusCode::BAD_REQUEST, message, fields).await;
     }
     let session_token = session_token_from(&headers);
     let outcome = state
@@ -353,25 +361,21 @@ pub async fn change_own_password_form(
         Err(DomainError::AuthenticationError(_)) => {
             let message = lang.account_wrong_password().to_string();
             let fields = vec![AccountField::CurrentPassword];
-            Ok(account_refusal(
-                user,
-                lang,
-                StatusCode::FORBIDDEN,
-                message,
-                fields,
-            ))
+            account_refusal(&state, user, lang, StatusCode::FORBIDDEN, message, fields).await
         }
         Err(DomainError::TooManyAttempts {
             retry_after_seconds,
         }) => {
             let message = lang.login_too_many_attempts(retry_after_seconds.div_ceil(60));
             let response = account_refusal(
+                &state,
                 user,
                 lang,
                 StatusCode::TOO_MANY_REQUESTS,
                 message,
                 Vec::new(),
-            );
+            )
+            .await?;
             Ok(with_retry_after(response, retry_after_seconds))
         }
         Err(DomainError::ServiceBusy {
@@ -379,12 +383,14 @@ pub async fn change_own_password_form(
         }) => {
             let message = lang.login_busy().to_string();
             let response = account_refusal(
+                &state,
                 user,
                 lang,
                 StatusCode::SERVICE_UNAVAILABLE,
                 message,
                 Vec::new(),
-            );
+            )
+            .await?;
             Ok(with_retry_after(response, retry_after_seconds))
         }
         Err(error) => Err(error.into()),

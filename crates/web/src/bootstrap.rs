@@ -11,9 +11,9 @@ use application::{
     CreateUserUseCase, DeleteBookUseCase, DeleteDeviceUseCase, DeletePluginUseCase,
     DownloadBookUseCase, GenerateOpdsFeedUseCase, GetBookCoverUseCase, GetBookResourceUseCase,
     GetPluginConfigUseCase, GetSmtpConfigUseCase, ImportCalibreUseCase, InstallPluginUseCase,
-    ListDevicesUseCase, ListPluginsUseCase, ManageUsersUseCase, PluginRegistry,
-    ReadBookChapterUseCase, ReadPdfPageUseCase, SavePluginConfigUseCase, SaveSmtpConfigUseCase,
-    SearchBooksUseCase, SendBookToDeviceUseCase, TestSmtpConnectionUseCase,
+    ListDevicesUseCase, ListPluginsUseCase, ManageAppPasswordsUseCase, ManageUsersUseCase,
+    PluginRegistry, ReadBookChapterUseCase, ReadPdfPageUseCase, SavePluginConfigUseCase,
+    SaveSmtpConfigUseCase, SearchBooksUseCase, SendBookToDeviceUseCase, TestSmtpConnectionUseCase,
     UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
@@ -21,7 +21,9 @@ use domain::{
     FileStorage, LibraryUnitOfWork, PluginConfigRepository, SessionRepository, SessionTokenService,
     SmtpConfigRepository, SmtpTester, UserRepository,
 };
-use infrastructure::auth::{Argon2PasswordHasher, RandomSessionTokenService};
+use infrastructure::auth::{
+    Argon2PasswordHasher, RandomAppPasswordGenerator, RandomSessionTokenService,
+};
 use infrastructure::compressor::EpubCompressor;
 use infrastructure::crypto::{AppSecret, HmacSigner, SecretCipher};
 use infrastructure::delivery::{LocalDeviceDeliveryService, SmtpDeviceDeliveryService};
@@ -31,9 +33,10 @@ use infrastructure::pdf_pages::{HayroPdfRenderer, PdfPageLimits};
 use infrastructure::plugins::FsPluginInstaller;
 use infrastructure::reader::EpubContentReader;
 use infrastructure::sqlite::{
-    SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository, SqliteDeviceRepository,
-    SqliteLibraryUnitOfWork, SqlitePluginConfigRepository, SqliteSessionRepository,
-    SqliteSmtpConfigRepository, SqliteUserRepository,
+    SqliteAppPasswordRepository, SqliteAuthorRepository, SqliteBookFileRepository,
+    SqliteBookRepository, SqliteDeviceRepository, SqliteLibraryUnitOfWork,
+    SqlitePluginConfigRepository, SqliteSessionRepository, SqliteSmtpConfigRepository,
+    SqliteUserRepository,
 };
 use infrastructure::storage::LocalFileStorage;
 use sqlx::SqlitePool;
@@ -201,6 +204,11 @@ pub fn build_app_state(
         generate_opds_feed_use_case: Arc::new(GenerateOpdsFeedUseCase::new(book_repo.clone())),
         authenticate_user_use_case: authenticate_user_use_case.clone(),
         create_user_use_case: create_user_use_case.clone(),
+        manage_app_passwords_use_case: Arc::new(ManageAppPasswordsUseCase::new(
+            Arc::new(SqliteAppPasswordRepository::new(pool.clone())),
+            user_repo.clone(),
+            Arc::new(RandomAppPasswordGenerator::new()),
+        )),
         manage_users_use_case: Arc::new(ManageUsersUseCase::new(
             user_repo.clone(),
             session_repo.clone(),

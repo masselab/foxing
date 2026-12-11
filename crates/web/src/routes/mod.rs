@@ -1,4 +1,5 @@
 pub mod access;
+pub mod app_passwords;
 pub mod assets;
 pub mod auth;
 pub mod books;
@@ -161,6 +162,14 @@ fn page_router(state: AppState) -> Router<AppState> {
         .route("/settings/users/:id/delete", post(users::delete_user_form))
         .route("/account", get(users::render_account_page))
         .route("/account/password", post(users::change_own_password_form))
+        .route(
+            "/account/app-passwords",
+            post(app_passwords::create_app_password_form),
+        )
+        .route(
+            "/account/app-passwords/:id/delete",
+            post(app_passwords::revoke_app_password_form),
+        )
         .route("/opds/portal", get(opds::kindle_portal))
         .route("/kindle", get(opds::kindle_portal))
         .route_layer(from_fn_with_state(state, access::access_guard))

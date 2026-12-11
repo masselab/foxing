@@ -1,4 +1,5 @@
 pub mod account_page;
+pub mod app_passwords_section;
 pub mod book_card;
 pub mod book_grid;
 pub mod catalog_nav;

@@ -118,3 +118,107 @@ pub trait SessionRepository: Send + Sync {
         keep_token_hash: Option<&str>,
     ) -> Result<u64, DomainError>;
 }
+
+pub const APP_PASSWORD_ALPHABET: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
+pub const APP_PASSWORD_CHARS: usize = 24;
+pub const APP_PASSWORD_GROUP_CHARS: usize = 4;
+pub const APP_PASSWORD_LABEL_MAX_CHARS: usize = 50;
+pub const APP_PASSWORDS_PER_USER: u32 = 20;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppPasswordSecret(String);
+
+impl AppPasswordSecret {
+    pub fn parse(raw: &str) -> Option<Self> {
+        let normalized: String = raw
+            .chars()
+            .filter(|c| *c != '-' && !c.is_whitespace())
+            .map(|c| c.to_ascii_lowercase())
+            .collect();
+        let well_formed = normalized.len() == APP_PASSWORD_CHARS
+            && normalized
+                .bytes()
+                .all(|b| APP_PASSWORD_ALPHABET.contains(&b));
+        well_formed.then_some(Self(normalized))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    pub fn grouped(&self) -> String {
+        self.0
+            .as_bytes()
+            .chunks(APP_PASSWORD_GROUP_CHARS)
+            .map(|group| String::from_utf8_lossy(group).into_owned())
+            .collect::<Vec<_>>()
+            .join("-")
+    }
+}
+
+pub trait AppPasswordGenerator: Send + Sync {
+    fn generate(&self) -> AppPasswordSecret;
+    fn digest(&self, secret: &AppPasswordSecret) -> String;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppPassword {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub label: String,
+    pub token_hash: String,
+    pub created_at: DateTime<Utc>,
+    pub last_used_at: Option<DateTime<Utc>>,
+}
+
+impl AppPassword {
+    pub fn new(
+        user_id: Uuid,
+        label: &str,
+        token_hash: impl Into<String>,
+    ) -> Result<Self, DomainError> {
+        let label = label.trim();
+        if label.is_empty() || label.chars().count() > APP_PASSWORD_LABEL_MAX_CHARS {
+            return Err(DomainError::ValidationError(format!(
+                "An app password name has 1 to {APP_PASSWORD_LABEL_MAX_CHARS} characters"
+            )));
+        }
+        if label.chars().any(char::is_control) {
+            return Err(DomainError::ValidationError(
+                "An app password name cannot contain control characters".to_string(),
+            ));
+        }
+        let token_hash = token_hash.into();
+        if token_hash.trim().is_empty() {
+            return Err(DomainError::ValidationError(
+                "App password hash cannot be empty".to_string(),
+            ));
+        }
+        Ok(Self {
+            id: Uuid::new_v4(),
+            user_id,
+            label: label.to_string(),
+            token_hash,
+            created_at: Utc::now(),
+            last_used_at: None,
+        })
+    }
+}
+
+#[async_trait]
+pub trait AppPasswordRepository: Send + Sync {
+    async fn insert_within_limit(
+        &self,
+        app_password: &AppPassword,
+        limit: u32,
+    ) -> Result<bool, DomainError>;
+    async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<AppPassword>, DomainError>;
+    async fn find_by_hash(&self, token_hash: &str) -> Result<Option<AppPassword>, DomainError>;
+    async fn delete_for_user(&self, user_id: Uuid, id: Uuid) -> Result<bool, DomainError>;
+    async fn record_use(
+        &self,
+        id: Uuid,
+        now: DateTime<Utc>,
+        unless_used_since: DateTime<Utc>,
+    ) -> Result<(), DomainError>;
+}
