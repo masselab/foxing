@@ -1516,8 +1516,122 @@ impl Language {
 
     pub fn account_opds_note(&self) -> &'static str {
         match self {
-            Self::Fr => "Ces identifiants servent aussi à synchroniser votre liseuse via OPDS.",
-            Self::En => "These credentials also sync your e-reader via OPDS.",
+            Self::Fr => "Pour une liseuse OPDS, créez plutôt un mot de passe d'application ci-dessous : il ne donne accès qu'à la lecture et se révoque sans toucher à votre mot de passe.",
+            Self::En => "For an OPDS e-reader, create an app password below instead: it only grants reading and can be revoked without touching your password.",
+        }
+    }
+
+    pub fn app_passwords_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Mots de passe d'application (OPDS)",
+            Self::En => "App passwords (OPDS)",
+        }
+    }
+
+    pub fn app_passwords_intro(&self) -> &'static str {
+        match self {
+            Self::Fr => "Un mot de passe par liseuse ou application (KOReader, Moon+ Reader, Panels…). Il sert uniquement à parcourir le catalogue et télécharger des livres : il ne permet ni de se connecter au site, ni de modifier quoi que ce soit.",
+            Self::En => "One password per e-reader or app (KOReader, Moon+ Reader, Panels…). It only browses the catalog and downloads books: it cannot sign in to the site or change anything.",
+        }
+    }
+
+    pub fn app_passwords_empty(&self) -> &'static str {
+        match self {
+            Self::Fr => "Aucun mot de passe d'application pour l'instant.",
+            Self::En => "No app passwords yet.",
+        }
+    }
+
+    pub fn app_password_label(&self) -> &'static str {
+        match self {
+            Self::Fr => "Nom de l'appareil ou de l'application",
+            Self::En => "Device or app name",
+        }
+    }
+
+    pub fn app_password_label_placeholder(&self) -> &'static str {
+        match self {
+            Self::Fr => "KOReader du salon",
+            Self::En => "Living room KOReader",
+        }
+    }
+
+    pub fn app_password_create_btn(&self) -> &'static str {
+        match self {
+            Self::Fr => "Créer",
+            Self::En => "Create",
+        }
+    }
+
+    pub fn app_password_issued(&self, label: &str) -> String {
+        match self {
+            Self::Fr => format!("Mot de passe créé pour « {label} ». Copiez-le maintenant : il ne sera plus affiché."),
+            Self::En => format!("Password created for “{label}”. Copy it now: it will not be shown again."),
+        }
+    }
+
+    pub fn app_password_issued_hint(&self, username: &str) -> String {
+        match self {
+            Self::Fr => format!("Dans l'application, saisissez l'utilisateur « {username} » et ce mot de passe (avec ou sans les tirets)."),
+            Self::En => format!("In the app, enter the username “{username}” and this password (with or without the dashes)."),
+        }
+    }
+
+    pub fn app_password_last_used(&self) -> &'static str {
+        match self {
+            Self::Fr => "Dernière utilisation le ",
+            Self::En => "Last used on ",
+        }
+    }
+
+    pub fn app_password_never_used(&self) -> &'static str {
+        match self {
+            Self::Fr => "Jamais utilisé",
+            Self::En => "Never used",
+        }
+    }
+
+    pub fn app_password_revoke(&self) -> &'static str {
+        match self {
+            Self::Fr => "Révoquer",
+            Self::En => "Revoke",
+        }
+    }
+
+    pub fn app_password_revoke_confirm(&self, label: &str) -> String {
+        match self {
+            Self::Fr => {
+                format!("Révoquer « {label} » ? L'appareil n'aura plus accès au catalogue.")
+            }
+            Self::En => format!("Revoke “{label}”? The device will lose access to the catalog."),
+        }
+    }
+
+    pub fn app_password_revoked(&self) -> &'static str {
+        match self {
+            Self::Fr => "Mot de passe d'application révoqué.",
+            Self::En => "App password revoked.",
+        }
+    }
+
+    pub fn app_password_label_rules(&self) -> &'static str {
+        match self {
+            Self::Fr => "Donnez un nom de 1 à 50 caractères.",
+            Self::En => "Use a name of 1 to 50 characters.",
+        }
+    }
+
+    pub fn app_password_limit_reached(&self) -> &'static str {
+        match self {
+            Self::Fr => "Limite atteinte : révoquez un mot de passe d'application avant d'en créer un autre.",
+            Self::En => "Limit reached: revoke an app password before creating another one.",
+        }
+    }
+
+    pub fn app_password_gone(&self) -> &'static str {
+        match self {
+            Self::Fr => "Ce mot de passe d'application n'existe plus.",
+            Self::En => "This app password no longer exists.",
         }
     }
 
@@ -1558,8 +1672,8 @@ impl Language {
 
     pub fn account_change_password_hint(&self) -> &'static str {
         match self {
-            Self::Fr => "Vos autres sessions seront fermées. Pensez à mettre à jour le mot de passe sur vos liseuses OPDS.",
-            Self::En => "Your other sessions will be closed. Remember to update the password on your OPDS e-readers.",
+            Self::Fr => "Vos autres sessions seront fermées. Les mots de passe d'application restent valides ; une liseuse qui utilise ce mot de passe-ci devra être mise à jour.",
+            Self::En => "Your other sessions will be closed. App passwords keep working; an e-reader that uses this password will need the new one.",
         }
     }
 

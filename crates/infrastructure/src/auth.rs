@@ -2,10 +2,11 @@ use argon2::password_hash::{PasswordHash, PasswordHasher as _, PasswordVerifier 
 use argon2::Argon2;
 use async_trait::async_trait;
 use domain::{
-    DomainError, PasswordHasher, PasswordVerification, SessionToken, SessionTokenService,
+    AppPasswordGenerator, AppPasswordSecret, DomainError, PasswordHasher, PasswordVerification,
+    SessionToken, SessionTokenService, APP_PASSWORD_ALPHABET, APP_PASSWORD_CHARS,
 };
 use rand::rngs::OsRng;
-use rand::RngCore;
+use rand::{Rng, RngCore};
 use sha2::{Digest, Sha256};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -185,5 +186,29 @@ impl SessionTokenService for RandomSessionTokenService {
 
     fn digest(&self, token: &SessionToken) -> String {
         format!("{:x}", Sha256::digest(token.as_str().as_bytes()))
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct RandomAppPasswordGenerator;
+
+impl RandomAppPasswordGenerator {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+impl AppPasswordGenerator for RandomAppPasswordGenerator {
+    fn generate(&self) -> AppPasswordSecret {
+        let raw: String = (0..APP_PASSWORD_CHARS)
+            .map(|_| {
+                char::from(APP_PASSWORD_ALPHABET[OsRng.gen_range(0..APP_PASSWORD_ALPHABET.len())])
+            })
+            .collect();
+        AppPasswordSecret::parse(&raw).expect("characters drawn from the app password alphabet")
+    }
+
+    fn digest(&self, secret: &AppPasswordSecret) -> String {
+        format!("{:x}", Sha256::digest(secret.as_str().as_bytes()))
     }
 }

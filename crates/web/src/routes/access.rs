@@ -83,6 +83,8 @@ pub const ROUTE_POLICIES: &[RoutePolicy] = &[
     rule("GET", "/api/devices", Member),
     rule("GET", "/account", Member),
     rule("POST", "/account/password", Member),
+    rule("POST", "/account/app-passwords", Member),
+    rule("POST", "/account/app-passwords/:id/delete", Member),
     rule("DELETE", "/api/books/:id", Admin),
     rule("POST", "/api/books/:id/delete", Admin),
     rule("GET", "/settings", Admin),
@@ -210,6 +212,14 @@ async fn resolve_caller(
     }
     match basic_credentials_from(headers) {
         Some(credentials) => {
+            if let Some(user) = state
+                .manage_app_passwords_use_case
+                .authenticate(&credentials.username, &credentials.password)
+                .await?
+            {
+                let reader_client = ReaderClient::Account(user.id);
+                return Ok(Some((user, reader_client)));
+            }
             let user = state
                 .authenticate_user_use_case
                 .execute(&credentials.username, &credentials.password)

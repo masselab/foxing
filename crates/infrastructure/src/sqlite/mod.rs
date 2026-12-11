@@ -1,3 +1,4 @@
+pub mod app_password_repo;
 pub mod author_repo;
 pub mod book_file_repo;
 pub mod book_repo;
@@ -9,6 +10,7 @@ pub mod text_limits;
 pub mod unit_of_work;
 pub mod user_repo;
 
+pub use app_password_repo::SqliteAppPasswordRepository;
 pub use author_repo::SqliteAuthorRepository;
 pub use book_file_repo::SqliteBookFileRepository;
 pub use book_repo::SqliteBookRepository;
