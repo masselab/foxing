@@ -88,8 +88,9 @@ async fn test_opds_books_and_recent_and_search_feeds() {
     .unwrap();
     assert!(books_xml.contains("<title>The Rust Programming Language</title>"));
     assert!(books_xml.contains("<name>Steve Klabnik</name>"));
-    assert!(books_xml.contains(&format!("/api/books/{}/download", book_file.id)));
-    assert!(books_xml.contains(&format!("/api/covers/{}", book.id)));
+    assert!(books_xml.contains(&format!("/opds/books/{}/download", book_file.id)));
+    assert!(books_xml.contains(&format!("/opds/covers/{}", book.id)));
+    assert!(!books_xml.contains("/api/"));
 
     let res_recent = app
         .clone()
@@ -334,4 +335,65 @@ async fn test_opds_html_portal_and_content_negotiation() {
     .unwrap();
     assert!(kindle_body.contains("Guide Amazon Kindle"));
     assert!(kindle_body.contains("Kindle Reader Guide"));
+}
+
+#[tokio::test]
+async fn opds_download_and_cover_aliases_serve_the_same_content_with_an_app_password() {
+    let test_app = TestApp::new().await;
+    let epub = support::minimal_epub("Alias", "Author", "<html><body><p>Hi</p></body></html>");
+    let file_id = support::upload_epub(&test_app, epub).await;
+    let admin = test_app
+        .state
+        .user_repo
+        .get_by_username(support::TEST_ADMIN_USERNAME)
+        .await
+        .unwrap()
+        .unwrap();
+    let issued = test_app
+        .state
+        .manage_app_passwords_use_case
+        .create(&admin, "reader")
+        .await
+        .unwrap();
+    let basic = BASE64_STANDARD.encode(format!(
+        "{}:{}",
+        support::TEST_ADMIN_USERNAME,
+        issued.secret.as_str()
+    ));
+    let fetch = |uri: String| {
+        let app = test_app.anonymous_router.clone();
+        let basic = basic.clone();
+        async move {
+            let response = app
+                .oneshot(
+                    Request::builder()
+                        .uri(uri)
+                        .header("Authorization", format!("Basic {basic}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let status = response.status();
+            let bytes = response.into_body().collect().await.unwrap().to_bytes();
+            (status, bytes)
+        }
+    };
+
+    let (api_status, api_bytes) = fetch(format!("/api/books/{file_id}/download")).await;
+    let (opds_status, opds_bytes) = fetch(format!("/opds/books/{file_id}/download")).await;
+
+    assert_eq!(api_status, StatusCode::OK);
+    assert_eq!(opds_status, StatusCode::OK);
+    assert_eq!(api_bytes, opds_bytes);
+    let book_file = test_app
+        .state
+        .file_repo
+        .get_by_id(file_id)
+        .await
+        .unwrap()
+        .unwrap();
+    let (api_cover, _) = fetch(format!("/api/covers/{}", book_file.book_id)).await;
+    let (opds_cover, _) = fetch(format!("/opds/covers/{}", book_file.book_id)).await;
+    assert_eq!(api_cover, opds_cover);
 }

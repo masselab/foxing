@@ -66,6 +66,8 @@ pub const ROUTE_POLICIES: &[RoutePolicy] = &[
     rule("GET", "/api/books", Reader),
     rule("GET", "/api/books/:file_id/download", Reader),
     rule("GET", "/api/books/:file_id/stream", Reader),
+    rule("GET", "/opds/covers/:book_id", Reader),
+    rule("GET", "/opds/books/:file_id/download", Reader),
     rule("GET", "/api/books/:file_id/pdf-page/:page", Reader),
     rule("GET", "/api/books/:file_id/chapter/:page", Reader),
     rule("GET", "/api/books/:file_id/chapter-html/:page", Reader),

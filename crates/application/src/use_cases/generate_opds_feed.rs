@@ -222,7 +222,7 @@ impl GenerateOpdsFeedUseCase {
             let mut links = Vec::new();
 
             if book.cover_path.is_some() {
-                let cover_url = format!("/api/covers/{}", book.id);
+                let cover_url = format!("/opds/covers/{}", book.id);
                 links.push(OpdsLink {
                     href: cover_url.clone(),
                     rel: "http://opds-spec.org/image".to_string(),
@@ -243,7 +243,7 @@ impl GenerateOpdsFeedUseCase {
                     BookFormat::Pdf => "application/pdf",
                 };
                 links.push(OpdsLink {
-                    href: format!("/api/books/{file_id}/download"),
+                    href: format!("/opds/books/{file_id}/download"),
                     rel: "http://opds-spec.org/acquisition".to_string(),
                     mime_type: mime.to_string(),
                     title: Some(format.to_string()),

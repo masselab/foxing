@@ -112,6 +112,11 @@ pub fn app_router(state: AppState) -> Router {
             post(books::send_book_to_device),
         )
         .route("/api/covers/:book_id", get(books::get_book_cover))
+        .route("/opds/covers/:book_id", get(books::get_book_cover))
+        .route(
+            "/opds/books/:file_id/download",
+            get(books::download_book_file),
+        )
         .route("/api/plugins", get(plugins::list_plugins))
         .route(
             "/api/plugins/upload",
