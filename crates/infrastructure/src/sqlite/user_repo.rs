@@ -169,4 +169,48 @@ impl UserRepository for SqliteUserRepository {
         let count: i64 = row.get("count");
         Ok(count as usize)
     }
+
+    async fn update_password_hash(
+        &self,
+        id: Uuid,
+        password_hash: &str,
+    ) -> Result<bool, DomainError> {
+        let result = sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?")
+            .bind(password_hash)
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await
+            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        Ok(result.rows_affected() == 1)
+    }
+
+    async fn update_role_keeping_an_admin(
+        &self,
+        id: Uuid,
+        role: UserRole,
+    ) -> Result<bool, DomainError> {
+        let result = sqlx::query(
+            "UPDATE users SET role = ?1 WHERE id = ?2 \
+             AND (?1 = 'admin' OR role <> 'admin' \
+                  OR (SELECT COUNT(*) FROM users WHERE role = 'admin') > 1)",
+        )
+        .bind(role.to_string())
+        .bind(id.to_string())
+        .execute(&self.pool)
+        .await
+        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        Ok(result.rows_affected() == 1)
+    }
+
+    async fn delete_keeping_an_admin(&self, id: Uuid) -> Result<bool, DomainError> {
+        let result = sqlx::query(
+            "DELETE FROM users WHERE id = ? \
+             AND (role <> 'admin' OR (SELECT COUNT(*) FROM users WHERE role = 'admin') > 1)",
+        )
+        .bind(id.to_string())
+        .execute(&self.pool)
+        .await
+        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        Ok(result.rows_affected() == 1)
+    }
 }

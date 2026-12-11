@@ -83,4 +83,20 @@ impl SessionRepository for SqliteSessionRepository {
             .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
         Ok(result.rows_affected())
     }
+
+    async fn delete_for_user(
+        &self,
+        user_id: Uuid,
+        keep_token_hash: Option<&str>,
+    ) -> Result<u64, DomainError> {
+        let result = sqlx::query(
+            "DELETE FROM sessions WHERE user_id = ? AND token_hash IS NOT COALESCE(?, '')",
+        )
+        .bind(user_id.to_string())
+        .bind(keep_token_hash)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        Ok(result.rows_affected())
+    }
 }

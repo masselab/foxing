@@ -1,7 +1,7 @@
 use crate::catalog::{ContentDigest, FileFingerprint};
 use crate::entities::{
     Author, Book, BookFile, BookFormat, BookPage, BookSortOrder, BookSummary, Device, PageRequest,
-    SmtpConfig, User,
+    SmtpConfig, User, UserRole,
 };
 use crate::errors::DomainError;
 use async_trait::async_trait;
@@ -72,6 +72,17 @@ pub trait UserRepository: Send + Sync {
     async fn get_by_username(&self, username: &str) -> Result<Option<User>, DomainError>;
     async fn list_all(&self) -> Result<Vec<User>, DomainError>;
     async fn count(&self) -> Result<usize, DomainError>;
+    async fn update_password_hash(
+        &self,
+        id: Uuid,
+        password_hash: &str,
+    ) -> Result<bool, DomainError>;
+    async fn update_role_keeping_an_admin(
+        &self,
+        id: Uuid,
+        role: UserRole,
+    ) -> Result<bool, DomainError>;
+    async fn delete_keeping_an_admin(&self, id: Uuid) -> Result<bool, DomainError>;
 }
 
 #[async_trait]

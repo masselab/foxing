@@ -1319,3 +1319,268 @@ where
         Ok(Self::Fr)
     }
 }
+
+impl Language {
+    pub fn tab_users(&self) -> &'static str {
+        match self {
+            Self::Fr => "Utilisateurs",
+            Self::En => "Users",
+        }
+    }
+
+    pub fn users_page_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Gestion des utilisateurs",
+            Self::En => "User management",
+        }
+    }
+
+    pub fn users_list_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Comptes",
+            Self::En => "Accounts",
+        }
+    }
+
+    pub fn users_add_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Ajouter un utilisateur",
+            Self::En => "Add a user",
+        }
+    }
+
+    pub fn users_add_btn(&self) -> &'static str {
+        match self {
+            Self::Fr => "Créer le compte",
+            Self::En => "Create account",
+        }
+    }
+
+    pub fn users_add_hint(&self) -> &'static str {
+        match self {
+            Self::Fr => "Communiquez ce mot de passe à la personne : elle pourra le changer depuis « Mon compte ». Les mêmes identifiants servent pour OPDS.",
+            Self::En => "Give this password to the person: they can change it from “My account”. The same credentials work for OPDS.",
+        }
+    }
+
+    pub fn username_label(&self) -> &'static str {
+        match self {
+            Self::Fr => "Nom d'utilisateur",
+            Self::En => "Username",
+        }
+    }
+
+    pub fn password_label(&self) -> &'static str {
+        match self {
+            Self::Fr => "Mot de passe",
+            Self::En => "Password",
+        }
+    }
+
+    pub fn role_label(&self) -> &'static str {
+        match self {
+            Self::Fr => "Rôle",
+            Self::En => "Role",
+        }
+    }
+
+    pub fn role_name(&self, role: domain::UserRole) -> &'static str {
+        match (self, role) {
+            (Self::Fr, domain::UserRole::Admin) => "Administrateur",
+            (Self::En, domain::UserRole::Admin) => "Administrator",
+            (Self::Fr, domain::UserRole::Member) => "Membre",
+            (Self::En, domain::UserRole::Member) => "Member",
+        }
+    }
+
+    pub fn role_hint(&self) -> &'static str {
+        match self {
+            Self::Fr => "Un membre lit, ajoute et modifie des livres. Un administrateur gère aussi les paramètres, les suppressions et les comptes.",
+            Self::En => "A member reads, adds and edits books. An administrator also manages settings, deletions and accounts.",
+        }
+    }
+
+    pub fn users_you(&self) -> &'static str {
+        match self {
+            Self::Fr => "Vous",
+            Self::En => "You",
+        }
+    }
+
+    pub fn users_created_on(&self) -> &'static str {
+        match self {
+            Self::Fr => "Créé le ",
+            Self::En => "Created on ",
+        }
+    }
+
+    pub fn users_change_role_btn(&self) -> &'static str {
+        match self {
+            Self::Fr => "Changer le rôle",
+            Self::En => "Change role",
+        }
+    }
+
+    pub fn users_new_password_label(&self, username: &str) -> String {
+        match self {
+            Self::Fr => format!("Nouveau mot de passe pour {username}"),
+            Self::En => format!("New password for {username}"),
+        }
+    }
+
+    pub fn users_reset_password_btn(&self) -> &'static str {
+        match self {
+            Self::Fr => "Réinitialiser",
+            Self::En => "Reset",
+        }
+    }
+
+    pub fn users_delete_confirm(&self, username: &str) -> String {
+        match self {
+            Self::Fr => format!("Supprimer le compte {username} ? Ses sessions seront fermées. Les livres de la bibliothèque sont conservés."),
+            Self::En => format!("Delete the account {username}? Its sessions will be closed. The library's books are kept."),
+        }
+    }
+
+    pub fn users_own_account_link(&self) -> &'static str {
+        match self {
+            Self::Fr => "Gérer mon compte",
+            Self::En => "Manage my account",
+        }
+    }
+
+    pub fn users_notice(&self, status: &str) -> Option<&'static str> {
+        Some(match (self, status) {
+            (Self::Fr, "created") => "Compte créé.",
+            (Self::En, "created") => "Account created.",
+            (Self::Fr, "role") => "Rôle mis à jour.",
+            (Self::En, "role") => "Role updated.",
+            (Self::Fr, "password") => {
+                "Mot de passe réinitialisé : les sessions de ce compte ont été fermées."
+            }
+            (Self::En, "password") => "Password reset: this account's sessions were closed.",
+            (Self::Fr, "deleted") => "Compte supprimé.",
+            (Self::En, "deleted") => "Account deleted.",
+            _ => return None,
+        })
+    }
+
+    pub fn users_username_taken(&self) -> &'static str {
+        match self {
+            Self::Fr => "Ce nom d'utilisateur est déjà pris : aucun compte n'a été créé.",
+            Self::En => "This username is already taken: no account was created.",
+        }
+    }
+
+    pub fn users_username_rules(&self) -> &'static str {
+        match self {
+            Self::Fr => "Le nom d'utilisateur doit faire de 3 à 50 caractères : lettres, chiffres, « _ » ou « - ».",
+            Self::En => "The username must be 3 to 50 characters: letters, digits, “_” or “-”.",
+        }
+    }
+
+    pub fn password_rules(&self) -> &'static str {
+        match self {
+            Self::Fr => "Le mot de passe doit faire de 6 à 128 caractères.",
+            Self::En => "The password must be 6 to 128 characters.",
+        }
+    }
+
+    pub fn users_last_admin(&self) -> &'static str {
+        match self {
+            Self::Fr => "Il doit rester au moins un administrateur : rien n'a été modifié.",
+            Self::En => "At least one administrator must remain: nothing was changed.",
+        }
+    }
+
+    pub fn users_gone(&self) -> &'static str {
+        match self {
+            Self::Fr => "Ce compte n'existe plus.",
+            Self::En => "This account no longer exists.",
+        }
+    }
+
+    pub fn users_own_account_refused(&self) -> &'static str {
+        match self {
+            Self::Fr => "Modifiez votre propre compte depuis la page « Mon compte ».",
+            Self::En => "Change your own account from the “My account” page.",
+        }
+    }
+
+    pub fn account_page_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Mon compte",
+            Self::En => "My account",
+        }
+    }
+
+    pub fn account_opds_note(&self) -> &'static str {
+        match self {
+            Self::Fr => "Ces identifiants servent aussi à synchroniser votre liseuse via OPDS.",
+            Self::En => "These credentials also sync your e-reader via OPDS.",
+        }
+    }
+
+    pub fn account_change_password_title(&self) -> &'static str {
+        match self {
+            Self::Fr => "Changer de mot de passe",
+            Self::En => "Change password",
+        }
+    }
+
+    pub fn account_current_password(&self) -> &'static str {
+        match self {
+            Self::Fr => "Mot de passe actuel",
+            Self::En => "Current password",
+        }
+    }
+
+    pub fn account_new_password(&self) -> &'static str {
+        match self {
+            Self::Fr => "Nouveau mot de passe",
+            Self::En => "New password",
+        }
+    }
+
+    pub fn account_confirm_password(&self) -> &'static str {
+        match self {
+            Self::Fr => "Confirmez le nouveau mot de passe",
+            Self::En => "Confirm the new password",
+        }
+    }
+
+    pub fn account_change_password_btn(&self) -> &'static str {
+        match self {
+            Self::Fr => "Changer le mot de passe",
+            Self::En => "Change password",
+        }
+    }
+
+    pub fn account_change_password_hint(&self) -> &'static str {
+        match self {
+            Self::Fr => "Vos autres sessions seront fermées. Pensez à mettre à jour le mot de passe sur vos liseuses OPDS.",
+            Self::En => "Your other sessions will be closed. Remember to update the password on your OPDS e-readers.",
+        }
+    }
+
+    pub fn account_password_changed(&self) -> &'static str {
+        match self {
+            Self::Fr => "Mot de passe changé : vos autres sessions ont été fermées.",
+            Self::En => "Password changed: your other sessions were closed.",
+        }
+    }
+
+    pub fn account_wrong_password(&self) -> &'static str {
+        match self {
+            Self::Fr => "Le mot de passe actuel est incorrect : rien n'a été modifié.",
+            Self::En => "The current password is wrong: nothing was changed.",
+        }
+    }
+
+    pub fn account_passwords_differ(&self) -> &'static str {
+        match self {
+            Self::Fr => "Les deux nouveaux mots de passe ne sont pas identiques.",
+            Self::En => "The two new passwords do not match.",
+        }
+    }
+}

@@ -56,18 +56,23 @@ impl CreateUserUseCase {
         password: String,
         role: UserRole,
     ) -> Result<User, DomainError> {
-        let password_length = password.chars().count();
-        if password_length < 6 {
-            return Err(DomainError::ValidationError(
-                "Password must be at least 6 characters long".to_string(),
-            ));
-        }
-        if password_length > 128 {
-            return Err(DomainError::ValidationError(
-                "Password cannot exceed 128 characters".to_string(),
-            ));
-        }
+        validate_password(&password)?;
         let password_hash = self.password_hasher.hash_password(&password).await?;
         User::new(username.trim(), password_hash, role)
     }
+}
+
+pub fn validate_password(password: &str) -> Result<(), DomainError> {
+    let password_length = password.chars().count();
+    if password_length < 6 {
+        return Err(DomainError::ValidationError(
+            "Password must be at least 6 characters long".to_string(),
+        ));
+    }
+    if password_length > 128 {
+        return Err(DomainError::ValidationError(
+            "Password cannot exceed 128 characters".to_string(),
+        ));
+    }
+    Ok(())
 }

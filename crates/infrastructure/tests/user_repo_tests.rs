@@ -255,3 +255,90 @@ async fn saturated_hashing_queue_answers_busy_within_its_timeout() {
     }
     assert!(busy_flood > 0);
 }
+
+#[tokio::test]
+async fn test_sqlite_user_repository_never_removes_the_last_administrator() {
+    let pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+    let repo = SqliteUserRepository::new(pool);
+    let admin = User::new("first_admin", "$argon2id$placeholder", UserRole::Admin).unwrap();
+    let member = User::new("reader", "$argon2id$placeholder", UserRole::Member).unwrap();
+    repo.save(&admin).await.unwrap();
+    repo.save(&member).await.unwrap();
+
+    assert!(!repo.delete_keeping_an_admin(admin.id).await.unwrap());
+    assert!(!repo
+        .update_role_keeping_an_admin(admin.id, UserRole::Member)
+        .await
+        .unwrap());
+
+    assert!(repo
+        .update_role_keeping_an_admin(member.id, UserRole::Admin)
+        .await
+        .unwrap());
+    assert!(repo
+        .update_role_keeping_an_admin(admin.id, UserRole::Member)
+        .await
+        .unwrap());
+    assert!(!repo.delete_keeping_an_admin(member.id).await.unwrap());
+    assert!(repo.delete_keeping_an_admin(admin.id).await.unwrap());
+
+    assert_eq!(repo.count().await.unwrap(), 1);
+    let remaining = repo.get_by_id(member.id).await.unwrap().unwrap();
+    assert_eq!(remaining.role, UserRole::Admin);
+    assert!(!repo.delete_keeping_an_admin(Uuid::new_v4()).await.unwrap());
+}
+
+#[tokio::test]
+async fn test_sqlite_password_update_and_session_revocation_keep_the_named_session() {
+    let pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+    let user_repo = SqliteUserRepository::new(pool.clone());
+    let session_repo = SqliteSessionRepository::new(pool);
+    let user = User::new("reader", "$argon2id$old", UserRole::Member).unwrap();
+    let other = User::new("neighbour", "$argon2id$other", UserRole::Member).unwrap();
+    user_repo.save(&user).await.unwrap();
+    user_repo.save(&other).await.unwrap();
+    for (hash, owner) in [
+        ("kept", user.id),
+        ("dropped", user.id),
+        ("theirs", other.id),
+    ] {
+        let session = Session::new(hash, owner, Duration::hours(1)).unwrap();
+        session_repo.insert(&session).await.unwrap();
+    }
+
+    assert!(user_repo
+        .update_password_hash(user.id, "$argon2id$new")
+        .await
+        .unwrap());
+    let updated = user_repo.get_by_id(user.id).await.unwrap().unwrap();
+    assert_eq!(updated.password_hash, "$argon2id$new");
+    assert_eq!(updated.role, UserRole::Member);
+
+    assert_eq!(
+        session_repo
+            .delete_for_user(user.id, Some("kept"))
+            .await
+            .unwrap(),
+        1
+    );
+    let alive = |hash: &'static str| {
+        let session_repo = session_repo.clone();
+        async move {
+            session_repo
+                .find_active_user(hash, Utc::now())
+                .await
+                .unwrap()
+                .is_some()
+        }
+    };
+    assert!(alive("kept").await);
+    assert!(!alive("dropped").await);
+    assert!(alive("theirs").await);
+
+    assert_eq!(
+        session_repo.delete_for_user(user.id, None).await.unwrap(),
+        1
+    );
+    assert!(!alive("kept").await);
+    assert!(alive("theirs").await);
+}

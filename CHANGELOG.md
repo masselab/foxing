@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Accounts
+- **Settings → Users** page for admins: list accounts, create one with a role, change a role, reset a password (closes that account's sessions) and delete an account. The last admin cannot be demoted or deleted.
+- **My account** page, linked from the account dialog: every user can change their own password, which closes their other sessions.
+
 ### Documentation
 - Documentation site at <https://masselab.github.io/foxing/>, built with mdBook from the README, changelog, contributing guide and security policy.
 - The README documents every environment variable the server reads, with its default for the binary and for the image, the accepted boolean values, the `.app_secret` file created when `APP_SECRET` is unset, and the exact environment a plugin receives.

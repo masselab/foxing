@@ -51,6 +51,46 @@ impl UserRepository for MockUserRepo {
         let map = self.users.lock().unwrap();
         Ok(map.len())
     }
+
+    async fn update_password_hash(
+        &self,
+        id: Uuid,
+        password_hash: &str,
+    ) -> Result<bool, DomainError> {
+        let mut map = self.users.lock().unwrap();
+        Ok(map
+            .get_mut(&id)
+            .map(|user| user.password_hash = password_hash.to_string())
+            .is_some())
+    }
+
+    async fn update_role_keeping_an_admin(
+        &self,
+        id: Uuid,
+        role: UserRole,
+    ) -> Result<bool, DomainError> {
+        let mut map = self.users.lock().unwrap();
+        let admins = map.values().filter(|u| u.role == UserRole::Admin).count();
+        match map.get_mut(&id) {
+            Some(user) if role == UserRole::Admin || user.role != UserRole::Admin || admins > 1 => {
+                user.role = role;
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+
+    async fn delete_keeping_an_admin(&self, id: Uuid) -> Result<bool, DomainError> {
+        let mut map = self.users.lock().unwrap();
+        let admins = map.values().filter(|u| u.role == UserRole::Admin).count();
+        match map.get(&id) {
+            Some(user) if user.role != UserRole::Admin || admins > 1 => {
+                map.remove(&id);
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
 }
 
 struct SimpleTestHasher;

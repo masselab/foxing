@@ -16,6 +16,7 @@ pub mod reader_content;
 pub mod reader_frame;
 pub mod security_headers;
 pub mod smtp;
+pub mod users;
 
 use crate::assets::{
     APP_CSS_PATH, FAVICON_PATH, INTERFACE_FONT_PATH, ISLANDS_ROUTE, THEME_INIT_PATH,
@@ -148,6 +149,18 @@ fn page_router(state: AppState) -> Router<AppState> {
         )
         .route("/settings/plugins", get(page::render_settings_page))
         .route("/settings/import", get(import::render_import_page))
+        .route(
+            "/settings/users",
+            get(users::render_users_page).post(users::create_user_form),
+        )
+        .route("/settings/users/:id/role", post(users::change_role_form))
+        .route(
+            "/settings/users/:id/password",
+            post(users::reset_password_form),
+        )
+        .route("/settings/users/:id/delete", post(users::delete_user_form))
+        .route("/account", get(users::render_account_page))
+        .route("/account/password", post(users::change_own_password_form))
         .route("/opds/portal", get(opds::kindle_portal))
         .route("/kindle", get(opds::kindle_portal))
         .route_layer(from_fn_with_state(state, access::access_guard))

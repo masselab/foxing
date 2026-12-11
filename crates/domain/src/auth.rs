@@ -112,4 +112,9 @@ pub trait SessionRepository: Send + Sync {
     ) -> Result<Option<User>, DomainError>;
     async fn delete(&self, token_hash: &str) -> Result<(), DomainError>;
     async fn delete_expired(&self, now: DateTime<Utc>) -> Result<u64, DomainError>;
+    async fn delete_for_user(
+        &self,
+        user_id: Uuid,
+        keep_token_hash: Option<&str>,
+    ) -> Result<u64, DomainError>;
 }

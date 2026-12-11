@@ -7,13 +7,14 @@ use application::{
     ResolveSessionUseCase,
 };
 use application::{
-    AuthenticateUserUseCase, CompressBookUseCase, CreateDeviceUseCase, CreateUserUseCase,
-    DeleteBookUseCase, DeleteDeviceUseCase, DeletePluginUseCase, DownloadBookUseCase,
-    GenerateOpdsFeedUseCase, GetBookCoverUseCase, GetBookResourceUseCase, GetPluginConfigUseCase,
-    GetSmtpConfigUseCase, ImportCalibreUseCase, InstallPluginUseCase, ListDevicesUseCase,
-    ListPluginsUseCase, PluginRegistry, ReadBookChapterUseCase, ReadPdfPageUseCase,
-    SavePluginConfigUseCase, SaveSmtpConfigUseCase, SearchBooksUseCase, SendBookToDeviceUseCase,
-    TestSmtpConnectionUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
+    AuthenticateUserUseCase, ChangeOwnPasswordUseCase, CompressBookUseCase, CreateDeviceUseCase,
+    CreateUserUseCase, DeleteBookUseCase, DeleteDeviceUseCase, DeletePluginUseCase,
+    DownloadBookUseCase, GenerateOpdsFeedUseCase, GetBookCoverUseCase, GetBookResourceUseCase,
+    GetPluginConfigUseCase, GetSmtpConfigUseCase, ImportCalibreUseCase, InstallPluginUseCase,
+    ListDevicesUseCase, ListPluginsUseCase, ManageUsersUseCase, PluginRegistry,
+    ReadBookChapterUseCase, ReadPdfPageUseCase, SavePluginConfigUseCase, SaveSmtpConfigUseCase,
+    SearchBooksUseCase, SendBookToDeviceUseCase, TestSmtpConnectionUseCase,
+    UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
     AuthorRepository, BookFileRepository, BookRepository, DeviceDeliveryService, DeviceRepository,
@@ -122,7 +123,10 @@ pub fn build_app_state(
         user_repo.clone(),
         password_hasher.clone(),
     ));
-    let create_user_use_case = Arc::new(CreateUserUseCase::new(user_repo.clone(), password_hasher));
+    let create_user_use_case = Arc::new(CreateUserUseCase::new(
+        user_repo.clone(),
+        password_hasher.clone(),
+    ));
 
     let plugin_installer = Arc::new(FsPluginInstaller::new(&config.plugins_dir));
     let calibre_importer = Arc::new(SqliteCalibreImporter::new(
@@ -197,6 +201,19 @@ pub fn build_app_state(
         generate_opds_feed_use_case: Arc::new(GenerateOpdsFeedUseCase::new(book_repo.clone())),
         authenticate_user_use_case: authenticate_user_use_case.clone(),
         create_user_use_case: create_user_use_case.clone(),
+        manage_users_use_case: Arc::new(ManageUsersUseCase::new(
+            user_repo.clone(),
+            session_repo.clone(),
+            password_hasher.clone(),
+            create_user_use_case.clone(),
+        )),
+        change_own_password_use_case: Arc::new(ChangeOwnPasswordUseCase::new(
+            authenticate_user_use_case.clone(),
+            user_repo.clone(),
+            password_hasher,
+            session_repo.clone(),
+            session_tokens.clone(),
+        )),
         login_use_case: Arc::new(LoginUseCase::new(
             authenticate_user_use_case,
             session_repo.clone(),
