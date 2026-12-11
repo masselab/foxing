@@ -235,5 +235,5 @@ fn test_leptos_book_card_balanced_layout() {
     assert!(!html.contains("card-actions"));
     assert!(html.contains("class=\"btn btn-primary btn-read-modal\""));
     assert!(html.contains("<link rel=\"stylesheet\" href=\"/assets/app.css?v="));
-    assert!(APP_CSS.contains("grid-template-columns: 1fr 1fr;"));
+    assert!(APP_CSS.contains("grid-template-columns: repeat(2, minmax(0, 1fr));"));
 }

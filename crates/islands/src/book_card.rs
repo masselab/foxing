@@ -150,7 +150,7 @@ fn FileActionRow(file: BookFileData, title: RwSignal<String>, lang: Lang) -> imp
             </a>
             <button
                 type="button"
-                class="btn btn-ghost btn-sm btn-compress-modal"
+                class="btn btn-ghost btn-compress-modal"
                 title=optimize_word
                 prop:disabled=move || compress.get() != CompressState::Idle
                 class:is-success=compress_succeeded
@@ -160,7 +160,7 @@ fn FileActionRow(file: BookFileData, title: RwSignal<String>, lang: Lang) -> imp
             </button>
             <button
                 type="button"
-                class="btn btn-ghost btn-sm btn-send-modal"
+                class="btn btn-ghost btn-send-modal"
                 aria-label=send_aria
                 title=send_word
                 class:is-success=send_succeeded
@@ -448,17 +448,16 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                                 title=lang.pick("Éditer", "Edit")
                             >
                                 <Icon name=IconName::Edit />
-                                {lang.pick("Modifier", "Edit")}
+                                <span class="btn-label">{lang.pick("Modifier", "Edit")}</span>
                             </button>
                             <button
                                 type="button"
                                 class="btn-modal-close"
                                 on:click=close_details
                                 aria-label=lang.pick("Fermer", "Close")
-                                title=lang.pick("Fermer", "Close")
+                                title=lang.pick("Fermer (Échap)", "Close (Esc)")
                             >
                                 <Icon name=IconName::Close />
-                                <kbd class="kbd-hint">{lang.pick("Échap", "Esc")}</kbd>
                             </button>
                         </div>
                     </div>

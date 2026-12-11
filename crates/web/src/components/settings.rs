@@ -3,7 +3,7 @@ use crate::components::settings_header::{SettingsFrame, SettingsTab};
 use crate::i18n::Language;
 use application::use_cases::PluginSummary;
 use domain::PluginConfigFieldType;
-use islands::{DeleteButton, Icon, IconName};
+use islands::{DeleteButton, FilePicker, Icon, IconName};
 use leptos::prelude::*;
 
 #[component]
@@ -57,13 +57,11 @@ pub fn SettingsPage(
             {upload_allowed.then(|| view! {
             <form action="/api/plugins/upload" method="post" enctype="multipart/form-data">
                 <div class="upload-row">
-                    <input
-                        type="file"
-                        name="plugin_file"
-                        id="plugin_file"
-                        accept=".zip"
-                        required
-                        class="form-control file-input"
+                    <FilePicker
+                        lang=lang.island_lang()
+                        input_id="plugin_file".to_string()
+                        name="plugin_file".to_string()
+                        accept=".zip".to_string()
                     />
                     <button type="submit" class="btn btn-primary btn-upload">
                         <Icon name=IconName::Upload />
