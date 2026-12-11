@@ -79,6 +79,7 @@
     --danger-solid: #b3261e;
     --danger-solid-hover: #c62828;
     --on-danger-solid: #ffffff;
+    --pdf-page-paper: #ffffff;
     --success: #86efac;
     --success-subtle: rgba(74, 222, 128, 0.12);
     --success-border: rgba(74, 222, 128, 0.3);
@@ -1626,6 +1627,40 @@ a:focus-visible {
 }
 .reader-viewer-frame.is-dimmed {
     opacity: 0.35;
+}
+.pdf-scroller {
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    background: var(--md-sys-color-surface-container-lowest);
+}
+.pdf-pages {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-4);
+    max-width: 960px;
+    margin: 0 auto;
+    padding: var(--space-4);
+}
+.pdf-page {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: var(--pdf-page-paper);
+    border: 1px solid var(--md-sys-color-outline-variant);
+    border-radius: var(--radius-xs);
+}
+@media (max-width: 600px) {
+    .pdf-pages {
+        gap: var(--space-2);
+        padding: var(--space-2) 0;
+    }
+    .pdf-page {
+        border-radius: 0;
+        border-inline: none;
+    }
 }
 .epub-viewport {
     flex: 1;
