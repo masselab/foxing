@@ -14,5 +14,4 @@
 
 - [Changelog](CHANGELOG.md)
 - [Development](development.md)
-- [Architecture](architecture.md)
 - [Contributing](CONTRIBUTING.md)

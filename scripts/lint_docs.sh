@@ -68,17 +68,8 @@ for name, origin in sorted(documented_env):
     if name not in BUILD_ONLY_ENV and f"`{name}" not in readme_text:
         errors.append(f"{origin}: environment variable {name} is not documented in README.md")
 
-architecture = pathlib.Path("ARCHITECTURE.md")
-architecture_text = architecture.read_text()
-for path in sorted(set(re.findall(r'`((?:crates|scripts|ci|migrations|docs|\.github)(?:/[^`\s]*)?|[A-Za-z_]+\.(?:md|toml|yaml|yml)|Dockerfile)`', architecture_text))):
-    if not pathlib.Path(path).exists():
-        errors.append(f"ARCHITECTURE.md: {path} does not exist")
-for crate in sorted(pathlib.Path("crates").iterdir()):
-    if crate.is_dir() and f"### `crates/{crate.name}`" not in architecture_text:
-        errors.append(f"ARCHITECTURE.md: crate crates/{crate.name} has no section in the code map")
-
 if errors:
     print("\n".join(errors), file=sys.stderr)
     sys.exit(1)
-print("Documentation includes, environment variables and architecture paths are consistent.")
+print("Documentation includes and environment variables are consistent.")
 PYEOF
