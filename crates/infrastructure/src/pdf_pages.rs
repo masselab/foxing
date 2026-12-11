@@ -19,7 +19,7 @@ pub struct PdfPageLimits {
     pub max_pdf_bytes: u64,
     pub max_page_pixels: u64,
     pub image_cache_bytes: u64,
-    pub open_documents: usize,
+    pub document_cache_bytes: u64,
     pub render_timeout: Duration,
 }
 
@@ -29,7 +29,7 @@ impl PdfPageLimits {
         max_pdf_bytes: 256 * MIB,
         max_page_pixels: 1600 * 2400,
         image_cache_bytes: 64 * MIB,
-        open_documents: 2,
+        document_cache_bytes: 96 * MIB,
         render_timeout: Duration::from_secs(30),
     };
 }
@@ -70,6 +70,7 @@ struct Caches {
     images: VecDeque<(ImageKey, Arc<[u8]>)>,
     image_bytes: u64,
     documents: VecDeque<OpenDocument>,
+    document_bytes: u64,
 }
 
 impl Caches {
@@ -107,22 +108,39 @@ impl Caches {
         Some(pdf)
     }
 
-    fn keep_document(&mut self, file_id: Uuid, stamp: FileStamp, pdf: Arc<Pdf>, limit: usize) {
-        self.documents.retain(|open| open.file_id != file_id);
-        while !self.documents.is_empty() && self.documents.len() >= limit {
-            self.documents.pop_front();
+    fn keep_document(&mut self, file_id: Uuid, stamp: FileStamp, pdf: Arc<Pdf>, budget: u64) {
+        self.forget_documents_of(file_id);
+        if stamp.bytes > budget {
+            return;
         }
-        if limit > 0 {
-            self.documents.push_back(OpenDocument {
-                file_id,
-                stamp,
-                pdf,
-            });
+        while self.document_bytes + stamp.bytes > budget {
+            let Some(evicted) = self.documents.pop_front() else {
+                break;
+            };
+            self.document_bytes -= evicted.stamp.bytes;
         }
+        self.document_bytes += stamp.bytes;
+        self.documents.push_back(OpenDocument {
+            file_id,
+            stamp,
+            pdf,
+        });
+    }
+
+    fn forget_documents_of(&mut self, file_id: Uuid) {
+        let mut freed = 0;
+        self.documents.retain(|open| {
+            let keep = open.file_id != file_id;
+            if !keep {
+                freed += open.stamp.bytes;
+            }
+            keep
+        });
+        self.document_bytes -= freed;
     }
 
     fn evict(&mut self, file_id: Uuid) {
-        self.documents.retain(|open| open.file_id != file_id);
+        self.forget_documents_of(file_id);
         let mut freed = 0;
         self.images.retain(|(key, image)| {
             let keep = key.file_id != file_id;
@@ -159,11 +177,14 @@ impl HayroPdfRenderer {
         T: Send + 'static,
         F: FnOnce() -> Result<T, DomainError> + Send + 'static,
     {
-        let _permit =
-            self.permits.acquire().await.map_err(|_| {
+        let permit =
+            self.permits.clone().acquire_owned().await.map_err(|_| {
                 DomainError::StorageError("PDF renderer is shutting down".to_string())
             })?;
-        let task = tokio::task::spawn_blocking(work);
+        let task = tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            work()
+        });
         match tokio::time::timeout(self.limits.render_timeout, task).await {
             Ok(Ok(result)) => result,
             Ok(Err(_)) => Err(DomainError::ExtractionError(
@@ -203,7 +224,7 @@ impl HayroPdfRenderer {
         caches
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .keep_document(file_id, stamp, pdf.clone(), limits.open_documents);
+            .keep_document(file_id, stamp, pdf.clone(), limits.document_cache_bytes);
         Ok(pdf)
     }
 }
@@ -386,6 +407,65 @@ mod tests {
         let colour_png = encode_opaque_png(2, 2, &colour).unwrap();
         assert_eq!(grey_png[25], 0);
         assert_eq!(colour_png[25], 2);
+    }
+
+    #[tokio::test]
+    async fn a_render_past_its_timeout_keeps_its_slot_until_it_ends() {
+        let renderer = HayroPdfRenderer::new(PdfPageLimits {
+            concurrent_renders: 1,
+            render_timeout: Duration::from_millis(20),
+            ..PdfPageLimits::DEFAULT
+        });
+        let late = renderer
+            .run_blocking(|| {
+                std::thread::sleep(Duration::from_millis(300));
+                Ok(())
+            })
+            .await;
+        assert!(late.is_err());
+        assert_eq!(renderer.permits.available_permits(), 0);
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        assert_eq!(renderer.permits.available_permits(), 1);
+    }
+
+    #[test]
+    fn open_documents_stay_within_their_byte_budget() {
+        let mut caches = Caches::default();
+        let pdf = Arc::new(Pdf::new(minimal_pdf()).unwrap());
+        let stamp = |bytes| FileStamp {
+            bytes,
+            modified: None,
+        };
+        caches.keep_document(Uuid::new_v4(), stamp(60), pdf.clone(), 100);
+        caches.keep_document(Uuid::new_v4(), stamp(60), pdf.clone(), 100);
+        assert_eq!(caches.documents.len(), 1);
+        assert_eq!(caches.document_bytes, 60);
+        caches.keep_document(Uuid::new_v4(), stamp(150), pdf, 100);
+        assert_eq!(caches.documents.len(), 1);
+        assert_eq!(caches.document_bytes, 60);
+    }
+
+    fn minimal_pdf() -> Vec<u8> {
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+        ];
+        let mut pdf = String::from("%PDF-1.4\n");
+        let mut offsets = Vec::new();
+        for (index, object) in objects.iter().enumerate() {
+            offsets.push(pdf.len());
+            pdf.push_str(&format!("{} 0 obj\n{object}\nendobj\n", index + 1));
+        }
+        let xref = pdf.len();
+        pdf.push_str("xref\n0 4\n0000000000 65535 f \n");
+        for offset in offsets {
+            pdf.push_str(&format!("{offset:010} 00000 n \n"));
+        }
+        pdf.push_str(&format!(
+            "trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+        ));
+        pdf.into_bytes()
     }
 
     #[test]
