@@ -216,6 +216,52 @@ async fn test_legacy_hash_is_transparently_rehashed_on_successful_login() {
     assert_eq!(stored.password_hash, "hash:OldSecret#1");
 }
 
+struct AdminActsDuringRehash {
+    repo: Arc<MockUserRepo>,
+    target: Uuid,
+}
+
+#[async_trait::async_trait]
+impl PasswordHasher for AdminActsDuringRehash {
+    async fn hash_password(&self, password: &str) -> Result<String, DomainError> {
+        self.repo
+            .update_role_keeping_an_admin(self.target, UserRole::Member)
+            .await?;
+        self.repo.delete_keeping_an_admin(self.target).await?;
+        SimpleTestHasher.hash_password(password).await
+    }
+
+    async fn verify_password(
+        &self,
+        password: &str,
+        stored_hash: &str,
+    ) -> Result<PasswordVerification, DomainError> {
+        SimpleTestHasher.verify_password(password, stored_hash).await
+    }
+
+    async fn verify_against_decoy(&self, password: &str) -> Result<(), DomainError> {
+        SimpleTestHasher.verify_against_decoy(password).await
+    }
+}
+
+#[tokio::test]
+async fn test_rehash_never_restores_an_account_changed_during_login() {
+    let repo = Arc::new(MockUserRepo::default());
+    let keeper = User::new("keeper", "hash:keeper-pass", UserRole::Admin).unwrap();
+    let legacy_admin = User::new("legacy_admin", "legacy:OldSecret#1", UserRole::Admin).unwrap();
+    repo.save(&keeper).await.unwrap();
+    repo.save(&legacy_admin).await.unwrap();
+
+    let hasher = Arc::new(AdminActsDuringRehash {
+        repo: repo.clone(),
+        target: legacy_admin.id,
+    });
+    let auth = AuthenticateUserUseCase::new(repo.clone(), hasher);
+
+    assert!(auth.execute("legacy_admin", "OldSecret#1").await.is_err());
+    assert!(repo.get_by_id(legacy_admin.id).await.unwrap().is_none());
+}
+
 #[tokio::test]
 async fn test_failed_login_never_rehashes_legacy_password() {
     let repo = Arc::new(MockUserRepo::default());
