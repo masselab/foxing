@@ -25,7 +25,11 @@ async fn metadata_db(books: &[CalibreBook<'_>]) -> Vec<u8> {
         .await
         .unwrap();
     let mut statements = vec![
-        "CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT NOT NULL, path TEXT NOT NULL, has_cover BOOL DEFAULT 0)".to_string(),
+        "CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT NOT NULL, path TEXT NOT NULL, has_cover BOOL DEFAULT 0, series_index REAL NOT NULL DEFAULT 1.0)".to_string(),
+        "CREATE TABLE series (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort TEXT)".to_string(),
+        "CREATE TABLE books_series_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, series INTEGER NOT NULL)".to_string(),
+        "CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT NOT NULL)".to_string(),
+        "CREATE TABLE books_tags_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, tag INTEGER NOT NULL)".to_string(),
         "CREATE TABLE authors (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort TEXT)".to_string(),
         "CREATE TABLE books_authors_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, author INTEGER NOT NULL)".to_string(),
         "CREATE TABLE comments (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, text TEXT NOT NULL)".to_string(),

@@ -30,12 +30,7 @@ async fn catalog_page(
     let page = params.page_request(CATALOG_PAGE_SIZE)?;
     let result = match state
         .search_books_use_case
-        .execute_page(
-            params.q.clone(),
-            params.format_filter()?,
-            params.sort_order()?,
-            page,
-        )
+        .execute_page(&params.filter()?, params.sort_order()?, page)
         .await
     {
         Err(error) => {
@@ -50,9 +45,7 @@ async fn catalog_page(
         page: result.page,
         page_count: result.page_count(),
         total: result.total,
-        query: params.q.clone(),
-        format: params.format.clone(),
-        sort: params.sort.clone(),
+        scope: params.scope(),
         per_page: params.per_page,
         first_id: result.items.first().map(|book| book.id),
         last_id: result.items.last().map(|book| book.id),
@@ -84,9 +77,7 @@ pub async fn render_index_page(
     let rendered_html = view! {
         <AppLayout
             books=books
-            query=params.q.clone()
-            current_format=params.format.clone()
-            current_sort=params.sort.clone()
+            scope=params.scope()
             lang=lang
             pager=Some(pager)
             return_to=return_target(&uri)
@@ -120,8 +111,7 @@ pub async fn render_catalog_fragment(
     let fragment = view! {
         <BookGrid
             books=books
-            query=params.q.clone()
-            format_filter=params.format.clone()
+            scope=params.scope()
             lang=lang
             pager=Some(pager)
             can_delete=can_delete

@@ -230,6 +230,8 @@ fn test_opds_portal_renders_fully_in_english() {
         contributors: vec![domain::Contributor::author(
             domain::Author::new("Portal Author").unwrap(),
         )],
+        series: None,
+        tags: Vec::new(),
         description: None,
         cover_path: None,
         formats: vec![domain::BookFormat::Epub],

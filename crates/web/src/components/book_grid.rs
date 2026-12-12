@@ -1,5 +1,5 @@
 use crate::components::book_card::BookCard;
-use crate::components::catalog_nav::{CatalogPager, PagerState, CATALOG_PAGER_ID};
+use crate::components::catalog_nav::{CatalogPager, CatalogScope, PagerState, CATALOG_PAGER_ID};
 use crate::i18n::Language;
 use domain::BookSummary;
 use islands::{AddBookButton, Icon, IconName};
@@ -8,8 +8,7 @@ use leptos::prelude::*;
 #[component]
 pub fn BookGrid(
     books: Vec<BookSummary>,
-    #[prop(default = None)] query: Option<String>,
-    #[prop(default = None)] format_filter: Option<String>,
+    #[prop(default = CatalogScope::default())] scope: CatalogScope,
     #[prop(default = Language::Fr)] lang: Language,
     #[prop(default = None)] pager: Option<PagerState>,
     #[prop(default = false)] can_delete: bool,
@@ -35,7 +34,12 @@ pub fn BookGrid(
         }
         .into_any()
     } else if books.is_empty() {
-        if let Some(q) = query.filter(|q| !q.trim().is_empty()) {
+        let searched = [&scope.query, &scope.series, &scope.tag]
+            .into_iter()
+            .flatten()
+            .find(|value| !value.trim().is_empty())
+            .cloned();
+        if let Some(q) = searched {
             let desc = format!(
                 "{}{}{}",
                 lang.empty_search_desc_prefix(),
@@ -53,7 +57,7 @@ pub fn BookGrid(
                 </div>
             }
             .into_any()
-        } else if let Some(f) = format_filter.filter(|f| !f.trim().is_empty() && f != "all") {
+        } else if let Some(f) = scope.format.filter(|f| !f.trim().is_empty() && f != "all") {
             let format_title = if lang == Language::Fr {
                 "Aucun ebook pour ce format"
             } else {

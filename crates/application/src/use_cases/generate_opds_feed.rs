@@ -1,6 +1,6 @@
 use domain::{
-    credited, secondary_contributors, BookFormat, BookPage, BookRepository, BookSortOrder,
-    DomainError, OpdsEntry, OpdsFeed, OpdsLink, OpdsPaging, PageAnchor, PageRequest,
+    credited, secondary_contributors, BookFilter, BookFormat, BookPage, BookRepository,
+    BookSortOrder, DomainError, OpdsEntry, OpdsFeed, OpdsLink, OpdsPaging, PageAnchor, PageRequest,
 };
 use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use std::sync::Arc;
@@ -64,7 +64,7 @@ impl GenerateOpdsFeedUseCase {
             OpdsFeedType::AllBooks(page) => {
                 let books = self
                     .book_repo
-                    .search_page(None, None, BookSortOrder::TitleAsc, page)
+                    .search_page(&BookFilter::default(), BookSortOrder::TitleAsc, page)
                     .await?;
                 self.build_acquisition_feed(
                     "urn:foxing:catalog:all",
@@ -78,7 +78,7 @@ impl GenerateOpdsFeedUseCase {
             OpdsFeedType::Recent(page) => {
                 let books = self
                     .book_repo
-                    .search_page(None, None, BookSortOrder::Recent, page)
+                    .search_page(&BookFilter::default(), BookSortOrder::Recent, page)
                     .await?;
                 self.build_acquisition_feed(
                     "urn:foxing:catalog:recent",
@@ -92,7 +92,11 @@ impl GenerateOpdsFeedUseCase {
             OpdsFeedType::Search(query, page) => {
                 let books = self
                     .book_repo
-                    .search_page(Some(&query), None, BookSortOrder::TitleAsc, page)
+                    .search_page(
+                        &BookFilter::text(Some(&query)),
+                        BookSortOrder::TitleAsc,
+                        page,
+                    )
                     .await?;
                 let encoded_query = utf8_percent_encode(&query, QUERY_VALUE).to_string();
                 self.build_acquisition_feed(

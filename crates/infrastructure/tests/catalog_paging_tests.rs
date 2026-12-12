@@ -2,20 +2,23 @@ use std::cmp::Ordering;
 use std::collections::HashSet;
 
 use domain::{
-    author_sort_name, BookFormat, BookPage, BookRepository, BookSortOrder, DomainError, PageAnchor,
-    PageRequest,
+    author_sort_name, BookFilter, BookFormat, BookPage, BookRepository, BookSortOrder, DomainError,
+    PageAnchor, PageRequest,
 };
 use infrastructure::sqlite::{init_sqlite_pool, SqliteBookRepository};
 use sqlx::SqlitePool;
 use uuid::Uuid;
 
 const PER_PAGE: u32 = 4;
-const SORTS: [BookSortOrder; 4] = [
+const SORTS: [BookSortOrder; 5] = [
     BookSortOrder::Recent,
     BookSortOrder::TitleAsc,
     BookSortOrder::TitleDesc,
     BookSortOrder::AuthorAsc,
+    BookSortOrder::SeriesIndex,
 ];
+const SERIES: &str = "Saga";
+const TAG: &str = "Favori";
 
 #[derive(Clone)]
 struct SeededBook {
@@ -25,6 +28,8 @@ struct SeededBook {
     author_sort: String,
     created_at: String,
     formats: Vec<BookFormat>,
+    series_index: Option<f64>,
+    tagged: bool,
 }
 
 struct Library {
@@ -36,24 +41,45 @@ struct Library {
 struct Filter {
     query: Option<&'static str>,
     format: Option<BookFormat>,
+    series: bool,
+    tag: bool,
 }
 
-const FILTERS: [Filter; 4] = [
+const ALL_BOOKS: Filter = Filter {
+    query: None,
+    format: None,
+    series: false,
+    tag: false,
+};
+
+const FILTERS: [Filter; 7] = [
+    ALL_BOOKS,
     Filter {
-        query: None,
-        format: None,
-    },
-    Filter {
-        query: None,
         format: Some(BookFormat::Epub),
+        ..ALL_BOOKS
     },
     Filter {
         query: Some("a"),
-        format: None,
+        ..ALL_BOOKS
     },
     Filter {
         query: Some("writer"),
         format: Some(BookFormat::Pdf),
+        ..ALL_BOOKS
+    },
+    Filter {
+        series: true,
+        ..ALL_BOOKS
+    },
+    Filter {
+        query: Some("a"),
+        series: true,
+        tag: true,
+        ..ALL_BOOKS
+    },
+    Filter {
+        tag: true,
+        ..ALL_BOOKS
     },
 ];
 
@@ -62,11 +88,29 @@ impl Filter {
         let matches_query = self.query.is_none_or(|query| {
             book.title.to_lowercase().contains(query)
                 || book.author_name.to_lowercase().contains(query)
+                || (book.series_index.is_some() && SERIES.to_lowercase().contains(query))
+                || (book.tagged && TAG.to_lowercase().contains(query))
         });
         let matches_format = self
             .format
             .is_none_or(|format| book.formats.contains(&format));
-        matches_query && matches_format
+        matches_query
+            && matches_format
+            && (!self.series || book.series_index.is_some())
+            && (!self.tag || book.tagged)
+    }
+
+    fn book_filter(&self) -> BookFilter {
+        BookFilter {
+            text: self.query.map(str::to_string),
+            format: self.format,
+            series: self.series.then(|| SERIES.to_lowercase()),
+            tag: self.tag.then(|| TAG.to_uppercase()),
+        }
+    }
+
+    fn sortable_by(&self, sort: BookSortOrder) -> bool {
+        self.book_filter().ensure_sortable_by(sort).is_ok()
     }
 }
 
@@ -135,6 +179,21 @@ async fn seeded_library() -> Library {
         "Psi",
         "Omega",
     ];
+    let series_id = Uuid::new_v4().to_string();
+    sqlx::query("INSERT INTO series (id, name, sort_name) VALUES (?, ?, ?)")
+        .bind(&series_id)
+        .bind(SERIES)
+        .bind(SERIES)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let tag_id = Uuid::new_v4().to_string();
+    sqlx::query("INSERT INTO tags (id, name) VALUES (?, ?)")
+        .bind(&tag_id)
+        .bind(TAG)
+        .execute(&pool)
+        .await
+        .unwrap();
     let mut books = Vec::new();
     for (index, title) in titles.iter().enumerate() {
         let (author_id, author_name) = authors[index % authors.len()].clone();
@@ -172,6 +231,25 @@ async fn seeded_library() -> Library {
                 .await
                 .unwrap();
         }
+        let series_index = (index % 2 == 0).then_some(((index / 4) as f64) * 1.5);
+        if let Some(position) = series_index {
+            sqlx::query("UPDATE books SET series_id = ?, series_index = ? WHERE id = ?")
+                .bind(&series_id)
+                .bind(position)
+                .bind(id.to_string())
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let tagged = index % 5 != 1;
+        if tagged {
+            sqlx::query("INSERT INTO book_tags (book_id, tag_id) VALUES (?, ?)")
+                .bind(id.to_string())
+                .bind(&tag_id)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
         books.push(SeededBook {
             id,
             title: title.to_string(),
@@ -179,6 +257,8 @@ async fn seeded_library() -> Library {
             author_sort,
             created_at,
             formats,
+            series_index,
+            tagged,
         });
     }
     Library {
@@ -208,6 +288,11 @@ fn expected_order(books: &[SeededBook], filter: &Filter, sort: BookSortOrder) ->
             }
             BookSortOrder::AuthorAsc => (nocase(&left.author_sort), id_text(left))
                 .cmp(&(nocase(&right.author_sort), id_text(right))),
+            BookSortOrder::SeriesIndex => left
+                .series_index
+                .partial_cmp(&right.series_index)
+                .unwrap()
+                .then_with(|| id_text(left).cmp(&id_text(right))),
         }
     });
     kept.into_iter().map(|book| book.id).collect()
@@ -219,8 +304,7 @@ async fn fetch(
     sort: BookSortOrder,
     request: PageRequest,
 ) -> Result<BookPage, DomainError> {
-    repo.search_page(filter.query, filter.format, sort, request)
-        .await
+    repo.search_page(&filter.book_filter(), sort, request).await
 }
 
 fn ids(page: &BookPage) -> Vec<Uuid> {
@@ -245,7 +329,7 @@ async fn walking_numbered_pages_lists_every_book_once_under_every_sort_and_filte
     let library = seeded_library().await;
     let repo = SqliteBookRepository::new(library.pool.clone());
     for sort in SORTS {
-        for filter in &FILTERS {
+        for filter in FILTERS.iter().filter(|filter| filter.sortable_by(sort)) {
             let expected = expected_order(&library.books, filter, sort);
             assert!(
                 expected.len() > 2 * PER_PAGE as usize,
@@ -284,9 +368,12 @@ async fn following_next_and_previous_anchors_lists_every_book_once_under_every_s
     let library = seeded_library().await;
     let repo = SqliteBookRepository::new(library.pool.clone());
     for sort in SORTS {
-        for filter in &FILTERS {
+        for filter in FILTERS.iter().filter(|filter| filter.sortable_by(sort)) {
             let expected = expected_order(&library.books, filter, sort);
-            let context = format!("{sort:?} with {:?}/{:?}", filter.query, filter.format);
+            let context = format!(
+                "{sort:?} with {:?}/{:?}/series {}/tag {}",
+                filter.query, filter.format, filter.series, filter.tag
+            );
 
             let mut page = fetch(&repo, filter, sort, PageRequest::new(1, PER_PAGE).unwrap())
                 .await
@@ -359,10 +446,7 @@ async fn following_next_and_previous_anchors_lists_every_book_once_under_every_s
 async fn an_anchor_whose_book_is_gone_is_reported_as_not_found() {
     let library = seeded_library().await;
     let repo = SqliteBookRepository::new(library.pool.clone());
-    let filter = Filter {
-        query: None,
-        format: None,
-    };
+    let filter = ALL_BOOKS;
     let gone = PageRequest::anchored(2, PER_PAGE, PageAnchor::After(Uuid::new_v4())).unwrap();
     let error = fetch(&repo, &filter, BookSortOrder::TitleAsc, gone)
         .await
@@ -391,9 +475,12 @@ async fn an_anchor_on_another_page_reports_the_page_it_lies_on() {
     let library = seeded_library().await;
     let repo = SqliteBookRepository::new(library.pool.clone());
     for sort in SORTS {
-        for filter in &FILTERS {
+        for filter in FILTERS.iter().filter(|filter| filter.sortable_by(sort)) {
             let expected = expected_order(&library.books, filter, sort);
-            let context = format!("{sort:?} with {:?}/{:?}", filter.query, filter.format);
+            let context = format!(
+                "{sort:?} with {:?}/{:?}/series {}/tag {}",
+                filter.query, filter.format, filter.series, filter.tag
+            );
             let per_page = PER_PAGE as usize;
             assert!(
                 expected.len() > 3 * per_page,

@@ -1,4 +1,7 @@
-use domain::{AuthorRepository, BookFormat, BookRepository, BookSortOrder, CalibreLibraryImporter};
+use domain::{
+    AuthorRepository, BookFilter, BookFormat, BookRepository, BookSortOrder,
+    CalibreLibraryImporter, LibraryUnitOfWork, MAX_TAG_CHARS,
+};
 use infrastructure::import::SqliteCalibreImporter;
 use infrastructure::sqlite::{
     init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
@@ -6,6 +9,7 @@ use infrastructure::sqlite::{
 };
 use infrastructure::storage::LocalFileStorage;
 use sqlx::sqlite::SqlitePoolOptions;
+use sqlx::AssertSqlSafe;
 use std::io::Write;
 use std::sync::Arc;
 use tempfile::tempdir;
@@ -25,8 +29,13 @@ async fn setup_mock_calibre_db(db_path: &std::path::Path) -> sqlx::SqlitePool {
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             title TEXT NOT NULL,
             path TEXT NOT NULL,
-            has_cover BOOL DEFAULT 0
+            has_cover BOOL DEFAULT 0,
+            series_index REAL NOT NULL DEFAULT 1.0
         );
+        CREATE TABLE series (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort TEXT);
+        CREATE TABLE books_series_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, series INTEGER NOT NULL);
+        CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+        CREATE TABLE books_tags_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, tag INTEGER NOT NULL);
         CREATE TABLE authors (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
@@ -739,12 +748,18 @@ async fn calibre_import_keeps_every_author_in_calibre_order_with_sort_names() {
     assert_eq!(author_repo.list_all().await.unwrap().len(), 3);
 
     let by_author = book_repo
-        .search_with_filter(Some("Gaiman"), None, BookSortOrder::AuthorAsc)
+        .search_with_filter(
+            &BookFilter {
+                text: Some("Gaiman".to_string()),
+                ..BookFilter::default()
+            },
+            BookSortOrder::AuthorAsc,
+        )
         .await
         .unwrap();
     assert_eq!(by_author.len(), 1);
     let sorted: Vec<String> = book_repo
-        .search_with_filter(None, None, BookSortOrder::AuthorAsc)
+        .search_with_filter(&BookFilter::default(), BookSortOrder::AuthorAsc)
         .await
         .unwrap()
         .into_iter()
@@ -1010,4 +1025,132 @@ async fn books_with_text_above_the_length_limits_are_skipped_without_echoing_the
         files_under(&storage_dir.path().join("library")),
         vec!["Package Author/Within Limits/Within Limits.epub".to_string()]
     );
+}
+
+#[tokio::test]
+async fn calibre_import_keeps_series_numbers_and_tags_and_drops_them_with_their_last_book() {
+    let app_pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+    let book_repo = Arc::new(SqliteBookRepository::new(app_pool.clone()));
+    let catalog = Arc::new(SqliteLibraryUnitOfWork::new(app_pool.clone()));
+    let storage_dir = tempdir().unwrap();
+    let calibre_dir = tempdir().unwrap();
+    let calibre_pool = setup_mock_calibre_db(&calibre_dir.path().join("metadata.db")).await;
+    let long_tag = "x".repeat(MAX_TAG_CHARS + 1);
+    let statements = [
+        "INSERT INTO authors (id, name, sort) VALUES (1, 'Terry Pratchett', 'Pratchett, Terry')"
+            .to_string(),
+        "INSERT INTO series (id, name, sort) VALUES (1, 'The Discworld', 'Discworld, The')"
+            .to_string(),
+        "INSERT INTO tags (id, name) VALUES (1, 'Fantasy'), (2, 'Humour'), (3, 'fantasy')"
+            .to_string(),
+        format!("INSERT INTO tags (id, name) VALUES (4, '{long_tag}')"),
+        "INSERT INTO books (id, title, path, series_index) VALUES (1, 'Mort', 'P/Mort (1)', 4.0), (2, 'Sourcery', 'P/Sourcery (2)', 1.5), (3, 'Nation', 'P/Nation (3)', 1.0), (4, 'Too Long', 'P/Too Long (4)', 1.0)"
+            .to_string(),
+        "INSERT INTO books_authors_link (book, author) VALUES (1, 1), (2, 1), (3, 1), (4, 1)"
+            .to_string(),
+        "INSERT INTO books_series_link (book, series) VALUES (1, 1), (2, 1)".to_string(),
+        "INSERT INTO books_tags_link (book, tag) VALUES (1, 1), (1, 2), (2, 2), (3, 3), (4, 4)"
+            .to_string(),
+        "INSERT INTO data (book, format, uncompressed_size, name) VALUES (1, 'EPUB', 1, 'Mort'), (2, 'EPUB', 1, 'Sourcery'), (3, 'EPUB', 1, 'Nation'), (4, 'EPUB', 1, 'Too Long')"
+            .to_string(),
+    ];
+    for statement in statements {
+        sqlx::query(AssertSqlSafe(statement))
+            .execute(&calibre_pool)
+            .await
+            .unwrap();
+    }
+    for (folder, title) in [
+        ("P/Mort (1)", "Mort"),
+        ("P/Sourcery (2)", "Sourcery"),
+        ("P/Nation (3)", "Nation"),
+        ("P/Too Long (4)", "Too Long"),
+    ] {
+        let book_dir = calibre_dir.path().join(folder);
+        std::fs::create_dir_all(&book_dir).unwrap();
+        std::fs::write(
+            book_dir.join(format!("{title}.epub")),
+            package_epub(title, 0),
+        )
+        .unwrap();
+    }
+    let importer = SqliteCalibreImporter::new(
+        catalog.clone(),
+        book_repo.clone(),
+        Arc::new(SqliteBookFileRepository::new(app_pool.clone())),
+        Arc::new(LocalFileStorage::new(storage_dir.path())),
+    );
+
+    let report = importer.import_from_path(calibre_dir.path()).await.unwrap();
+
+    assert_eq!(report.books_imported, 3, "{:?}", report.errors);
+    assert_eq!(report.books_skipped, 1);
+    assert!(
+        report.errors[0].contains("Book ID 4") && !report.errors[0].contains(&long_tag),
+        "{:?}",
+        report.errors
+    );
+    let in_series = book_repo
+        .search_with_filter(
+            &BookFilter {
+                series: Some("the discworld".to_string()),
+                ..BookFilter::default()
+            },
+            BookSortOrder::SeriesIndex,
+        )
+        .await
+        .unwrap();
+    let placed: Vec<(&str, f64)> = in_series
+        .iter()
+        .map(|book| {
+            let entry = book.series.as_ref().unwrap();
+            (book.title.as_str(), entry.index.value())
+        })
+        .collect();
+    assert_eq!(placed, [("Sourcery", 1.5), ("Mort", 4.0)]);
+    assert_eq!(
+        in_series[0].series.as_ref().unwrap().series.sort_name,
+        "Discworld, The"
+    );
+    let fantasy: Vec<String> = book_repo
+        .search_with_filter(
+            &BookFilter {
+                tag: Some("FANTASY".to_string()),
+                ..BookFilter::default()
+            },
+            BookSortOrder::TitleAsc,
+        )
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|book| book.title)
+        .collect();
+    assert_eq!(fantasy, ["Mort", "Nation"]);
+    let tag_names: Vec<String> = sqlx::query_scalar("SELECT name FROM tags ORDER BY name")
+        .fetch_all(&app_pool)
+        .await
+        .unwrap();
+    assert_eq!(tag_names, ["Fantasy", "Humour"]);
+    let found_by_search = book_repo
+        .search_with_filter(
+            &BookFilter::text(Some("discworld")),
+            BookSortOrder::TitleAsc,
+        )
+        .await
+        .unwrap();
+    assert_eq!(found_by_search.len(), 2);
+
+    for book in &in_series {
+        catalog.delete_book(book.id).await.unwrap();
+    }
+    let series_left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM series")
+        .fetch_one(&app_pool)
+        .await
+        .unwrap();
+    assert_eq!(series_left, 0);
+    let tag_names: Vec<String> = sqlx::query_scalar("SELECT name FROM tags ORDER BY name")
+        .fetch_all(&app_pool)
+        .await
+        .unwrap();
+    assert_eq!(tag_names, ["Fantasy"]);
 }
