@@ -19,7 +19,7 @@ locked_version="$(awk '/^name = "wasm-bindgen"$/ {getline; gsub(/[^0-9.]/, "", $
 cli_version="$(wasm-bindgen --version | awk '{print $2}')"
 if [ "$locked_version" != "$cli_version" ]; then
     echo "wasm-bindgen CLI $cli_version does not match Cargo.lock $locked_version" >&2
-    echo "install it with: cargo install wasm-bindgen-cli --version $locked_version --locked" >&2
+    echo "set it in mise.toml and run: mise install" >&2
     exit 1
 fi
 

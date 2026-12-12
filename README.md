@@ -253,10 +253,10 @@ Defaults: database `library.db` and library `./library` in the current directory
 
 Pages are rendered on the server; the interactive parts (live search, book modals, device picker, uploads, reader controls, theme and account menus) are Leptos islands in `crates/islands`, compiled to WebAssembly and served from `/islands/`. The server reads the bundle from `ISLANDS_PATH` (default `./islands-pkg`; `/opt/foxing/islands` in the Docker image, which builds it in its own stage). Without a bundle the pages still render and every link and form keeps working, but the interactive parts stay static.
 
-One-time setup, with a `rustup`-managed toolchain (the WASM target is declared in `rust-toolchain.toml`):
+One-time setup, with a `rustup`-managed toolchain (the WASM target is declared in `rust-toolchain.toml`) and [mise](https://mise.jdx.dev), which installs the `wasm-bindgen` CLI and Node versions pinned in `mise.toml`:
 
 ```sh
-cargo install wasm-bindgen-cli --version "$(awk '/^name = "wasm-bindgen"$/ {getline; gsub(/[^0-9.]/, ""); print; exit}' Cargo.lock)" --locked
+mise install
 ```
 
 Build the bundle after changing `crates/islands`:

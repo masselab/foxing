@@ -16,9 +16,9 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"
-  CI_SAVE_IMAGE: "1"
 
 jobs:
   changes:
@@ -32,23 +32,60 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - id: code
+        uses: dorny/paths-filter@v4
+        with:
+          predicate-quantifier: every
+          filters: |
+            code:
+              - "**"
+              - "!**/*.md"
+              - "!LICENSE"
+              - "!.gitignore"
+              - "!.env.example"
+              - "!Dockerfile"
+              - "!.dockerignore"
+              - "!compose.yaml"
+              - "!scripts/smoke_compose.sh"
+              - "!plugins/**"
+      - id: image
+        uses: dorny/paths-filter@v4
+        with:
+          filters: |
+            image:
+              - Dockerfile
+              - .dockerignore
+              - compose.yaml
+              - scripts/smoke_compose.sh
+              - "plugins/**"
+              - Cargo.lock
+              - Cargo.toml
+              - "crates/*/Cargo.toml"
+              - .cargo/audit.toml
+              - "ci/**"
+              - ".github/**"
+              - rust-toolchain.toml
+              - mise.toml
+              - "migrations/**"
+              - scripts/build_islands.sh
       - id: gates-cache
         if: github.event_name == 'push'
-        uses: ./.github/actions/prepare-ci
+        uses: ./.github/actions/setup
         with:
-          target: gates
+          cache-key: gates
           lookup-only: "true"
       - id: browser-cache
         if: github.event_name == 'push'
-        uses: ./.github/actions/prepare-ci
+        uses: ./.github/actions/setup
         with:
-          target: browser
+          cache-key: browser
           lookup-only: "true"
       - id: areas
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          BEFORE_SHA: ${{ github.event.before }}
+          CODE_CHANGED: ${{ steps.code.outputs.code }}
+          IMAGE_CHANGED: ${{ steps.image.outputs.image }}
           TARGET_CACHES_SAVED: ${{ steps.gates-cache.outputs.cargo-cache-hit == 'true' && steps.browser-cache.outputs.cargo-cache-hit == 'true' }}
         run: ci/changes.sh | tee -a "$GITHUB_OUTPUT"
 
@@ -66,37 +103,35 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/prepare-ci
+      - uses: ./.github/actions/setup
         with:
-          target: gates
-      - run: ci/run.sh cargo fmt --all --check
-      - run: ci/run.sh ./scripts/lint_no_comments.sh
-      - run: ci/run.sh ./scripts/lint_ui_structure.sh
-      - run: ci/run.sh ./scripts/lint_css_spacing.sh
-      - run: ci/run.sh ./scripts/lint_docs.sh
-      - run: ci/run.sh cargo clippy --workspace --all-targets -- -D warnings
-      - run: ci/run.sh cargo test --workspace
-      - run: ci/run.sh rust-analyzer diagnostics .
-      - name: Hand the cargo cache back to the runner user for rust-cache
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: sudo chown -R "$(id -u):$(id -g)" "$CI_CARGO_HOME" "$CI_TARGET_DIR"
+          cache-key: gates
+      - run: cargo fmt --all --check
+      - run: ./scripts/lint_no_comments.sh
+      - run: ./scripts/lint_ui_structure.sh
+      - run: ./scripts/lint_css_spacing.sh
+      - run: ./scripts/lint_docs.sh
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - run: rust-analyzer diagnostics .
 
   browser:
     name: Islands and browser checks
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
+    env:
+      ISLANDS_E2E_CHROME: /usr/bin/google-chrome
+      UI_CHECK_CHROME: /usr/bin/google-chrome
+      CHROME_EXTRA_ARGS: --no-sandbox
     steps:
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/prepare-ci
+      - uses: ./.github/actions/setup
         with:
-          target: browser
-      - run: ci/run.sh ./scripts/build_islands.sh --clippy
-      - run: ci/run.sh ./scripts/islands_e2e.sh
-      - run: ci/run.sh ./scripts/eval_ui_harmony.sh
-      - name: Hand the cargo cache back to the runner user for rust-cache
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: sudo chown -R "$(id -u):$(id -g)" "$CI_CARGO_HOME" "$CI_TARGET_DIR"
+          cache-key: browser
+      - run: ./scripts/build_islands.sh --clippy
+      - run: ./scripts/islands_e2e.sh
+      - run: ./scripts/eval_ui_harmony.sh
 
   compose:
     name: Docker Compose smoke test
@@ -105,7 +140,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/prepare-ci
       - uses: docker/setup-buildx-action@v4
       - name: Build the image with the release build cache
         uses: docker/build-push-action@v7
@@ -115,7 +149,7 @@ jobs:
           load: true
           tags: foxing:ci
           cache-from: type=gha,scope=linux/amd64
-      - run: ci/run.sh --docker ./scripts/smoke_compose.sh
+      - run: ./scripts/smoke_compose.sh
         env:
           FOXING_IMAGE: foxing:ci
           SMOKE_PREBUILT_IMAGE: "1"
