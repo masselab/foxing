@@ -52,6 +52,7 @@ cargo fmt --all --check
 ./scripts/lint_ui_structure.sh
 ./scripts/lint_css_spacing.sh
 ./scripts/lint_docs.sh
+actionlint                   # workflow files, with shellcheck on their run scripts
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 rust-analyzer diagnostics .

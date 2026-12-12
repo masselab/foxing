@@ -39,6 +39,13 @@ jobs:
           BEFORE_SHA: ${{ github.event.before }}
         run: ci/changes.sh | tee -a "$GITHUB_OUTPUT"
 
+  workflows:
+    name: Workflow lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
+
   gates:
     name: Lint, build and test
     needs: changes
