@@ -69,6 +69,6 @@ exec docker run --rm --init --shm-size=1g \
     -e ISLANDS_TARGET_DIR=/target/islands \
     -e CARGO_INCREMENTAL=0 \
     -e CARGO_TERM_COLOR -e CARGO_PROFILE_DEV_DEBUG -e CARGO_PROFILE_TEST_DEBUG \
-    -e SMOKE_PORT -e COMPOSE_PROJECT_NAME -e FOXING_IMAGE \
+    -e SMOKE_PORT -e SMOKE_PREBUILT_IMAGE -e COMPOSE_PROJECT_NAME -e FOXING_IMAGE \
     ${extra[@]+"${extra[@]}"} \
     "$image" "$@"
