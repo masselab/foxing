@@ -1,48 +1,61 @@
 name: Prepare the CI image and caches
-description: Frees disk space on the GitHub-hosted runner and restores the caches used by ci/run.sh.
+description: Frees disk space on the GitHub-hosted runner when it is short, restores the CI image used by ci/run.sh and, with a target, the cargo cache of Swatinem/rust-cache, which is saved from main only.
 
 inputs:
   target:
-    description: Name of the cargo target cache to restore, or empty for none.
+    description: Name of the cargo cache (the rust-cache shared key), or empty for none.
     default: ""
-  cargo-home:
-    description: Restore the cargo registry and git caches.
-    default: "true"
+  lookup-only:
+    description: Only check whether the cargo cache exists, without restoring it.
+    default: "false"
   advisory-db:
     description: Restore the cargo audit advisory database.
     default: "false"
+  min-free-gb:
+    description: Remove the preinstalled SDKs of the runner only when less than this many GB are free.
+    default: "40"
+
+outputs:
+  cargo-cache-hit:
+    description: Whether the cargo cache of the current lock files and toolchain exists.
+    value: ${{ steps.cargo.outputs.cache-hit }}
 
 runs:
   using: composite
   steps:
-    - name: Free disk space
+    - name: Free disk space if needed
       shell: bash
+      env:
+        MIN_FREE_GB: ${{ inputs.min-free-gb }}
       run: |
-        sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
         df -h "$HOME"
+        free_gb="$(df -Pk "$HOME" | awk 'NR == 2 { print int($4 / 1048576) }')"
+        if [ "$free_gb" -lt "$MIN_FREE_GB" ]; then
+          echo "Only ${free_gb} GB free, removing preinstalled SDKs"
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h "$HOME"
+        fi
     - id: keys
       shell: bash
-      run: |
-        echo "recipe=$(ci/run.sh --recipe)" >> "$GITHUB_OUTPUT"
-        echo "lock=${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}" >> "$GITHUB_OUTPUT"
+      run: echo "recipe=$(ci/run.sh --recipe)" >> "$GITHUB_OUTPUT"
     - uses: actions/cache@v6
       with:
         path: ~/.cache/foxing-ci/image
         key: ci-image-${{ runner.arch }}-${{ steps.keys.outputs.recipe }}
-    - if: inputs.cargo-home == 'true'
-      uses: actions/cache@v6
-      with:
-        path: |
-          ~/.cache/foxing-ci/cargo-registry
-          ~/.cache/foxing-ci/cargo-git
-        key: cargo-home-${{ runner.arch }}-${{ steps.keys.outputs.lock }}
-        restore-keys: cargo-home-${{ runner.arch }}-
     - if: inputs.target != ''
-      uses: actions/cache@v6
+      shell: bash
+      run: |
+        echo "CI_CARGO_HOME=$HOME/.cargo" >> "$GITHUB_ENV"
+        echo "CI_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
+    - id: cargo
+      if: inputs.target != ''
+      uses: Swatinem/rust-cache@v2
       with:
-        path: ~/.cache/foxing-ci/cargo-target
-        key: cargo-target-${{ inputs.target }}-${{ runner.arch }}-${{ steps.keys.outputs.lock }}
-        restore-keys: cargo-target-${{ inputs.target }}-${{ runner.arch }}-
+        shared-key: ${{ inputs.target }}
+        cmd-format: ${{ github.workspace }}/ci/run.sh {0}
+        cache-bin: "false"
+        lookup-only: ${{ inputs.lookup-only }}
+        save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.lookup-only != 'true' }}
     - if: inputs.advisory-db == 'true'
       uses: actions/cache@v6
       with:

@@ -615,73 +615,79 @@ async function auditShellStability(page, scope, results, failures) {
   await evaluate(page, 'localStorage.removeItem("foxing-theme")');
 }
 
+async function auditLanguage(page, lang, readerPath, results, failures) {
+  await useLanguage(page, lang);
+  for (const viewport of viewports) {
+    const scope = { lang, viewport };
+    await useViewport(page, viewport);
+    for (const path of pages) {
+      await navigate(page, baseUrl + path);
+      await auditThemes(page, scope, path, results, failures);
+      await auditInsets(page, scope, path);
+      if (errorPages.includes(path)) {
+        await auditErrorPage(page, scope, path, results, failures);
+      }
+      if (path === "/") {
+        await auditModals(page, scope, results, failures);
+        await auditCardKeyboardThemes(page, scope, failures);
+        await auditPagerKeyboardThemes(page, scope, failures);
+        await navigate(page, baseUrl + "/");
+        await auditDevicePicker(page, scope, results, failures);
+      }
+      if (path === "/settings/devices") {
+        await auditDevicesFixture(page, scope, failures);
+      }
+      if (!viewport.mobile && (path === "/" || path.startsWith("/?q="))) {
+        await auditSearchWidth(page, scope, path, results, failures);
+      }
+    }
+    await auditShellStability(page, scope, results, failures);
+    await auditRefusedForms(page, scope, results, failures);
+    if (readerPath) {
+      await navigate(page, baseUrl + readerPath);
+      await sleep(1500);
+      await auditCspViolations(page, `${scope.lang} ${scope.viewport.name} ${readerPath}`, failures);
+      await auditThemes(page, scope, readerPath, results, failures);
+    }
+  }
+  for (const viewport of narrowViewports) {
+    const scope = { lang, viewport };
+    await useViewport(page, viewport);
+    for (const path of readerPath ? [...pages, readerPath] : pages) {
+      await navigate(page, baseUrl + path);
+      await auditLayout(page, scope, path, results, failures);
+    }
+  }
+}
+
 async function main() {
   const failures = [];
   const results = [];
-  await withChrome({ chromePath, sessionCookie, baseUrl }, async (page) => {
-    await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-    await page.send("Page.addScriptToEvaluateOnNewDocument", { source: cspViolationRecorder });
-    const readerResponses = [];
-    page.on((m) => {
-      if (m.method === "Network.responseReceived" && m.params.response.url.includes("/reader-content/")) {
-        readerResponses.push({ url: m.params.response.url, status: m.params.response.status });
-      }
-    });
-    const readerPath = readerFileId ? `/reader/${readerFileId}` : null;
+  const readerResponses = [];
+  const readerPath = readerFileId ? `/reader/${readerFileId}` : null;
 
-    for (const lang of languages) {
-      await useLanguage(page, lang);
-      for (const viewport of viewports) {
-        const scope = { lang, viewport };
-        await useViewport(page, viewport);
-        for (const path of pages) {
-          await navigate(page, baseUrl + path);
-          await auditThemes(page, scope, path, results, failures);
-          await auditInsets(page, scope, path);
-          if (errorPages.includes(path)) {
-            await auditErrorPage(page, scope, path, results, failures);
+  await Promise.all(
+    languages.map((lang) =>
+      withChrome({ chromePath, sessionCookie, baseUrl }, async (page) => {
+        await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+        await page.send("Page.addScriptToEvaluateOnNewDocument", { source: cspViolationRecorder });
+        page.on((m) => {
+          if (m.method === "Network.responseReceived" && m.params.response.url.includes("/reader-content/")) {
+            readerResponses.push({ url: m.params.response.url, status: m.params.response.status });
           }
-          if (path === "/") {
-            await auditModals(page, scope, results, failures);
-            await auditCardKeyboardThemes(page, scope, failures);
-            await auditPagerKeyboardThemes(page, scope, failures);
-            await navigate(page, baseUrl + "/");
-            await auditDevicePicker(page, scope, results, failures);
-          }
-          if (path === "/settings/devices") {
-            await auditDevicesFixture(page, scope, failures);
-          }
-          if (!viewport.mobile && (path === "/" || path.startsWith("/?q="))) {
-            await auditSearchWidth(page, scope, path, results, failures);
-          }
-        }
-        await auditShellStability(page, scope, results, failures);
-        await auditRefusedForms(page, scope, results, failures);
-        if (readerPath) {
-          await navigate(page, baseUrl + readerPath);
-          await sleep(1500);
-          await auditCspViolations(page, `${scope.lang} ${scope.viewport.name} ${readerPath}`, failures);
-          await auditThemes(page, scope, readerPath, results, failures);
-        }
-      }
-      for (const viewport of narrowViewports) {
-        const scope = { lang, viewport };
-        await useViewport(page, viewport);
-        for (const path of readerPath ? [...pages, readerPath] : pages) {
-          await navigate(page, baseUrl + path);
-          await auditLayout(page, scope, path, results, failures);
-        }
-      }
-    }
+        });
+        await auditLanguage(page, lang, readerPath, results, failures);
+      }),
+    ),
+  );
 
-    if (readerPath) {
-      const ok = readerResponses.filter((r) => r.status === 200);
-      const denied = readerResponses.filter((r) => r.status >= 400);
-      results.push({ viewport: "all", path: readerPath, readerResponses });
-      if (ok.length === 0) failures.push("reader: sandboxed chapter never loaded (no 200 from /reader-content/)");
-      denied.forEach((r) => failures.push(`reader: ${r.status} for ${r.url}`));
-    }
-  });
+  if (readerPath) {
+    const ok = readerResponses.filter((r) => r.status === 200);
+    const denied = readerResponses.filter((r) => r.status >= 400);
+    results.push({ viewport: "all", path: readerPath, readerResponses });
+    if (ok.length === 0) failures.push("reader: sandboxed chapter never loaded (no 200 from /reader-content/)");
+    denied.forEach((r) => failures.push(`reader: ${r.status} for ${r.url}`));
+  }
 
   settleInsetFindings(failures);
   const modalReport = results.filter((r) => r.modals).map((r) => ({ lang: r.lang, viewport: r.viewport, modals: r.modals }));

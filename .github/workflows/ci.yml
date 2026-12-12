@@ -32,11 +32,24 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - id: gates-cache
+        if: github.event_name == 'push'
+        uses: ./.github/actions/prepare-ci
+        with:
+          target: gates
+          lookup-only: "true"
+      - id: browser-cache
+        if: github.event_name == 'push'
+        uses: ./.github/actions/prepare-ci
+        with:
+          target: browser
+          lookup-only: "true"
       - id: areas
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           BEFORE_SHA: ${{ github.event.before }}
+          TARGET_CACHES_SAVED: ${{ steps.gates-cache.outputs.cargo-cache-hit == 'true' && steps.browser-cache.outputs.cargo-cache-hit == 'true' }}
         run: ci/changes.sh | tee -a "$GITHUB_OUTPUT"
 
   gates:
@@ -59,6 +72,9 @@ jobs:
       - run: ci/run.sh cargo test --workspace
       - run: ci/run.sh cargo test -p web --test access_control
       - run: ci/run.sh rust-analyzer diagnostics .
+      - name: Hand the cargo cache back to the runner user for rust-cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: sudo chown -R "$(id -u):$(id -g)" "$CI_CARGO_HOME" "$CI_TARGET_DIR"
 
   browser:
     name: Islands and browser checks
@@ -73,6 +89,9 @@ jobs:
       - run: ci/run.sh ./scripts/build_islands.sh --clippy
       - run: ci/run.sh ./scripts/islands_e2e.sh
       - run: ci/run.sh ./scripts/eval_ui_harmony.sh
+      - name: Hand the cargo cache back to the runner user for rust-cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: sudo chown -R "$(id -u):$(id -g)" "$CI_CARGO_HOME" "$CI_TARGET_DIR"
 
   compose:
     name: Docker Compose smoke test
@@ -82,6 +101,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/prepare-ci
+      - uses: docker/setup-buildx-action@v4
+      - name: Build the image with the release build cache
+        uses: docker/build-push-action@v7
         with:
-          cargo-home: "false"
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: foxing:ci
+          cache-from: type=gha,scope=linux/amd64
       - run: ci/run.sh --docker ./scripts/smoke_compose.sh
+        env:
+          FOXING_IMAGE: foxing:ci
+          SMOKE_PREBUILT_IMAGE: "1"

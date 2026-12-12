@@ -128,8 +128,13 @@ XMLEOF
     zip -X9rq "$EPUB_PATH" META-INF OEBPS
 )
 
-echo "Building and starting the stack (project ${COMPOSE_PROJECT_NAME}, port ${SMOKE_PORT})..."
-compose up -d --build foxing
+if [ "${SMOKE_PREBUILT_IMAGE:-0}" = 1 ]; then
+    echo "Starting the stack with the prebuilt image ${FOXING_IMAGE:?FOXING_IMAGE names the prebuilt image} (project ${COMPOSE_PROJECT_NAME}, port ${SMOKE_PORT})..."
+    compose up -d --no-build foxing
+else
+    echo "Building and starting the stack (project ${COMPOSE_PROJECT_NAME}, port ${SMOKE_PORT})..."
+    compose up -d --build foxing
+fi
 
 echo "Waiting up to ${HEALTH_TIMEOUT_SECONDS}s for ${BASE_URL}/healthz..."
 deadline=$((SECONDS + HEALTH_TIMEOUT_SECONDS))
