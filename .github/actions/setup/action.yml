@@ -1,0 +1,33 @@
+name: Set up the toolchains and caches
+description: Installs the Rust toolchain of rust-toolchain.toml and the tools of mise.toml, and restores the cargo cache of Swatinem/rust-cache, which is saved from main only.
+
+inputs:
+  cache-key:
+    description: Name of the cargo cache (the rust-cache shared key), or empty for none.
+    default: ""
+  lookup-only:
+    description: Only check whether the cargo cache exists, without installing the mise tools or restoring the cache.
+    default: "false"
+
+outputs:
+  cargo-cache-hit:
+    description: Whether the cargo cache of the current lock files and toolchain exists.
+    value: ${{ steps.cargo.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: rustup toolchain install
+    - if: inputs.lookup-only != 'true'
+      uses: jdx/mise-action@v5
+      with:
+        cache_save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    - id: cargo
+      if: inputs.cache-key != ''
+      uses: Swatinem/rust-cache@v2
+      with:
+        shared-key: ${{ inputs.cache-key }}
+        cache-bin: "false"
+        lookup-only: ${{ inputs.lookup-only }}
+        save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.lookup-only != 'true' }}

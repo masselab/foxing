@@ -17,7 +17,6 @@ updates:
   - package-ecosystem: docker
     directories:
       - /
-      - /ci
     schedule:
       interval: weekly
     ignore:

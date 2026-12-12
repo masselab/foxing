@@ -17,21 +17,9 @@ jobs:
   audit:
     name: Audit the dependencies on main
     runs-on: ubuntu-24.04
-    env:
-      GH_TOKEN: ${{ github.token }}
-      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-      CI_SAVE_IMAGE: "1"
     steps:
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/prepare-ci
+      - uses: actions-rust-lang/audit@v1
         with:
-          advisory-db: "true"
-      - id: audit
-        shell: bash
-        run: ci/audit.sh --color never 2>&1 | tee audit-report.txt
-      - name: Report the advisories in an issue
-        if: failure() && steps.audit.outcome == 'failure'
-        run: ci/report_audit.sh failed audit-report.txt
-      - name: Close the issue once the advisories are gone
-        if: success()
-        run: ci/report_audit.sh passed audit-report.txt
+          denyWarnings: "true"
+          createIssues: "true"
