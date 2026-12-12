@@ -6,6 +6,7 @@ use std::path::Path;
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CalibreImportReport {
     pub books_imported: usize,
+    pub books_updated: usize,
     pub authors_imported: usize,
     pub files_imported: usize,
     pub books_skipped: usize,

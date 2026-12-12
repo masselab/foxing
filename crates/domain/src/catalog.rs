@@ -4,6 +4,7 @@ use crate::entities::{Book, BookFile, BookFormat};
 use crate::errors::DomainError;
 use crate::publication::Publication;
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +50,7 @@ pub struct BookRegistration {
     pub title_sort: Option<String>,
     pub description: Option<String>,
     pub cover_path: Option<String>,
+    pub added_at: Option<DateTime<Utc>>,
     pub files: Vec<NewBookFile>,
 }
 

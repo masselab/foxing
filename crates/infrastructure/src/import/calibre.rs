@@ -3,6 +3,7 @@ use crate::reader::oversized_reader_document;
 use crate::storage::local_fs::fingerprint_local_file;
 use crate::text::{html_to_plain_text, spaces_for_control_characters};
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use domain::{
     validated_title, BookFileRepository, BookFormat, BookRegistration, BookRepository, ByteStream,
     CalibreImportReport, CalibreLibraryImporter, Classification, ContributorList, ContributorName,
@@ -11,6 +12,7 @@ use domain::{
     TagList, BYLINE_SEPARATOR, MAX_COVER_BYTES, MAX_READER_DOCUMENT_BYTES,
 };
 use futures_util::{StreamExt, TryStreamExt};
+use sqlx::sqlite::SqliteRow;
 use sqlx::Row;
 use std::collections::HashSet;
 use std::io::Read;
@@ -19,6 +21,7 @@ use std::sync::Arc;
 use tempfile::tempdir;
 use tokio::io::AsyncReadExt;
 use tokio_util::codec::{BytesCodec, FramedRead};
+use uuid::Uuid;
 
 const ZIP_LOCAL_HEADER_MAGIC: &[u8; 4] = b"PK\x03\x04";
 
@@ -153,6 +156,25 @@ fn import_failure_reason(calibre_id: i64, title: &str, error: &DomainError) -> S
     }
 }
 
+fn readable(error: DomainError) -> String {
+    match error {
+        DomainError::ValidationError(reason) => reason,
+        DomainError::InvalidInput(problem) => problem.to_string(),
+        other => other.to_string(),
+    }
+}
+
+fn calibre_added_at(timestamp: Option<&str>) -> Result<Option<DateTime<Utc>>, String> {
+    timestamp
+        .map(|timestamp| {
+            DateTime::parse_from_str(timestamp, "%Y-%m-%d %H:%M:%S%.f%:z")
+                .or_else(|_| DateTime::parse_from_rfc3339(timestamp))
+                .map(|added_at| added_at.with_timezone(&Utc))
+                .map_err(|_| format!("its added date '{timestamp}' cannot be read"))
+        })
+        .transpose()
+}
+
 fn calibre_contributors(authors_json: &str) -> Result<ContributorList, String> {
     let authors: Vec<(String, Option<String>)> = serde_json::from_str(authors_json)
         .map_err(|_| "its author list cannot be read".to_string())?;
@@ -169,10 +191,7 @@ fn calibre_contributors(authors_json: &str) -> Result<ContributorList, String> {
             )
         })
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| match error {
-            DomainError::InvalidInput(problem) => problem.to_string(),
-            other => other.to_string(),
-        })?;
+        .map_err(readable)?;
     ContributorList::new(contributors).map_err(|_| "missing or empty author".to_string())
 }
 
@@ -181,10 +200,6 @@ fn calibre_classification(
     series_index: Option<f64>,
     tags_json: &str,
 ) -> Result<Classification, String> {
-    let readable = |error: DomainError| match error {
-        DomainError::InvalidInput(problem) => problem.to_string(),
-        other => other.to_string(),
-    };
     let tags: Vec<String> =
         serde_json::from_str(tags_json).map_err(|_| "its tag list cannot be read".to_string())?;
     let series = series
@@ -202,6 +217,15 @@ fn calibre_classification(
 }
 
 const CALIBRE_UNDEFINED_DATE: &str = "0101-01-01";
+const CALIBRE_UUID_SCHEME: &str = "calibre";
+
+fn single_existing_book(located: &[LocatedFile]) -> Option<Uuid> {
+    let first = located.first()?.existing_book?;
+    located
+        .iter()
+        .all(|file| file.existing_book == Some(first))
+        .then_some(first)
+}
 
 struct CalibrePublication {
     publisher: Option<String>,
@@ -213,10 +237,6 @@ struct CalibrePublication {
 
 impl CalibrePublication {
     fn publication(&self) -> Result<Publication, String> {
-        let readable = |error: DomainError| match error {
-            DomainError::InvalidInput(problem) => problem.to_string(),
-            other => other.to_string(),
-        };
         let languages: Vec<String> = serde_json::from_str(&self.languages_json)
             .map_err(|_| "its language list cannot be read".to_string())?;
         let identifiers: Vec<(String, String)> = serde_json::from_str(&self.identifiers_json)
@@ -231,7 +251,7 @@ impl CalibrePublication {
         let identifiers = identifiers
             .iter()
             .map(|(scheme, value)| (scheme.as_str(), value.as_str()))
-            .chain(self.uuid.as_deref().map(|uuid| ("calibre", uuid)))
+            .chain(self.uuid.as_deref().map(|uuid| (CALIBRE_UUID_SCHEME, uuid)))
             .map(|(scheme, value)| Identifier::new(scheme, value))
             .collect::<Result<Vec<_>, _>>()
             .map_err(readable)?;
@@ -265,6 +285,56 @@ struct CalibreBookRow {
     publication: Publication,
     title_sort: Option<String>,
     description: Option<String>,
+    added_at: Option<DateTime<Utc>>,
+}
+
+impl CalibreBookRow {
+    fn from_row(row: &SqliteRow) -> Result<Self, String> {
+        let calibre_id: i64 = row.get("id");
+        let title: String = row.get("title");
+        let title = title.trim().to_string();
+        if title.is_empty() {
+            return Err(format!("Book ID {calibre_id}: empty title"));
+        }
+        validated_title(&title)
+            .map_err(|error| format!("Book ID {calibre_id}: {}", readable(error)))?;
+        let about = |reason: String| format!("Book ID {calibre_id} ('{title}'): {reason}");
+        let series_name: Option<String> = row.get("series_name");
+        let comment_text: Option<String> = row.get("comment_text");
+        Ok(Self {
+            calibre_id,
+            relative_dir: row.get("path"),
+            contributors: calibre_contributors(row.get("authors_json")).map_err(about)?,
+            classification: calibre_classification(
+                series_name.map(|name| (name, row.get("series_sort"))),
+                row.get("series_index"),
+                row.get("tags_json"),
+            )
+            .map_err(about)?,
+            publication: CalibrePublication {
+                publisher: row.get("publisher_name"),
+                pubdate: row.get("pubdate"),
+                languages_json: row.get("languages_json"),
+                identifiers_json: row.get("identifiers_json"),
+                uuid: row.get("uuid"),
+            }
+            .publication()
+            .map_err(about)?,
+            added_at: calibre_added_at(row.get("timestamp")).map_err(about)?,
+            title_sort: row.get("title_sort"),
+            description: comment_text
+                .map(|c| spaces_for_control_characters(&html_to_plain_text(&c)))
+                .filter(|c| !c.is_empty()),
+            title,
+        })
+    }
+}
+
+struct LocatedFile {
+    format: BookFormat,
+    path: PathBuf,
+    fingerprint: FileFingerprint,
+    existing_book: Option<Uuid>,
 }
 
 struct BookSource<'a> {
@@ -277,6 +347,7 @@ enum BookOutcome {
         author_names: Vec<String>,
         files: usize,
     },
+    Updated,
     Skipped(Option<String>),
 }
 
@@ -310,22 +381,19 @@ impl SqliteCalibreImporter {
             .is_some())
     }
 
-    async fn stage_files(
+    async fn located_files(
         &self,
         pool: &sqlx::SqlitePool,
         row: &CalibreBookRow,
         source: &BookSource<'_>,
-        book_dir: &str,
-        title_file: &str,
-        staged: &mut Vec<String>,
-    ) -> Result<Vec<NewBookFile>, DomainError> {
+    ) -> Result<Vec<LocatedFile>, DomainError> {
         let data_rows = sqlx::query("SELECT format, name FROM data WHERE book = ? ORDER BY id ASC")
             .bind(row.calibre_id)
             .fetch_all(pool)
             .await
             .map_err(|e| DomainError::RepositoryError(format!("Cannot list formats: {e}")))?;
 
-        let mut files = Vec::new();
+        let mut located = Vec::new();
         for data_row in data_rows {
             let format_name: String = data_row.get("format");
             let data_name: String = data_row.get("name");
@@ -343,35 +411,59 @@ impl SqliteCalibreImporter {
                     .dir
                     .join(format!("{data_name}.{}", format_name.to_uppercase())),
             ];
-            let Some(source) = candidates
+            let Some(path) = candidates
                 .into_iter()
                 .find_map(|candidate| source.library.contained_file(&candidate))
             else {
                 continue;
             };
-            let fingerprint = fingerprint_source(&source).await?;
-            if fingerprint.size_bytes == 0
-                || self
-                    .book_file_repo
-                    .find_by_digest(&fingerprint.digest)
-                    .await?
-                    .is_some()
-            {
+            let fingerprint = fingerprint_source(&path).await?;
+            if fingerprint.size_bytes == 0 {
                 continue;
             }
+            let existing_book = self
+                .book_file_repo
+                .find_by_digest(&fingerprint.digest)
+                .await?
+                .map(|file| file.book_id);
+            located.push(LocatedFile {
+                format,
+                path,
+                fingerprint,
+                existing_book,
+            });
+        }
+        Ok(located)
+    }
+
+    async fn stage_files(
+        &self,
+        located: Vec<LocatedFile>,
+        book_dir: &str,
+        title_file: &str,
+        staged: &mut Vec<String>,
+    ) -> Result<Vec<NewBookFile>, DomainError> {
+        let mut files = Vec::new();
+        for LocatedFile {
+            format,
+            path,
+            fingerprint,
+            ..
+        } in located
+        {
             let target = format!("{book_dir}/{title_file}.{}", format.extension());
             staged.push(target.clone());
             let copied = self
                 .file_storage
                 .save_file(
                     &target,
-                    source_stream(&source, fingerprint.size_bytes + 1).await?,
+                    source_stream(&path, fingerprint.size_bytes + 1).await?,
                 )
                 .await?;
             if copied != fingerprint.size_bytes {
                 return Err(DomainError::StorageError(format!(
                     "'{}' changed while it was being imported",
-                    source.display()
+                    path.display()
                 )));
             }
             if format == BookFormat::Epub {
@@ -385,6 +477,46 @@ impl SqliteCalibreImporter {
             });
         }
         Ok(files)
+    }
+
+    async fn refresh_book(
+        &self,
+        book_id: Uuid,
+        row: CalibreBookRow,
+    ) -> Result<BookOutcome, DomainError> {
+        let mut book = self
+            .book_repo
+            .get_by_id(book_id)
+            .await?
+            .ok_or_else(|| DomainError::NotFound(format!("Book '{book_id}' not found")))?;
+        let calibre_uuid = |publication: &Publication| {
+            publication
+                .identifiers
+                .iter()
+                .find(|identifier| identifier.scheme == CALIBRE_UUID_SCHEME)
+                .map(|identifier| identifier.value.clone())
+        };
+        if let (Some(stored), Some(incoming)) = (
+            calibre_uuid(&book.publication),
+            calibre_uuid(&row.publication),
+        ) {
+            if stored != incoming {
+                return Ok(BookOutcome::Skipped(Some(format!(
+                    "Book ID {} ('{}'): its files belong to another Calibre book already in the library",
+                    row.calibre_id, row.title
+                ))));
+            }
+        }
+        book.update_metadata(row.title, row.description)?;
+        book.sort_title_as(row.title_sort.as_deref())?;
+        book.publication = row.publication;
+        if let Some(added_at) = row.added_at {
+            book.created_at = added_at;
+        }
+        self.catalog
+            .revise_book(book, row.contributors, row.classification)
+            .await?;
+        Ok(BookOutcome::Updated)
     }
 
     async fn ensure_reader_can_open(&self, stored_epub: &str) -> Result<(), DomainError> {
@@ -465,6 +597,18 @@ impl SqliteCalibreImporter {
                 row.calibre_id, row.title
             ))));
         };
+        let source = BookSource {
+            library,
+            dir: source_dir,
+        };
+        let located = self.located_files(pool, &row, &source).await?;
+        if let Some(book_id) = single_existing_book(&located) {
+            return self.refresh_book(book_id, row).await;
+        }
+        let located: Vec<LocatedFile> = located
+            .into_iter()
+            .filter(|file| file.existing_book.is_none())
+            .collect();
         if self.is_already_imported(&row).await? {
             return Ok(BookOutcome::Skipped(None));
         }
@@ -484,14 +628,9 @@ impl SqliteCalibreImporter {
                 return Err(error);
             }
         };
-        let source = BookSource {
-            library,
-            dir: source_dir,
-        };
-
         let mut staged = Vec::new();
         let outcome = self
-            .register_staged_book(pool, &row, &source, &book_dir, &title_file, &mut staged)
+            .register_staged_book(&row, located, &source, &book_dir, &title_file, &mut staged)
             .await;
         if !matches!(outcome, Ok(BookOutcome::Imported { .. })) {
             self.discard(staged, &book_dir).await;
@@ -502,19 +641,19 @@ impl SqliteCalibreImporter {
 
     async fn register_staged_book(
         &self,
-        pool: &sqlx::SqlitePool,
         row: &CalibreBookRow,
+        located: Vec<LocatedFile>,
         source: &BookSource<'_>,
         book_dir: &str,
         title_file: &str,
         staged: &mut Vec<String>,
     ) -> Result<BookOutcome, DomainError> {
         let files = self
-            .stage_files(pool, row, source, book_dir, title_file, staged)
+            .stage_files(located, book_dir, title_file, staged)
             .await?;
         if files.is_empty() {
             return Ok(BookOutcome::Skipped(Some(format!(
-                "Book ID {} ('{}'): no importable EPUB/PDF file (missing or already in library)",
+                "Book ID {} ('{}'): no importable EPUB/PDF file (missing, empty or already in the library)",
                 row.calibre_id, row.title
             ))));
         }
@@ -530,6 +669,7 @@ impl SqliteCalibreImporter {
                 title: row.title.clone(),
                 description: row.description.clone(),
                 cover_path,
+                added_at: row.added_at,
                 files,
             })
             .await?;
@@ -660,6 +800,7 @@ impl SqliteCalibreImporter {
                 b.sort AS title_sort,
                 b.pubdate,
                 b.uuid,
+                b.timestamp,
                 (
                     SELECT p.name
                     FROM books_publishers_link bpl
@@ -720,85 +861,16 @@ impl SqliteCalibreImporter {
         .map_err(not_a_calibre_database)?;
 
         for b_row in book_rows {
-            let calibre_id: i64 = b_row.get("id");
-            let title: String = b_row.get("title");
-            let trimmed_title = title.trim().to_string();
-            if trimmed_title.is_empty() {
-                report
-                    .errors
-                    .push(format!("Book ID {calibre_id}: empty title"));
-                report.books_skipped += 1;
-                continue;
-            }
-            if let Err(error) = validated_title(&trimmed_title) {
-                let reason = match error {
-                    DomainError::ValidationError(reason) => reason,
-                    DomainError::InvalidInput(problem) => problem.to_string(),
-                    other => other.to_string(),
-                };
-                report
-                    .errors
-                    .push(format!("Book ID {calibre_id}: {reason}"));
-                report.books_skipped += 1;
-                continue;
-            }
-            let authors_json: String = b_row.get("authors_json");
-            let contributors = match calibre_contributors(&authors_json) {
-                Ok(contributors) => contributors,
+            let row = match CalibreBookRow::from_row(&b_row) {
+                Ok(row) => row,
                 Err(reason) => {
-                    report.errors.push(format!(
-                        "Book ID {calibre_id} ('{trimmed_title}'): {reason}"
-                    ));
+                    report.errors.push(reason);
                     report.books_skipped += 1;
                     continue;
                 }
             };
-            let series_name: Option<String> = b_row.get("series_name");
-            let classification = match calibre_classification(
-                series_name.map(|name| (name, b_row.get("series_sort"))),
-                b_row.get("series_index"),
-                b_row.get("tags_json"),
-            ) {
-                Ok(classification) => classification,
-                Err(reason) => {
-                    report.errors.push(format!(
-                        "Book ID {calibre_id} ('{trimmed_title}'): {reason}"
-                    ));
-                    report.books_skipped += 1;
-                    continue;
-                }
-            };
-            let publication = match (CalibrePublication {
-                publisher: b_row.get("publisher_name"),
-                pubdate: b_row.get("pubdate"),
-                languages_json: b_row.get("languages_json"),
-                identifiers_json: b_row.get("identifiers_json"),
-                uuid: b_row.get("uuid"),
-            })
-            .publication()
-            {
-                Ok(publication) => publication,
-                Err(reason) => {
-                    report.errors.push(format!(
-                        "Book ID {calibre_id} ('{trimmed_title}'): {reason}"
-                    ));
-                    report.books_skipped += 1;
-                    continue;
-                }
-            };
-            let comment_text: Option<String> = b_row.get("comment_text");
-            let row = CalibreBookRow {
-                calibre_id,
-                title: trimmed_title.clone(),
-                relative_dir: b_row.get("path"),
-                contributors,
-                classification,
-                publication,
-                title_sort: b_row.get("title_sort"),
-                description: comment_text
-                    .map(|c| spaces_for_control_characters(&html_to_plain_text(&c)))
-                    .filter(|c| !c.is_empty()),
-            };
+            let calibre_id = row.calibre_id;
+            let title = row.title.clone();
 
             match self.import_book(&pool, &library, row).await {
                 Ok(BookOutcome::Imported {
@@ -809,6 +881,9 @@ impl SqliteCalibreImporter {
                     report.files_imported += files;
                     imported_authors.extend(author_names);
                 }
+                Ok(BookOutcome::Updated) => {
+                    report.books_updated += 1;
+                }
                 Ok(BookOutcome::Skipped(reason)) => {
                     report.books_skipped += 1;
                     report.errors.extend(reason);
@@ -817,7 +892,7 @@ impl SqliteCalibreImporter {
                     report.books_skipped += 1;
                     report
                         .errors
-                        .push(import_failure_reason(calibre_id, &trimmed_title, &error));
+                        .push(import_failure_reason(calibre_id, &title, &error));
                 }
             }
         }

@@ -94,6 +94,10 @@ pub fn ImportPage(
                         <span class="stat-label">{lang.import_stat_books()}</span>
                     </div>
                     <div class="stat-card">
+                        <span class="stat-number">{rep.books_updated}</span>
+                        <span class="stat-label">{lang.import_stat_updated()}</span>
+                    </div>
+                    <div class="stat-card">
                         <span class="stat-number">{rep.authors_imported}</span>
                         <span class="stat-label">{lang.import_stat_authors()}</span>
                     </div>
