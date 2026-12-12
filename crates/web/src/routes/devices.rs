@@ -122,7 +122,8 @@ fn refused_device_field(error: &DomainError) -> Option<DeviceField> {
             | InputField::Publisher
             | InputField::PublicationDate
             | InputField::Language
-            | InputField::Identifier => None,
+            | InputField::Identifier
+            | InputField::ShelfName => None,
         },
         DomainError::ValidationError(_) => Some(DeviceField::Kind),
         _ => None,

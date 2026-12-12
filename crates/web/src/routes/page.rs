@@ -13,7 +13,7 @@ use axum::extract::{Query, State};
 use axum::http::Uri;
 use axum::response::{Html, IntoResponse, Response};
 use axum::Extension;
-use domain::{BookSummary, UserRole};
+use domain::{BookSummary, User, UserRole};
 use islands::SignedInUser;
 use leptos::prelude::*;
 
@@ -25,12 +25,14 @@ enum CatalogPage {
 async fn catalog_page(
     state: &AppState,
     params: &SearchQuery,
+    viewer: Option<&User>,
     uri: &Uri,
 ) -> Result<CatalogPage, AppError> {
     let page = params.page_request(CATALOG_PAGE_SIZE)?;
+    let (filter, scope) = params.checked_search(state, viewer).await?;
     let result = match state
         .search_books_use_case
-        .execute_page(&params.filter()?, params.sort_order()?, page)
+        .execute_page(&filter, params.sort_order()?, page)
         .await
     {
         Err(error) => {
@@ -45,7 +47,7 @@ async fn catalog_page(
         page: result.page,
         page_count: result.page_count(),
         total: result.total,
-        scope: params.scope(),
+        scope,
         per_page: params.per_page,
         first_id: result.items.first().map(|book| book.id),
         last_id: result.items.last().map(|book| book.id),
@@ -67,7 +69,7 @@ pub async fn render_index_page(
     Checked(Query(params)): Checked<Query<SearchQuery>>,
     lang: Language,
 ) -> Result<Response, AppError> {
-    let (books, pager) = match catalog_page(&state, &params, &uri).await? {
+    let (books, pager) = match catalog_page(&state, &params, viewer.as_ref(), &uri).await? {
         CatalogPage::Listed(books, pager) => (books, pager),
         CatalogPage::Moved(redirect) => return Ok(redirect),
     };
@@ -77,7 +79,7 @@ pub async fn render_index_page(
     let rendered_html = view! {
         <AppLayout
             books=books
-            scope=params.scope()
+            scope=pager.scope.clone()
             lang=lang
             pager=Some(pager)
             return_to=return_target(&uri)
@@ -101,7 +103,7 @@ pub async fn render_catalog_fragment(
     Checked(Query(params)): Checked<Query<SearchQuery>>,
     lang: Language,
 ) -> Result<Response, AppError> {
-    let (books, pager) = match catalog_page(&state, &params, &uri).await? {
+    let (books, pager) = match catalog_page(&state, &params, viewer.as_ref(), &uri).await? {
         CatalogPage::Listed(books, pager) => (books, pager),
         CatalogPage::Moved(redirect) => return Ok(redirect),
     };
@@ -111,7 +113,7 @@ pub async fn render_catalog_fragment(
     let fragment = view! {
         <BookGrid
             books=books
-            scope=params.scope()
+            scope=pager.scope.clone()
             lang=lang
             pager=Some(pager)
             can_delete=can_delete

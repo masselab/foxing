@@ -13,6 +13,7 @@ pub mod opds;
 pub mod plugins;
 pub mod publication;
 pub mod repositories;
+pub mod shelves;
 pub mod storage;
 
 pub use auth::*;
@@ -30,4 +31,5 @@ pub use opds::*;
 pub use plugins::*;
 pub use publication::*;
 pub use repositories::*;
+pub use shelves::*;
 pub use storage::*;

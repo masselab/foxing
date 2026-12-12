@@ -93,14 +93,6 @@ async fn upload_pdf(app: &TestApp, pdf: &[u8]) -> (StatusCode, String) {
     (status, body_text(response).await)
 }
 
-async fn book_id_of(app: &TestApp, file_id: uuid::Uuid) -> String {
-    sqlx::query_scalar("SELECT book_id FROM book_files WHERE id = ?")
-        .bind(file_id.to_string())
-        .fetch_one(&app.pool)
-        .await
-        .unwrap()
-}
-
 async fn edit(app: &TestApp, book_id: &str, payload: serde_json::Value) -> StatusCode {
     app.router
         .clone()
@@ -181,7 +173,7 @@ async fn edits_with_control_characters_are_rejected() {
         ),
     )
     .await;
-    let book_id = book_id_of(&app, file_id).await;
+    let book_id = app.book_id_of(file_id).await.to_string();
 
     let rejected = [
         serde_json::json!({"title": "Patched\u{0002}Title", "authors": "Clean Author"}),
@@ -217,7 +209,7 @@ async fn feeds_stay_well_formed_with_a_stored_control_character() {
         ),
     )
     .await;
-    let book_id = book_id_of(&app, file_id).await;
+    let book_id = app.book_id_of(file_id).await.to_string();
     sqlx::query("UPDATE books SET title = ?, description = ? WHERE id = ?")
         .bind("Legacy\u{0001}Title\u{000B}X")
         .bind("Summary\u{0002}with\u{FFFF}noise")

@@ -348,6 +348,7 @@ pub struct BookFilter {
     pub tag: Option<String>,
     pub language: Option<LanguageCode>,
     pub publisher: Option<String>,
+    pub shelf: Option<Uuid>,
 }
 
 impl BookFilter {
