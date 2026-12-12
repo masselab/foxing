@@ -14,6 +14,10 @@
 ### Security
 - HTTP Basic credentials only open read-only `GET` routes. Settings, account pages and every change (uploads, edits, deletions, sending to a device) now need a web session; a script that used Basic auth for those must sign in through `/api/auth/login` instead.
 
+### Container image
+- Every push to `main` publishes a development image tagged `edge` (and `sha-<commit>`); `latest` still moves only on stable releases.
+- Pre-release tags such as `v0.4.0-rc.1` publish their own image tag without moving `latest` or `X.Y`.
+
 ### Documentation
 - Documentation site at <https://masselab.github.io/foxing/>, built with mdBook from the README, changelog, contributing guide and security policy.
 - The README documents every environment variable the server reads, with its default for the binary and for the image, the accepted boolean values, the `.app_secret` file created when `APP_SECRET` is unset, and the exact environment a plugin receives.
