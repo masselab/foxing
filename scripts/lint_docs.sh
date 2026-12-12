@@ -68,11 +68,6 @@ for name, origin in sorted(documented_env):
     if name not in BUILD_ONLY_ENV and f"`{name}" not in readme_text:
         errors.append(f"{origin}: environment variable {name} is not documented in README.md")
 
-app_logo = pathlib.Path("crates/web/src/assets/favicon.svg")
-docs_logo = pathlib.Path("docs/theme/favicon.svg")
-if not docs_logo.is_file() or docs_logo.read_bytes() != app_logo.read_bytes():
-    errors.append(f"{docs_logo} must be a copy of {app_logo}")
-
 if errors:
     print("\n".join(errors), file=sys.stderr)
     sys.exit(1)

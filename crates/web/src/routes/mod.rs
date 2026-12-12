@@ -19,10 +19,7 @@ pub mod security_headers;
 pub mod smtp;
 pub mod users;
 
-use crate::assets::{
-    APPLE_TOUCH_ICON_PATH, APP_CSS_PATH, FAVICON_PATH, FAVICON_SVG_PATH, INTERFACE_FONT_PATH,
-    ISLANDS_ROUTE, THEME_INIT_PATH,
-};
+use crate::assets::{APP_CSS_PATH, EMBEDDED_ASSETS, ISLANDS_ROUTE};
 use crate::state::AppState;
 use axum::extract::DefaultBodyLimit;
 use axum::middleware::{from_fn, from_fn_with_state, map_response};
@@ -35,14 +32,16 @@ const UPLOAD_BODY_LIMIT_BYTES: usize = 1024 * 1024 * 1024;
 pub const PLUGIN_UPLOAD_BODY_LIMIT_BYTES: usize = 51 * 1024 * 1024;
 
 pub fn app_router(state: AppState) -> Router {
-    Router::new()
+    EMBEDDED_ASSETS
+        .iter()
+        .fold(Router::new(), |router, asset| {
+            router.route(
+                asset.path,
+                get(move || async move { assets::serve_embedded_asset(asset) }),
+            )
+        })
         .route("/healthz", get(health::healthz))
         .route(APP_CSS_PATH, get(assets::serve_app_css))
-        .route(THEME_INIT_PATH, get(assets::serve_theme_init))
-        .route(FAVICON_PATH, get(assets::serve_favicon_ico))
-        .route(FAVICON_SVG_PATH, get(assets::serve_favicon_svg))
-        .route(APPLE_TOUCH_ICON_PATH, get(assets::serve_apple_touch_icon))
-        .route(INTERFACE_FONT_PATH, get(assets::serve_interface_font))
         .route(ISLANDS_ROUTE, get(assets::serve_islands_asset))
         .route(
             "/login",
