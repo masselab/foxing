@@ -17,6 +17,7 @@ chrono = { workspace = true }
 tracing = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+percent-encoding = { workspace = true }
 sha2 = { workspace = true }
 memchr = "2.7"
 zip = { version = "9.0", default-features = false, features = ["deflate"] }
@@ -30,7 +31,7 @@ hmac = "0.12"
 chacha20poly1305 = "0.10"
 base64 = "0.22"
 html-escape = { workspace = true }
-quick-xml = "0.42.0"
+quick-xml = { version = "0.42.0", features = ["escape-html"] }
 hayro = "0.10"
 png = "0.18"
 
