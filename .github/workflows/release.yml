@@ -30,7 +30,6 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/prepare-ci
         with:
-          cargo-home: "false"
           advisory-db: "true"
       - run: ci/audit.sh
 
