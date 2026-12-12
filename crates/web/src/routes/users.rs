@@ -52,14 +52,6 @@ pub struct ChangePasswordForm {
     pub confirm_password: Option<String>,
 }
 
-fn signed_in(CurrentUser(user): CurrentUser) -> Result<User, AppError> {
-    user.ok_or_else(|| {
-        AppError(DomainError::AuthenticationError(
-            "Authentication required".to_string(),
-        ))
-    })
-}
-
 fn redirect_with_status(path: &str, status: &str) -> Response {
     Redirect::to(&format!("{path}?status={status}")).into_response()
 }
@@ -71,7 +63,7 @@ pub async fn render_users_page(
     uri: Uri,
     lang: Language,
 ) -> Result<Html<String>, AppError> {
-    let actor = signed_in(current)?;
+    let actor = current.signed_in()?;
     let users = state.manage_users_use_case.list().await?;
     let return_to = return_target(&uri);
     Ok(Html(
@@ -140,7 +132,7 @@ pub async fn create_user_form(
     lang: Language,
     form: Result<Form<CreateUserForm>, FormRejection>,
 ) -> Result<Response, AppError> {
-    let actor = signed_in(current)?;
+    let actor = current.signed_in()?;
     let refuse = |status, message: &str, fields, draft| {
         let refusal = FormRefusal::new(message.to_string(), fields);
         users_page_refusal(&state, &actor, lang, status, refusal, draft)
@@ -220,7 +212,7 @@ pub async fn change_role_form(
     Checked(Path(id)): Checked<Path<Uuid>>,
     Checked(Form(payload)): Checked<Form<RoleForm>>,
 ) -> Result<Response, AppError> {
-    let actor = signed_in(current)?;
+    let actor = current.signed_in()?;
     let role = UserRole::from_str(&payload.role)?;
     let outcome = state
         .manage_users_use_case
@@ -237,7 +229,7 @@ pub async fn reset_password_form(
     Checked(Path(id)): Checked<Path<Uuid>>,
     Checked(Form(payload)): Checked<Form<PasswordForm>>,
 ) -> Result<Response, AppError> {
-    let actor = signed_in(current)?;
+    let actor = current.signed_in()?;
     let outcome = state
         .manage_users_use_case
         .reset_password(&actor, id, &payload.password)
@@ -251,7 +243,7 @@ pub async fn delete_user_form(
     lang: Language,
     Checked(Path(id)): Checked<Path<Uuid>>,
 ) -> Result<Response, AppError> {
-    let actor = signed_in(current)?;
+    let actor = current.signed_in()?;
     let outcome = state.manage_users_use_case.delete(&actor, id).await;
     finish_row_action(&state, &actor, lang, outcome, "deleted").await
 }
@@ -263,7 +255,7 @@ pub async fn render_account_page(
     uri: Uri,
     lang: Language,
 ) -> Result<Html<String>, AppError> {
-    let user = signed_in(current)?;
+    let user = current.signed_in()?;
     let status = query.status.as_deref();
     let password_changed = status == Some("password");
     let mut app_passwords =
@@ -316,7 +308,7 @@ pub async fn change_own_password_form(
     lang: Language,
     form: Result<Form<ChangePasswordForm>, FormRejection>,
 ) -> Result<Response, AppError> {
-    let user = signed_in(current)?;
+    let user = current.signed_in()?;
     let fields = form.ok().map(|Form(payload)| {
         (
             payload.current_password,

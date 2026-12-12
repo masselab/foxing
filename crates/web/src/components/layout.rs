@@ -1,26 +1,20 @@
 use crate::components::book_grid::BookGrid;
-use crate::components::catalog_nav::{catalog_url, PagerState};
+use crate::components::catalog_nav::{CatalogScope, PagerState, ScopeFilter};
 use crate::components::form_notice::{CatalogNotice, ErrorNotice, SuccessNotice, UploadProblem};
 use crate::components::page_shell::PageShell;
 use crate::components::site_frame::{FrameWidth, SiteFrame};
 use crate::components::site_header::NavSection;
 use crate::i18n::Language;
-use domain::BookSummary;
+use domain::{BookSummary, LanguageCode};
 use islands::{
     AddBookButton, DevicePicker, SearchBar, SignedInUser, SortOption, SortSelect, UploadDropzone,
 };
 use leptos::prelude::*;
 
-fn make_catalog_url(q: Option<&str>, format: Option<&str>, sort: Option<&str>) -> String {
-    catalog_url("/", q, format, sort, 1)
-}
-
 #[component]
 pub fn AppLayout(
     books: Vec<BookSummary>,
-    #[prop(default = None)] query: Option<String>,
-    #[prop(default = None)] current_format: Option<String>,
-    #[prop(default = None)] current_sort: Option<String>,
+    #[prop(default = CatalogScope::default())] scope: CatalogScope,
     #[prop(default = Language::Fr)] lang: Language,
     #[prop(default = None)] pager: Option<PagerState>,
     #[prop(default = "/".to_string())] return_to: String,
@@ -29,12 +23,38 @@ pub fn AppLayout(
     #[prop(default = None)] catalog_notice: Option<CatalogNotice>,
     #[prop(default = false)] can_delete: bool,
 ) -> impl IntoView {
-    let active_format = current_format.as_deref().unwrap_or("all");
-    let active_sort = current_sort.as_deref().unwrap_or("recent");
+    let active_format = scope.format.as_deref().unwrap_or("all");
+    let active_sort = scope.sort.as_deref().unwrap_or("recent");
 
-    let url_all = make_catalog_url(query.as_deref(), None, current_sort.as_deref());
-    let url_epub = make_catalog_url(query.as_deref(), Some("epub"), current_sort.as_deref());
-    let url_pdf = make_catalog_url(query.as_deref(), Some("pdf"), current_sort.as_deref());
+    let url_all = scope.with_format(None).url("/", 1);
+    let url_epub = scope.with_format(Some("epub")).url("/", 1);
+    let url_pdf = scope.with_format(Some("pdf")).url("/", 1);
+    let active_filters = scope
+        .active_filters()
+        .into_iter()
+        .map(|(filter, value, cleared)| {
+            let shown = match filter {
+                ScopeFilter::Language => LanguageCode::parse(&value)
+                    .map(|code| code.name().to_string())
+                    .unwrap_or(value),
+                _ => value,
+            };
+            let remove = lang.remove_filter_aria(&shown);
+            view! {
+                <a href=cleared.url("/", 1) class="chip active chip-removable" aria-label=remove>
+                    {format!("{} : {shown}", lang.filter_label(filter))}
+                    <span aria-hidden="true">" ×"</span>
+                </a>
+            }
+        })
+        .collect::<Vec<_>>();
+    let filters_view = (!active_filters.is_empty()).then(|| {
+        view! {
+            <div class="active-filters" role="group" aria-label=lang.active_filters()>
+                {active_filters}
+            </div>
+        }
+    });
 
     let class_all = if active_format == "all" || active_format.is_empty() {
         "chip active"
@@ -56,16 +76,21 @@ pub fn AppLayout(
     let current_epub = (active_format == "epub").then_some("true");
     let current_pdf = (active_format == "pdf").then_some("true");
 
+    let in_series = scope
+        .series
+        .as_deref()
+        .is_some_and(|series| !series.trim().is_empty());
     let sort_choices = [
         ("recent", lang.sort_recent()),
         ("title_asc", lang.sort_title_asc()),
         ("title_desc", lang.sort_title_desc()),
         ("author_asc", lang.sort_author_asc()),
-    ];
+    ]
+    .into_iter()
+    .chain(in_series.then(|| ("series", lang.sort_series_index())));
     let sort_options = sort_choices
-        .into_iter()
         .map(|(code, label)| SortOption {
-            value: make_catalog_url(query.as_deref(), current_format.as_deref(), Some(code)),
+            value: scope.with_sort(Some(code)).url("/", 1),
             label: label.to_string(),
             selected: active_sort == code,
         })
@@ -85,7 +110,7 @@ pub fn AppLayout(
                     <h1 class="page-title catalog-title">{lang.brand()}</h1>
                     <div class="catalog-toolbar">
                         <div class="catalog-search">
-                            <SearchBar initial_query=query.clone() lang=lang.island_lang() />
+                            <SearchBar initial_query=scope.query.clone() lang=lang.island_lang() />
                         </div>
                         <AddBookButton
                             lang=lang.island_lang()
@@ -96,6 +121,7 @@ pub fn AppLayout(
                     <main>
                         {upload_problem.map(|problem| view! { <ErrorNotice message=lang.upload_problem(problem) /> })}
                         {catalog_notice.map(|notice| view! { <SuccessNotice message=lang.catalog_notice(notice).to_string() /> })}
+                        {filters_view}
                         <div class="catalog-controls">
                             <div class="filter-group" role="group" aria-label={lang.filter_format()}>
                                 <span class="filter-label visually-hidden">{lang.filter_format_label()}</span>
@@ -111,7 +137,7 @@ pub fn AppLayout(
 
                             </div>
                         </div>
-                        <BookGrid books=books query=query format_filter=current_format lang=lang pager=pager can_delete=can_delete />
+                        <BookGrid books=books scope=scope.clone() lang=lang pager=pager can_delete=can_delete />
                     </main>
                 </SiteFrame>
         </PageShell>

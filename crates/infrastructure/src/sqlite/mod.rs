@@ -2,9 +2,12 @@ pub mod app_password_repo;
 pub mod author_repo;
 pub mod book_file_repo;
 pub mod book_repo;
+pub mod catalog_index_repo;
+mod catalog_links;
 pub mod device_repo;
 pub mod plugin_config_repo;
 pub mod session_repo;
+pub mod shelf_repo;
 pub mod smtp_repo;
 pub mod text_limits;
 pub mod unit_of_work;
@@ -14,19 +17,26 @@ pub use app_password_repo::SqliteAppPasswordRepository;
 pub use author_repo::SqliteAuthorRepository;
 pub use book_file_repo::SqliteBookFileRepository;
 pub use book_repo::SqliteBookRepository;
+pub use catalog_index_repo::SqliteCatalogIndexRepository;
 pub use device_repo::SqliteDeviceRepository;
 pub use plugin_config_repo::SqlitePluginConfigRepository;
 pub use session_repo::SqliteSessionRepository;
+pub use shelf_repo::SqliteShelfRepository;
 pub use smtp_repo::SqliteSmtpConfigRepository;
 pub use text_limits::{stored_text_above_limits, StoredTextAboveLimit};
 pub use unit_of_work::SqliteLibraryUnitOfWork;
 pub use user_repo::SqliteUserRepository;
 
-use domain::DomainError;
+use domain::{
+    author_sort_name, Author, Contributor, ContributorList, ContributorRole, DomainError,
+};
+use sqlx::sqlite::SqliteConnection;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::SqlitePool;
+use sqlx::{AssertSqlSafe, Row};
 use std::str::FromStr;
 use std::time::Duration;
+use uuid::Uuid;
 
 pub(crate) fn repository_error(error: sqlx::Error) -> DomainError {
     match &error {
@@ -35,6 +45,11 @@ pub(crate) fn repository_error(error: sqlx::Error) -> DomainError {
         }
         sqlx::Error::Database(db) if db.message().contains("book_files.file_path") => {
             DomainError::Conflict("A book file is already registered at this path".to_string())
+        }
+        sqlx::Error::Database(db)
+            if db.is_unique_violation() && db.message().contains("shelves.") =>
+        {
+            DomainError::Conflict("A shelf with this name already exists".to_string())
         }
         sqlx::Error::Database(db) if db.message().contains("devices.email") => {
             DomainError::Conflict("This e-reader address is already registered".to_string())
@@ -49,29 +64,159 @@ pub async fn begin_write_transaction(
     pool.begin_with("BEGIN IMMEDIATE").await
 }
 
-pub(crate) async fn author_of_book(
-    connection: &mut sqlx::SqliteConnection,
-    book_id: uuid::Uuid,
-) -> Result<Option<String>, DomainError> {
-    sqlx::query_scalar("SELECT author_id FROM books WHERE id = ?")
-        .bind(book_id.to_string())
-        .fetch_optional(&mut *connection)
-        .await
-        .map_err(repository_error)
+pub(crate) fn contributors_from_json(raw: &str) -> Result<Vec<Contributor>, DomainError> {
+    let rows: Vec<(String, String, String, String)> = serde_json::from_str(raw)
+        .map_err(|e| DomainError::RepositoryError(format!("Invalid contributor list: {e}")))?;
+    rows.into_iter()
+        .map(|(id, name, sort_name, role)| {
+            Ok(Contributor {
+                author: Author {
+                    id: parse_uuid(&id)?,
+                    name,
+                    sort_name,
+                },
+                role: ContributorRole::from_code(&role)?,
+            })
+        })
+        .collect()
 }
 
-pub(crate) async fn remove_author_without_books(
-    connection: &mut sqlx::SqliteConnection,
-    author_id: &str,
-) -> Result<(), DomainError> {
-    sqlx::query(
-        "DELETE FROM authors WHERE id = ? AND NOT EXISTS (SELECT 1 FROM books WHERE books.author_id = authors.id)",
+pub(crate) fn parse_uuid(raw: &str) -> Result<Uuid, DomainError> {
+    Uuid::parse_str(raw).map_err(|e| DomainError::RepositoryError(format!("Invalid UUID: {e}")))
+}
+
+pub(crate) async fn author_in_transaction(
+    connection: &mut SqliteConnection,
+    name: &str,
+    sort_name: Option<&str>,
+) -> Result<Author, DomainError> {
+    let candidate = Author::with_sort_name(name, sort_name)?;
+    let existing = sqlx::query(
+        "SELECT id, name, COALESCE(sort_name, name) AS sort_name FROM authors WHERE name = ?",
     )
-    .bind(author_id)
+    .bind(&candidate.name)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(repository_error)?;
+    if let Some(row) = existing {
+        return Ok(Author {
+            id: parse_uuid(&row.get::<String, _>("id"))?,
+            name: row.get("name"),
+            sort_name: row.get("sort_name"),
+        });
+    }
+    sqlx::query("INSERT INTO authors (id, name, sort_name) VALUES (?, ?, ?)")
+        .bind(candidate.id.to_string())
+        .bind(&candidate.name)
+        .bind(&candidate.sort_name)
+        .execute(&mut *connection)
+        .await
+        .map_err(repository_error)?;
+    Ok(candidate)
+}
+
+pub(crate) async fn write_contributors(
+    connection: &mut SqliteConnection,
+    book_id: Uuid,
+    contributors: &[Contributor],
+) -> Result<(), DomainError> {
+    sqlx::query("DELETE FROM book_contributors WHERE book_id = ?")
+        .bind(book_id.to_string())
+        .execute(&mut *connection)
+        .await
+        .map_err(repository_error)?;
+    for (position, contributor) in contributors.iter().enumerate() {
+        sqlx::query(
+            "INSERT INTO book_contributors (book_id, author_id, role, position) VALUES (?, ?, ?, ?)",
+        )
+        .bind(book_id.to_string())
+        .bind(contributor.author.id.to_string())
+        .bind(contributor.role.code())
+        .bind(i64::try_from(position).map_err(|_| {
+            DomainError::ValidationError("Too many contributors".to_string())
+        })?)
+        .execute(&mut *connection)
+        .await
+        .map_err(repository_error)?;
+    }
+    refresh_author_sort(connection, book_id).await
+}
+
+pub(crate) async fn resolve_contributors(
+    connection: &mut SqliteConnection,
+    contributors: &ContributorList,
+) -> Result<Vec<Contributor>, DomainError> {
+    let mut resolved = Vec::with_capacity(contributors.items().len());
+    for contributor in contributors.items() {
+        let author = author_in_transaction(
+            connection,
+            &contributor.name,
+            contributor.sort_name.as_deref(),
+        )
+        .await?;
+        let duplicate = resolved
+            .iter()
+            .any(|kept: &Contributor| kept.author.id == author.id && kept.role == contributor.role);
+        if !duplicate {
+            resolved.push(Contributor {
+                author,
+                role: contributor.role,
+            });
+        }
+    }
+    Ok(resolved)
+}
+
+const CREDITED_SORT_KEY: &str =
+    "SELECT group_concat(COALESCE(a.sort_name, a.name), ' & ' ORDER BY bc.position) \
+     FROM book_contributors bc JOIN authors a ON a.id = bc.author_id WHERE bc.book_id = books.id";
+
+fn author_sort_update() -> String {
+    format!(
+        "UPDATE books SET author_sort = COALESCE(({CREDITED_SORT_KEY} AND bc.role = 'aut'), ({CREDITED_SORT_KEY}), '')"
+    )
+}
+
+async fn refresh_author_sort(
+    connection: &mut SqliteConnection,
+    book_id: Uuid,
+) -> Result<(), DomainError> {
+    sqlx::query(AssertSqlSafe(format!(
+        "{} WHERE id = ?",
+        author_sort_update()
+    )))
+    .bind(book_id.to_string())
     .execute(&mut *connection)
     .await
     .map_err(repository_error)?;
     Ok(())
+}
+
+async fn fill_missing_author_sort_names(pool: &SqlitePool) -> Result<(), DomainError> {
+    let mut transaction = begin_write_transaction(pool)
+        .await
+        .map_err(repository_error)?;
+    let unsorted: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, name FROM authors WHERE sort_name IS NULL")
+            .fetch_all(&mut *transaction)
+            .await
+            .map_err(repository_error)?;
+    if unsorted.is_empty() {
+        return Ok(());
+    }
+    for (id, name) in &unsorted {
+        sqlx::query("UPDATE authors SET sort_name = ? WHERE id = ?")
+            .bind(author_sort_name(name))
+            .bind(id)
+            .execute(&mut *transaction)
+            .await
+            .map_err(repository_error)?;
+    }
+    sqlx::query(AssertSqlSafe(author_sort_update()))
+        .execute(&mut *transaction)
+        .await
+        .map_err(repository_error)?;
+    transaction.commit().await.map_err(repository_error)
 }
 
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
@@ -95,6 +240,7 @@ pub async fn init_sqlite_pool(database_url: &str) -> Result<SqlitePool, DomainEr
         .run(&pool)
         .await
         .map_err(|e| DomainError::RepositoryError(format!("Migration failed: {e}")))?;
+    fill_missing_author_sort_names(&pool).await?;
 
     Ok(pool)
 }

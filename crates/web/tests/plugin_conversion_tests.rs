@@ -120,7 +120,10 @@ async fn uploaded_pdf_is_stored_as_the_epub_its_converter_wrote() {
 
     assert_eq!(status, StatusCode::CREATED, "{summary}");
     assert_eq!(summary["title"], "Le Moulin");
-    assert_eq!(summary["author_name"], "Céline Moreau");
+    assert_eq!(
+        summary["contributors"][0]["author"]["name"],
+        "Céline Moreau"
+    );
     assert_eq!(summary["formats"], serde_json::json!(["Epub"]));
     let rows: Vec<(String, String)> = sqlx::query_as("SELECT format, file_path FROM book_files")
         .fetch_all(&app.pool)

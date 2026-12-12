@@ -11,16 +11,16 @@ use application::{
     CreateUserUseCase, DeleteBookUseCase, DeleteDeviceUseCase, DeletePluginUseCase,
     DownloadBookUseCase, GenerateOpdsFeedUseCase, GetBookCoverUseCase, GetBookResourceUseCase,
     GetPluginConfigUseCase, GetSmtpConfigUseCase, ImportCalibreUseCase, InstallPluginUseCase,
-    ListDevicesUseCase, ListPluginsUseCase, ManageAppPasswordsUseCase, ManageUsersUseCase,
-    PluginRegistry, ProxySignInUseCase, ReadBookChapterUseCase, ReadPdfPageUseCase,
-    SavePluginConfigUseCase, SaveSmtpConfigUseCase, SearchBooksUseCase, SendBookToDeviceUseCase,
-    TestSmtpConnectionUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
+    ListDevicesUseCase, ListPluginsUseCase, ManageAppPasswordsUseCase, ManageShelvesUseCase,
+    ManageUsersUseCase, PluginRegistry, ProxySignInUseCase, ReadBookChapterUseCase,
+    ReadPdfPageUseCase, SavePluginConfigUseCase, SaveSmtpConfigUseCase, SearchBooksUseCase,
+    SendBookToDeviceUseCase, TestSmtpConnectionUseCase, UpdateBookMetadataUseCase,
+    UploadBookUseCase,
 };
 use domain::{
-    AppPasswordRepository, AuthorRepository, BookFileRepository, BookRepository,
-    DeviceDeliveryService, DeviceRepository, FileStorage, LibraryUnitOfWork,
-    PluginConfigRepository, SessionRepository, SessionTokenService, SmtpConfigRepository,
-    SmtpTester, UserRepository,
+    AppPasswordRepository, BookFileRepository, BookRepository, DeviceDeliveryService,
+    DeviceRepository, FileStorage, LibraryUnitOfWork, PluginConfigRepository, SessionRepository,
+    SessionTokenService, SmtpConfigRepository, SmtpTester, UserRepository,
 };
 use infrastructure::auth::{
     Argon2PasswordHasher, RandomAppPasswordGenerator, RandomSessionTokenService,
@@ -34,10 +34,10 @@ use infrastructure::pdf_pages::{HayroPdfRenderer, PdfPageLimits};
 use infrastructure::plugins::FsPluginInstaller;
 use infrastructure::reader::EpubContentReader;
 use infrastructure::sqlite::{
-    SqliteAppPasswordRepository, SqliteAuthorRepository, SqliteBookFileRepository,
-    SqliteBookRepository, SqliteDeviceRepository, SqliteLibraryUnitOfWork,
-    SqlitePluginConfigRepository, SqliteSessionRepository, SqliteSmtpConfigRepository,
-    SqliteUserRepository,
+    SqliteAppPasswordRepository, SqliteBookFileRepository, SqliteBookRepository,
+    SqliteCatalogIndexRepository, SqliteDeviceRepository, SqliteLibraryUnitOfWork,
+    SqlitePluginConfigRepository, SqliteSessionRepository, SqliteShelfRepository,
+    SqliteSmtpConfigRepository, SqliteUserRepository,
 };
 use infrastructure::storage::LocalFileStorage;
 use sqlx::SqlitePool;
@@ -67,8 +67,6 @@ pub fn build_app_state(
     plugin_registry: PluginRegistry,
 ) -> AppState {
     let file_storage = Arc::new(LocalFileStorage::new(&config.library_dir)) as Arc<dyn FileStorage>;
-    let author_repo =
-        Arc::new(SqliteAuthorRepository::new(pool.clone())) as Arc<dyn AuthorRepository>;
     let book_repo = Arc::new(SqliteBookRepository::new(pool.clone())) as Arc<dyn BookRepository>;
     let file_repo =
         Arc::new(SqliteBookFileRepository::new(pool.clone())) as Arc<dyn BookFileRepository>;
@@ -137,7 +135,6 @@ pub fn build_app_state(
     let plugin_installer = Arc::new(FsPluginInstaller::new(&config.plugins_dir));
     let calibre_importer = Arc::new(SqliteCalibreImporter::new(
         library_catalog.clone(),
-        author_repo.clone(),
         book_repo.clone(),
         file_repo.clone(),
         file_storage.clone(),
@@ -204,13 +201,20 @@ pub fn build_app_state(
             library_catalog.clone(),
             file_storage.clone(),
         )),
-        generate_opds_feed_use_case: Arc::new(GenerateOpdsFeedUseCase::new(book_repo.clone())),
+        generate_opds_feed_use_case: Arc::new(GenerateOpdsFeedUseCase::new(
+            book_repo.clone(),
+            Arc::new(SqliteCatalogIndexRepository::new(pool.clone())),
+        )),
         authenticate_user_use_case: authenticate_user_use_case.clone(),
         create_user_use_case: create_user_use_case.clone(),
         manage_app_passwords_use_case: Arc::new(ManageAppPasswordsUseCase::new(
             app_password_repo.clone(),
             user_repo.clone(),
             Arc::new(RandomAppPasswordGenerator::new()),
+        )),
+        manage_shelves_use_case: Arc::new(ManageShelvesUseCase::new(
+            Arc::new(SqliteShelfRepository::new(pool.clone())),
+            book_repo.clone(),
         )),
         manage_users_use_case: Arc::new(ManageUsersUseCase::new(
             user_repo.clone(),

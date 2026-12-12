@@ -41,7 +41,10 @@ const themes = ["dark", "light", "black"];
 const languages = ["en", "fr"];
 const errorPages = ["/?page=abc", "/reader/not-a-book", "/does-not-exist"];
 const pagedCatalog = "/?per_page=1";
-const pages = ["/", "/?status=deleted", pagedCatalog, "/?q=Fixture", "/login", "/settings/devices", "/settings/smtp", "/settings/import", "/settings/plugins", "/kindle", "/opds/portal", ...errorPages];
+const longSeries = process.env.UI_CHECK_LONG_SERIES ?? "";
+const longTag = process.env.UI_CHECK_LONG_TAG ?? "";
+const seriesCatalog = `/?${new URLSearchParams({ sort: "series", series: longSeries, tag: longTag })}`;
+const pages = ["/", "/?status=deleted", pagedCatalog, "/?q=Fixture", seriesCatalog, "/login", "/settings/devices", "/settings/smtp", "/settings/import", "/settings/plugins", "/kindle", "/opds/portal", ...errorPages];
 const viewports = [
   { name: "mobile-320", width: 320, height: 640, mobile: true },
   { name: "mobile-375", width: 375, height: 812, mobile: true },
@@ -212,6 +215,7 @@ const modalAudit = (viewportWidth) => `(() => {
   return findings;
 })()`;
 
+const seriesProbe = `(() => Array.from(document.querySelectorAll(".modal-view-pane")).some((pane) => Array.from(pane.querySelectorAll("a.meta-link")).some((link) => link.textContent.includes(${JSON.stringify(process.env.UI_CHECK_LONG_SERIES ?? "")})) && pane.querySelectorAll(".tag-list a.chip:not([lang])").length === 3 && pane.querySelectorAll(".tag-list a.chip[lang]").length === 3 && Array.from(pane.querySelectorAll("a.meta-link")).some((link) => link.textContent.includes(${JSON.stringify(process.env.UI_CHECK_LONG_PUBLISHER ?? "")}))))()`;
 const longTitleProbe = `(() => Array.from(document.querySelectorAll(".modal-title")).some((el) => el.textContent.includes(${JSON.stringify(process.env.UI_CHECK_LONG_TITLE ?? "")})))()`;
 
 function recordReport(report, where, results, entry, failures) {
@@ -253,6 +257,9 @@ async function auditModals(page, scope, results, failures) {
   });
   if (process.env.UI_CHECK_LONG_TITLE && !(await evaluate(page, longTitleProbe))) {
     failures.push(`${where}: long-title fixture is missing from the catalog`);
+  }
+  if (longSeries && !(await evaluate(page, seriesProbe))) {
+    failures.push(`${where}: the book modal shows no series, publisher, language or tag links for the series fixture`);
   }
   const hasDeleteDisclosure = await evaluate(
     page,

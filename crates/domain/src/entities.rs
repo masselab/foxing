@@ -1,6 +1,9 @@
+use crate::classification::{SeriesEntry, Tag};
+use crate::contributors::{byline, Contributor};
 use crate::email::EmailAddress;
 use crate::errors::DomainError;
 use crate::invalid_input::{InputField, InputProblem, InvalidInput};
+use crate::publication::{LanguageCode, Publication};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -77,41 +80,47 @@ pub fn validated_author_name(name: &str) -> Result<String, DomainError> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Author {
-    pub id: Uuid,
-    pub name: String,
-}
-
-impl Author {
-    pub fn new(name: impl Into<String>) -> Result<Self, DomainError> {
-        Ok(Self {
-            id: Uuid::new_v4(),
-            name: validated_author_name(&name.into())?,
-        })
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Book {
     pub id: Uuid,
     pub title: String,
-    pub author_id: Uuid,
+    #[serde(default)]
+    pub title_sort: String,
+    pub contributors: Vec<Contributor>,
+    #[serde(default)]
+    pub series: Option<SeriesEntry>,
+    #[serde(default)]
+    pub tags: Vec<Tag>,
+    #[serde(default)]
+    pub publication: Publication,
     pub description: Option<String>,
     pub cover_path: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
+fn require_contributors(contributors: &[Contributor]) -> Result<(), DomainError> {
+    if contributors.is_empty() {
+        return Err(invalid(InputField::Author, InputProblem::Empty));
+    }
+    Ok(())
+}
+
 impl Book {
     pub fn new(
         title: impl Into<String>,
-        author_id: Uuid,
+        contributors: Vec<Contributor>,
         description: Option<String>,
         cover_path: Option<String>,
     ) -> Result<Self, DomainError> {
+        require_contributors(&contributors)?;
+        let title = validated_title(&title.into())?;
         Ok(Self {
             id: Uuid::new_v4(),
-            title: validated_title(&title.into())?,
-            author_id,
+            title_sort: title.clone(),
+            title,
+            contributors,
+            series: None,
+            tags: Vec::new(),
+            publication: Publication::default(),
             description: normalized_description(description)?,
             cover_path: cover_path
                 .map(|c| c.trim().to_string())
@@ -123,15 +132,37 @@ impl Book {
     pub fn update_metadata(
         &mut self,
         title: impl Into<String>,
-        author_id: Uuid,
         description: Option<String>,
     ) -> Result<(), DomainError> {
         let title = validated_title(&title.into())?;
         let description = normalized_description(description)?;
+        if self.title_sort == self.title {
+            self.title_sort = title.clone();
+        }
         self.title = title;
-        self.author_id = author_id;
         self.description = description;
         Ok(())
+    }
+
+    pub fn sort_title_as(&mut self, title_sort: Option<&str>) -> Result<(), DomainError> {
+        self.title_sort = match title_sort.filter(|sort| !sort.trim().is_empty()) {
+            Some(sort) => validated_title(sort)?,
+            None => self.title.clone(),
+        };
+        Ok(())
+    }
+
+    pub fn replace_contributors(
+        &mut self,
+        contributors: Vec<Contributor>,
+    ) -> Result<(), DomainError> {
+        require_contributors(&contributors)?;
+        self.contributors = contributors;
+        Ok(())
+    }
+
+    pub fn byline(&self) -> String {
+        byline(&self.contributors)
     }
 }
 
@@ -210,12 +241,24 @@ impl BookFile {
 pub struct BookSummary {
     pub id: Uuid,
     pub title: String,
-    pub author_name: String,
+    pub contributors: Vec<Contributor>,
+    #[serde(default)]
+    pub series: Option<SeriesEntry>,
+    #[serde(default)]
+    pub tags: Vec<Tag>,
+    #[serde(default)]
+    pub publication: Publication,
     pub description: Option<String>,
     pub cover_path: Option<String>,
     pub formats: Vec<BookFormat>,
     pub file_ids: Vec<Uuid>,
     pub created_at: DateTime<Utc>,
+}
+
+impl BookSummary {
+    pub fn byline(&self) -> String {
+        byline(&self.contributors)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -290,10 +333,48 @@ pub struct BookPage {
     pub per_page: u32,
 }
 
+pub fn page_count(total: u64, per_page: u32) -> u32 {
+    let pages = total.div_ceil(u64::from(per_page.max(1)));
+    u32::try_from(pages.max(1)).unwrap_or(u32::MAX)
+}
+
 impl BookPage {
     pub fn page_count(&self) -> u32 {
-        let pages = self.total.div_ceil(u64::from(self.per_page.max(1)));
-        u32::try_from(pages.max(1)).unwrap_or(u32::MAX)
+        page_count(self.total, self.per_page)
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BookFilter {
+    pub text: Option<String>,
+    pub format: Option<BookFormat>,
+    pub author: Option<String>,
+    pub series: Option<String>,
+    pub tag: Option<String>,
+    pub language: Option<LanguageCode>,
+    pub publisher: Option<String>,
+    pub shelf: Option<Uuid>,
+}
+
+impl BookFilter {
+    pub fn text(query: Option<&str>) -> Self {
+        Self {
+            text: query.map(str::to_string),
+            ..Self::default()
+        }
+    }
+
+    pub fn ensure_sortable_by(&self, sort: BookSortOrder) -> Result<(), DomainError> {
+        let has_series = self
+            .series
+            .as_deref()
+            .is_some_and(|series| !series.trim().is_empty());
+        if sort == BookSortOrder::SeriesIndex && !has_series {
+            return Err(DomainError::ValidationError(
+                "Sorting by series number needs a series filter".to_string(),
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -304,6 +385,7 @@ pub enum BookSortOrder {
     TitleAsc,
     TitleDesc,
     AuthorAsc,
+    SeriesIndex,
 }
 
 impl BookSortOrder {
@@ -313,6 +395,7 @@ impl BookSortOrder {
             "title" | "title_asc" => Ok(Self::TitleAsc),
             "title_desc" => Ok(Self::TitleDesc),
             "author" | "author_asc" => Ok(Self::AuthorAsc),
+            "series" => Ok(Self::SeriesIndex),
             other => Err(DomainError::ValidationError(format!(
                 "Invalid sort order: {other}"
             ))),
@@ -325,6 +408,7 @@ impl BookSortOrder {
             Self::TitleAsc => "title_asc",
             Self::TitleDesc => "title_desc",
             Self::AuthorAsc => "author_asc",
+            Self::SeriesIndex => "series",
         }
     }
 }

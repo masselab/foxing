@@ -1,12 +1,12 @@
-use super::{
-    author_of_book, begin_write_transaction, remove_author_without_books, repository_error,
+use super::catalog_links::{
+    book_links, insert_book, remove_unlinked, resolve_classification, write_book_details,
 };
+use super::{begin_write_transaction, repository_error, resolve_contributors};
 use async_trait::async_trait;
 use domain::{
-    Author, Book, BookFile, BookRegistration, DeletedBook, DomainError, LibraryUnitOfWork,
-    RegisteredBook,
+    Book, BookFile, BookRegistration, Classification, ContributorList, DeletedBook, DomainError,
+    LibraryUnitOfWork, RegisteredBook,
 };
-use sqlx::sqlite::SqliteConnection;
 use sqlx::{Row, SqlitePool};
 use uuid::Uuid;
 
@@ -19,33 +19,6 @@ impl SqliteLibraryUnitOfWork {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
     }
-}
-
-async fn author_in_transaction(
-    connection: &mut SqliteConnection,
-    name: &str,
-) -> Result<Author, DomainError> {
-    let candidate = Author::new(name)?;
-    let existing = sqlx::query("SELECT id, name FROM authors WHERE name = ?")
-        .bind(&candidate.name)
-        .fetch_optional(&mut *connection)
-        .await
-        .map_err(repository_error)?;
-    if let Some(row) = existing {
-        let id_str: String = row.get("id");
-        return Ok(Author {
-            id: Uuid::parse_str(&id_str)
-                .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID: {e}")))?,
-            name: row.get("name"),
-        });
-    }
-    sqlx::query("INSERT INTO authors (id, name) VALUES (?, ?)")
-        .bind(candidate.id.to_string())
-        .bind(&candidate.name)
-        .execute(&mut *connection)
-        .await
-        .map_err(repository_error)?;
-    Ok(candidate)
 }
 
 #[async_trait]
@@ -63,25 +36,22 @@ impl LibraryUnitOfWork for SqliteLibraryUnitOfWork {
         let mut transaction = begin_write_transaction(&self.pool)
             .await
             .map_err(repository_error)?;
-        let author = author_in_transaction(&mut transaction, &registration.author_name).await?;
-        let book = Book::new(
+        let contributors =
+            resolve_contributors(&mut transaction, &registration.contributors).await?;
+        let mut book = Book::new(
             registration.title,
-            author.id,
+            contributors,
             registration.description,
             registration.cover_path,
         )?;
-        sqlx::query(
-            "INSERT INTO books (id, title, author_id, description, cover_path, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-        )
-        .bind(book.id.to_string())
-        .bind(&book.title)
-        .bind(book.author_id.to_string())
-        .bind(&book.description)
-        .bind(&book.cover_path)
-        .bind(book.created_at.to_rfc3339())
-        .execute(&mut *transaction)
-        .await
-        .map_err(repository_error)?;
+        (book.series, book.tags) =
+            resolve_classification(&mut transaction, &registration.classification).await?;
+        book.sort_title_as(registration.title_sort.as_deref())?;
+        book.publication = registration.publication;
+        if let Some(added_at) = registration.added_at {
+            book.created_at = added_at;
+        }
+        book.publication.publisher = insert_book(&mut transaction, &book).await?;
 
         let mut files = Vec::with_capacity(registration.files.len());
         for new_file in registration.files {
@@ -109,41 +79,37 @@ impl LibraryUnitOfWork for SqliteLibraryUnitOfWork {
         }
 
         transaction.commit().await.map_err(repository_error)?;
-        Ok(RegisteredBook {
-            author,
-            book,
-            files,
-        })
+        Ok(RegisteredBook { book, files })
     }
 
-    async fn revise_book(&self, book: Book, author_name: &str) -> Result<Book, DomainError> {
+    async fn revise_book(
+        &self,
+        book: Book,
+        contributors: ContributorList,
+        classification: Classification,
+    ) -> Result<Book, DomainError> {
         let mut transaction = begin_write_transaction(&self.pool)
             .await
             .map_err(repository_error)?;
-        let previous_author_id = author_of_book(&mut transaction, book.id)
-            .await?
-            .ok_or_else(|| DomainError::NotFound(format!("Book '{}' not found", book.id)))?;
-        let author = author_in_transaction(&mut transaction, author_name).await?;
+        let previous_links = book_links(&mut transaction, book.id).await?;
         let mut revised = book;
-        let title = revised.title.clone();
-        let description = revised.description.clone();
-        revised.update_metadata(title, author.id, description)?;
-        let updated =
-            sqlx::query("UPDATE books SET title = ?, author_id = ?, description = ? WHERE id = ?")
-                .bind(&revised.title)
-                .bind(revised.author_id.to_string())
-                .bind(&revised.description)
-                .bind(revised.id.to_string())
-                .execute(&mut *transaction)
-                .await
-                .map_err(repository_error)?;
-        if updated.rows_affected() == 0 {
+        let resolved = resolve_contributors(&mut transaction, &contributors).await?;
+        revised.replace_contributors(resolved)?;
+        (revised.series, revised.tags) =
+            resolve_classification(&mut transaction, &classification).await?;
+        let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM books WHERE id = ?")
+            .bind(revised.id.to_string())
+            .fetch_optional(&mut *transaction)
+            .await
+            .map_err(repository_error)?;
+        if exists.is_none() {
             return Err(DomainError::NotFound(format!(
                 "Book '{}' not found",
                 revised.id
             )));
         }
-        remove_author_without_books(&mut transaction, &previous_author_id).await?;
+        revised.publication.publisher = write_book_details(&mut transaction, &revised).await?;
+        remove_unlinked(&mut transaction, &previous_links).await?;
         transaction.commit().await.map_err(repository_error)?;
         Ok(revised)
     }
@@ -153,13 +119,13 @@ impl LibraryUnitOfWork for SqliteLibraryUnitOfWork {
             .await
             .map_err(repository_error)?;
         let book_id_text = book_id.to_string();
-        let book_row = sqlx::query("SELECT author_id, cover_path FROM books WHERE id = ?")
+        let links = book_links(&mut transaction, book_id).await?;
+        let book_row = sqlx::query("SELECT cover_path FROM books WHERE id = ?")
             .bind(&book_id_text)
             .fetch_optional(&mut *transaction)
             .await
             .map_err(repository_error)?
             .ok_or_else(|| DomainError::NotFound(format!("Book '{book_id}' not found")))?;
-        let author_id: String = book_row.get("author_id");
         let cover_path: Option<String> = book_row.get("cover_path");
 
         let file_rows = sqlx::query("SELECT id, file_path FROM book_files WHERE book_id = ?")
@@ -186,7 +152,7 @@ impl LibraryUnitOfWork for SqliteLibraryUnitOfWork {
             return Err(DomainError::NotFound(format!("Book '{book_id}' not found")));
         }
 
-        remove_author_without_books(&mut transaction, &author_id).await?;
+        remove_unlinked(&mut transaction, &links).await?;
         transaction.commit().await.map_err(repository_error)?;
 
         Ok(DeletedBook {

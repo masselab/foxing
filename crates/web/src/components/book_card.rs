@@ -1,13 +1,49 @@
 use crate::i18n::Language;
-use domain::BookSummary;
-use islands::{BookCardData, BookCardIsland, BookFileData};
+use domain::{credited, secondary_contributors, BookSummary};
+use islands::{
+    BookCardData, BookCardIsland, BookFileData, CreditData, LanguageData, PublicationData,
+    SeriesData,
+};
 use leptos::prelude::*;
 
 fn card_data(book: &BookSummary, can_delete: bool) -> BookCardData {
     BookCardData {
         id: book.id.to_string(),
         title: book.title.clone(),
-        author: book.author_name.clone(),
+        author: book.byline(),
+        author_names: credited(&book.contributors)
+            .map(|contributor| contributor.author.name.clone())
+            .collect(),
+        credits: secondary_contributors(&book.contributors)
+            .into_iter()
+            .map(|contributor| CreditData {
+                role: contributor.role.code().to_string(),
+                name: contributor.author.name.clone(),
+            })
+            .collect(),
+        series: book.series.as_ref().map(|entry| SeriesData {
+            name: entry.series.name.clone(),
+            index: entry.index.value(),
+        }),
+        tags: book.tags.iter().map(|tag| tag.name.clone()).collect(),
+        publication: PublicationData {
+            publisher: book.publication.publisher.clone(),
+            published: book
+                .publication
+                .published
+                .as_ref()
+                .map(|date| date.as_str().to_string()),
+            languages: book
+                .publication
+                .languages
+                .iter()
+                .map(|language| LanguageData {
+                    code: language.tag().to_string(),
+                    name: language.name().to_string(),
+                })
+                .collect(),
+            isbn: book.publication.isbn().map(str::to_string),
+        },
         description: book.description.clone(),
         has_cover: book.cover_path.is_some(),
         added_on: book.created_at.format("%d/%m/%Y").to_string(),

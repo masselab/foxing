@@ -1,14 +1,32 @@
-use super::{
-    author_of_book, begin_write_transaction, remove_author_without_books, repository_error,
+use super::catalog_links::{
+    book_links, insert_book, publication_from_row, remove_unlinked, series_from_json,
+    tags_from_json, write_book_details,
 };
+use super::{begin_write_transaction, contributors_from_json, parse_uuid, repository_error};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use domain::{
-    Book, BookFormat, BookPage, BookRepository, BookSortOrder, BookSummary, DomainError,
-    PageAnchor, PageRequest,
+    Book, BookFilter, BookFormat, BookPage, BookRepository, BookSortOrder, BookSummary,
+    DomainError, PageAnchor, PageRequest,
 };
 use sqlx::{AssertSqlSafe, Row, SqlitePool};
 use uuid::Uuid;
+
+macro_rules! linked_columns {
+    () => {
+        "(SELECT json_group_array(json_array(a.id, a.name, COALESCE(a.sort_name, a.name), bc.role) ORDER BY bc.position) \
+         FROM book_contributors bc JOIN authors a ON a.id = bc.author_id WHERE bc.book_id = b.id) AS contributors_json, \
+         (SELECT json_array(s.id, s.name, s.sort_name, b.series_index) FROM series s WHERE s.id = b.series_id) AS series_json, \
+         (SELECT json_group_array(json_array(t.id, t.name) ORDER BY t.name COLLATE NOCASE) \
+         FROM book_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.book_id = b.id) AS tags_json, \
+         (SELECT p.name FROM publishers p WHERE p.id = b.publisher_id) AS publisher_name, \
+         b.published AS published, \
+         (SELECT json_group_array(bl.lang_code ORDER BY bl.position) \
+         FROM book_languages bl WHERE bl.book_id = b.id) AS languages_json, \
+         (SELECT json_group_array(json_array(bi.scheme, bi.value) ORDER BY bi.scheme) \
+         FROM book_identifiers bi WHERE bi.book_id = b.id) AS identifiers_json"
+    };
+}
 
 #[derive(Clone)]
 pub struct SqliteBookRepository {
@@ -24,75 +42,39 @@ impl SqliteBookRepository {
 #[async_trait]
 impl BookRepository for SqliteBookRepository {
     async fn insert(&self, book: &Book) -> Result<(), DomainError> {
-        sqlx::query(
-            "INSERT INTO books (id, title, author_id, description, cover_path, created_at) VALUES (?, ?, ?, ?, ?, ?)"
-        )
-        .bind(book.id.to_string())
-        .bind(&book.title)
-        .bind(book.author_id.to_string())
-        .bind(&book.description)
-        .bind(&book.cover_path)
-        .bind(book.created_at.to_rfc3339())
-        .execute(&self.pool)
-        .await
-        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
-
-        Ok(())
+        let mut transaction = begin_write_transaction(&self.pool)
+            .await
+            .map_err(repository_error)?;
+        insert_book(&mut transaction, book).await?;
+        transaction.commit().await.map_err(repository_error)
     }
 
     async fn get_by_id(&self, id: Uuid) -> Result<Option<Book>, DomainError> {
-        let row = sqlx::query(
-            "SELECT id, title, author_id, description, cover_path, created_at FROM books WHERE id = ?"
-        )
-        .bind(id.to_string())
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
-
-        row.map(|r| {
-            let id_str: String = r.get("id");
-            let id = Uuid::parse_str(&id_str)
-                .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID: {e}")))?;
-            let title: String = r.get("title");
-            let author_id_str: String = r.get("author_id");
-            let author_id = Uuid::parse_str(&author_id_str)
-                .map_err(|e| DomainError::RepositoryError(format!("Invalid author UUID: {e}")))?;
-            let description: Option<String> = r.get("description");
-            let cover_path: Option<String> = r.get("cover_path");
-            let created_at_str: String = r.get("created_at");
-            let created_at = DateTime::parse_from_rfc3339(&created_at_str)
-                .map_err(|e| DomainError::RepositoryError(format!("Invalid date: {e}")))?
-                .with_timezone(&Utc);
-
-            Ok(Book {
-                id,
-                title,
-                author_id,
-                description,
-                cover_path,
-                created_at,
-            })
-        })
-        .transpose()
+        let sql = format!("{BOOK_SELECT} WHERE b.id = ?");
+        let row = sqlx::query(AssertSqlSafe(sql))
+            .bind(id.to_string())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(repository_error)?;
+        row.map(book_from_row).transpose()
     }
 
     async fn list_summaries(&self) -> Result<Vec<BookSummary>, DomainError> {
-        self.search_with_filter(None, None, BookSortOrder::Recent)
+        self.search_with_filter(&BookFilter::default(), BookSortOrder::Recent)
             .await
     }
 
     async fn search(&self, query: &str) -> Result<Vec<BookSummary>, DomainError> {
-        self.search_with_filter(Some(query), None, BookSortOrder::TitleAsc)
+        self.search_with_filter(&BookFilter::text(Some(query)), BookSortOrder::TitleAsc)
             .await
     }
 
     async fn search_with_filter(
         &self,
-        query: Option<&str>,
-        format: Option<BookFormat>,
+        filter: &BookFilter,
         sort: BookSortOrder,
     ) -> Result<Vec<BookSummary>, DomainError> {
-        let filter = CatalogFilter::new(query, format);
+        let filter = CatalogFilter::new(filter);
         let sql = format!(
             "{} {} GROUP BY b.id ORDER BY {}",
             summary_select(),
@@ -109,14 +91,13 @@ impl BookRepository for SqliteBookRepository {
 
     async fn search_page(
         &self,
-        query: Option<&str>,
-        format: Option<BookFormat>,
+        filter: &BookFilter,
         sort: BookSortOrder,
         page: PageRequest,
     ) -> Result<BookPage, DomainError> {
-        let filter = CatalogFilter::new(query, format);
+        let filter = CatalogFilter::new(filter);
         let count_sql = format!(
-            "SELECT COUNT(*) AS total FROM books b JOIN authors a ON b.author_id = a.id {}",
+            "SELECT COUNT(*) AS total FROM books b {}",
             filter.where_sql()
         );
         let total: i64 = filter
@@ -164,25 +145,9 @@ impl BookRepository for SqliteBookRepository {
         let mut transaction = begin_write_transaction(&self.pool)
             .await
             .map_err(repository_error)?;
-        let previous_author_id = author_of_book(&mut transaction, book.id).await?;
-        sqlx::query(
-            r#"
-            UPDATE books
-            SET title = ?, author_id = ?, description = ?, cover_path = ?
-            WHERE id = ?
-            "#,
-        )
-        .bind(&book.title)
-        .bind(book.author_id.to_string())
-        .bind(&book.description)
-        .bind(&book.cover_path)
-        .bind(book.id.to_string())
-        .execute(&mut *transaction)
-        .await
-        .map_err(repository_error)?;
-        if let Some(author_id) = previous_author_id {
-            remove_author_without_books(&mut transaction, &author_id).await?;
-        }
+        let previous_links = book_links(&mut transaction, book.id).await?;
+        write_book_details(&mut transaction, book).await?;
+        remove_unlinked(&mut transaction, &previous_links).await?;
         transaction.commit().await.map_err(repository_error)
     }
 
@@ -190,60 +155,37 @@ impl BookRepository for SqliteBookRepository {
         let mut transaction = begin_write_transaction(&self.pool)
             .await
             .map_err(repository_error)?;
-        let author_id = author_of_book(&mut transaction, id).await?;
+        let links = book_links(&mut transaction, id).await?;
         sqlx::query("DELETE FROM books WHERE id = ?")
             .bind(id.to_string())
             .execute(&mut *transaction)
             .await
             .map_err(repository_error)?;
-        if let Some(author_id) = author_id {
-            remove_author_without_books(&mut transaction, &author_id).await?;
-        }
+        remove_unlinked(&mut transaction, &links).await?;
         transaction.commit().await.map_err(repository_error)
     }
 
-    async fn find_by_title_and_author(
+    async fn find_by_title_and_byline(
         &self,
         title: &str,
-        author_id: Uuid,
+        byline: &str,
     ) -> Result<Option<Book>, DomainError> {
-        let row = sqlx::query(
-            "SELECT id, title, author_id, description, cover_path, created_at FROM books WHERE LOWER(title) = LOWER(?) AND author_id = ?"
-        )
-        .bind(title.trim())
-        .bind(author_id.to_string())
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
-
-        row.map(|r| {
-            let id_str: String = r.get("id");
-            let id = Uuid::parse_str(&id_str)
-                .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID: {e}")))?;
-            let title: String = r.get("title");
-            let author_id_str: String = r.get("author_id");
-            let author_id = Uuid::parse_str(&author_id_str)
-                .map_err(|e| DomainError::RepositoryError(format!("Invalid author UUID: {e}")))?;
-            let description: Option<String> = r.get("description");
-            let cover_path: Option<String> = r.get("cover_path");
-            let created_at_str: String = r.get("created_at");
-            let created_at = DateTime::parse_from_rfc3339(&created_at_str)
-                .map_err(|e| DomainError::RepositoryError(format!("Invalid date: {e}")))?
-                .with_timezone(&Utc);
-
-            Ok(Book {
-                id,
-                title,
-                author_id,
-                description,
-                cover_path,
-                created_at,
-            })
-        })
-        .transpose()
+        let sql = format!("{BOOK_SELECT} WHERE b.title = ? COLLATE NOCASE");
+        let rows = sqlx::query(AssertSqlSafe(sql))
+            .bind(title.trim())
+            .fetch_all(&self.pool)
+            .await
+            .map_err(repository_error)?;
+        let wanted = byline.trim().to_lowercase();
+        for row in rows {
+            let book = book_from_row(row)?;
+            if book.byline().to_lowercase() == wanted {
+                return Ok(Some(book));
+            }
+        }
+        Ok(None)
     }
 }
-
 impl SqliteBookRepository {
     async fn positional_page(
         &self,
@@ -343,7 +285,7 @@ impl SqliteBookRepository {
         anchor_id: Uuid,
     ) -> Result<Vec<String>, DomainError> {
         let sql = format!(
-            "SELECT {} FROM books b JOIN authors a ON b.author_id = a.id WHERE b.id = ?",
+            "SELECT {} FROM books b WHERE b.id = ?",
             key.stored_columns.join(", ")
         );
         let row = sqlx::query(AssertSqlSafe(sql))
@@ -427,9 +369,9 @@ struct CatalogSortKey {
 
 impl CatalogSortKey {
     fn of(sort: BookSortOrder) -> Self {
-        const TITLE: &[&str] = &["b.title COLLATE NOCASE", "b.id"];
-        const TITLE_STORED: &[&str] = &["b.title", "b.id"];
-        const BOOKS_FIRST: &str = "books b CROSS JOIN authors a ON b.author_id = a.id";
+        const TITLE: &[&str] = &["b.title_sort COLLATE NOCASE", "b.id"];
+        const TITLE_STORED: &[&str] = &["b.title_sort", "b.id"];
+        const BOOKS_FIRST: &str = "books b";
         match sort {
             BookSortOrder::Recent => Self {
                 walked_tables: BOOKS_FIRST,
@@ -450,9 +392,15 @@ impl CatalogSortKey {
                 descending: true,
             },
             BookSortOrder::AuthorAsc => Self {
-                walked_tables: "authors a CROSS JOIN books b ON b.author_id = a.id",
-                ordered_columns: &["a.name COLLATE NOCASE", "a.id", "b.id"],
-                stored_columns: &["a.name", "a.id", "b.id"],
+                walked_tables: BOOKS_FIRST,
+                ordered_columns: &["b.author_sort COLLATE NOCASE", "b.id"],
+                stored_columns: &["b.author_sort", "b.id"],
+                descending: false,
+            },
+            BookSortOrder::SeriesIndex => Self {
+                walked_tables: BOOKS_FIRST,
+                ordered_columns: &["b.series_index", "b.id"],
+                stored_columns: &["CAST(b.series_index AS TEXT)", "b.id"],
                 descending: false,
             },
         }
@@ -490,22 +438,16 @@ impl CatalogSortKey {
     }
 }
 
-pub fn catalog_page_query(
-    sort: BookSortOrder,
-    query: Option<&str>,
-    format: Option<BookFormat>,
-    window: PageWindow,
-) -> String {
-    catalog_page_sql(sort, &CatalogFilter::new(query, format), window)
+pub fn catalog_page_query(sort: BookSortOrder, filter: &BookFilter, window: PageWindow) -> String {
+    catalog_page_sql(sort, &CatalogFilter::new(filter), window)
 }
 
 pub fn catalog_seek_count_query(
     sort: BookSortOrder,
-    query: Option<&str>,
-    format: Option<BookFormat>,
+    filter: &BookFilter,
     direction: ScanDirection,
 ) -> String {
-    catalog_seek_count_sql(sort, &CatalogFilter::new(query, format), direction)
+    catalog_seek_count_sql(sort, &CatalogFilter::new(filter), direction)
 }
 
 fn catalog_where_sql(filter: &CatalogFilter, seek: Option<String>) -> String {
@@ -551,21 +493,70 @@ fn catalog_page_sql(sort: BookSortOrder, filter: &CatalogFilter, window: PageWin
     )
 }
 
-const SUMMARY_COLUMNS: &str = "SELECT \
+const SUMMARY_COLUMNS: &str = concat!(
+    "SELECT \
         b.id AS book_id, \
         b.title AS book_title, \
         b.description AS book_description, \
         b.cover_path AS book_cover_path, \
         b.created_at AS book_created_at, \
-        a.name AS author_name, \
+        ",
+    linked_columns!(),
+    ", \
         COALESCE(GROUP_CONCAT(f.format, ','), '') AS formats_concat, \
-        COALESCE(GROUP_CONCAT(f.id, ','), '') AS file_ids_concat";
+        COALESCE(GROUP_CONCAT(f.id, ','), '') AS file_ids_concat"
+);
 
-const SUMMARY_JOINS: &str =
-    "JOIN authors a ON b.author_id = a.id LEFT JOIN book_files f ON b.id = f.book_id";
+const SUMMARY_JOINS: &str = "LEFT JOIN book_files f ON b.id = f.book_id";
 
 fn summary_select() -> String {
     format!("{SUMMARY_COLUMNS} FROM books b {SUMMARY_JOINS}")
+}
+
+const SEARCH_CLAUSE: &str = "(b.title LIKE ? ESCAPE '\\' \
+     OR EXISTS (SELECT 1 FROM book_contributors sc JOIN authors sa ON sa.id = sc.author_id WHERE sc.book_id = b.id AND sa.name LIKE ? ESCAPE '\\') \
+     OR EXISTS (SELECT 1 FROM series ss WHERE ss.id = b.series_id AND ss.name LIKE ? ESCAPE '\\') \
+     OR EXISTS (SELECT 1 FROM book_tags st JOIN tags sg ON sg.id = st.tag_id WHERE st.book_id = b.id AND sg.name LIKE ? ESCAPE '\\'))";
+
+pub const AUTHOR_FILTER_CLAUSE: &str = "EXISTS (SELECT 1 FROM book_contributors fc WHERE fc.book_id = b.id AND fc.author_id = (SELECT fa.id FROM authors fa WHERE fa.name = ?))";
+
+pub const SERIES_FILTER_CLAUSE: &str =
+    "b.series_id = (SELECT fs.id FROM series fs WHERE fs.name = ?)";
+
+pub const LANGUAGE_FILTER_CLAUSE: &str =
+    "EXISTS (SELECT 1 FROM book_languages fl WHERE fl.book_id = b.id AND fl.lang_code = ?)";
+
+pub const SHELF_FILTER_CLAUSE: &str =
+    "EXISTS (SELECT 1 FROM shelf_books fs WHERE fs.book_id = b.id AND fs.shelf_id = ?)";
+
+pub const PUBLISHER_FILTER_CLAUSE: &str =
+    "b.publisher_id = (SELECT fp.id FROM publishers fp WHERE fp.name = ?)";
+
+pub const TAG_FILTER_CLAUSE: &str =
+    "EXISTS (SELECT 1 FROM book_tags ft JOIN tags fg ON fg.id = ft.tag_id WHERE ft.book_id = b.id AND fg.name = ?)";
+
+const BOOK_SELECT: &str = concat!(
+    "SELECT b.id, b.title, b.title_sort, b.description, b.cover_path, b.created_at, ",
+    linked_columns!(),
+    " FROM books b"
+);
+
+fn book_from_row(row: sqlx::sqlite::SqliteRow) -> Result<Book, DomainError> {
+    let created_at: String = row.get("created_at");
+    Ok(Book {
+        id: parse_uuid(&row.get::<String, _>("id"))?,
+        title: row.get("title"),
+        title_sort: row.get("title_sort"),
+        contributors: contributors_from_json(row.get("contributors_json"))?,
+        series: series_from_json(row.get("series_json"))?,
+        tags: tags_from_json(row.get("tags_json"))?,
+        publication: publication_from_row(&row)?,
+        description: row.get("description"),
+        cover_path: row.get("cover_path"),
+        created_at: DateTime::parse_from_rfc3339(&created_at)
+            .map_err(|e| DomainError::RepositoryError(format!("Invalid date: {e}")))?
+            .with_timezone(&Utc),
+    })
 }
 
 pub const FORMAT_FILTER_CLAUSE: &str =
@@ -577,18 +568,49 @@ struct CatalogFilter {
 }
 
 impl CatalogFilter {
-    fn new(query: Option<&str>, format: Option<BookFormat>) -> Self {
+    fn new(filter: &BookFilter) -> Self {
         let mut clauses = Vec::new();
         let mut bindings = Vec::new();
-        if let Some(q) = query.map(str::trim).filter(|q| !q.is_empty()) {
-            clauses.push("(b.title LIKE ? ESCAPE '\\' OR a.name LIKE ? ESCAPE '\\')");
+        if let Some(q) = filter
+            .text
+            .as_deref()
+            .map(str::trim)
+            .filter(|q| !q.is_empty())
+        {
+            clauses.push(SEARCH_CLAUSE);
             let pattern = format!("%{}%", escape_like(q));
-            bindings.push(pattern.clone());
-            bindings.push(pattern);
+            bindings.extend(std::iter::repeat_n(
+                pattern,
+                SEARCH_CLAUSE.matches('?').count(),
+            ));
         }
-        if let Some(fmt) = format {
+        if let Some(fmt) = filter.format {
             clauses.push(FORMAT_FILTER_CLAUSE);
             bindings.push(fmt.extension().to_string());
+        }
+        if let Some(language) = filter.language {
+            clauses.push(LANGUAGE_FILTER_CLAUSE);
+            bindings.push(language.code().to_string());
+        }
+        if let Some(shelf) = filter.shelf {
+            clauses.push(SHELF_FILTER_CLAUSE);
+            bindings.push(shelf.to_string());
+        }
+        let named = [
+            (AUTHOR_FILTER_CLAUSE, &filter.author),
+            (SERIES_FILTER_CLAUSE, &filter.series),
+            (TAG_FILTER_CLAUSE, &filter.tag),
+            (PUBLISHER_FILTER_CLAUSE, &filter.publisher),
+        ];
+        for (clause, name) in named {
+            if let Some(name) = name
+                .as_deref()
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+            {
+                clauses.push(clause);
+                bindings.push(name.to_string());
+            }
         }
         Self { clauses, bindings }
     }
@@ -631,7 +653,10 @@ fn map_summary_rows(rows: Vec<sqlx::sqlite::SqliteRow>) -> Result<Vec<BookSummar
         let id = Uuid::parse_str(&book_id_str)
             .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID: {e}")))?;
         let title: String = r.get("book_title");
-        let author_name: String = r.get("author_name");
+        let contributors = contributors_from_json(r.get("contributors_json"))?;
+        let series = series_from_json(r.get("series_json"))?;
+        let tags = tags_from_json(r.get("tags_json"))?;
+        let publication = publication_from_row(&r)?;
         let description: Option<String> = r.get("book_description");
         let cover_path: Option<String> = r.get("book_cover_path");
         let created_at_str: String = r.get("book_created_at");
@@ -659,7 +684,10 @@ fn map_summary_rows(rows: Vec<sqlx::sqlite::SqliteRow>) -> Result<Vec<BookSummar
         summaries.push(BookSummary {
             id,
             title,
-            author_name,
+            contributors,
+            series,
+            tags,
+            publication,
             description,
             cover_path,
             formats,

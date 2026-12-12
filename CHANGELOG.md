@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Library
+- **Several authors per book**, in order. A Calibre import keeps every author of a book and its sort name ("Pratchett, Terry") instead of merging them into one "A, B" author. EPUB uploads read every `dc:creator` and `dc:contributor` with its role and `file-as`. A PDF Author entry is split on `;` and `&` (never on commas).
+- Translators, illustrators, editors and other contributors are kept with their role, shown in the book details and listed as `<contributor>` in OPDS. The OPDS feed lists each author in its own `<author>` element.
+- Edit several authors in the book details by separating them with `&`.
+- The author sort uses each author's sort name (surname first), and search matches any author of a book.
+- The metadata edit endpoint (`PATCH /api/books/{id}`) takes `authors` instead of `author_name`, and book JSON carries `contributors` instead of `author_name`.
+- **Series and tags.** A Calibre import keeps each book's series, its number (1.5 stays 1.5) and its tags. EPUB uploads read the EPUB 3 series collection (`belongs-to-collection`), Calibre's `calibre:series` metadata and `dc:subject` tags. Edit the series, number and comma-separated tags in the book details.
+- Filter the catalog by series (`?series=`) or tag (`?tag=`) from the links in the book details; a series lists its books in order (`sort=series`). Search also matches series and tag names. A series or tag disappears with its last book.
+- **Publisher, publication date, languages and ISBN.** A Calibre import keeps the publisher, the publication date (Calibre's "undefined" date is left out), the languages in order, every identifier (ISBN, Goodreads, …, plus Calibre's book UUID as `calibre`) and the sort title. EPUB uploads read `dc:publisher`, `dc:date` (the publication event first), `dc:language`, `dc:identifier` and the title's `file-as`. Dates keep their precision (`1987`, `1987-11` or `1987-11-24`); languages are ISO 639 codes; ISBN-10 is stored as ISBN-13 after its check digit is verified. Edit them in the book details.
+- Filter the catalog by language (`?language=fr`) or publisher (`?publisher=`). The title sort uses the sort title ("Huitième Couleur, La"). OPDS entries carry `dc:language`, `dc:publisher`, `dc:issued`, the ISBN as `dc:identifier` and tags as `<category>`.
+- `PATCH /api/books/{id}` also takes `publisher`, `published`, `languages` (comma-separated) and `isbn`; leaving one out clears it.
+- **Importing a Calibre library again updates the books already imported** (matched by file SHA-256) instead of skipping them, and the import report counts them as updated. This repairs books imported by 0.3 or earlier: an "A, B" author becomes two authors and the merged author is removed, and the series, tags and publication details are filled in. Calibre's added date becomes the book's added date, for new and updated books.
+- **Shelves** (API and OPDS; the web interface follows). Shared shelves are visible to everyone and managed by admins; any account can keep private shelves that only it sees (another account's shelf answers 404). Names are unique among shared shelves and among one account's shelves, ignoring case. A book can sit on several shelves; deleting a shelf keeps its books, deleting a book or an account removes it from its shelves. `GET/POST /api/shelves`, `PATCH/DELETE /api/shelves/{id}`, `PUT/DELETE /api/shelves/{id}/books/{book_id}`; the catalog and `/api/books` filter with `?shelf=`; OPDS lists shelves under `/opds/shelves` with one feed per shelf.
+- **Browse by author and series.** Each author named on a book card links to their books (`?author=`, exact name, any role), shown as an "Author" chip like the other filters. OPDS gains `/opds/authors` and `/opds/series`: alphabetical navigation feeds with the number of books, 100 entries per page (`?page=`), each leading to the author's books by title or the series in its order.
+
 ### Accounts
 - **Settings → Users** page for admins: list accounts, create one with a role, change a role, reset a password (closes that account's sessions) and delete an account. The last admin cannot be demoted or deleted.
 - **My account** page, linked from the account dialog: every user can change their own password, which closes their other sessions.

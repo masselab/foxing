@@ -1,9 +1,10 @@
+use crate::error::AppError;
 use crate::trusted_proxy::TrustedProxyConfig;
 use axum::http::header::{ACCEPT, AUTHORIZATION, COOKIE};
 use axum::http::HeaderMap;
 use base64::prelude::*;
 use chrono::Duration;
-use domain::User;
+use domain::{DomainError, User};
 use std::path::PathBuf;
 
 pub const SESSION_COOKIE: &str = "foxing_session";
@@ -64,6 +65,16 @@ pub fn forwarded_as_https(headers: &HeaderMap) -> bool {
 
 #[derive(Clone, Debug)]
 pub struct CurrentUser(pub Option<User>);
+
+impl CurrentUser {
+    pub fn signed_in(self) -> Result<User, AppError> {
+        self.0.ok_or_else(|| {
+            AppError(DomainError::AuthenticationError(
+                "Authentication required".to_string(),
+            ))
+        })
+    }
+}
 
 pub fn session_token_from(headers: &HeaderMap) -> Option<String> {
     headers

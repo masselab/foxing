@@ -9,14 +9,36 @@ pub struct OpdsLink {
     pub title: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpdsEntry {
     pub id: String,
     pub title: String,
     pub updated: DateTime<Utc>,
-    pub author_name: Option<String>,
+    pub authors: Vec<String>,
+    pub contributors: Vec<String>,
+    pub categories: Vec<String>,
+    pub dublin_core: Vec<(DublinCoreTerm, String)>,
     pub summary: Option<String>,
     pub links: Vec<OpdsLink>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DublinCoreTerm {
+    Language,
+    Publisher,
+    Issued,
+    Identifier,
+}
+
+impl DublinCoreTerm {
+    fn element(self) -> &'static str {
+        match self {
+            Self::Language => "dc:language",
+            Self::Publisher => "dc:publisher",
+            Self::Issued => "dc:issued",
+            Self::Identifier => "dc:identifier",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,7 +94,7 @@ impl OpdsFeed {
 
     pub fn to_xml(&self) -> String {
         let mut xml = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
-        xml.push_str("<feed xmlns=\"http://www.w3.org/2005/Atom\" xmlns:opds=\"http://opds-spec.org/2010/catalog\"");
+        xml.push_str("<feed xmlns=\"http://www.w3.org/2005/Atom\" xmlns:opds=\"http://opds-spec.org/2010/catalog\" xmlns:dc=\"http://purl.org/dc/terms/\"");
         if self.paging.is_some() {
             xml.push_str(" xmlns:opensearch=\"http://a9.com/-/spec/opensearch/1.1/\"");
         }
@@ -116,10 +138,29 @@ impl OpdsFeed {
                 "    <updated>{}</updated>\n",
                 entry.updated.to_rfc3339()
             ));
-            if let Some(author) = &entry.author_name {
+            for author in &entry.authors {
                 xml.push_str(&format!(
                     "    <author><name>{}</name></author>\n",
                     escape_xml(author)
+                ));
+            }
+            for contributor in &entry.contributors {
+                xml.push_str(&format!(
+                    "    <contributor><name>{}</name></contributor>\n",
+                    escape_xml(contributor)
+                ));
+            }
+            for (term, value) in &entry.dublin_core {
+                xml.push_str(&format!(
+                    "    <{element}>{}</{element}>\n",
+                    escape_xml(value),
+                    element = term.element()
+                ));
+            }
+            for category in &entry.categories {
+                xml.push_str(&format!(
+                    "    <category term=\"{0}\" label=\"{0}\"/>\n",
+                    escape_xml(category)
                 ));
             }
             if let Some(summary) = &entry.summary {

@@ -2,8 +2,10 @@ use crate::plugins::PluginRegistry;
 use crate::stored_bytes::read_prefix;
 use domain::{
     BookFileRepository, BookFormat, BookPreprocessorResult, BookRegistration, BookSummary,
-    ByteStream, DomainError, FileStorage, LibraryUnitOfWork, MetadataExtractorService, NewBookFile,
-    PluginConfig, PluginConfigRepository,
+    ByteStream, Classification, ContributorList, ContributorName, DomainError, FileStorage,
+    Identifier, LanguageCode, LibraryUnitOfWork, MetadataExtractorService, NewBookFile,
+    PartialDate, PluginConfig, PluginConfigRepository, Publication, SeriesIndex, SeriesPlacement,
+    TagList,
 };
 use std::sync::Arc;
 use uuid::Uuid;
@@ -98,9 +100,51 @@ impl UploadBookUseCase {
             .extractor_service
             .extract(format, &local_temp_path)
             .await?;
+        let contributors = ContributorList::new(
+            metadata
+                .contributors
+                .iter()
+                .map(|contributor| {
+                    ContributorName::new(
+                        &contributor.name,
+                        contributor.sort_name.as_deref(),
+                        contributor.role,
+                    )
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+        )?;
+        let classification = Classification {
+            series: metadata
+                .series
+                .as_ref()
+                .map(|series| {
+                    SeriesIndex::new(series.index.unwrap_or(1.0))
+                        .and_then(|index| SeriesPlacement::new(&series.name, index))
+                })
+                .transpose()?,
+            tags: TagList::new(&metadata.tags)?,
+        };
+        let publication = Publication::new(
+            metadata.publisher.as_deref(),
+            metadata
+                .published
+                .as_deref()
+                .map(PartialDate::parse)
+                .transpose()?,
+            metadata
+                .languages
+                .iter()
+                .map(|code| LanguageCode::parse(code))
+                .collect::<Result<_, _>>()?,
+            metadata
+                .identifiers
+                .iter()
+                .map(|(scheme, value)| Identifier::new(scheme, value))
+                .collect::<Result<_, _>>()?,
+        )?;
         let author_dir = self
             .file_storage
-            .sanitize_path_component(&metadata.author)?;
+            .sanitize_path_component(contributors.first_credited_name())?;
         let title_file = self.file_storage.sanitize_path_component(&metadata.title)?;
 
         let author_path = format!("library/{author_dir}");
@@ -130,8 +174,12 @@ impl UploadBookUseCase {
         let registered = self
             .catalog
             .register_book(BookRegistration {
-                author_name: metadata.author,
+                contributors,
+                classification,
+                publication,
                 title: metadata.title,
+                title_sort: metadata.title_sort,
+                added_at: None,
                 description: metadata.description,
                 cover_path,
                 files: vec![NewBookFile {
@@ -146,7 +194,10 @@ impl UploadBookUseCase {
         Ok(BookSummary {
             id: registered.book.id,
             title: registered.book.title,
-            author_name: registered.author.name,
+            contributors: registered.book.contributors,
+            series: registered.book.series,
+            tags: registered.book.tags,
+            publication: registered.book.publication,
             description: registered.book.description,
             cover_path: registered.book.cover_path,
             formats: registered.files.iter().map(|f| f.format).collect(),

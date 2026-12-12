@@ -603,7 +603,7 @@ async fn upload_refuses_a_deeply_nested_package_with_422() {
 }
 
 #[tokio::test]
-async fn upload_reads_an_epub3_cover_image_and_its_first_creator() {
+async fn upload_reads_an_epub3_cover_image_and_its_creators() {
     let app = TestApp::builder().file_database().build().await;
     let cover = b"\x89PNG\r\n\x1a\nepub3-upload-cover";
 
@@ -612,7 +612,10 @@ async fn upload_reads_an_epub3_cover_image_and_its_first_creator() {
     assert_eq!(response.status(), StatusCode::CREATED);
     let book: serde_json::Value = serde_json::from_slice(&body_of(response).await).unwrap();
     assert_eq!(book["title"], "Cover Three", "{book}");
-    assert_eq!(book["author_name"], "First Author", "{book}");
+    assert_eq!(
+        book["contributors"][0]["author"]["name"], "First Author",
+        "{book}"
+    );
     assert!(
         book["cover_path"]
             .as_str()

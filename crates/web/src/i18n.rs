@@ -1,3 +1,4 @@
+use crate::components::catalog_nav::ScopeFilter;
 use axum::extract::FromRequestParts;
 use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
 use axum::http::request::Parts;
@@ -279,6 +280,43 @@ impl Language {
         match self {
             Self::Fr => "Auteur (A-Z)",
             Self::En => "Author (A-Z)",
+        }
+    }
+
+    pub fn filter_label(&self, filter: ScopeFilter) -> &'static str {
+        match (self, filter) {
+            (Self::Fr, ScopeFilter::Author) => "Auteur",
+            (Self::En, ScopeFilter::Author) => "Author",
+            (Self::Fr, ScopeFilter::Series) => "Série",
+            (Self::En, ScopeFilter::Series) => "Series",
+            (_, ScopeFilter::Tag) => "Tag",
+            (Self::Fr, ScopeFilter::Language) => "Langue",
+            (Self::En, ScopeFilter::Language) => "Language",
+            (Self::Fr, ScopeFilter::Publisher) => "Éditeur",
+            (Self::En, ScopeFilter::Publisher) => "Publisher",
+            (Self::Fr, ScopeFilter::Shelf) => "Étagère",
+            (Self::En, ScopeFilter::Shelf) => "Shelf",
+        }
+    }
+
+    pub fn active_filters(&self) -> &'static str {
+        match self {
+            Self::Fr => "Filtres actifs",
+            Self::En => "Active filters",
+        }
+    }
+
+    pub fn remove_filter_aria(&self, value: &str) -> String {
+        match self {
+            Self::Fr => format!("Retirer le filtre « {value} »"),
+            Self::En => format!("Remove the “{value}” filter"),
+        }
+    }
+
+    pub fn sort_series_index(&self) -> &'static str {
+        match self {
+            Self::Fr => "Numéro",
+            Self::En => "Number",
         }
     }
 
@@ -927,6 +965,13 @@ impl Language {
         }
     }
 
+    pub fn import_stat_updated(&self) -> &'static str {
+        match self {
+            Self::Fr => "Livres mis à jour",
+            Self::En => "Books updated",
+        }
+    }
+
     pub fn import_stat_authors(&self) -> &'static str {
         match self {
             Self::Fr => "Auteurs importés",
@@ -1177,6 +1222,13 @@ impl Language {
                 search: "Recherche dans le catalogue",
                 search_results_prefix: "Recherche : ",
                 home: "Accueil",
+                shelves: "Étagères",
+                shelves_summary: "Les étagères partagées et les vôtres",
+                book_count_prefix: "Livres : ",
+                authors: "Auteurs",
+                authors_summary: "Parcourir les auteurs et leurs livres",
+                series: "Séries",
+                series_summary: "Parcourir les séries, dans l'ordre de lecture",
             },
             Self::En => application::OpdsFeedLabels {
                 catalog_title: "Foxing Library",
@@ -1187,6 +1239,13 @@ impl Language {
                 search: "Search the catalog",
                 search_results_prefix: "Search: ",
                 home: "Home",
+                shelves: "Shelves",
+                shelves_summary: "Shared shelves and your own",
+                book_count_prefix: "Books: ",
+                authors: "Authors",
+                authors_summary: "Browse authors and their books",
+                series: "Series",
+                series_summary: "Browse series in reading order",
             },
         }
     }

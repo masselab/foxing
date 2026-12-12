@@ -72,7 +72,7 @@ async fn library_with_ties(book_count: usize) -> TestApp {
     let app = TestApp::builder().file_database().build().await;
     let mut authors = Vec::new();
     for name in ["Ada Writer", "ada writer", "Zed Novelist"] {
-        authors.push(insert_author(&app, name).await);
+        authors.push((insert_author(&app, name).await, name));
     }
     for index in 0..book_count {
         let id = Uuid::new_v4();
@@ -81,11 +81,18 @@ async fn library_with_ties(book_count: usize) -> TestApp {
             1 => "twin title".to_string(),
             _ => format!("Volume {index:03}"),
         };
-        sqlx::query("INSERT INTO books (id, title, author_id, created_at) VALUES (?, ?, ?, ?)")
+        let (author_id, author_name) = &authors[index % authors.len()];
+        sqlx::query("INSERT INTO books (id, title, author_sort, created_at) VALUES (?, ?, ?, ?)")
             .bind(id.to_string())
             .bind(title)
-            .bind(authors[index % authors.len()].to_string())
+            .bind(author_name)
             .bind(format!("2026-02-0{}T08:00:00+00:00", 1 + index % 2))
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO book_contributors (book_id, author_id, role, position) VALUES (?, ?, 'aut', 0)")
+            .bind(id.to_string())
+            .bind(author_id.to_string())
             .execute(&app.pool)
             .await
             .unwrap();
@@ -163,7 +170,7 @@ async fn walk_catalog(app: &TestApp, first: &str) -> (Vec<String>, Vec<String>) 
 async fn catalog_pager_walks_every_book_once_under_every_sort_filter_and_search() {
     let app = library_with_ties(35).await;
     let all: Vec<(String, String, String)> = sqlx::query_as(
-        "SELECT b.id, b.title, a.name FROM books b JOIN authors a ON a.id = b.author_id",
+        "SELECT b.id, b.title, a.name FROM books b JOIN book_contributors bc ON bc.book_id = b.id JOIN authors a ON a.id = bc.author_id",
     )
     .fetch_all(&app.pool)
     .await

@@ -1,4 +1,4 @@
-use domain::{DomainError, ExtractedMetadata, FormatExtractor};
+use domain::{ContributorRole, DomainError, ExtractedMetadata, FormatExtractor};
 use infrastructure::EpubExtractor;
 use std::io::{Cursor, Write};
 use zip::write::SimpleFileOptions;
@@ -71,7 +71,7 @@ async fn epub3_cover_image_property_names_the_cover_without_a_cover_meta() {
         .unwrap();
 
     assert_eq!(metadata.title, "Third Edition");
-    assert_eq!(metadata.author, "Ada Lovelace");
+    assert_eq!(metadata.contributors[0].name, "Ada Lovelace");
     let cover = metadata.cover_image.expect("cover-image item is the cover");
     assert_eq!(cover.data, PNG_COVER);
     assert_eq!(cover.mime_type, "image/png");
@@ -79,7 +79,7 @@ async fn epub3_cover_image_property_names_the_cover_without_a_cover_meta() {
 }
 
 #[tokio::test]
-async fn epub3_keeps_the_first_creator_and_cleans_the_description() {
+async fn epub3_keeps_every_creator_in_order_and_cleans_the_description() {
     let opf = package(
         "3.0",
         r##"<dc:title>  Shared Work  </dc:title><dc:creator id="a1">  Grace Hopper </dc:creator><dc:creator id="a2">Second Author</dc:creator><meta refines="#a1" property="role" scheme="marc:relators">aut</meta><dc:description>&lt;p&gt;First &lt;b&gt;line&lt;/b&gt;&lt;/p&gt;&lt;p&gt;Second&amp;amp;line&lt;/p&gt;</dc:description><dc:description>Ignored</dc:description>"##,
@@ -90,12 +90,142 @@ async fn epub3_keeps_the_first_creator_and_cleans_the_description() {
     let metadata = extract(&opf, &[]).await.unwrap();
 
     assert_eq!(metadata.title, "Shared Work");
-    assert_eq!(metadata.author, "Grace Hopper");
+    let names: Vec<&str> = metadata
+        .contributors
+        .iter()
+        .map(|contributor| contributor.name.as_str())
+        .collect();
+    assert_eq!(names, ["Grace Hopper", "Second Author"]);
     assert_eq!(
         metadata.description.as_deref(),
         Some("First line\n\nSecond&line")
     );
     assert!(metadata.cover_image.is_none());
+}
+
+#[tokio::test]
+async fn creator_roles_and_sort_names_come_from_opf_attributes_and_epub3_refinements() {
+    let opf = package(
+        "3.0",
+        r##"<dc:title>Le Petit Prince</dc:title><dc:creator id="saint-ex">Antoine de Saint-Exupéry</dc:creator><meta refines="#saint-ex" property="file-as">Saint-Exupéry, Antoine de</meta><dc:creator id="tr">Katherine Woods</dc:creator><meta refines="#tr" property="role" scheme="marc:relators">trl</meta><dc:contributor opf:role="ill">Uncredited Artist</dc:contributor><dc:contributor>Helper</dc:contributor><dc:creator opf:role="edt" opf:file-as="Doe, Jane">Jane Doe</dc:creator><dc:creator>   </dc:creator>"##,
+        "",
+        SPINE,
+    );
+
+    let metadata = extract(&opf, &[]).await.unwrap();
+
+    let credits: Vec<(&str, Option<&str>, ContributorRole)> = metadata
+        .contributors
+        .iter()
+        .map(|c| (c.name.as_str(), c.sort_name.as_deref(), c.role))
+        .collect();
+    assert_eq!(
+        credits,
+        [
+            (
+                "Antoine de Saint-Exupéry",
+                Some("Saint-Exupéry, Antoine de"),
+                ContributorRole::Author
+            ),
+            ("Katherine Woods", None, ContributorRole::Translator),
+            ("Uncredited Artist", None, ContributorRole::Illustrator),
+            ("Helper", None, ContributorRole::Contributor),
+            ("Jane Doe", Some("Doe, Jane"), ContributorRole::Editor),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn epub3_collections_and_subjects_become_series_and_tags() {
+    let opf = package(
+        "3.0",
+        r##"<dc:title>Mort</dc:title><dc:creator>Terry Pratchett</dc:creator><dc:subject> Fantasy </dc:subject><dc:subject>   </dc:subject><dc:subject>Humour</dc:subject><meta property="belongs-to-collection" id="set">Box Set</meta><meta refines="#set" property="collection-type">set</meta><meta property="belongs-to-collection" id="c1">Discworld</meta><meta refines="#c1" property="collection-type">series</meta><meta refines="#c1" property="group-position"> 4 </meta><meta name="calibre:series" content="Ignored"/>"##,
+        "",
+        SPINE,
+    );
+
+    let metadata = extract(&opf, &[]).await.unwrap();
+
+    let series = metadata.series.expect("series");
+    assert_eq!(
+        (series.name.as_str(), series.index),
+        ("Discworld", Some(4.0))
+    );
+    assert_eq!(metadata.tags, ["Fantasy", "Humour"]);
+}
+
+#[tokio::test]
+async fn calibre_series_meta_is_read_when_no_collection_is_declared() {
+    let opf = package(
+        "2.0",
+        r##"<dc:title>Sourcery</dc:title><dc:creator>Terry Pratchett</dc:creator><meta name="calibre:series" content="Discworld"/><meta name="calibre:series_index" content="5.5"/>"##,
+        "",
+        SPINE,
+    );
+
+    let metadata = extract(&opf, &[]).await.unwrap();
+
+    let series = metadata.series.expect("series");
+    assert_eq!(
+        (series.name.as_str(), series.index),
+        ("Discworld", Some(5.5))
+    );
+    assert!(metadata.tags.is_empty());
+
+    let unnumbered = package(
+        "2.0",
+        r##"<dc:title>Sourcery</dc:title><dc:creator>Terry Pratchett</dc:creator><meta name="calibre:series" content="Discworld"/><meta name="calibre:series_index" content="soon"/>"##,
+        "",
+        SPINE,
+    );
+    let series = extract(&unnumbered, &[]).await.unwrap().series.unwrap();
+    assert_eq!(series.index, None);
+}
+
+#[tokio::test]
+async fn epub3_publication_details_and_title_sort_refinement_are_read() {
+    let opf = package(
+        "3.0",
+        r##"<dc:title id="t1">La Huitième Couleur</dc:title><meta refines="#t1" property="file-as">Huitième Couleur, La</meta><dc:creator>Terry Pratchett</dc:creator><dc:language>fr-FR</dc:language><dc:language> en </dc:language><dc:publisher> L'Atalante </dc:publisher><dc:date>1983-11-24T00:00:00Z</dc:date><dc:identifier id="uid">urn:isbn:0-441-01359-7</dc:identifier><meta name="calibre:title_sort" content="Ignored"/>"##,
+        "",
+        SPINE,
+    );
+
+    let metadata = extract(&opf, &[]).await.unwrap();
+
+    assert_eq!(metadata.title_sort.as_deref(), Some("Huitième Couleur, La"));
+    assert_eq!(metadata.languages, ["en", "fr-FR", "en"]);
+    assert_eq!(metadata.publisher.as_deref(), Some("L'Atalante"));
+    assert_eq!(metadata.published.as_deref(), Some("1983-11-24T00:00:00Z"));
+    assert_eq!(
+        metadata.identifiers,
+        [
+            ("uuid".to_string(), "probe".to_string()),
+            ("isbn".to_string(), "0-441-01359-7".to_string()),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn epub2_publication_date_event_and_scheme_attributes_are_read() {
+    let opf = package(
+        "2.0",
+        r##"<dc:title>Nation</dc:title><dc:creator>Terry Pratchett</dc:creator><dc:date opf:event="modification">2020-01-01</dc:date><dc:date opf:event="publication">2008</dc:date><dc:identifier opf:scheme="ISBN">9780061433016</dc:identifier><meta name="calibre:title_sort" content="Nation (novel)"/>"##,
+        "",
+        SPINE,
+    );
+
+    let metadata = extract(&opf, &[]).await.unwrap();
+
+    assert_eq!(metadata.title_sort.as_deref(), Some("Nation (novel)"));
+    assert_eq!(metadata.published.as_deref(), Some("2008"));
+    assert_eq!(
+        metadata.identifiers,
+        [
+            ("uuid".to_string(), "probe".to_string()),
+            ("isbn".to_string(), "9780061433016".to_string()),
+        ]
+    );
 }
 
 #[tokio::test]
@@ -111,7 +241,7 @@ async fn epub2_cover_meta_names_the_manifest_item_holding_the_cover() {
         .await
         .unwrap();
 
-    assert_eq!(metadata.author, "Mary Shelley");
+    assert_eq!(metadata.contributors[0].name, "Mary Shelley");
     assert_eq!(metadata.description.as_deref(), Some("Plain words"));
     let cover = metadata.cover_image.expect("meta cover names the cover");
     assert_eq!(cover.data, JPEG_COVER);
@@ -455,7 +585,7 @@ async fn utf8_and_utf16_package_documents_with_a_byte_order_mark_are_read() {
     ] {
         let metadata = extract_encoded(&encoded).await.unwrap();
         assert_eq!(metadata.title, "Encod\u{e9} \u{1d11e}");
-        assert_eq!(metadata.author, "\u{c9}crivain");
+        assert_eq!(metadata.contributors[0].name, "\u{c9}crivain");
     }
 }
 
@@ -502,7 +632,7 @@ async fn predefined_html_character_entities_and_character_references_are_resolve
         metadata.title,
         "Tom & Jerry \u{2014} <\u{e9}> \"' A\u{a0}B \u{a9}\u{2014}\u{e9}"
     );
-    assert_eq!(metadata.author, "Fran\u{e7}ois M\u{fc}ller");
+    assert_eq!(metadata.contributors[0].name, "Fran\u{e7}ois M\u{fc}ller");
     assert_eq!(
         metadata.description.as_deref(),
         Some("\u{ab}\u{2026}\u{bb} \u{201c}x\u{201d} 20\u{b0} \u{2122}\u{ae}")
@@ -588,7 +718,7 @@ async fn latin1_and_windows_1252_package_documents_are_decoded() {
             .await
             .unwrap();
         assert_eq!(metadata.title, title, "{encoding}");
-        assert_eq!(metadata.author, "Fran\u{e7}ois", "{encoding}");
+        assert_eq!(metadata.contributors[0].name, "Fran\u{e7}ois", "{encoding}");
     }
 }
 
@@ -628,7 +758,7 @@ async fn metadata_padded_with_whitespace_or_markup_beyond_its_limit_is_kept() {
         .unwrap();
 
     assert_eq!(extracted.title, "Padded Title");
-    assert_eq!(extracted.author, "Padded Author");
+    assert_eq!(extracted.contributors[0].name, "Padded Author");
     let description = extracted.description.unwrap();
     assert!(description.starts_with("Short note."), "{description}");
     assert!(description.chars().count() <= 65_536);

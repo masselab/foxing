@@ -25,8 +25,17 @@ async fn metadata_db(books: &[CalibreBook<'_>]) -> Vec<u8> {
         .await
         .unwrap();
     let mut statements = vec![
-        "CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT NOT NULL, path TEXT NOT NULL, has_cover BOOL DEFAULT 0)".to_string(),
-        "CREATE TABLE authors (id INTEGER PRIMARY KEY, name TEXT NOT NULL)".to_string(),
+        "CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT NOT NULL, path TEXT NOT NULL, has_cover BOOL DEFAULT 0, series_index REAL NOT NULL DEFAULT 1.0, sort TEXT, pubdate TIMESTAMP DEFAULT '0101-01-01 00:00:00+00:00', uuid TEXT, timestamp TIMESTAMP)".to_string(),
+        "CREATE TABLE publishers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort TEXT)".to_string(),
+        "CREATE TABLE books_publishers_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, publisher INTEGER NOT NULL)".to_string(),
+        "CREATE TABLE languages (id INTEGER PRIMARY KEY, lang_code TEXT NOT NULL)".to_string(),
+        "CREATE TABLE books_languages_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, lang_code INTEGER NOT NULL, item_order INTEGER NOT NULL DEFAULT 0)".to_string(),
+        "CREATE TABLE identifiers (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, type TEXT NOT NULL DEFAULT 'isbn', val TEXT NOT NULL)".to_string(),
+        "CREATE TABLE series (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort TEXT)".to_string(),
+        "CREATE TABLE books_series_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, series INTEGER NOT NULL)".to_string(),
+        "CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT NOT NULL)".to_string(),
+        "CREATE TABLE books_tags_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, tag INTEGER NOT NULL)".to_string(),
+        "CREATE TABLE authors (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort TEXT)".to_string(),
         "CREATE TABLE books_authors_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, author INTEGER NOT NULL)".to_string(),
         "CREATE TABLE comments (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, text TEXT NOT NULL)".to_string(),
         "CREATE TABLE data (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, format TEXT NOT NULL, uncompressed_size INTEGER NOT NULL, name TEXT NOT NULL)".to_string(),

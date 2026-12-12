@@ -93,14 +93,6 @@ async fn upload_pdf(app: &TestApp, pdf: &[u8]) -> (StatusCode, String) {
     (status, body_text(response).await)
 }
 
-async fn book_id_of(app: &TestApp, file_id: uuid::Uuid) -> String {
-    sqlx::query_scalar("SELECT book_id FROM book_files WHERE id = ?")
-        .bind(file_id.to_string())
-        .fetch_one(&app.pool)
-        .await
-        .unwrap()
-}
-
 async fn edit(app: &TestApp, book_id: &str, payload: serde_json::Value) -> StatusCode {
     app.router
         .clone()
@@ -140,7 +132,7 @@ async fn control_characters_in_an_embedded_title_or_author_become_spaces_on_uplo
     assert_eq!(status, StatusCode::CREATED, "{body}");
 
     let mut stored: Vec<(String, String)> = sqlx::query_as(
-        "SELECT books.title, authors.name FROM books JOIN authors ON authors.id = books.author_id ORDER BY books.title",
+        "SELECT books.title, authors.name FROM books JOIN book_contributors ON book_contributors.book_id = books.id JOIN authors ON authors.id = book_contributors.author_id ORDER BY books.title",
     )
     .fetch_all(&app.pool)
     .await
@@ -181,12 +173,12 @@ async fn edits_with_control_characters_are_rejected() {
         ),
     )
     .await;
-    let book_id = book_id_of(&app, file_id).await;
+    let book_id = app.book_id_of(file_id).await.to_string();
 
     let rejected = [
-        serde_json::json!({"title": "Patched\u{0002}Title", "author_name": "Clean Author"}),
-        serde_json::json!({"title": "Clean Title", "author_name": "Bad\u{0001}Author"}),
-        serde_json::json!({"title": "Clean Title", "author_name": "Clean Author", "description": "Bell\u{0007}"}),
+        serde_json::json!({"title": "Patched\u{0002}Title", "authors": "Clean Author"}),
+        serde_json::json!({"title": "Clean Title", "authors": "Bad\u{0001}Author"}),
+        serde_json::json!({"title": "Clean Title", "authors": "Clean Author", "description": "Bell\u{0007}"}),
     ];
     for payload in rejected {
         assert_eq!(
@@ -195,7 +187,7 @@ async fn edits_with_control_characters_are_rejected() {
             "{payload}"
         );
     }
-    let accepted = serde_json::json!({"title": "Clean Title", "author_name": "Clean Author", "description": "Line one\nLine\ttwo"});
+    let accepted = serde_json::json!({"title": "Clean Title", "authors": "Clean Author", "description": "Line one\nLine\ttwo"});
     assert_eq!(edit(&app, &book_id, accepted).await, StatusCode::OK);
     let title: String = sqlx::query_scalar("SELECT title FROM books WHERE id = ?")
         .bind(&book_id)
@@ -217,7 +209,7 @@ async fn feeds_stay_well_formed_with_a_stored_control_character() {
         ),
     )
     .await;
-    let book_id = book_id_of(&app, file_id).await;
+    let book_id = app.book_id_of(file_id).await.to_string();
     sqlx::query("UPDATE books SET title = ?, description = ? WHERE id = ?")
         .bind("Legacy\u{0001}Title\u{000B}X")
         .bind("Summary\u{0002}with\u{FFFF}noise")

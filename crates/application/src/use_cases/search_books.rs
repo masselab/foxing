@@ -1,5 +1,5 @@
 use domain::{
-    BookFormat, BookPage, BookRepository, BookSortOrder, BookSummary, DomainError, PageRequest,
+    BookFilter, BookPage, BookRepository, BookSortOrder, BookSummary, DomainError, PageRequest,
 };
 use std::sync::Arc;
 use uuid::Uuid;
@@ -15,26 +15,23 @@ impl SearchBooksUseCase {
 
     pub async fn execute(
         &self,
-        query: Option<String>,
-        format: Option<BookFormat>,
+        filter: &BookFilter,
         sort: Option<BookSortOrder>,
     ) -> Result<Vec<BookSummary>, DomainError> {
-        let sort_order = sort.unwrap_or_default();
-        self.book_repo
-            .search_with_filter(query.as_deref(), format, sort_order)
-            .await
+        let sort = sort.unwrap_or_default();
+        filter.ensure_sortable_by(sort)?;
+        self.book_repo.search_with_filter(filter, sort).await
     }
 
     pub async fn execute_page(
         &self,
-        query: Option<String>,
-        format: Option<BookFormat>,
+        filter: &BookFilter,
         sort: Option<BookSortOrder>,
         page: PageRequest,
     ) -> Result<BookPage, DomainError> {
-        self.book_repo
-            .search_page(query.as_deref(), format, sort.unwrap_or_default(), page)
-            .await
+        let sort = sort.unwrap_or_default();
+        filter.ensure_sortable_by(sort)?;
+        self.book_repo.search_page(filter, sort, page).await
     }
 
     pub async fn find_by_file_id(&self, file_id: Uuid) -> Result<BookSummary, DomainError> {

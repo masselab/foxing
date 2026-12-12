@@ -1,6 +1,6 @@
 use domain::{
-    AuthorRepository, BookFormat, BookRegistration, BookRepository, ContentDigest, DomainError,
-    FileStorage, LibraryUnitOfWork, NewBookFile,
+    AuthorRepository, BookFormat, BookRegistration, BookRepository, Classification, ContentDigest,
+    ContributorList, DomainError, FileStorage, LibraryUnitOfWork, NewBookFile,
 };
 use infrastructure::sqlite::{
     init_sqlite_pool, SqliteAuthorRepository, SqliteBookRepository, SqliteLibraryUnitOfWork,
@@ -13,7 +13,11 @@ fn digest(seed: char) -> ContentDigest {
 
 fn registration(title: &str, files: Vec<NewBookFile>) -> BookRegistration {
     BookRegistration {
-        author_name: "Ursula K. Le Guin".to_string(),
+        contributors: ContributorList::authors_from_byline("Ursula K. Le Guin").unwrap(),
+        classification: Classification::default(),
+        publication: domain::Publication::default(),
+        title_sort: None,
+        added_at: None,
         title: title.to_string(),
         description: None,
         cover_path: None,
@@ -169,7 +173,11 @@ async fn storage_moves_never_overwrite_and_directories_are_claimed_uniquely() {
 
 fn numbered_registration(author: &str, title: &str, seed: usize) -> BookRegistration {
     BookRegistration {
-        author_name: author.to_string(),
+        contributors: ContributorList::authors_from_byline(author).unwrap(),
+        classification: Classification::default(),
+        publication: domain::Publication::default(),
+        title_sort: None,
+        added_at: None,
         title: title.to_string(),
         description: None,
         cover_path: None,

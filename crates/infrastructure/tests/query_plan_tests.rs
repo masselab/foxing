@@ -1,4 +1,4 @@
-use domain::{BookFormat, BookSortOrder};
+use domain::{BookFilter, BookFormat, BookSortOrder};
 use infrastructure::sqlite::book_file_repo::FILES_OF_BOOK_QUERY;
 use infrastructure::sqlite::book_repo::{
     catalog_page_query, catalog_seek_count_query, PageWindow, ScanDirection, FORMAT_FILTER_CLAUSE,
@@ -158,9 +158,30 @@ async fn page_plan(pool: &sqlx::SqlitePool, sql: &str) -> PagePlan {
 fn sort_key_index(sort: BookSortOrder) -> &'static str {
     match sort {
         BookSortOrder::Recent => "idx_books_created_at_id",
-        BookSortOrder::TitleAsc | BookSortOrder::TitleDesc => "idx_books_title_nocase_id",
-        BookSortOrder::AuthorAsc => "idx_authors_name_nocase_id",
+        BookSortOrder::TitleAsc | BookSortOrder::TitleDesc => "idx_books_title_sort_nocase_id",
+        BookSortOrder::AuthorAsc => "idx_books_author_sort_nocase_id",
+        BookSortOrder::SeriesIndex => "idx_books_series_id_index",
     }
+}
+
+fn plan_filter(
+    text: Option<&str>,
+    format: Option<BookFormat>,
+    series: Option<&str>,
+    tag: Option<&str>,
+) -> BookFilter {
+    BookFilter {
+        text: text.map(str::to_string),
+        format,
+        series: series.map(str::to_string),
+        tag: tag.map(str::to_string),
+        ..BookFilter::default()
+    }
+}
+
+fn filter_for(sort: BookSortOrder) -> BookFilter {
+    let series = (sort == BookSortOrder::SeriesIndex).then_some("Saga");
+    plan_filter(None, None, series, None)
 }
 
 #[tokio::test]
@@ -171,19 +192,27 @@ async fn every_catalog_page_walks_its_sort_key_index_without_sorting_the_library
         BookSortOrder::TitleAsc,
         BookSortOrder::TitleDesc,
         BookSortOrder::AuthorAsc,
-    ];
-    let filters = [
-        (None, None),
-        (None, Some(BookFormat::Epub)),
-        (Some("tales"), None),
-        (Some("tales"), Some(BookFormat::Pdf)),
+        BookSortOrder::SeriesIndex,
     ];
     let directions = [ScanDirection::Forward, ScanDirection::Backward];
     for sort in sorts {
-        for (query, format) in filters {
+        let series = filter_for(sort).series;
+        let filters = [
+            plan_filter(None, None, series.as_deref(), None),
+            plan_filter(None, Some(BookFormat::Epub), series.as_deref(), None),
+            plan_filter(Some("tales"), None, series.as_deref(), None),
+            plan_filter(
+                Some("tales"),
+                Some(BookFormat::Pdf),
+                series.as_deref(),
+                None,
+            ),
+            plan_filter(None, None, series.as_deref(), Some("sf")),
+        ];
+        for filter in &filters {
             for direction in directions {
                 for window in [PageWindow::Offset(direction), PageWindow::Seek(direction)] {
-                    let sql = catalog_page_query(sort, query, format, window);
+                    let sql = catalog_page_query(sort, filter, window);
                     let plan = page_plan(&pool, &sql).await;
                     assert_eq!(
                         plan.summaries.iter().filter(|detail| detail.starts_with("SCAN")).collect::<Vec<_>>(),
@@ -211,12 +240,6 @@ async fn every_catalog_page_walks_its_sort_key_index_without_sorting_the_library
                             .any(|detail| detail == "USE TEMP B-TREE FOR ORDER BY"),
                         "{sort:?} {window:?} must not sort the whole library, plan was {details:?}"
                     );
-                    if sort == BookSortOrder::AuthorAsc {
-                        assert!(
-                            details.iter().any(|detail| detail.contains("idx_books_author_id_id (author_id=?)")),
-                            "books of each author must come from the composite index, plan was {details:?}"
-                        );
-                    }
                 }
             }
         }
@@ -231,10 +254,11 @@ async fn counting_the_books_past_an_anchor_seeks_into_its_sort_key_index() {
         BookSortOrder::TitleAsc,
         BookSortOrder::TitleDesc,
         BookSortOrder::AuthorAsc,
+        BookSortOrder::SeriesIndex,
     ];
     for sort in sorts {
         for direction in [ScanDirection::Forward, ScanDirection::Backward] {
-            let sql = catalog_seek_count_query(sort, None, None, direction);
+            let sql = catalog_seek_count_query(sort, &filter_for(sort), direction);
             let details: Vec<String> =
                 sqlx::query(AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}")))
                     .fetch_all(&pool)
@@ -263,9 +287,10 @@ async fn sort_key_indexes_replace_the_case_sensitive_title_index() {
             .await
             .unwrap();
     for wanted in [
-        "idx_books_title_nocase_id",
+        "idx_books_title_sort_nocase_id",
         "idx_books_created_at_id",
-        "idx_books_author_id_id",
+        "idx_books_author_sort_nocase_id",
+        "idx_book_contributors_author_id",
         "idx_authors_name_nocase_id",
     ] {
         assert!(
@@ -273,7 +298,11 @@ async fn sort_key_indexes_replace_the_case_sensitive_title_index() {
             "{wanted} missing from {indexes:?}"
         );
     }
-    for dropped in ["idx_books_title", "idx_books_author_id"] {
+    for dropped in [
+        "idx_books_title",
+        "idx_books_author_id",
+        "idx_books_author_id_id",
+    ] {
         assert!(
             !indexes.contains(&dropped.to_string()),
             "{dropped} still in {indexes:?}"
@@ -281,7 +310,7 @@ async fn sort_key_indexes_replace_the_case_sensitive_title_index() {
     }
 
     let plan = sqlx::query(
-        "EXPLAIN QUERY PLAN SELECT b.id FROM books b JOIN authors a ON b.author_id = a.id ORDER BY b.title COLLATE NOCASE, b.id LIMIT 48",
+        "EXPLAIN QUERY PLAN SELECT b.id FROM books b ORDER BY b.title_sort COLLATE NOCASE, b.id LIMIT 48",
     )
     .fetch_all(&pool)
     .await

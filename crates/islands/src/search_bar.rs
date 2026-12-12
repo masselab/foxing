@@ -25,14 +25,22 @@ fn fragment_query(query: &str) -> Option<String> {
     if !query.is_empty() {
         params.set("q", query);
     }
-    if let Some(format) = current
-        .get("format")
-        .filter(|f| !f.is_empty() && f != "all")
-    {
-        params.set("format", &format);
-    }
-    if let Some(sort) = current.get("sort").filter(|s| !s.is_empty()) {
-        params.set("sort", &sort);
+    for kept in [
+        "format",
+        "sort",
+        "author",
+        "series",
+        "tag",
+        "language",
+        "publisher",
+        "shelf",
+    ] {
+        if let Some(value) = current
+            .get(kept)
+            .filter(|value| !value.is_empty() && value != "all")
+        {
+            params.set(kept, &value);
+        }
     }
     Some(params.to_string().into())
 }

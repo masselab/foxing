@@ -5,71 +5,137 @@ use uuid::Uuid;
 
 pub const CATALOG_PAGE_SIZE: u32 = 48;
 
-fn encode_query_value(raw: &str) -> String {
-    let mut encoded = String::with_capacity(raw.len());
-    for byte in raw.bytes() {
-        match byte {
-            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                encoded.push(char::from(byte));
-            }
-            b' ' => encoded.push('+'),
-            other => encoded.push_str(&format!("%{other:02X}")),
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScopeFilter {
+    Author,
+    Series,
+    Tag,
+    Language,
+    Publisher,
+    Shelf,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShelfScope {
+    pub id: Uuid,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CatalogScope {
+    pub query: Option<String>,
+    pub format: Option<String>,
+    pub sort: Option<String>,
+    pub author: Option<String>,
+    pub series: Option<String>,
+    pub tag: Option<String>,
+    pub language: Option<String>,
+    pub publisher: Option<String>,
+    pub shelf: Option<ShelfScope>,
+}
+
+impl CatalogScope {
+    pub fn url(&self, base: &str, page: u32) -> String {
+        self.anchored_url(base, page, None, None)
+    }
+
+    pub fn with_format(&self, format: Option<&str>) -> Self {
+        Self {
+            format: format.map(str::to_string),
+            ..self.clone()
         }
     }
-    encoded
-}
 
-pub fn catalog_url(
-    base: &str,
-    query: Option<&str>,
-    format: Option<&str>,
-    sort: Option<&str>,
-    page: u32,
-) -> String {
-    catalog_url_with_page_size(base, query, format, sort, page, None)
-}
+    pub fn with_sort(&self, sort: Option<&str>) -> Self {
+        Self {
+            sort: sort.map(str::to_string),
+            ..self.clone()
+        }
+    }
 
-pub fn catalog_url_with_page_size(
-    base: &str,
-    query: Option<&str>,
-    format: Option<&str>,
-    sort: Option<&str>,
-    page: u32,
-    per_page: Option<u32>,
-) -> String {
-    anchored_catalog_url(base, query, format, sort, page, None, per_page)
-}
+    pub fn active_filters(&self) -> Vec<(ScopeFilter, String, Self)> {
+        [
+            (ScopeFilter::Author, &self.author),
+            (ScopeFilter::Series, &self.series),
+            (ScopeFilter::Tag, &self.tag),
+            (ScopeFilter::Language, &self.language),
+            (ScopeFilter::Publisher, &self.publisher),
+        ]
+        .into_iter()
+        .filter_map(|(filter, value)| {
+            let value = value.as_deref().map(str::trim).filter(|v| !v.is_empty())?;
+            Some((filter, value.to_string(), self.without(filter)))
+        })
+        .chain(self.shelf.as_ref().map(|shelf| {
+            (
+                ScopeFilter::Shelf,
+                shelf.name.clone(),
+                self.without(ScopeFilter::Shelf),
+            )
+        }))
+        .collect()
+    }
 
-fn anchored_catalog_url(
-    base: &str,
-    query: Option<&str>,
-    format: Option<&str>,
-    sort: Option<&str>,
-    page: u32,
-    anchor: Option<PageAnchor>,
-    per_page: Option<u32>,
-) -> String {
-    let mut params = Vec::new();
-    if let Some(q) = query.map(str::trim).filter(|q| !q.is_empty()) {
-        params.push(format!("q={}", encode_query_value(q)));
+    fn without(&self, filter: ScopeFilter) -> Self {
+        let mut cleared = self.clone();
+        match filter {
+            ScopeFilter::Series => {
+                cleared.series = None;
+                if cleared.sort.as_deref() == Some("series") {
+                    cleared.sort = None;
+                }
+            }
+            ScopeFilter::Author => cleared.author = None,
+            ScopeFilter::Tag => cleared.tag = None,
+            ScopeFilter::Language => cleared.language = None,
+            ScopeFilter::Publisher => cleared.publisher = None,
+            ScopeFilter::Shelf => cleared.shelf = None,
+        }
+        cleared
     }
-    if let Some(f) = format.filter(|f| !f.trim().is_empty() && *f != "all") {
-        params.push(format!("format={}", encode_query_value(f)));
-    }
-    if let Some(s) = sort.filter(|s| !s.trim().is_empty() && *s != "recent") {
-        params.push(format!("sort={}", encode_query_value(s)));
-    }
-    if page > 1 {
-        params.push(format!("page={page}"));
-        params.extend(anchor.map(anchor_param));
-    }
-    if let Some(size) = per_page.filter(|size| *size != CATALOG_PAGE_SIZE) {
-        params.push(format!("per_page={size}"));
-    }
-    if params.is_empty() {
-        base.to_string()
-    } else {
-        format!("{base}?{}", params.join("&"))
+
+    fn anchored_url(
+        &self,
+        base: &str,
+        page: u32,
+        anchor: Option<PageAnchor>,
+        per_page: Option<u32>,
+    ) -> String {
+        let shelf_id = self.shelf.as_ref().map(|shelf| shelf.id.to_string());
+        let defaults = [
+            ("q", self.query.as_deref(), ""),
+            ("format", self.format.as_deref(), "all"),
+            ("sort", self.sort.as_deref(), "recent"),
+            ("author", self.author.as_deref(), ""),
+            ("series", self.series.as_deref(), ""),
+            ("tag", self.tag.as_deref(), ""),
+            ("language", self.language.as_deref(), ""),
+            ("publisher", self.publisher.as_deref(), ""),
+            ("shelf", shelf_id.as_deref(), ""),
+        ];
+        let mut params = defaults
+            .into_iter()
+            .filter_map(|(key, value, default)| {
+                let value = value.map(str::trim).filter(|value| !value.is_empty())?;
+                (value != default).then(|| {
+                    form_urlencoded::Serializer::new(String::new())
+                        .append_pair(key, value)
+                        .finish()
+                })
+            })
+            .collect::<Vec<_>>();
+        if page > 1 {
+            params.push(format!("page={page}"));
+            params.extend(anchor.map(anchor_param));
+        }
+        if let Some(size) = per_page.filter(|size| *size != CATALOG_PAGE_SIZE) {
+            params.push(format!("per_page={size}"));
+        }
+        if params.is_empty() {
+            base.to_string()
+        } else {
+            format!("{base}?{}", params.join("&"))
+        }
     }
 }
 
@@ -86,9 +152,7 @@ pub struct PagerState {
     pub page: u32,
     pub page_count: u32,
     pub total: u64,
-    pub query: Option<String>,
-    pub format: Option<String>,
-    pub sort: Option<String>,
+    pub scope: CatalogScope,
     pub per_page: Option<u32>,
     pub first_id: Option<Uuid>,
     pub last_id: Option<Uuid>,
@@ -96,26 +160,13 @@ pub struct PagerState {
 
 impl PagerState {
     pub fn link(&self, page: u32) -> String {
-        catalog_url_with_page_size(
-            &self.base,
-            self.query.as_deref(),
-            self.format.as_deref(),
-            self.sort.as_deref(),
-            page,
-            self.per_page,
-        )
+        self.scope
+            .anchored_url(&self.base, page, None, self.per_page)
     }
 
     fn anchored_link(&self, page: u32, anchor: Option<PageAnchor>) -> String {
-        anchored_catalog_url(
-            &self.base,
-            self.query.as_deref(),
-            self.format.as_deref(),
-            self.sort.as_deref(),
-            page,
-            anchor,
-            self.per_page,
-        )
+        self.scope
+            .anchored_url(&self.base, page, anchor, self.per_page)
     }
 
     pub fn previous_link(&self) -> Option<String> {

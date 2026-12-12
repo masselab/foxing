@@ -23,7 +23,13 @@ async fn setup_app() -> (TestApp, BookFile) {
     let app = TestApp::new().await;
 
     let author = app.author_repo.get_or_create("Victor Hugo").await.unwrap();
-    let book = Book::new("Les Miserables", author.id, None, None).unwrap();
+    let book = Book::new(
+        "Les Miserables",
+        vec![domain::Contributor::author(author.clone())],
+        None,
+        None,
+    )
+    .unwrap();
     app.state.book_repo.insert(&book).await.unwrap();
 
     let epub_disk_path = app.dir.path().join("books").join("miserables.epub");
@@ -188,7 +194,13 @@ async fn send_without_smtp_reports_a_typed_not_configured_error_and_spools_nothi
         .get_or_create("Victor Hugo")
         .await
         .unwrap();
-    let book = Book::new("Les Miserables", author.id, None, None).unwrap();
+    let book = Book::new(
+        "Les Miserables",
+        vec![domain::Contributor::author(author.clone())],
+        None,
+        None,
+    )
+    .unwrap();
     test_app.state.book_repo.insert(&book).await.unwrap();
     let disk_path = test_app.dir.path().join("books").join("miserables.epub");
     std::fs::create_dir_all(disk_path.parent().unwrap()).unwrap();

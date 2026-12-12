@@ -16,6 +16,7 @@ pub mod plugins;
 pub mod reader_content;
 pub mod reader_frame;
 pub mod security_headers;
+pub mod shelves;
 pub mod smtp;
 pub mod users;
 
@@ -25,7 +26,7 @@ use crate::assets::{
 use crate::state::AppState;
 use axum::extract::DefaultBodyLimit;
 use axum::middleware::{from_fn, from_fn_with_state, map_response};
-use axum::routing::{delete, get, patch, post};
+use axum::routing::{delete, get, patch, post, put};
 use axum::Router;
 
 const DEFAULT_BODY_LIMIT_BYTES: usize = 64 * 1024;
@@ -68,6 +69,24 @@ pub fn app_router(state: AppState) -> Router {
         .route("/opds/books", get(opds::all_books_opds))
         .route("/opds/recent", get(opds::recent_books_opds))
         .route("/opds/search", get(opds::search_books_opds))
+        .route("/opds/authors", get(opds::authors_opds))
+        .route("/opds/authors/:id", get(opds::author_books_opds))
+        .route("/opds/series", get(opds::series_index_opds))
+        .route("/opds/series/:id", get(opds::series_books_opds))
+        .route("/opds/shelves", get(opds::shelves_opds))
+        .route("/opds/shelves/:id", get(opds::shelf_books_opds))
+        .route(
+            "/api/shelves",
+            get(shelves::list_shelves).post(shelves::create_shelf),
+        )
+        .route(
+            "/api/shelves/:id",
+            patch(shelves::rename_shelf).delete(shelves::delete_shelf),
+        )
+        .route(
+            "/api/shelves/:id/books/:book_id",
+            put(shelves::add_book_to_shelf).delete(shelves::remove_book_from_shelf),
+        )
         .route("/api/auth/login", post(auth::login))
         .route("/api/auth/logout", post(auth::logout))
         .route("/api/auth/me", get(auth::current_user))
