@@ -9,10 +9,10 @@ use bytes::Bytes;
 use domain::{
     Author, AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookPage,
     BookRegistration, BookRepository, BookSortOrder, BookSummary, ByteStream, ContentDigest,
-    Device, DeviceKind, DeviceRepository, DomainError, ExtractedCover, ExtractedMetadata,
-    FileFingerprint, FileStorage, LibraryUnitOfWork, MessageLocale, MetadataExtractorService,
-    PageRequest, RegisteredBook, SmtpConfig, SmtpConfigRepository, SmtpEncryption, SmtpTester,
-    StaticByteStream, StoredFile,
+    Contributor, ContributorList, Device, DeviceKind, DeviceRepository, DomainError,
+    ExtractedContributor, ExtractedCover, ExtractedMetadata, FileFingerprint, FileStorage,
+    LibraryUnitOfWork, MessageLocale, MetadataExtractorService, PageRequest, RegisteredBook,
+    SmtpConfig, SmtpConfigRepository, SmtpEncryption, SmtpTester, StaticByteStream, StoredFile,
 };
 use futures_util::stream;
 use futures_util::StreamExt;
@@ -94,7 +94,7 @@ impl BookRepository for MockBookRepo {
             .map(|b| BookSummary {
                 id: b.id,
                 title: b.title.clone(),
-                author_name: "Mock Author".to_string(),
+                contributors: b.contributors.clone(),
                 description: b.description.clone(),
                 cover_path: b.cover_path.clone(),
                 formats: vec![BookFormat::Epub],
@@ -123,7 +123,7 @@ impl BookRepository for MockBookRepo {
         if let Some(q) = query.filter(|s| !s.trim().is_empty()) {
             list.retain(|b| {
                 b.title.to_lowercase().contains(&q.to_lowercase())
-                    || b.author_name.to_lowercase().contains(&q.to_lowercase())
+                    || b.byline().to_lowercase().contains(&q.to_lowercase())
             });
         }
         if let Some(fmt) = format {
@@ -133,7 +133,7 @@ impl BookRepository for MockBookRepo {
             BookSortOrder::Recent => list.sort_by_key(|b| std::cmp::Reverse(b.created_at)),
             BookSortOrder::TitleAsc => list.sort_by(|a, b| a.title.cmp(&b.title)),
             BookSortOrder::TitleDesc => list.sort_by(|a, b| b.title.cmp(&a.title)),
-            BookSortOrder::AuthorAsc => list.sort_by(|a, b| a.author_name.cmp(&b.author_name)),
+            BookSortOrder::AuthorAsc => list.sort_by_key(|b| b.byline()),
         }
         Ok(list)
     }
@@ -180,15 +180,18 @@ impl BookRepository for MockBookRepo {
         Ok(())
     }
 
-    async fn find_by_title_and_author(
+    async fn find_by_title_and_byline(
         &self,
         title: &str,
-        author_id: Uuid,
+        byline: &str,
     ) -> Result<Option<Book>, DomainError> {
         let map = self.books.lock().unwrap();
         let book = map
             .values()
-            .find(|b| b.title.eq_ignore_ascii_case(title.trim()) && b.author_id == author_id)
+            .find(|b| {
+                b.title.eq_ignore_ascii_case(title.trim())
+                    && b.byline().eq_ignore_ascii_case(byline)
+            })
             .cloned();
         Ok(book)
     }
@@ -438,7 +441,7 @@ impl MetadataExtractorService for MockMetadataExtractor {
     ) -> Result<ExtractedMetadata, DomainError> {
         Ok(ExtractedMetadata {
             title: "Dune".to_string(),
-            author: "Frank Herbert".to_string(),
+            contributors: vec![ExtractedContributor::author("Frank Herbert")],
             description: Some("Science fiction masterpiece".to_string()),
             cover_image: self.cover.clone(),
         })
@@ -467,6 +470,22 @@ impl MockCatalog {
     }
 }
 
+impl MockCatalog {
+    async fn resolve(
+        &self,
+        contributors: &ContributorList,
+    ) -> Result<Vec<Contributor>, DomainError> {
+        let mut resolved = Vec::new();
+        for contributor in contributors.items() {
+            resolved.push(Contributor {
+                author: self.authors.get_or_create(&contributor.name).await?,
+                role: contributor.role,
+            });
+        }
+        Ok(resolved)
+    }
+}
+
 #[async_trait]
 impl LibraryUnitOfWork for MockCatalog {
     async fn register_book(
@@ -478,13 +497,10 @@ impl LibraryUnitOfWork for MockCatalog {
                 "Simulated catalog transaction failure".to_string(),
             ));
         }
-        let author = self
-            .authors
-            .get_or_create(&registration.author_name)
-            .await?;
+        let contributors = self.resolve(&registration.contributors).await?;
         let book = Book::new(
             registration.title,
-            author.id,
+            contributors,
             registration.description,
             registration.cover_path,
         )?;
@@ -505,18 +521,16 @@ impl LibraryUnitOfWork for MockCatalog {
                 .insert(new_file.digest.as_str().to_string(), file.id);
             files.push(file);
         }
-        Ok(RegisteredBook {
-            author,
-            book,
-            files,
-        })
+        Ok(RegisteredBook { book, files })
     }
 
-    async fn revise_book(&self, mut book: Book, author_name: &str) -> Result<Book, DomainError> {
-        let author = self.authors.get_or_create(author_name).await?;
-        let title = book.title.clone();
-        let description = book.description.clone();
-        book.update_metadata(title, author.id, description)?;
+    async fn revise_book(
+        &self,
+        mut book: Book,
+        contributors: ContributorList,
+    ) -> Result<Book, DomainError> {
+        let contributors = self.resolve(&contributors).await?;
+        book.replace_contributors(contributors)?;
         self.books.update(&book).await?;
         Ok(book)
     }
@@ -543,15 +557,20 @@ impl LibraryUnitOfWork for MockCatalog {
         for file in &removed_files {
             files_map.remove(&file.id);
         }
-        let author_still_used = self
-            .books
-            .books
-            .lock()
-            .unwrap()
-            .values()
-            .any(|remaining| remaining.author_id == book.author_id);
-        if !author_still_used {
-            self.authors.authors.lock().unwrap().remove(&book.author_id);
+        for contributor in &book.contributors {
+            let author_still_used = self.books.books.lock().unwrap().values().any(|remaining| {
+                remaining
+                    .contributors
+                    .iter()
+                    .any(|kept| kept.author.id == contributor.author.id)
+            });
+            if !author_still_used {
+                self.authors
+                    .authors
+                    .lock()
+                    .unwrap()
+                    .remove(&contributor.author.id);
+            }
         }
         Ok(domain::DeletedBook {
             book_id,
@@ -620,7 +639,7 @@ async fn test_upload_and_download_flow() {
         .await
         .expect("Upload success");
     assert_eq!(summary.title, "Dune");
-    assert_eq!(summary.author_name, "Frank Herbert");
+    assert_eq!(summary.byline(), "Frank Herbert");
     assert_eq!(summary.file_ids.len(), 1);
 
     let download_uc = DownloadBookUseCase::new(fixture.files.clone(), fixture.storage.clone());
@@ -812,11 +831,11 @@ async fn test_download_file_missing_from_storage_returns_not_found() {
 #[tokio::test]
 async fn test_search_books_query_variations() {
     let book_repo = Arc::new(MockBookRepo::default());
-    let author_id = Uuid::new_v4();
+    let authors = vec![Contributor::author(Author::new("Frank Herbert").unwrap())];
 
-    let book1 = Book::new("Dune", author_id, None, None).unwrap();
-    let book2 = Book::new("Dune Messiah", author_id, None, None).unwrap();
-    let book3 = Book::new("Foundation", author_id, None, None).unwrap();
+    let book1 = Book::new("Dune", authors.clone(), None, None).unwrap();
+    let book2 = Book::new("Dune Messiah", authors.clone(), None, None).unwrap();
+    let book3 = Book::new("Foundation", authors.clone(), None, None).unwrap();
 
     book_repo.insert(&book1).await.unwrap();
     book_repo.insert(&book2).await.unwrap();
@@ -865,7 +884,7 @@ async fn test_get_book_cover_use_case_success_and_errors() {
     let file_storage = Arc::new(MockStorage::default());
     let cover_uc = GetBookCoverUseCase::new(book_repo.clone(), file_storage.clone());
 
-    let author_id = Uuid::new_v4();
+    let authors = vec![Contributor::author(Author::new("Frank Herbert").unwrap())];
     let cover_rel_path = "library/author/title/cover.jpg";
     let cover_data = b"Binary JPEG cover image content";
     file_storage
@@ -875,7 +894,7 @@ async fn test_get_book_cover_use_case_success_and_errors() {
 
     let book_with_cover = Book::new(
         "Book With Cover",
-        author_id,
+        authors.clone(),
         None,
         Some(cover_rel_path.to_string()),
     )
@@ -904,7 +923,7 @@ async fn test_get_book_cover_use_case_success_and_errors() {
         Ok(_) => panic!("Expected NotFound for nonexistent book, got Ok"),
     }
 
-    let book_without_cover = Book::new("Book Without Cover", author_id, None, None).unwrap();
+    let book_without_cover = Book::new("Book Without Cover", authors.clone(), None, None).unwrap();
     book_repo.insert(&book_without_cover).await.unwrap();
     match cover_uc.execute(book_without_cover.id).await {
         Err(DomainError::NotFound(msg)) => {
@@ -916,7 +935,7 @@ async fn test_get_book_cover_use_case_success_and_errors() {
 
     let book_with_missing_storage_cover = Book::new(
         "Book Missing Cover",
-        author_id,
+        authors.clone(),
         None,
         Some("library/ghost/cover.png".to_string()),
     )
@@ -942,7 +961,7 @@ async fn test_update_book_metadata_use_case() {
     let author = author_repo.get_or_create("Initial Author").await.unwrap();
     let book = Book::new(
         "Initial Title",
-        author.id,
+        vec![Contributor::author(author.clone())],
         Some("Initial Desc".to_string()),
         None,
     )
@@ -970,7 +989,7 @@ async fn test_update_book_metadata_use_case() {
     assert_eq!(updated.description, Some("Updated Desc".to_string()));
 
     let updated_author = author_repo
-        .get_by_id(updated.author_id)
+        .get_by_id(updated.contributors[0].author.id)
         .await
         .unwrap()
         .unwrap();
@@ -1539,8 +1558,12 @@ impl LibraryUnitOfWork for RecordingCatalog {
         self.inner.register_book(registration).await
     }
 
-    async fn revise_book(&self, book: Book, author_name: &str) -> Result<Book, DomainError> {
-        self.inner.revise_book(book, author_name).await
+    async fn revise_book(
+        &self,
+        book: Book,
+        contributors: ContributorList,
+    ) -> Result<Book, DomainError> {
+        self.inner.revise_book(book, contributors).await
     }
 
     async fn delete_book(&self, book_id: Uuid) -> Result<domain::DeletedBook, DomainError> {
@@ -1573,7 +1596,7 @@ async fn delete_book_use_case_commits_db_before_removing_files_and_prunes_direct
 
     let registered = catalog
         .register_book(BookRegistration {
-            author_name: "Ada".to_string(),
+            contributors: ContributorList::authors_from_byline("Ada").unwrap(),
             title: "Volume".to_string(),
             description: None,
             cover_path: Some("library/Ada/Volume/cover.png".to_string()),
@@ -1630,7 +1653,7 @@ async fn delete_book_use_case_keeps_files_when_db_fails_and_continues_on_single_
 
     let registered = catalog
         .register_book(BookRegistration {
-            author_name: "Ada".to_string(),
+            contributors: ContributorList::authors_from_byline("Ada").unwrap(),
             title: "Volume".to_string(),
             description: None,
             cover_path: Some("library/Ada/Volume/cover.png".to_string()),

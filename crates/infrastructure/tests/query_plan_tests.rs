@@ -159,7 +159,7 @@ fn sort_key_index(sort: BookSortOrder) -> &'static str {
     match sort {
         BookSortOrder::Recent => "idx_books_created_at_id",
         BookSortOrder::TitleAsc | BookSortOrder::TitleDesc => "idx_books_title_nocase_id",
-        BookSortOrder::AuthorAsc => "idx_authors_name_nocase_id",
+        BookSortOrder::AuthorAsc => "idx_books_author_sort_nocase_id",
     }
 }
 
@@ -211,12 +211,6 @@ async fn every_catalog_page_walks_its_sort_key_index_without_sorting_the_library
                             .any(|detail| detail == "USE TEMP B-TREE FOR ORDER BY"),
                         "{sort:?} {window:?} must not sort the whole library, plan was {details:?}"
                     );
-                    if sort == BookSortOrder::AuthorAsc {
-                        assert!(
-                            details.iter().any(|detail| detail.contains("idx_books_author_id_id (author_id=?)")),
-                            "books of each author must come from the composite index, plan was {details:?}"
-                        );
-                    }
                 }
             }
         }
@@ -265,7 +259,8 @@ async fn sort_key_indexes_replace_the_case_sensitive_title_index() {
     for wanted in [
         "idx_books_title_nocase_id",
         "idx_books_created_at_id",
-        "idx_books_author_id_id",
+        "idx_books_author_sort_nocase_id",
+        "idx_book_contributors_author_id",
         "idx_authors_name_nocase_id",
     ] {
         assert!(
@@ -273,7 +268,11 @@ async fn sort_key_indexes_replace_the_case_sensitive_title_index() {
             "{wanted} missing from {indexes:?}"
         );
     }
-    for dropped in ["idx_books_title", "idx_books_author_id"] {
+    for dropped in [
+        "idx_books_title",
+        "idx_books_author_id",
+        "idx_books_author_id_id",
+    ] {
         assert!(
             !indexes.contains(&dropped.to_string()),
             "{dropped} still in {indexes:?}"
@@ -281,7 +280,7 @@ async fn sort_key_indexes_replace_the_case_sensitive_title_index() {
     }
 
     let plan = sqlx::query(
-        "EXPLAIN QUERY PLAN SELECT b.id FROM books b JOIN authors a ON b.author_id = a.id ORDER BY b.title COLLATE NOCASE, b.id LIMIT 48",
+        "EXPLAIN QUERY PLAN SELECT b.id FROM books b ORDER BY b.title COLLATE NOCASE, b.id LIMIT 48",
     )
     .fetch_all(&pool)
     .await

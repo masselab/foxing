@@ -1,6 +1,6 @@
 use domain::{
-    BookFormat, BookPage, BookRepository, BookSortOrder, DomainError, OpdsEntry, OpdsFeed,
-    OpdsLink, OpdsPaging, PageAnchor, PageRequest,
+    credited, secondary_contributors, BookFormat, BookPage, BookRepository, BookSortOrder,
+    DomainError, OpdsEntry, OpdsFeed, OpdsLink, OpdsPaging, PageAnchor, PageRequest,
 };
 use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use std::sync::Arc;
@@ -135,7 +135,8 @@ impl GenerateOpdsFeedUseCase {
             id: "urn:foxing:nav:all".to_string(),
             title: labels.all_books.to_string(),
             updated: feed.updated,
-            author_name: None,
+            authors: Vec::new(),
+            contributors: Vec::new(),
             summary: Some(labels.all_books_summary.to_string()),
             links: vec![OpdsLink {
                 href: "/opds/books".to_string(),
@@ -149,7 +150,8 @@ impl GenerateOpdsFeedUseCase {
             id: "urn:foxing:nav:recent".to_string(),
             title: labels.recent.to_string(),
             updated: feed.updated,
-            author_name: None,
+            authors: Vec::new(),
+            contributors: Vec::new(),
             summary: Some(labels.recent_summary.to_string()),
             links: vec![OpdsLink {
                 href: "/opds/recent".to_string(),
@@ -254,7 +256,13 @@ impl GenerateOpdsFeedUseCase {
                 id: format!("urn:uuid:{}", book.id),
                 title: book.title,
                 updated: book.created_at,
-                author_name: Some(book.author_name),
+                authors: credited(&book.contributors)
+                    .map(|contributor| contributor.author.name.clone())
+                    .collect(),
+                contributors: secondary_contributors(&book.contributors)
+                    .into_iter()
+                    .map(|contributor| contributor.author.name.clone())
+                    .collect(),
                 summary: book.description,
                 links,
             });

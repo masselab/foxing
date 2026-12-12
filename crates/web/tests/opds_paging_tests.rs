@@ -65,7 +65,13 @@ async fn seeded_library() -> TestApp {
         .map(|index| format!("Paged Book {index:03}"))
         .chain((0..OTHER_BOOKS).map(|index| format!("Outlier {index}")));
     for (index, title) in titles.enumerate() {
-        let book = Book::new(title, author.id, None, None).unwrap();
+        let book = Book::new(
+            title,
+            vec![domain::Contributor::author(author.clone())],
+            None,
+            None,
+        )
+        .unwrap();
         app.state.book_repo.insert(&book).await.unwrap();
         let file = BookFile::new(
             book.id,

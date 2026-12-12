@@ -1,4 +1,5 @@
-use crate::entities::{Author, Book, BookFile, BookFormat};
+use crate::contributors::ContributorList;
+use crate::entities::{Book, BookFile, BookFormat};
 use crate::errors::DomainError;
 use async_trait::async_trait;
 use uuid::Uuid;
@@ -39,7 +40,7 @@ pub struct NewBookFile {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BookRegistration {
-    pub author_name: String,
+    pub contributors: ContributorList,
     pub title: String,
     pub description: Option<String>,
     pub cover_path: Option<String>,
@@ -48,7 +49,6 @@ pub struct BookRegistration {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RegisteredBook {
-    pub author: Author,
     pub book: Book,
     pub files: Vec<BookFile>,
 }
@@ -68,7 +68,11 @@ pub trait LibraryUnitOfWork: Send + Sync {
         registration: BookRegistration,
     ) -> Result<RegisteredBook, DomainError>;
 
-    async fn revise_book(&self, book: Book, author_name: &str) -> Result<Book, DomainError>;
+    async fn revise_book(
+        &self,
+        book: Book,
+        contributors: ContributorList,
+    ) -> Result<Book, DomainError>;
 
     async fn delete_book(&self, book_id: Uuid) -> Result<DeletedBook, DomainError>;
 }

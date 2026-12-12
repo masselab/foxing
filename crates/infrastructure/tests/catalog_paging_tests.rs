@@ -2,7 +2,8 @@ use std::cmp::Ordering;
 use std::collections::HashSet;
 
 use domain::{
-    BookFormat, BookPage, BookRepository, BookSortOrder, DomainError, PageAnchor, PageRequest,
+    author_sort_name, BookFormat, BookPage, BookRepository, BookSortOrder, DomainError, PageAnchor,
+    PageRequest,
 };
 use infrastructure::sqlite::{init_sqlite_pool, SqliteBookRepository};
 use sqlx::SqlitePool;
@@ -20,8 +21,8 @@ const SORTS: [BookSortOrder; 4] = [
 struct SeededBook {
     id: Uuid,
     title: String,
-    author_id: Uuid,
     author_name: String,
+    author_sort: String,
     created_at: String,
     formats: Vec<BookFormat>,
 }
@@ -71,9 +72,10 @@ impl Filter {
 
 async fn insert_author(pool: &SqlitePool, name: &str) -> Uuid {
     let id = Uuid::new_v4();
-    sqlx::query("INSERT INTO authors (id, name) VALUES (?, ?)")
+    sqlx::query("INSERT INTO authors (id, name, sort_name) VALUES (?, ?, ?)")
         .bind(id.to_string())
         .bind(name)
+        .bind(author_sort_name(name))
         .execute(pool)
         .await
         .unwrap();
@@ -143,14 +145,23 @@ async fn seeded_library() -> Library {
             _ => vec![BookFormat::Epub, BookFormat::Pdf],
         };
         let id = Uuid::new_v4();
-        sqlx::query("INSERT INTO books (id, title, author_id, created_at) VALUES (?, ?, ?, ?)")
+        let author_sort = author_sort_name(&author_name);
+        sqlx::query("INSERT INTO books (id, title, author_sort, created_at) VALUES (?, ?, ?, ?)")
             .bind(id.to_string())
             .bind(*title)
-            .bind(author_id.to_string())
+            .bind(&author_sort)
             .bind(&created_at)
             .execute(&pool)
             .await
             .unwrap();
+        sqlx::query(
+            "INSERT INTO book_contributors (book_id, author_id, role, position) VALUES (?, ?, 'aut', 0)",
+        )
+        .bind(id.to_string())
+        .bind(author_id.to_string())
+        .execute(&pool)
+        .await
+        .unwrap();
         for format in &formats {
             sqlx::query("INSERT INTO book_files (id, book_id, format, file_path, size_bytes) VALUES (?, ?, ?, ?, 1)")
                 .bind(Uuid::new_v4().to_string())
@@ -164,8 +175,8 @@ async fn seeded_library() -> Library {
         books.push(SeededBook {
             id,
             title: title.to_string(),
-            author_id,
             author_name,
+            author_sort,
             created_at,
             formats,
         });
@@ -195,16 +206,8 @@ fn expected_order(books: &[SeededBook], filter: &Filter, sort: BookSortOrder) ->
             BookSortOrder::TitleDesc => {
                 (nocase(&right.title), id_text(right)).cmp(&(nocase(&left.title), id_text(left)))
             }
-            BookSortOrder::AuthorAsc => (
-                nocase(&left.author_name),
-                left.author_id.to_string(),
-                id_text(left),
-            )
-                .cmp(&(
-                    nocase(&right.author_name),
-                    right.author_id.to_string(),
-                    id_text(right),
-                )),
+            BookSortOrder::AuthorAsc => (nocase(&left.author_sort), id_text(left))
+                .cmp(&(nocase(&right.author_sort), id_text(right))),
         }
     });
     kept.into_iter().map(|book| book.id).collect()

@@ -18,6 +18,10 @@ pub struct BookCardData {
     pub id: String,
     pub title: String,
     pub author: String,
+    #[serde(default)]
+    pub author_count: usize,
+    #[serde(default)]
+    pub credits: Vec<CreditData>,
     pub description: Option<String>,
     pub has_cover: bool,
     pub added_on: String,
@@ -26,10 +30,75 @@ pub struct BookCardData {
     pub can_delete: bool,
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+pub struct CreditData {
+    pub role: String,
+    pub name: String,
+}
+
+fn credit_label(lang: Lang, role: &str) -> &'static str {
+    match role {
+        "edt" => lang.pick("Direction : ", "Editor: "),
+        "trl" => lang.pick("Traduction : ", "Translator: "),
+        "ill" => lang.pick("Illustrations : ", "Illustrator: "),
+        _ => lang.pick("Contribution : ", "Contributor: "),
+    }
+}
+
+#[component]
+fn MetaRow(
+    label: &'static str,
+    value: String,
+    #[prop(optional)] href: Option<String>,
+) -> impl IntoView {
+    let value = match href {
+        Some(href) => view! { <a class="meta-value meta-link" href=href>{value}</a> }.into_any(),
+        None => view! { <span class="meta-value">{value}</span> }.into_any(),
+    };
+    view! {
+        <p class="modal-meta">
+            <span class="meta-label">{label}</span>
+            {value}
+        </p>
+    }
+}
+
+#[component]
+fn TextField(
+    id: String,
+    label: &'static str,
+    value: RwSignal<String>,
+    #[prop(optional)] hint: Option<&'static str>,
+    #[prop(optional)] required: bool,
+    #[prop(optional)] inputmode: Option<&'static str>,
+    #[prop(optional)] placeholder: Option<&'static str>,
+    #[prop(default = "form-group")] class: &'static str,
+) -> impl IntoView {
+    let hint_id = format!("{id}-hint");
+    let described_by = hint.map(|_| hint_id.clone());
+    view! {
+        <div class=class>
+            <label for=id.clone() class="form-label">{label}</label>
+            <input
+                type="text"
+                id=id
+                class="search-input"
+                required=required
+                inputmode=inputmode
+                placeholder=placeholder
+                aria-describedby=described_by
+                prop:value=move || value.get()
+                on:input=move |ev| value.set(event_target_value(&ev))
+            />
+            {hint.map(|hint| view! { <p id=hint_id class="form-hint">{hint}</p> })}
+        </div>
+    }
+}
+
 #[derive(Serialize)]
 struct MetadataUpdate {
     title: String,
-    author_name: String,
+    authors: String,
     description: Option<String>,
 }
 
@@ -260,7 +329,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
         let url = format!("/api/books/{book_id}");
         let payload = MetadataUpdate {
             title: new_title,
-            author_name: new_author.clone(),
+            authors: new_author.clone(),
             description: (!new_description.is_empty()).then_some(new_description),
         };
         spawn_local(async move {
@@ -385,6 +454,13 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
     let edit_id = format!("modal-edit-{}", book.id);
     let title_field_id = format!("edit-title-{}", book.id);
     let author_field_id = format!("edit-author-{}", book.id);
+    let credit_rows = book
+        .credits
+        .iter()
+        .map(|credit| {
+            view! { <MetaRow label=credit_label(lang, &credit.role) value=credit.name.clone() /> }
+        })
+        .collect::<Vec<_>>();
     let description_field_id = format!("edit-desc-{}", book.id);
 
     let delete_section = book.can_delete.then(|| {
@@ -466,13 +542,20 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                         <div class="modal-info">
                             <div id=view_id class="modal-view-pane" hidden=move || editing.get()>
                                 <p class="modal-meta">
-                                    <span class="meta-label">{lang.pick("Auteur : ", "Author: ")}</span>
+                                    <span class="meta-label">
+                                        {if book.author_count > 1 {
+                                            lang.pick("Auteurs : ", "Authors: ")
+                                        } else {
+                                            lang.pick("Auteur : ", "Author: ")
+                                        }}
+                                    </span>
                                     <span class="meta-value">{move || author.get()}</span>
                                 </p>
-                                <p class="modal-meta">
-                                    <span class="meta-label">{lang.pick("Ajouté le : ", "Added: ")}</span>
-                                    <span class="meta-value">{book.added_on.clone()}</span>
-                                </p>
+                                {credit_rows}
+                                <MetaRow
+                                    label=lang.pick("Ajouté le : ", "Added: ")
+                                    value=book.added_on.clone()
+                                />
                                 {synopsis}
                                 <div class="modal-actions">{file_rows}</div>
                                 {delete_section}
@@ -496,19 +579,16 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                                         on:input=move |ev| edit_title.set(event_target_value(&ev))
                                     />
                                 </div>
-                                <div class="form-group">
-                                    <label for=author_field_id.clone() class="form-label">
-                                        {lang.pick("Auteur :", "Author:")}
-                                    </label>
-                                    <input
-                                        type="text"
-                                        id=author_field_id
-                                        class="search-input"
-                                        required
-                                        prop:value=move || edit_author.get()
-                                        on:input=move |ev| edit_author.set(event_target_value(&ev))
-                                    />
-                                </div>
+                                <TextField
+                                    id=author_field_id
+                                    label=lang.pick("Auteurs :", "Authors:")
+                                    value=edit_author
+                                    required=true
+                                    hint=lang.pick(
+                                        "Séparez plusieurs auteurs par « & ».",
+                                        "Separate several authors with \"&\".",
+                                    )
+                                />
                                 <div class="form-group">
                                     <label for=description_field_id.clone() class="form-label">
                                         {lang.pick("Résumé :", "Summary:")}

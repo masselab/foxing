@@ -11,7 +11,13 @@ use web::components::catalog_nav::{catalog_url, CATALOG_PAGE_SIZE};
 async fn seed_books(app: &TestApp, count: u32) {
     let author = app.author_repo.get_or_create("Pager Author").await.unwrap();
     for index in 0..count {
-        let book = Book::new(format!("Livre {index:03}"), author.id, None, None).unwrap();
+        let book = Book::new(
+            format!("Livre {index:03}"),
+            vec![domain::Contributor::author(author.clone())],
+            None,
+            None,
+        )
+        .unwrap();
         app.state.book_repo.insert(&book).await.unwrap();
     }
 }

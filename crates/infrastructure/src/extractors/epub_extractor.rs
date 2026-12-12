@@ -80,16 +80,12 @@ fn extract_epub_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainEr
             )
         })?;
 
-    let author = package
-        .creator()
-        .map(str::trim)
-        .filter(|author| !author.is_empty())
-        .map(str::to_string)
-        .ok_or_else(|| {
-            DomainError::ExtractionError(
-                "The EPUB is missing its mandatory 'creator' (author) metadata".to_string(),
-            )
-        })?;
+    let contributors = package.contributors();
+    if contributors.is_empty() {
+        return Err(DomainError::ExtractionError(
+            "The EPUB is missing its mandatory 'creator' (author) metadata".to_string(),
+        ));
+    }
 
     let description = package
         .description()
@@ -115,7 +111,7 @@ fn extract_epub_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainEr
 
     Ok(ExtractedMetadata {
         title,
-        author,
+        contributors,
         description,
         cover_image,
     })

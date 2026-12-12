@@ -1,4 +1,4 @@
-use domain::{AuthorRepository, BookFormat, BookRepository, CalibreLibraryImporter};
+use domain::{AuthorRepository, BookFormat, BookRepository, BookSortOrder, CalibreLibraryImporter};
 use infrastructure::import::SqliteCalibreImporter;
 use infrastructure::sqlite::{
     init_sqlite_pool, SqliteAuthorRepository, SqliteBookFileRepository, SqliteBookRepository,
@@ -29,7 +29,8 @@ async fn setup_mock_calibre_db(db_path: &std::path::Path) -> sqlx::SqlitePool {
         );
         CREATE TABLE authors (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL
+            name TEXT NOT NULL,
+            sort TEXT
         );
         CREATE TABLE books_authors_link (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -60,7 +61,6 @@ async fn setup_mock_calibre_db(db_path: &std::path::Path) -> sqlx::SqlitePool {
 #[tokio::test]
 async fn test_calibre_import_from_path_and_idempotency() {
     let app_pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
-    let author_repo = Arc::new(SqliteAuthorRepository::new(app_pool.clone()));
     let book_repo = Arc::new(SqliteBookRepository::new(app_pool.clone()));
     let file_repo = Arc::new(SqliteBookFileRepository::new(app_pool.clone()));
 
@@ -130,7 +130,6 @@ async fn test_calibre_import_from_path_and_idempotency() {
 
     let importer = SqliteCalibreImporter::new(
         Arc::new(SqliteLibraryUnitOfWork::new(app_pool.clone())),
-        author_repo.clone(),
         book_repo.clone(),
         file_repo.clone(),
         file_storage.clone(),
@@ -148,7 +147,7 @@ async fn test_calibre_import_from_path_and_idempotency() {
     assert_eq!(summaries.len(), 2);
 
     let hobbit = summaries.iter().find(|b| b.title == "The Hobbit").unwrap();
-    assert_eq!(hobbit.author_name, "J. R. R. Tolkien");
+    assert_eq!(hobbit.byline(), "J. R. R. Tolkien");
     assert_eq!(
         hobbit.description.as_deref(),
         Some("A classic fantasy novel.")
@@ -157,7 +156,7 @@ async fn test_calibre_import_from_path_and_idempotency() {
     assert_eq!(hobbit.formats, vec![BookFormat::Epub]);
 
     let clean_code = summaries.iter().find(|b| b.title == "Clean Code").unwrap();
-    assert_eq!(clean_code.author_name, "Robert C. Martin");
+    assert_eq!(clean_code.byline(), "Robert C. Martin");
     assert_eq!(clean_code.formats, vec![BookFormat::Pdf]);
 
     let report_reimport = importer.import_from_path(calibre_dir.path()).await.unwrap();
@@ -168,7 +167,6 @@ async fn test_calibre_import_from_path_and_idempotency() {
 #[tokio::test]
 async fn test_calibre_import_from_archive() {
     let app_pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
-    let author_repo = Arc::new(SqliteAuthorRepository::new(app_pool.clone()));
     let book_repo = Arc::new(SqliteBookRepository::new(app_pool.clone()));
     let file_repo = Arc::new(SqliteBookFileRepository::new(app_pool.clone()));
 
@@ -222,7 +220,6 @@ async fn test_calibre_import_from_archive() {
 
     let importer = SqliteCalibreImporter::new(
         Arc::new(SqliteLibraryUnitOfWork::new(app_pool.clone())),
-        author_repo.clone(),
         book_repo.clone(),
         file_repo.clone(),
         file_storage.clone(),
@@ -244,7 +241,7 @@ async fn test_calibre_import_from_archive() {
     let summaries = book_repo.list_summaries().await.unwrap();
     assert_eq!(summaries.len(), 1);
     assert_eq!(summaries[0].title, "Frankenstein");
-    assert_eq!(summaries[0].author_name, "Mary Shelley");
+    assert_eq!(summaries[0].byline(), "Mary Shelley");
 }
 
 #[tokio::test]
@@ -282,7 +279,6 @@ async fn test_calibre_import_from_db_file() {
 
     let importer = SqliteCalibreImporter::new(
         Arc::new(SqliteLibraryUnitOfWork::new(app_pool.clone())),
-        author_repo.clone(),
         book_repo.clone(),
         file_repo.clone(),
         file_storage.clone(),
@@ -314,7 +310,6 @@ async fn test_calibre_import_from_db_file() {
 fn importer_for(pool: &sqlx::SqlitePool, storage_root: &std::path::Path) -> SqliteCalibreImporter {
     SqliteCalibreImporter::new(
         Arc::new(SqliteLibraryUnitOfWork::new(pool.clone())),
-        Arc::new(SqliteAuthorRepository::new(pool.clone())),
         Arc::new(SqliteBookRepository::new(pool.clone())),
         Arc::new(SqliteBookFileRepository::new(pool.clone())),
         Arc::new(LocalFileStorage::new(storage_root)),
@@ -634,7 +629,6 @@ async fn oversized_cover_skips_its_book_with_a_reason_and_leaves_nothing_behind(
 
     let importer = SqliteCalibreImporter::new(
         Arc::new(SqliteLibraryUnitOfWork::new(app_pool.clone())),
-        Arc::new(SqliteAuthorRepository::new(app_pool.clone())),
         book_repo.clone(),
         Arc::new(SqliteBookFileRepository::new(app_pool.clone())),
         file_storage.clone(),
@@ -681,6 +675,86 @@ fn epub_entries(entries: &[(&str, &[u8])]) -> Vec<u8> {
         writer.write_all(content).unwrap();
     }
     writer.finish().unwrap().into_inner()
+}
+
+#[tokio::test]
+async fn calibre_import_keeps_every_author_in_calibre_order_with_sort_names() {
+    let app_pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+    let book_repo = Arc::new(SqliteBookRepository::new(app_pool.clone()));
+    let author_repo = SqliteAuthorRepository::new(app_pool.clone());
+    let storage_dir = tempdir().unwrap();
+    let calibre_dir = tempdir().unwrap();
+    let calibre_pool = setup_mock_calibre_db(&calibre_dir.path().join("metadata.db")).await;
+    for statement in [
+        "INSERT INTO authors (id, name, sort) VALUES (1, 'Neil Gaiman', 'Gaiman, Neil')",
+        "INSERT INTO authors (id, name, sort) VALUES (2, 'Terry Pratchett', 'Pratchett, Terry')",
+        "INSERT INTO authors (id, name, sort) VALUES (3, 'Strugatsky| Arkady', NULL)",
+        "INSERT INTO books (id, title, path) VALUES (1, 'Good Omens', 'Terry Pratchett/Good Omens (1)')",
+        "INSERT INTO books_authors_link (id, book, author) VALUES (10, 1, 2)",
+        "INSERT INTO books_authors_link (id, book, author) VALUES (11, 1, 1)",
+        "INSERT INTO data (book, format, uncompressed_size, name) VALUES (1, 'EPUB', 1, 'Good Omens')",
+        "INSERT INTO books (id, title, path) VALUES (2, 'Roadside Picnic', 'Strugatsky/Roadside Picnic (2)')",
+        "INSERT INTO books_authors_link (id, book, author) VALUES (12, 2, 3)",
+        "INSERT INTO data (book, format, uncompressed_size, name) VALUES (2, 'EPUB', 1, 'Roadside Picnic')",
+    ] {
+        sqlx::query(statement).execute(&calibre_pool).await.unwrap();
+    }
+    for (folder, title) in [
+        ("Terry Pratchett/Good Omens (1)", "Good Omens"),
+        ("Strugatsky/Roadside Picnic (2)", "Roadside Picnic"),
+    ] {
+        let book_dir = calibre_dir.path().join(folder);
+        std::fs::create_dir_all(&book_dir).unwrap();
+        std::fs::write(
+            book_dir.join(format!("{title}.epub")),
+            package_epub(title, 0),
+        )
+        .unwrap();
+    }
+    let importer = SqliteCalibreImporter::new(
+        Arc::new(SqliteLibraryUnitOfWork::new(app_pool.clone())),
+        book_repo.clone(),
+        Arc::new(SqliteBookFileRepository::new(app_pool.clone())),
+        Arc::new(LocalFileStorage::new(storage_dir.path())),
+    );
+
+    let report = importer.import_from_path(calibre_dir.path()).await.unwrap();
+
+    assert_eq!(report.books_imported, 2, "{:?}", report.errors);
+    assert_eq!(report.authors_imported, 3);
+    let summaries = book_repo.list_summaries().await.unwrap();
+    let omens = summaries.iter().find(|b| b.title == "Good Omens").unwrap();
+    assert_eq!(omens.byline(), "Terry Pratchett & Neil Gaiman");
+    let sort_names: Vec<&str> = omens
+        .contributors
+        .iter()
+        .map(|contributor| contributor.author.sort_name.as_str())
+        .collect();
+    assert_eq!(sort_names, ["Pratchett, Terry", "Gaiman, Neil"]);
+    let picnic = summaries
+        .iter()
+        .find(|b| b.title == "Roadside Picnic")
+        .unwrap();
+    assert_eq!(picnic.byline(), "Strugatsky, Arkady");
+    assert_eq!(author_repo.list_all().await.unwrap().len(), 3);
+
+    let by_author = book_repo
+        .search_with_filter(Some("Gaiman"), None, BookSortOrder::AuthorAsc)
+        .await
+        .unwrap();
+    assert_eq!(by_author.len(), 1);
+    let sorted: Vec<String> = book_repo
+        .search_with_filter(None, None, BookSortOrder::AuthorAsc)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|book| book.title)
+        .collect();
+    assert_eq!(sorted, ["Good Omens", "Roadside Picnic"]);
+
+    let again = importer.import_from_path(calibre_dir.path()).await.unwrap();
+    assert_eq!(again.books_imported, 0);
+    assert_eq!(again.books_skipped, 2);
 }
 
 fn package_epub(title: &str, padding_bytes: usize) -> Vec<u8> {

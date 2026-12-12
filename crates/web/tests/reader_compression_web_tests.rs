@@ -68,7 +68,13 @@ async fn setup_app() -> (TestApp, BookFile, uuid::Uuid) {
     let app = TestApp::new().await;
 
     let author = app.author_repo.get_or_create("Jules Verne").await.unwrap();
-    let book = Book::new("Roman d'Aventure", author.id, None, None).unwrap();
+    let book = Book::new(
+        "Roman d'Aventure",
+        vec![domain::Contributor::author(author.clone())],
+        None,
+        None,
+    )
+    .unwrap();
     app.state.book_repo.insert(&book).await.unwrap();
 
     let storage_rel_path = "books/verne.epub";
@@ -190,7 +196,7 @@ async fn test_update_book_metadata_endpoint() {
 
     let patch_payload = serde_json::json!({
         "title": "Voyage au Centre de la Terre",
-        "author_name": "Jules Gabriel Verne",
+        "authors": "Jules Gabriel Verne",
         "description": "Exploration des profondeurs souterraines"
     });
 
