@@ -292,6 +292,8 @@ impl Language {
             (Self::En, ScopeFilter::Language) => "Language",
             (Self::Fr, ScopeFilter::Publisher) => "Éditeur",
             (Self::En, ScopeFilter::Publisher) => "Publisher",
+            (Self::Fr, ScopeFilter::Shelf) => "Étagère",
+            (Self::En, ScopeFilter::Shelf) => "Shelf",
         }
     }
 
@@ -1218,6 +1220,9 @@ impl Language {
                 search: "Recherche dans le catalogue",
                 search_results_prefix: "Recherche : ",
                 home: "Accueil",
+                shelves: "Étagères",
+                shelves_summary: "Les étagères partagées et les vôtres",
+                shelf_summary_prefix: "Livres : ",
             },
             Self::En => application::OpdsFeedLabels {
                 catalog_title: "Foxing Library",
@@ -1228,6 +1233,9 @@ impl Language {
                 search: "Search the catalog",
                 search_results_prefix: "Search: ",
                 home: "Home",
+                shelves: "Shelves",
+                shelves_summary: "Shared shelves and your own",
+                shelf_summary_prefix: "Books: ",
             },
         }
     }

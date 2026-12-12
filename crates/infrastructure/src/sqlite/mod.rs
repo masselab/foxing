@@ -6,6 +6,7 @@ mod catalog_links;
 pub mod device_repo;
 pub mod plugin_config_repo;
 pub mod session_repo;
+pub mod shelf_repo;
 pub mod smtp_repo;
 pub mod text_limits;
 pub mod unit_of_work;
@@ -18,6 +19,7 @@ pub use book_repo::SqliteBookRepository;
 pub use device_repo::SqliteDeviceRepository;
 pub use plugin_config_repo::SqlitePluginConfigRepository;
 pub use session_repo::SqliteSessionRepository;
+pub use shelf_repo::SqliteShelfRepository;
 pub use smtp_repo::SqliteSmtpConfigRepository;
 pub use text_limits::{stored_text_above_limits, StoredTextAboveLimit};
 pub use unit_of_work::SqliteLibraryUnitOfWork;
@@ -41,6 +43,11 @@ pub(crate) fn repository_error(error: sqlx::Error) -> DomainError {
         }
         sqlx::Error::Database(db) if db.message().contains("book_files.file_path") => {
             DomainError::Conflict("A book file is already registered at this path".to_string())
+        }
+        sqlx::Error::Database(db)
+            if db.is_unique_violation() && db.message().contains("shelves.") =>
+        {
+            DomainError::Conflict("A shelf with this name already exists".to_string())
         }
         sqlx::Error::Database(db) if db.message().contains("devices.email") => {
             DomainError::Conflict("This e-reader address is already registered".to_string())

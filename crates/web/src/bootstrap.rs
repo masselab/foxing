@@ -11,10 +11,11 @@ use application::{
     CreateUserUseCase, DeleteBookUseCase, DeleteDeviceUseCase, DeletePluginUseCase,
     DownloadBookUseCase, GenerateOpdsFeedUseCase, GetBookCoverUseCase, GetBookResourceUseCase,
     GetPluginConfigUseCase, GetSmtpConfigUseCase, ImportCalibreUseCase, InstallPluginUseCase,
-    ListDevicesUseCase, ListPluginsUseCase, ManageAppPasswordsUseCase, ManageUsersUseCase,
-    PluginRegistry, ProxySignInUseCase, ReadBookChapterUseCase, ReadPdfPageUseCase,
-    SavePluginConfigUseCase, SaveSmtpConfigUseCase, SearchBooksUseCase, SendBookToDeviceUseCase,
-    TestSmtpConnectionUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
+    ListDevicesUseCase, ListPluginsUseCase, ManageAppPasswordsUseCase, ManageShelvesUseCase,
+    ManageUsersUseCase, PluginRegistry, ProxySignInUseCase, ReadBookChapterUseCase,
+    ReadPdfPageUseCase, SavePluginConfigUseCase, SaveSmtpConfigUseCase, SearchBooksUseCase,
+    SendBookToDeviceUseCase, TestSmtpConnectionUseCase, UpdateBookMetadataUseCase,
+    UploadBookUseCase,
 };
 use domain::{
     AppPasswordRepository, BookFileRepository, BookRepository, DeviceDeliveryService,
@@ -35,7 +36,8 @@ use infrastructure::reader::EpubContentReader;
 use infrastructure::sqlite::{
     SqliteAppPasswordRepository, SqliteBookFileRepository, SqliteBookRepository,
     SqliteDeviceRepository, SqliteLibraryUnitOfWork, SqlitePluginConfigRepository,
-    SqliteSessionRepository, SqliteSmtpConfigRepository, SqliteUserRepository,
+    SqliteSessionRepository, SqliteShelfRepository, SqliteSmtpConfigRepository,
+    SqliteUserRepository,
 };
 use infrastructure::storage::LocalFileStorage;
 use sqlx::SqlitePool;
@@ -206,6 +208,10 @@ pub fn build_app_state(
             app_password_repo.clone(),
             user_repo.clone(),
             Arc::new(RandomAppPasswordGenerator::new()),
+        )),
+        manage_shelves_use_case: Arc::new(ManageShelvesUseCase::new(
+            Arc::new(SqliteShelfRepository::new(pool.clone())),
+            book_repo.clone(),
         )),
         manage_users_use_case: Arc::new(ManageUsersUseCase::new(
             user_repo.clone(),
