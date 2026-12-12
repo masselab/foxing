@@ -1,12 +1,13 @@
 use crate::archive::{open_bounded_file, ArchiveLimits, DecompressionBudget};
 use crate::epub_package::{normalised_archive_path, open_epub_package, EpubPackage};
+use crate::epub_toc::read_table_of_contents;
 pub use crate::reader_package_cache::{PackageCache, PackageCacheLimits, ReaderPackage};
 use async_trait::async_trait;
 use bytes::Bytes;
 use domain::{
     ensure_reader_document_fits, is_reader_document_name, remove_xml_forbidden_characters,
     BookContentReader, BookResource, ChapterLocation, DomainError, EpubChapter, PackageCacheUsage,
-    StaticByteStream, StoredEpub, StoredFile, MAX_READER_DOCUMENT_BYTES,
+    StaticByteStream, StoredEpub, StoredFile, TocEntry, MAX_READER_DOCUMENT_BYTES,
 };
 use flate2::read::DeflateDecoder;
 use std::borrow::Cow;
@@ -93,8 +94,9 @@ impl EpubContentReader {
                 let _document_permit = self.documents.acquire().await?;
                 let path = epub.local_path.clone();
                 run_blocking(move || {
-                    let (_, package) = open_epub_package(&path)?;
-                    Ok(ReaderPackage::index(&package, served_media_type))
+                    let (mut archive, package) = open_epub_package(&path)?;
+                    let contents = read_table_of_contents(&mut archive, &package);
+                    Ok(ReaderPackage::index(&package, contents, served_media_type))
                 })
                 .await
             })
@@ -249,6 +251,10 @@ impl BookContentReader for EpubContentReader {
             opened
         })
         .await
+    }
+
+    async fn table_of_contents(&self, epub: &StoredEpub) -> Result<Vec<TocEntry>, DomainError> {
+        Ok(self.package(epub).await?.contents().to_vec())
     }
 
     fn package_cache_usage(&self) -> PackageCacheUsage {

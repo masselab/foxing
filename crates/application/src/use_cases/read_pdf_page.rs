@@ -1,6 +1,6 @@
 use domain::{
     BookFile, BookFileRepository, BookFormat, DomainError, FileStorage, PdfPageRenderer,
-    PdfPageSize,
+    PdfPageSize, TocEntry,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -30,6 +30,11 @@ impl ReadPdfPageUseCase {
     pub async fn page_sizes(&self, file_id: Uuid) -> Result<Vec<PdfPageSize>, DomainError> {
         let local_path = self.stored_pdf(file_id).await?;
         self.renderer.page_sizes(file_id, &local_path).await
+    }
+
+    pub async fn outline(&self, file_id: Uuid) -> Result<Vec<TocEntry>, DomainError> {
+        let local_path = self.stored_pdf(file_id).await?;
+        self.renderer.outline(file_id, &local_path).await
     }
 
     pub async fn render(

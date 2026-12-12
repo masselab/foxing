@@ -158,6 +158,7 @@ pub trait BookContentReader: Send + Sync {
         epub: &StoredEpub,
         resource_path: &str,
     ) -> Result<BookResource, DomainError>;
+    async fn table_of_contents(&self, epub: &StoredEpub) -> Result<Vec<TocEntry>, DomainError>;
     fn package_cache_usage(&self) -> PackageCacheUsage;
     fn evict_file(&self, file_id: Uuid);
 }
@@ -169,6 +170,30 @@ pub trait BookCompressor: Send + Sync {
         source: &std::path::Path,
         destination: &std::path::Path,
     ) -> Result<u64, DomainError>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TocEntry {
+    pub title: String,
+    pub depth: u8,
+    pub position: usize,
+    pub anchor: Option<String>,
+}
+
+pub const MAX_TOC_ENTRIES: usize = 2000;
+pub const MAX_TOC_DEPTH: u8 = 6;
+pub const MAX_TOC_TITLE_CHARS: usize = 200;
+
+pub fn toc_title(raw: &str) -> Option<String> {
+    let words: Vec<&str> = raw.split_whitespace().collect();
+    if words.is_empty() {
+        return None;
+    }
+    let title = words.join(" ");
+    Some(match title.char_indices().nth(MAX_TOC_TITLE_CHARS) {
+        Some((cut, _)) => format!("{}…", title[..cut].trim_end()),
+        None => title,
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -191,5 +216,10 @@ pub trait PdfPageRenderer: Send + Sync {
         page_index: usize,
         width_px: u32,
     ) -> Result<std::sync::Arc<[u8]>, DomainError>;
+    async fn outline(
+        &self,
+        file_id: Uuid,
+        local_path: &std::path::Path,
+    ) -> Result<Vec<TocEntry>, DomainError>;
     fn evict_file(&self, file_id: Uuid);
 }

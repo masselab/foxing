@@ -54,6 +54,8 @@ pub struct EpubPackage {
     metadata: PackageMetadata,
     manifest: HashMap<String, ManifestItem>,
     cover_image_id: Option<String>,
+    nav_id: Option<String>,
+    ncx_id: Option<String>,
     spine: Vec<String>,
 }
 
@@ -88,6 +90,18 @@ impl EpubPackage {
     pub fn chapter_path(&self, index: usize) -> Option<&str> {
         let idref = self.spine.get(index)?;
         self.manifest.get(idref).map(|item| item.path.as_str())
+    }
+
+    pub fn navigation_document(&self) -> Option<&str> {
+        self.manifest_path(self.nav_id.as_deref())
+    }
+
+    pub fn ncx_document(&self) -> Option<&str> {
+        self.manifest_path(self.ncx_id.as_deref())
+    }
+
+    fn manifest_path(&self, id: Option<&str>) -> Option<&str> {
+        self.manifest.get(id?).map(|item| item.path.as_str())
     }
 
     pub fn media_type_of(&self, entry_name: &str) -> Option<&str> {
@@ -141,7 +155,7 @@ pub(crate) fn read_package<R: Read + Seek>(
     })?
 }
 
-enum ArchiveHref {
+pub(crate) enum ArchiveHref {
     Entry(String),
     Remote,
 }
@@ -156,7 +170,7 @@ fn has_url_scheme(href: &str) -> bool {
         })
 }
 
-fn resolve_archive_href(
+pub(crate) fn resolve_archive_href(
     base_directory: &str,
     href: &str,
     referrer: &str,
@@ -257,7 +271,7 @@ fn percent_decoded(raw: &str) -> Option<String> {
     String::from_utf8(decoded).ok()
 }
 
-fn read_package_document<R: Read + Seek, T>(
+pub(crate) fn read_package_document<R: Read + Seek, T>(
     archive: &mut ZipArchive<R>,
     name: &str,
     parse: impl FnOnce(PackageReader<'_>) -> T,
@@ -429,12 +443,12 @@ fn declares_internal_subset(doctype: &str) -> bool {
     false
 }
 
-struct PackageAttribute {
+pub(crate) struct PackageAttribute {
     local_name: String,
     value: String,
 }
 
-enum PackageEvent<'a> {
+pub(crate) enum PackageEvent<'a> {
     Start {
         depth: usize,
         local_name: String,
@@ -448,7 +462,7 @@ enum PackageEvent<'a> {
     },
 }
 
-struct PackageReader<'a> {
+pub(crate) struct PackageReader<'a> {
     reader: NsReader<&'a [u8]>,
     document_name: &'a str,
     open_elements: usize,
@@ -495,7 +509,7 @@ impl<'a> PackageReader<'a> {
         self.refusal(detail, self.reader.buffer_position())
     }
 
-    fn next_event(&mut self) -> Result<Option<PackageEvent<'a>>, DomainError> {
+    pub(crate) fn next_event(&mut self) -> Result<Option<PackageEvent<'a>>, DomainError> {
         loop {
             let (namespace, event) = match self.reader.read_resolved_event() {
                 Ok((ResolveResult::Bound(namespace), event)) => {
@@ -772,20 +786,22 @@ impl StructuralElementsSeen {
     }
 }
 
-fn attribute(attributes: &[PackageAttribute], local_name: &str) -> Option<String> {
+pub(crate) fn attribute(attributes: &[PackageAttribute], local_name: &str) -> Option<String> {
     attributes
         .iter()
         .find(|attribute| attribute.local_name == local_name)
         .map(|attribute| attribute.value.clone())
 }
 
-fn is_cover_image(properties: Option<&str>) -> bool {
+fn has_property(properties: Option<&str>, wanted: &str) -> bool {
     properties.is_some_and(|properties| {
         properties
             .split_ascii_whitespace()
-            .any(|property| property == "cover-image")
+            .any(|property| property == wanted)
     })
 }
+
+const NCX_MEDIA_TYPE: &str = "application/x-dtbncx+xml";
 
 fn insert_manifest_item(
     package: &mut EpubPackage,
@@ -807,10 +823,15 @@ fn insert_manifest_item(
     let ArchiveHref::Entry(path) = resolve_archive_href(root_base, &href, root_file)? else {
         return Ok(());
     };
-    if package.cover_image_id.is_none()
-        && is_cover_image(attribute(attributes, "properties").as_deref())
-    {
+    let properties = attribute(attributes, "properties");
+    if package.cover_image_id.is_none() && has_property(properties.as_deref(), "cover-image") {
         package.cover_image_id = Some(id.clone());
+    }
+    if package.nav_id.is_none() && has_property(properties.as_deref(), "nav") {
+        package.nav_id = Some(id.clone());
+    }
+    if package.ncx_id.is_none() && media_type.eq_ignore_ascii_case(NCX_MEDIA_TYPE) {
+        package.ncx_id = Some(id.clone());
     }
     package
         .manifest
@@ -827,11 +848,14 @@ fn parse_opf(
         metadata: PackageMetadata::default(),
         manifest: HashMap::new(),
         cover_image_id: None,
+        nav_id: None,
+        ncx_id: None,
         spine: Vec::new(),
     };
     let mut section = OpfSection::Other;
     let mut seen = StructuralElementsSeen::default();
     let mut capture: Option<FieldCapture> = None;
+    let mut spine_toc = None;
     while let Some(event) = opf.next_event()? {
         match event {
             PackageEvent::Start {
@@ -844,7 +868,10 @@ fn parse_opf(
                 match (section, local_name.as_str()) {
                     (_, "metadata") => section = OpfSection::Metadata,
                     (_, "manifest") => section = OpfSection::Manifest,
-                    (_, "spine") => section = OpfSection::Spine,
+                    (_, "spine") => {
+                        section = OpfSection::Spine;
+                        spine_toc = attribute(&attributes, "toc");
+                    }
                     (OpfSection::Manifest, "item") => {
                         insert_manifest_item(&mut package, &attributes, root_base, root_file)?;
                     }
@@ -889,6 +916,9 @@ fn parse_opf(
         return Err(DomainError::ExtractionError(format!(
             "The EPUB package document '{root_file}' has no manifest or no spine"
         )));
+    }
+    if let Some(toc) = spine_toc.filter(|toc| package.manifest.contains_key(toc)) {
+        package.ncx_id = Some(toc);
     }
     Ok(package)
 }

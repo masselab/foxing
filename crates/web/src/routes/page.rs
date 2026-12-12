@@ -170,6 +170,14 @@ pub async fn render_reader_page(
             .filter(|pages| !pages.is_empty()),
         domain::BookFormat::Epub => None,
     };
+    let contents = match (&pdf_pages, readable.file.format) {
+        (Some(_), domain::BookFormat::Pdf) => state
+            .read_pdf_page_use_case
+            .outline(file_id)
+            .await
+            .unwrap_or_default(),
+        _ => readable.contents,
+    };
 
     let rendered_html = view! {
         <crate::components::ReaderPage
@@ -177,6 +185,7 @@ pub async fn render_reader_page(
             file=readable.file
             epub_chapters=readable.epub_chapters
             pdf_pages=pdf_pages
+            contents=contents
             lang=lang
             return_to=return_target(&uri)
         />
