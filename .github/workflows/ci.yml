@@ -39,6 +39,13 @@ jobs:
           BEFORE_SHA: ${{ github.event.before }}
         run: ci/changes.sh | tee -a "$GITHUB_OUTPUT"
 
+  workflows:
+    name: Workflow lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
+
   gates:
     name: Lint, build and test
     needs: changes
@@ -54,10 +61,8 @@ jobs:
       - run: ci/run.sh ./scripts/lint_ui_structure.sh
       - run: ci/run.sh ./scripts/lint_css_spacing.sh
       - run: ci/run.sh ./scripts/lint_docs.sh
-      - run: ci/run.sh cargo check --workspace --all-targets
       - run: ci/run.sh cargo clippy --workspace --all-targets -- -D warnings
       - run: ci/run.sh cargo test --workspace
-      - run: ci/run.sh cargo test -p web --test access_control
       - run: ci/run.sh rust-analyzer diagnostics .
 
   browser:
