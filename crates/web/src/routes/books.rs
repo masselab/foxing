@@ -18,7 +18,9 @@ use axum::response::Redirect;
 use axum::response::{IntoResponse, Response};
 use axum::Extension;
 use axum::Json;
-use domain::{BookFilter, BookFormat, BookSortOrder, BookSummary, DomainError, PageRequest};
+use domain::{
+    BookFilter, BookFormat, BookSortOrder, BookSummary, DomainError, LanguageCode, PageRequest,
+};
 use futures_util::{StreamExt, TryStreamExt};
 use infrastructure::text::html_to_plain_text;
 use serde::Deserialize;
@@ -33,6 +35,9 @@ pub struct SearchQuery {
     pub sort: Option<String>,
     pub series: Option<String>,
     pub tag: Option<String>,
+    #[serde(rename = "language")]
+    pub lang_filter: Option<String>,
+    pub publisher: Option<String>,
     pub page: Option<u32>,
     pub per_page: Option<u32>,
     pub after: Option<Uuid>,
@@ -57,6 +62,13 @@ impl SearchQuery {
             format: self.format_filter()?,
             series: self.series.clone(),
             tag: self.tag.clone(),
+            language: self
+                .lang_filter
+                .as_deref()
+                .filter(|code| !code.trim().is_empty())
+                .map(LanguageCode::parse)
+                .transpose()?,
+            publisher: self.publisher.clone(),
         })
     }
 
@@ -67,6 +79,8 @@ impl SearchQuery {
             sort: self.sort.clone(),
             series: self.series.clone(),
             tag: self.tag.clone(),
+            language: self.lang_filter.clone(),
+            publisher: self.publisher.clone(),
         }
     }
 
@@ -312,6 +326,11 @@ pub struct UpdateBookMetadataRequest {
     pub series_index: Option<String>,
     #[serde(default)]
     pub tags: String,
+    pub publisher: Option<String>,
+    pub published: Option<String>,
+    #[serde(default)]
+    pub languages: String,
+    pub isbn: Option<String>,
 }
 
 pub async fn update_book_metadata(
@@ -332,6 +351,10 @@ pub async fn update_book_metadata(
                 series: payload.series,
                 series_index: payload.series_index,
                 tags: payload.tags,
+                publisher: payload.publisher,
+                published: payload.published,
+                languages: payload.languages,
+                isbn: payload.isbn,
             },
         )
         .await?;

@@ -1,3 +1,4 @@
+use crate::components::catalog_nav::ScopeFilter;
 use axum::extract::FromRequestParts;
 use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
 use axum::http::request::Parts;
@@ -282,17 +283,15 @@ impl Language {
         }
     }
 
-    pub fn series_label(&self) -> &'static str {
-        match self {
-            Self::Fr => "Série",
-            Self::En => "Series",
-        }
-    }
-
-    pub fn tag_label(&self) -> &'static str {
-        match self {
-            Self::Fr => "Tag",
-            Self::En => "Tag",
+    pub fn filter_label(&self, filter: ScopeFilter) -> &'static str {
+        match (self, filter) {
+            (Self::Fr, ScopeFilter::Series) => "Série",
+            (Self::En, ScopeFilter::Series) => "Series",
+            (_, ScopeFilter::Tag) => "Tag",
+            (Self::Fr, ScopeFilter::Language) => "Langue",
+            (Self::En, ScopeFilter::Language) => "Language",
+            (Self::Fr, ScopeFilter::Publisher) => "Éditeur",
+            (Self::En, ScopeFilter::Publisher) => "Publisher",
         }
     }
 

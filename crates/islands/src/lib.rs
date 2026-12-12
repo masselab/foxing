@@ -20,7 +20,8 @@ mod upload;
 
 pub use auth_menu::{AuthMenu, SignedInUser};
 pub use book_card::{
-    filter_url, BookCardData, BookCardIsland, BookFileData, CreditData, SeriesData,
+    filter_url, BookCardData, BookCardIsland, BookFileData, CreditData, LanguageData,
+    PublicationData, SeriesData,
 };
 pub use confirm_button::DeleteButton;
 pub use device_picker::DevicePicker;

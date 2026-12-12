@@ -158,7 +158,7 @@ async fn page_plan(pool: &sqlx::SqlitePool, sql: &str) -> PagePlan {
 fn sort_key_index(sort: BookSortOrder) -> &'static str {
     match sort {
         BookSortOrder::Recent => "idx_books_created_at_id",
-        BookSortOrder::TitleAsc | BookSortOrder::TitleDesc => "idx_books_title_nocase_id",
+        BookSortOrder::TitleAsc | BookSortOrder::TitleDesc => "idx_books_title_sort_nocase_id",
         BookSortOrder::AuthorAsc => "idx_books_author_sort_nocase_id",
         BookSortOrder::SeriesIndex => "idx_books_series_id_index",
     }
@@ -175,6 +175,7 @@ fn plan_filter(
         format,
         series: series.map(str::to_string),
         tag: tag.map(str::to_string),
+        ..BookFilter::default()
     }
 }
 
@@ -286,7 +287,7 @@ async fn sort_key_indexes_replace_the_case_sensitive_title_index() {
             .await
             .unwrap();
     for wanted in [
-        "idx_books_title_nocase_id",
+        "idx_books_title_sort_nocase_id",
         "idx_books_created_at_id",
         "idx_books_author_sort_nocase_id",
         "idx_book_contributors_author_id",
@@ -309,7 +310,7 @@ async fn sort_key_indexes_replace_the_case_sensitive_title_index() {
     }
 
     let plan = sqlx::query(
-        "EXPLAIN QUERY PLAN SELECT b.id FROM books b ORDER BY b.title COLLATE NOCASE, b.id LIMIT 48",
+        "EXPLAIN QUERY PLAN SELECT b.id FROM books b ORDER BY b.title_sort COLLATE NOCASE, b.id LIMIT 48",
     )
     .fetch_all(&pool)
     .await

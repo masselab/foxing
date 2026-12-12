@@ -114,6 +114,11 @@ fn extract_epub_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainEr
         contributors,
         series: package.series(),
         tags: package.subjects(),
+        title_sort: package.title_sort(),
+        publisher: package.publisher(),
+        published: package.published(),
+        languages: package.languages(),
+        identifiers: package.identifiers(),
         description,
         cover_image,
     })

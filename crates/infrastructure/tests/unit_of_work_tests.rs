@@ -15,6 +15,8 @@ fn registration(title: &str, files: Vec<NewBookFile>) -> BookRegistration {
     BookRegistration {
         contributors: ContributorList::authors_from_byline("Ursula K. Le Guin").unwrap(),
         classification: Classification::default(),
+        publication: domain::Publication::default(),
+        title_sort: None,
         title: title.to_string(),
         description: None,
         cover_path: None,
@@ -172,6 +174,8 @@ fn numbered_registration(author: &str, title: &str, seed: usize) -> BookRegistra
     BookRegistration {
         contributors: ContributorList::authors_from_byline(author).unwrap(),
         classification: Classification::default(),
+        publication: domain::Publication::default(),
+        title_sort: None,
         title: title.to_string(),
         description: None,
         cover_path: None,

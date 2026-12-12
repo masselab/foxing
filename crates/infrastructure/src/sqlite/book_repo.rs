@@ -1,10 +1,8 @@
 use super::catalog_links::{
-    book_links, remove_unlinked, series_from_json, tags_from_json, write_classification,
+    book_links, insert_book, publication_from_row, remove_unlinked, series_from_json,
+    tags_from_json, write_book_details,
 };
-use super::{
-    begin_write_transaction, contributors_from_json, parse_uuid, repository_error,
-    write_contributors,
-};
+use super::{begin_write_transaction, contributors_from_json, parse_uuid, repository_error};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use domain::{
@@ -20,7 +18,13 @@ macro_rules! linked_columns {
          FROM book_contributors bc JOIN authors a ON a.id = bc.author_id WHERE bc.book_id = b.id) AS contributors_json, \
          (SELECT json_array(s.id, s.name, s.sort_name, b.series_index) FROM series s WHERE s.id = b.series_id) AS series_json, \
          (SELECT json_group_array(json_array(t.id, t.name) ORDER BY t.name COLLATE NOCASE) \
-         FROM book_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.book_id = b.id) AS tags_json"
+         FROM book_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.book_id = b.id) AS tags_json, \
+         (SELECT p.name FROM publishers p WHERE p.id = b.publisher_id) AS publisher_name, \
+         b.published AS published, \
+         (SELECT json_group_array(bl.lang_code ORDER BY bl.position) \
+         FROM book_languages bl WHERE bl.book_id = b.id) AS languages_json, \
+         (SELECT json_group_array(json_array(bi.scheme, bi.value) ORDER BY bi.scheme) \
+         FROM book_identifiers bi WHERE bi.book_id = b.id) AS identifiers_json"
     };
 }
 
@@ -41,19 +45,7 @@ impl BookRepository for SqliteBookRepository {
         let mut transaction = begin_write_transaction(&self.pool)
             .await
             .map_err(repository_error)?;
-        sqlx::query(
-            "INSERT INTO books (id, title, author_sort, description, cover_path, created_at) VALUES (?, ?, '', ?, ?, ?)"
-        )
-        .bind(book.id.to_string())
-        .bind(&book.title)
-        .bind(&book.description)
-        .bind(&book.cover_path)
-        .bind(book.created_at.to_rfc3339())
-        .execute(&mut *transaction)
-        .await
-        .map_err(repository_error)?;
-        write_contributors(&mut transaction, book.id, &book.contributors).await?;
-        write_classification(&mut transaction, book.id, &book.series, &book.tags).await?;
+        insert_book(&mut transaction, book).await?;
         transaction.commit().await.map_err(repository_error)
     }
 
@@ -154,16 +146,7 @@ impl BookRepository for SqliteBookRepository {
             .await
             .map_err(repository_error)?;
         let previous_links = book_links(&mut transaction, book.id).await?;
-        sqlx::query("UPDATE books SET title = ?, description = ?, cover_path = ? WHERE id = ?")
-            .bind(&book.title)
-            .bind(&book.description)
-            .bind(&book.cover_path)
-            .bind(book.id.to_string())
-            .execute(&mut *transaction)
-            .await
-            .map_err(repository_error)?;
-        write_contributors(&mut transaction, book.id, &book.contributors).await?;
-        write_classification(&mut transaction, book.id, &book.series, &book.tags).await?;
+        write_book_details(&mut transaction, book).await?;
         remove_unlinked(&mut transaction, &previous_links).await?;
         transaction.commit().await.map_err(repository_error)
     }
@@ -386,8 +369,8 @@ struct CatalogSortKey {
 
 impl CatalogSortKey {
     fn of(sort: BookSortOrder) -> Self {
-        const TITLE: &[&str] = &["b.title COLLATE NOCASE", "b.id"];
-        const TITLE_STORED: &[&str] = &["b.title", "b.id"];
+        const TITLE: &[&str] = &["b.title_sort COLLATE NOCASE", "b.id"];
+        const TITLE_STORED: &[&str] = &["b.title_sort", "b.id"];
         const BOOKS_FIRST: &str = "books b";
         match sort {
             BookSortOrder::Recent => Self {
@@ -538,11 +521,17 @@ const SEARCH_CLAUSE: &str = "(b.title LIKE ? ESCAPE '\\' \
 pub const SERIES_FILTER_CLAUSE: &str =
     "b.series_id = (SELECT fs.id FROM series fs WHERE fs.name = ?)";
 
+pub const LANGUAGE_FILTER_CLAUSE: &str =
+    "EXISTS (SELECT 1 FROM book_languages fl WHERE fl.book_id = b.id AND fl.lang_code = ?)";
+
+pub const PUBLISHER_FILTER_CLAUSE: &str =
+    "b.publisher_id = (SELECT fp.id FROM publishers fp WHERE fp.name = ?)";
+
 pub const TAG_FILTER_CLAUSE: &str =
     "EXISTS (SELECT 1 FROM book_tags ft JOIN tags fg ON fg.id = ft.tag_id WHERE ft.book_id = b.id AND fg.name = ?)";
 
 const BOOK_SELECT: &str = concat!(
-    "SELECT b.id, b.title, b.description, b.cover_path, b.created_at, ",
+    "SELECT b.id, b.title, b.title_sort, b.description, b.cover_path, b.created_at, ",
     linked_columns!(),
     " FROM books b"
 );
@@ -552,9 +541,11 @@ fn book_from_row(row: sqlx::sqlite::SqliteRow) -> Result<Book, DomainError> {
     Ok(Book {
         id: parse_uuid(&row.get::<String, _>("id"))?,
         title: row.get("title"),
+        title_sort: row.get("title_sort"),
         contributors: contributors_from_json(row.get("contributors_json"))?,
         series: series_from_json(row.get("series_json"))?,
         tags: tags_from_json(row.get("tags_json"))?,
+        publication: publication_from_row(&row)?,
         description: row.get("description"),
         cover_path: row.get("cover_path"),
         created_at: DateTime::parse_from_rfc3339(&created_at)
@@ -592,9 +583,14 @@ impl CatalogFilter {
             clauses.push(FORMAT_FILTER_CLAUSE);
             bindings.push(fmt.extension().to_string());
         }
+        if let Some(language) = filter.language {
+            clauses.push(LANGUAGE_FILTER_CLAUSE);
+            bindings.push(language.code().to_string());
+        }
         let named = [
             (SERIES_FILTER_CLAUSE, &filter.series),
             (TAG_FILTER_CLAUSE, &filter.tag),
+            (PUBLISHER_FILTER_CLAUSE, &filter.publisher),
         ];
         for (clause, name) in named {
             if let Some(name) = name
@@ -650,6 +646,7 @@ fn map_summary_rows(rows: Vec<sqlx::sqlite::SqliteRow>) -> Result<Vec<BookSummar
         let contributors = contributors_from_json(r.get("contributors_json"))?;
         let series = series_from_json(r.get("series_json"))?;
         let tags = tags_from_json(r.get("tags_json"))?;
+        let publication = publication_from_row(&r)?;
         let description: Option<String> = r.get("book_description");
         let cover_path: Option<String> = r.get("book_cover_path");
         let created_at_str: String = r.get("book_created_at");
@@ -680,6 +677,7 @@ fn map_summary_rows(rows: Vec<sqlx::sqlite::SqliteRow>) -> Result<Vec<BookSummar
             contributors,
             series,
             tags,
+            publication,
             description,
             cover_path,
             formats,

@@ -127,7 +127,11 @@ fn refused_smtp_field(error: &DomainError) -> Option<SmtpField> {
             | InputField::DeviceName
             | InputField::Series
             | InputField::SeriesIndex
-            | InputField::Tag => None,
+            | InputField::Tag
+            | InputField::Publisher
+            | InputField::PublicationDate
+            | InputField::Language
+            | InputField::Identifier => None,
         },
         DomainError::ValidationError(_) => Some(SmtpField::Encryption),
         _ => None,

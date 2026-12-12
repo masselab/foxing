@@ -6,9 +6,9 @@ use async_trait::async_trait;
 use domain::{
     validated_title, BookFileRepository, BookFormat, BookRegistration, BookRepository, ByteStream,
     CalibreImportReport, CalibreLibraryImporter, Classification, ContributorList, ContributorName,
-    ContributorRole, DomainError, FileFingerprint, FileStorage, LibraryUnitOfWork, NewBookFile,
-    SeriesIndex, SeriesPlacement, TagList, BYLINE_SEPARATOR, MAX_COVER_BYTES,
-    MAX_READER_DOCUMENT_BYTES,
+    ContributorRole, DomainError, FileFingerprint, FileStorage, Identifier, LanguageCode,
+    LibraryUnitOfWork, NewBookFile, PartialDate, Publication, SeriesIndex, SeriesPlacement,
+    TagList, BYLINE_SEPARATOR, MAX_COVER_BYTES, MAX_READER_DOCUMENT_BYTES,
 };
 use futures_util::{StreamExt, TryStreamExt};
 use sqlx::Row;
@@ -201,6 +201,54 @@ fn calibre_classification(
     })
 }
 
+const CALIBRE_UNDEFINED_DATE: &str = "0101-01-01";
+
+struct CalibrePublication {
+    publisher: Option<String>,
+    pubdate: Option<String>,
+    languages_json: String,
+    identifiers_json: String,
+    uuid: Option<String>,
+}
+
+impl CalibrePublication {
+    fn publication(&self) -> Result<Publication, String> {
+        let readable = |error: DomainError| match error {
+            DomainError::InvalidInput(problem) => problem.to_string(),
+            other => other.to_string(),
+        };
+        let languages: Vec<String> = serde_json::from_str(&self.languages_json)
+            .map_err(|_| "its language list cannot be read".to_string())?;
+        let identifiers: Vec<(String, String)> = serde_json::from_str(&self.identifiers_json)
+            .map_err(|_| "its identifier list cannot be read".to_string())?;
+        let published = self
+            .pubdate
+            .as_deref()
+            .filter(|date| !date.starts_with(CALIBRE_UNDEFINED_DATE))
+            .map(PartialDate::parse)
+            .transpose()
+            .map_err(readable)?;
+        let identifiers = identifiers
+            .iter()
+            .map(|(scheme, value)| (scheme.as_str(), value.as_str()))
+            .chain(self.uuid.as_deref().map(|uuid| ("calibre", uuid)))
+            .map(|(scheme, value)| Identifier::new(scheme, value))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(readable)?;
+        Publication::new(
+            self.publisher.as_deref(),
+            published,
+            languages
+                .iter()
+                .map(|code| LanguageCode::parse(code))
+                .collect::<Result<_, _>>()
+                .map_err(readable)?,
+            identifiers,
+        )
+        .map_err(readable)
+    }
+}
+
 pub struct SqliteCalibreImporter {
     catalog: Arc<dyn LibraryUnitOfWork>,
     book_repo: Arc<dyn BookRepository>,
@@ -214,6 +262,8 @@ struct CalibreBookRow {
     relative_dir: String,
     contributors: ContributorList,
     classification: Classification,
+    publication: Publication,
+    title_sort: Option<String>,
     description: Option<String>,
 }
 
@@ -475,6 +525,8 @@ impl SqliteCalibreImporter {
             .register_book(BookRegistration {
                 contributors: row.contributors.clone(),
                 classification: row.classification.clone(),
+                publication: row.publication.clone(),
+                title_sort: row.title_sort.clone(),
                 title: row.title.clone(),
                 description: row.description.clone(),
                 cover_path,
@@ -605,6 +657,27 @@ impl SqliteCalibreImporter {
                 b.title,
                 b.path,
                 b.has_cover,
+                b.sort AS title_sort,
+                b.pubdate,
+                b.uuid,
+                (
+                    SELECT p.name
+                    FROM books_publishers_link bpl
+                    JOIN publishers p ON bpl.publisher = p.id
+                    WHERE bpl.book = b.id
+                    LIMIT 1
+                ) as publisher_name,
+                (
+                    SELECT json_group_array(l.lang_code ORDER BY bll.item_order, bll.id)
+                    FROM books_languages_link bll
+                    JOIN languages l ON bll.lang_code = l.id
+                    WHERE bll.book = b.id
+                ) as languages_json,
+                (
+                    SELECT json_group_array(json_array(i.type, i.val) ORDER BY i.id)
+                    FROM identifiers i
+                    WHERE i.book = b.id
+                ) as identifiers_json,
                 (
                     SELECT json_group_array(json_array(a.name, a.sort) ORDER BY bal.id)
                     FROM books_authors_link bal
@@ -695,6 +768,24 @@ impl SqliteCalibreImporter {
                     continue;
                 }
             };
+            let publication = match (CalibrePublication {
+                publisher: b_row.get("publisher_name"),
+                pubdate: b_row.get("pubdate"),
+                languages_json: b_row.get("languages_json"),
+                identifiers_json: b_row.get("identifiers_json"),
+                uuid: b_row.get("uuid"),
+            })
+            .publication()
+            {
+                Ok(publication) => publication,
+                Err(reason) => {
+                    report.errors.push(format!(
+                        "Book ID {calibre_id} ('{trimmed_title}'): {reason}"
+                    ));
+                    report.books_skipped += 1;
+                    continue;
+                }
+            };
             let comment_text: Option<String> = b_row.get("comment_text");
             let row = CalibreBookRow {
                 calibre_id,
@@ -702,6 +793,8 @@ impl SqliteCalibreImporter {
                 relative_dir: b_row.get("path"),
                 contributors,
                 classification,
+                publication,
+                title_sort: b_row.get("title_sort"),
                 description: comment_text
                     .map(|c| spaces_for_control_characters(&html_to_plain_text(&c)))
                     .filter(|c| !c.is_empty()),

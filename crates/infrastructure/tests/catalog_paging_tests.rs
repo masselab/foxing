@@ -106,6 +106,7 @@ impl Filter {
             format: self.format,
             series: self.series.then(|| SERIES.to_lowercase()),
             tag: self.tag.then(|| TAG.to_uppercase()),
+            ..BookFilter::default()
         }
     }
 
@@ -205,8 +206,9 @@ async fn seeded_library() -> Library {
         };
         let id = Uuid::new_v4();
         let author_sort = author_sort_name(&author_name);
-        sqlx::query("INSERT INTO books (id, title, author_sort, created_at) VALUES (?, ?, ?, ?)")
+        sqlx::query("INSERT INTO books (id, title, title_sort, author_sort, created_at) VALUES (?, ?, ?, ?, ?)")
             .bind(id.to_string())
+            .bind(*title)
             .bind(*title)
             .bind(&author_sort)
             .bind(&created_at)
