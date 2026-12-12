@@ -40,6 +40,7 @@ The documentation site (<https://masselab.github.io/foxing/>) is an [mdBook](htt
 - **One shared page chrome**: the header comes from the `SiteHeader` component only (`./scripts/lint_ui_structure.sh`).
 - **Spacing scale**: CSS `padding`, `margin` and `gap` use `--space-1` to `--space-8` (`./scripts/lint_css_spacing.sh`).
 - **Tests on the real path**: file-backed SQLite, the real local storage and HTTP requests through the app. A fix comes with a test that fails without it.
+- **Texts in French and English**: server-rendered texts live in `crates/web/locales/fr/foxing.ftl` and `crates/web/locales/en/foxing.ftl` ([Fluent](https://projectfluent.org) syntax). Add the message to both files and its id to `texts!` in `crates/web/src/i18n.rs` (or a method calling `text_with` when it takes arguments); `translation_files_tests` checks that both files hold the same messages. Islands keep their texts in Rust with `Lang::pick`, so the WASM bundle carries no Fluent runtime.
 - UI changes must work from 320 px to 1280 px in the dark, light and black themes, with 44 px touch targets and WCAG AA contrast.
 
 ## Quality gates
