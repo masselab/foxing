@@ -184,18 +184,28 @@ async fn test_uninstall_plugin_lifecycle() {
     assert!(!dir.path().join("custom_to_delete").exists());
 }
 
-#[tokio::test]
-async fn archive_extraction_is_handed_off_instead_of_running_on_the_async_worker() {
+#[test]
+fn archive_extraction_is_handed_off_instead_of_running_on_the_async_worker() {
     use futures_util::FutureExt;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    let (release, wait) = std::sync::mpsc::channel::<()>();
+    let busy = runtime.spawn_blocking(move || wait.recv());
     let dir = tempdir().unwrap();
     let installer = FsPluginInstaller::new(dir.path());
 
-    assert!(installer
-        .install_from_archive(Vec::new())
-        .now_or_never()
-        .is_none());
-    assert!(installer
-        .uninstall_plugin("absent_plugin")
-        .now_or_never()
-        .is_none());
+    runtime.block_on(async {
+        assert!(installer
+            .install_from_archive(Vec::new())
+            .now_or_never()
+            .is_none());
+        assert!(installer
+            .uninstall_plugin("absent_plugin")
+            .now_or_never()
+            .is_none());
+    });
+    release.send(()).unwrap();
+    runtime.block_on(busy).unwrap().unwrap();
 }
