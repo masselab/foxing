@@ -51,7 +51,7 @@ changed_areas() {
     areas="$(classify <<< "$files")"
     code=false
     image=false
-    if grep -q true <<< "$areas"; then image=true; fi
+    if grep -q true <<< "$areas" && ! merged_tree_already_passed "$GITHUB_SHA" "Docker Compose smoke test"; then image=true; fi
     if grep -qx code=true <<< "$areas" && ! merged_tree_already_passed "$GITHUB_SHA" "Lint, build and test" "Islands and browser checks"; then code=true; fi
     if [ "${TARGET_CACHES_SAVED:-true}" != true ]; then code=true; fi
     echo "code=$code"
