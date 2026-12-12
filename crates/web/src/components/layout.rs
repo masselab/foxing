@@ -1,11 +1,11 @@
 use crate::components::book_grid::BookGrid;
-use crate::components::catalog_nav::{CatalogScope, PagerState, ScopeFilter};
+use crate::components::catalog_nav::{CatalogScope, PagerState, ScopeFilter, ShelfScope};
 use crate::components::form_notice::{CatalogNotice, ErrorNotice, SuccessNotice, UploadProblem};
 use crate::components::page_shell::PageShell;
 use crate::components::site_frame::{FrameWidth, SiteFrame};
 use crate::components::site_header::NavSection;
 use crate::i18n::Language;
-use domain::{BookSummary, LanguageCode};
+use domain::{BookSummary, LanguageCode, ShelfOwner, ShelfSummary};
 use islands::{
     AddBookButton, DevicePicker, SearchBar, SignedInUser, SortOption, SortSelect, UploadDropzone,
 };
@@ -22,7 +22,38 @@ pub fn AppLayout(
     #[prop(default = None)] upload_problem: Option<UploadProblem>,
     #[prop(default = None)] catalog_notice: Option<CatalogNotice>,
     #[prop(default = false)] can_delete: bool,
+    #[prop(default = Vec::new())] shelves: Vec<ShelfSummary>,
 ) -> impl IntoView {
+    let shelf_picker = (!shelves.is_empty()).then(|| {
+        let active = scope.shelf.as_ref().map(|shelf| shelf.id);
+        let options = std::iter::once(SortOption {
+            value: scope.with_shelf(None).url("/", 1),
+            label: lang.all_shelves().to_string(),
+            selected: active.is_none(),
+            group: None,
+        })
+        .chain(shelves.into_iter().map(|summary| {
+            let shelf = summary.shelf;
+            SortOption {
+                value: scope
+                    .with_shelf(Some(ShelfScope {
+                        id: shelf.id,
+                        name: shelf.name.clone(),
+                    }))
+                    .url("/", 1),
+                label: format!("{} ({})", shelf.name, summary.book_count),
+                selected: active == Some(shelf.id),
+                group: Some(lang.shelf_group(shelf.owner == ShelfOwner::Shared).to_string()),
+            }
+        }))
+        .collect::<Vec<_>>();
+        view! {
+            <div class="sort-group shelf-group">
+                <label for="shelf-select" class="sort-label">{lang.shelf_label()}</label>
+                <SortSelect id="shelf-select".to_string() aria_label=lang.shelf_choice().to_string() options=options />
+            </div>
+        }
+    });
     let active_format = scope.format.as_deref().unwrap_or("all");
     let active_sort = scope.sort.as_deref().unwrap_or("recent");
 
@@ -32,6 +63,7 @@ pub fn AppLayout(
     let active_filters = scope
         .active_filters()
         .into_iter()
+        .filter(|(filter, _, _)| shelf_picker.is_none() || *filter != ScopeFilter::Shelf)
         .map(|(filter, value, cleared)| {
             let shown = match filter {
                 ScopeFilter::Language => LanguageCode::parse(&value)
@@ -93,6 +125,7 @@ pub fn AppLayout(
             value: scope.with_sort(Some(code)).url("/", 1),
             label: label.to_string(),
             selected: active_sort == code,
+            group: None,
         })
         .collect::<Vec<_>>();
 
@@ -122,6 +155,7 @@ pub fn AppLayout(
                         {upload_problem.map(|problem| view! { <ErrorNotice message=lang.upload_problem(problem) /> })}
                         {catalog_notice.map(|notice| view! { <SuccessNotice message=lang.catalog_notice(notice).to_string() /> })}
                         {filters_view}
+                        {shelf_picker}
                         <div class="catalog-controls">
                             <div class="filter-group" role="group" aria-label={lang.filter_format()}>
                                 <span class="filter-label visually-hidden">{lang.filter_format_label()}</span>
@@ -133,7 +167,7 @@ pub fn AppLayout(
                             </div>
                             <div class="sort-group">
                                 <label for="sort-select" class="sort-label">{lang.sort_by_label()}</label>
-                                <SortSelect aria_label=lang.sort_by().to_string() options=sort_options />
+                                <SortSelect id="sort-select".to_string() aria_label=lang.sort_by().to_string() options=sort_options />
 
                             </div>
                         </div>

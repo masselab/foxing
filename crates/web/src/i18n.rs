@@ -804,6 +804,36 @@ impl Language {
         }
     }
 
+    pub fn shelf_label(&self) -> &'static str {
+        match self {
+            Self::Fr => "Étagère :",
+            Self::En => "Shelf:",
+        }
+    }
+
+    pub fn shelf_choice(&self) -> &'static str {
+        match self {
+            Self::Fr => "Choisir une étagère",
+            Self::En => "Choose a shelf",
+        }
+    }
+
+    pub fn all_shelves(&self) -> &'static str {
+        match self {
+            Self::Fr => "Toutes les étagères",
+            Self::En => "All shelves",
+        }
+    }
+
+    pub fn shelf_group(&self, shared: bool) -> &'static str {
+        match (self, shared) {
+            (Self::Fr, true) => "Partagées",
+            (Self::En, true) => "Shared",
+            (Self::Fr, false) => "Mes étagères",
+            (Self::En, false) => "My shelves",
+        }
+    }
+
     pub fn sort_by_label(&self) -> &'static str {
         match self {
             Self::Fr => "Trier par :",

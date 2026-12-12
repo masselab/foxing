@@ -204,7 +204,27 @@ async fn shared_and_private_shelves_keep_to_their_owners_and_filter_the_catalog(
         .await;
     assert_eq!(status, StatusCode::OK);
     assert!(page.contains("A Wizard of Earthsea") && !page.contains("The Dispossessed"));
-    assert!(page.contains("Étagère : À lire"), "{page}");
+    assert!(
+        !page.contains("Étagère : À lire"),
+        "the menu replaces the filter chip"
+    );
+    let picker = &page[page.find("id=\"shelf-select\"").expect(&page)..];
+    let picker = &picker[..picker.find("</select>").unwrap()];
+    let shared_group = picker.find("<optgroup label=\"Partagées\">").expect(picker);
+    let private_group = picker
+        .find("<optgroup label=\"Mes étagères\">")
+        .expect(picker);
+    assert!(shared_group < private_group, "{picker}");
+    assert!(
+        picker.contains(&format!("value=\"/?shelf={private}\" selected")),
+        "{picker}"
+    );
+    assert!(
+        picker.contains("À lire (2)") && picker.contains("À lire (1)"),
+        "{picker}"
+    );
+    let (_, admin_page) = admin.send("GET", "/", None).await;
+    assert!(!admin_page.contains("Mes étagères"), "{admin_page}");
     let (_, listed) = member
         .send("GET", &format!("/api/books?shelf={shared}"), None)
         .await;
