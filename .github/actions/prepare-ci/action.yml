@@ -1,5 +1,5 @@
 name: Prepare the CI image and caches
-description: Frees disk space on the GitHub-hosted runner and restores the caches used by ci/run.sh.
+description: Frees disk space on the GitHub-hosted runner when it is short and restores the caches used by ci/run.sh.
 
 inputs:
   target:
@@ -11,15 +11,25 @@ inputs:
   advisory-db:
     description: Restore the cargo audit advisory database.
     default: "false"
+  min-free-gb:
+    description: Remove the preinstalled SDKs of the runner only when less than this many GB are free.
+    default: "40"
 
 runs:
   using: composite
   steps:
-    - name: Free disk space
+    - name: Free disk space if needed
       shell: bash
+      env:
+        MIN_FREE_GB: ${{ inputs.min-free-gb }}
       run: |
-        sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
         df -h "$HOME"
+        free_gb="$(df -Pk "$HOME" | awk 'NR == 2 { print int($4 / 1048576) }')"
+        if [ "$free_gb" -lt "$MIN_FREE_GB" ]; then
+          echo "Only ${free_gb} GB free, removing preinstalled SDKs"
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h "$HOME"
+        fi
     - id: keys
       shell: bash
       run: |
