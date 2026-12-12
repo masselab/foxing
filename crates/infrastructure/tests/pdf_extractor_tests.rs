@@ -27,12 +27,32 @@ async fn test_pdf_extractor_with_literal_strings() {
         .await
         .expect("Extract metadata");
     assert_eq!(metadata.title, "The Rust Programming Language");
-    assert_eq!(metadata.author, "Steve Klabnik");
+    assert_eq!(metadata.contributors[0].name, "Steve Klabnik");
     assert_eq!(
         metadata.description.as_deref(),
         Some("Rust Systems Programming")
     );
     assert!(metadata.cover_image.is_none());
+}
+
+#[tokio::test]
+async fn pdf_author_field_is_split_on_semicolons_and_ampersands_but_never_on_commas() {
+    let dir = tempdir().expect("Create temp dir");
+    let file_path = dir.path().join("shared.pdf");
+    let pdf_content = b"%PDF-1.4\n1 0 obj\n<< /Title (Shared) /Author (Hugo, Victor; Ada Lovelace & Grace Hopper) >>\nendobj\n%%EOF";
+    tokio::fs::write(&file_path, pdf_content).await.unwrap();
+
+    let metadata = PdfExtractor::new()
+        .extract_from_path(&file_path)
+        .await
+        .unwrap();
+
+    let names: Vec<&str> = metadata
+        .contributors
+        .iter()
+        .map(|contributor| contributor.name.as_str())
+        .collect();
+    assert_eq!(names, ["Hugo, Victor", "Ada Lovelace", "Grace Hopper"]);
 }
 
 #[tokio::test]
@@ -51,7 +71,7 @@ async fn test_pdf_extractor_with_utf16be_hex_strings() {
         .await
         .expect("Extract hex metadata");
     assert_eq!(metadata.title, "Clean Code");
-    assert_eq!(metadata.author, "Robert Martin");
+    assert_eq!(metadata.contributors[0].name, "Robert Martin");
 }
 
 #[tokio::test]
@@ -70,7 +90,7 @@ async fn test_pdf_extractor_with_xmp_metadata() {
         .await
         .expect("Extract XMP metadata");
     assert_eq!(metadata.title, "Design Patterns");
-    assert_eq!(metadata.author, "Gang of Four");
+    assert_eq!(metadata.contributors[0].name, "Gang of Four");
     assert_eq!(
         metadata.description.as_deref(),
         Some("Elements of Reusable Object-Oriented Software")
@@ -95,7 +115,7 @@ async fn test_pdf_extractor_fallback_to_filename() {
         .await
         .expect("Extract from filename");
     assert_eq!(metadata.title, "A Study in Scarlet");
-    assert_eq!(metadata.author, "Arthur Conan Doyle");
+    assert_eq!(metadata.contributors[0].name, "Arthur Conan Doyle");
 }
 
 #[tokio::test]
@@ -116,7 +136,7 @@ async fn test_pdf_extractor_fallback_with_uuid_prefix() {
         .await
         .expect("Extract from UUID prefixed filename");
     assert_eq!(metadata.title, "War and Peace");
-    assert_eq!(metadata.author, "Leo Tolstoy");
+    assert_eq!(metadata.contributors[0].name, "Leo Tolstoy");
 }
 
 #[tokio::test]

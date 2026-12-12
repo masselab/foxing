@@ -13,7 +13,9 @@ fn test_leptos_app_layout_ssr_rendering() {
     let book = BookSummary {
         id: book_id,
         title: "Le Comte de Monte-Cristo".to_string(),
-        author_name: "Alexandre Dumas".to_string(),
+        contributors: vec![domain::Contributor::author(
+            domain::Author::new("Alexandre Dumas").unwrap(),
+        )],
         description: Some("Roman d'aventures".to_string()),
         cover_path: Some("library/Alexandre_Dumas/Monte_Cristo/cover.jpg".to_string()),
         formats: vec![BookFormat::Epub],
@@ -94,7 +96,9 @@ fn test_leptos_placeholder_cover_rendering() {
     let book = BookSummary {
         id: book_id,
         title: "Fondation".to_string(),
-        author_name: "Isaac Asimov".to_string(),
+        contributors: vec![domain::Contributor::author(
+            domain::Author::new("Isaac Asimov").unwrap(),
+        )],
         description: None,
         cover_path: None,
         formats: vec![BookFormat::Pdf],
@@ -120,7 +124,9 @@ fn test_leptos_catalog_controls_and_modal_rendering() {
     let book = BookSummary {
         id: book_id,
         title: "Dune".to_string(),
-        author_name: "Frank Herbert".to_string(),
+        contributors: vec![domain::Contributor::author(
+            domain::Author::new("Frank Herbert").unwrap(),
+        )],
         description: Some("Une épopée spatiale sur Arrakis".to_string()),
         cover_path: None,
         formats: vec![BookFormat::Epub],
@@ -218,7 +224,9 @@ fn test_leptos_book_card_balanced_layout() {
     let book = BookSummary {
         id: book_id,
         title: "Dune".to_string(),
-        author_name: "Frank Herbert".to_string(),
+        contributors: vec![domain::Contributor::author(
+            domain::Author::new("Frank Herbert").unwrap(),
+        )],
         description: Some("Chef-d'oeuvre SF".to_string()),
         cover_path: None,
         formats: vec![BookFormat::Epub],

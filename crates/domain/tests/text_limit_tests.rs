@@ -1,5 +1,8 @@
-use domain::{Author, Book, DomainError};
-use uuid::Uuid;
+use domain::{Author, Book, Contributor, DomainError};
+
+fn written() -> Vec<Contributor> {
+    vec![Contributor::author(Author::new("Writer").unwrap())]
+}
 
 fn is_validation_error<T: std::fmt::Debug>(
     outcome: Result<T, DomainError>,
@@ -13,17 +16,11 @@ fn is_validation_error<T: std::fmt::Debug>(
 
 #[test]
 fn book_titles_are_limited_to_512_characters() {
-    assert!(Book::new("t".repeat(512), Uuid::new_v4(), None, None).is_ok());
-    assert!(Book::new("\u{e9}".repeat(512), Uuid::new_v4(), None, None).is_ok());
-    assert!(Book::new(
-        format!("  {}  ", "t".repeat(512)),
-        Uuid::new_v4(),
-        None,
-        None
-    )
-    .is_ok());
+    assert!(Book::new("t".repeat(512), written(), None, None).is_ok());
+    assert!(Book::new("\u{e9}".repeat(512), written(), None, None).is_ok());
+    assert!(Book::new(format!("  {}  ", "t".repeat(512)), written(), None, None).is_ok());
     assert!(is_validation_error(
-        Book::new("t".repeat(513), Uuid::new_v4(), None, None),
+        Book::new("t".repeat(513), written(), None, None),
         "Book title is longer than 512 characters"
     ));
 }
@@ -40,7 +37,7 @@ fn author_bylines_are_limited_to_1024_characters() {
 
 #[test]
 fn book_descriptions_are_limited_to_65536_characters_and_never_truncated() {
-    let at_limit = Book::new("Title", Uuid::new_v4(), Some("d".repeat(65_536)), None).unwrap();
+    let at_limit = Book::new("Title", written(), Some("d".repeat(65_536)), None).unwrap();
     assert_eq!(
         at_limit
             .description
@@ -48,22 +45,21 @@ fn book_descriptions_are_limited_to_65536_characters_and_never_truncated() {
         Some(65_536)
     );
     assert!(is_validation_error(
-        Book::new("Title", Uuid::new_v4(), Some("d".repeat(65_537)), None),
+        Book::new("Title", written(), Some("d".repeat(65_537)), None),
         "Book description is longer than 65536 characters"
     ));
 }
 
 #[test]
 fn metadata_edits_respect_the_same_limits_and_leave_the_book_unchanged() {
-    let mut book = Book::new("Title", Uuid::new_v4(), Some("Kept".to_string()), None).unwrap();
-    let author_id = book.author_id;
+    let mut book = Book::new("Title", written(), Some("Kept".to_string()), None).unwrap();
 
     assert!(is_validation_error(
-        book.update_metadata("t".repeat(513), author_id, None),
+        book.update_metadata("t".repeat(513), None),
         "Book title"
     ));
     assert!(is_validation_error(
-        book.update_metadata("Title", author_id, Some("d".repeat(65_537))),
+        book.update_metadata("Title", Some("d".repeat(65_537))),
         "Book description"
     ));
 

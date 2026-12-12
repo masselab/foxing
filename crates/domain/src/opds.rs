@@ -14,7 +14,8 @@ pub struct OpdsEntry {
     pub id: String,
     pub title: String,
     pub updated: DateTime<Utc>,
-    pub author_name: Option<String>,
+    pub authors: Vec<String>,
+    pub contributors: Vec<String>,
     pub summary: Option<String>,
     pub links: Vec<OpdsLink>,
 }
@@ -116,10 +117,16 @@ impl OpdsFeed {
                 "    <updated>{}</updated>\n",
                 entry.updated.to_rfc3339()
             ));
-            if let Some(author) = &entry.author_name {
+            for author in &entry.authors {
                 xml.push_str(&format!(
                     "    <author><name>{}</name></author>\n",
                     escape_xml(author)
+                ));
+            }
+            for contributor in &entry.contributors {
+                xml.push_str(&format!(
+                    "    <contributor><name>{}</name></contributor>\n",
+                    escape_xml(contributor)
                 ));
             }
             if let Some(summary) = &entry.summary {

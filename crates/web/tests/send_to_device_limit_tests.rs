@@ -10,7 +10,13 @@ use tower::ServiceExt;
 async fn oversized_book_is_refused_before_its_file_is_read() {
     let app = TestApp::new().await;
     let author = app.author_repo.get_or_create("Heavy Author").await.unwrap();
-    let book = Book::new("Heavy Book", author.id, None, None).unwrap();
+    let book = Book::new(
+        "Heavy Book",
+        vec![domain::Contributor::author(author.clone())],
+        None,
+        None,
+    )
+    .unwrap();
     app.state.book_repo.insert(&book).await.unwrap();
     let never_written = BookFile::new(
         book.id,

@@ -1,5 +1,7 @@
 use async_trait::async_trait;
-use domain::{BookFormat, DomainError, ExtractedMetadata, FormatExtractor};
+use domain::{
+    split_byline, BookFormat, DomainError, ExtractedContributor, ExtractedMetadata, FormatExtractor,
+};
 use std::io::Read;
 use std::path::Path;
 use uuid::Uuid;
@@ -423,17 +425,23 @@ fn extract_pdf_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainErr
 
     let title = embedded.title.or(fn_title).filter(|s| !s.trim().is_empty());
 
-    let author = embedded
+    let contributors: Vec<ExtractedContributor> = embedded
         .author
         .or(fn_author)
-        .filter(|s| !s.trim().is_empty());
+        .map(|author| {
+            split_byline(&author.replace(';', "&"))
+                .into_iter()
+                .map(ExtractedContributor::author)
+                .collect()
+        })
+        .unwrap_or_default();
 
     let description = embedded.description.filter(|s| !s.trim().is_empty());
 
-    match (title, author) {
-        (Some(title), Some(author)) => Ok(ExtractedMetadata {
+    match title {
+        Some(title) if !contributors.is_empty() => Ok(ExtractedMetadata {
             title,
-            author,
+            contributors,
             description,
             cover_image: None,
         }),

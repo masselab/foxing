@@ -1,8 +1,9 @@
 use crate::archive::{open_verified_file, ArchiveLimits};
 use crate::extractors::registry::unusable_metadata;
 use domain::{
-    ensure_package_document_fits, longer_than_limit, DomainError, MAX_AUTHOR_BYLINE_CHARS,
-    MAX_BOOK_DESCRIPTION_CHARS, MAX_BOOK_TITLE_CHARS, MAX_PACKAGE_DOCUMENT_BYTES,
+    ensure_package_document_fits, longer_than_limit, ContributorRole, DomainError,
+    ExtractedContributor, MAX_AUTHOR_BYLINE_CHARS, MAX_BOOK_DESCRIPTION_CHARS,
+    MAX_BOOK_TITLE_CHARS, MAX_CONTRIBUTORS_PER_BOOK, MAX_PACKAGE_DOCUMENT_BYTES,
 };
 use quick_xml::escape::resolve_xml_entity;
 use quick_xml::events::{BytesRef, BytesStart, Event};
@@ -45,9 +46,34 @@ pub struct EpubCover<'a> {
 #[derive(Default)]
 struct PackageMetadata {
     title: Option<String>,
-    creator: Option<String>,
+    creators: Vec<PackageCreator>,
+    refinements: Vec<Refinement>,
     description: Option<String>,
     cover_id: Option<String>,
+}
+
+struct PackageCreator {
+    id: Option<String>,
+    name: String,
+    role: Option<String>,
+    file_as: Option<String>,
+    is_contributor: bool,
+}
+
+struct Refinement {
+    target: String,
+    property: String,
+    value: String,
+}
+
+impl PackageMetadata {
+    fn refined(&self, creator: &PackageCreator, property: &str) -> Option<&str> {
+        let id = creator.id.as_deref()?;
+        self.refinements
+            .iter()
+            .find(|refinement| refinement.target == id && refinement.property == property)
+            .map(|refinement| refinement.value.as_str())
+    }
 }
 
 pub struct EpubPackage {
@@ -62,8 +88,36 @@ impl EpubPackage {
         self.metadata.title.as_deref()
     }
 
-    pub fn creator(&self) -> Option<&str> {
-        self.metadata.creator.as_deref()
+    pub fn contributors(&self) -> Vec<ExtractedContributor> {
+        self.metadata
+            .creators
+            .iter()
+            .filter(|creator| !creator.name.trim().is_empty())
+            .map(|creator| {
+                let role = creator
+                    .role
+                    .as_deref()
+                    .or_else(|| self.metadata.refined(creator, "role"))
+                    .map(ContributorRole::from_marc_relator)
+                    .unwrap_or(if creator.is_contributor {
+                        ContributorRole::Contributor
+                    } else {
+                        ContributorRole::Author
+                    });
+                let sort_name = creator
+                    .file_as
+                    .as_deref()
+                    .or_else(|| self.metadata.refined(creator, "file-as"))
+                    .map(str::trim)
+                    .filter(|sort| !sort.is_empty())
+                    .map(str::to_string);
+                ExtractedContributor {
+                    name: creator.name.trim().to_string(),
+                    sort_name,
+                    role,
+                }
+            })
+            .collect()
     }
 
     pub fn description(&self) -> Option<&str> {
@@ -680,35 +734,87 @@ enum OpfSection {
     Spine,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 enum MetadataField {
     Title,
-    Creator,
     Description,
+    Creator {
+        id: Option<String>,
+        role: Option<String>,
+        file_as: Option<String>,
+        is_contributor: bool,
+    },
+    Refinement {
+        target: String,
+        property: String,
+    },
 }
 
+const REFINED_PROPERTIES: [&str; 2] = ["role", "file-as"];
+const MAX_PACKAGE_CREATORS: usize = MAX_CONTRIBUTORS_PER_BOOK;
+const MAX_PACKAGE_REFINEMENTS: usize = MAX_CONTRIBUTORS_PER_BOOK * REFINED_PROPERTIES.len();
+
 impl MetadataField {
-    fn from_dublin_core(local_name: &str) -> Option<Self> {
+    fn from_dublin_core(
+        local_name: &str,
+        attributes: &[PackageAttribute],
+        metadata: &PackageMetadata,
+    ) -> Option<Self> {
         match local_name {
-            "title" => Some(Self::Title),
-            "creator" => Some(Self::Creator),
-            "description" => Some(Self::Description),
+            "title" if metadata.title.is_none() => Some(Self::Title),
+            "description" if metadata.description.is_none() => Some(Self::Description),
+            "creator" | "contributor" if metadata.creators.len() < MAX_PACKAGE_CREATORS => {
+                Some(Self::Creator {
+                    id: attribute(attributes, "id"),
+                    role: attribute(attributes, "role"),
+                    file_as: attribute(attributes, "file-as"),
+                    is_contributor: local_name == "contributor",
+                })
+            }
             _ => None,
         }
     }
 
-    fn slot(self, metadata: &mut PackageMetadata) -> &mut Option<String> {
+    fn refinement(attributes: &[PackageAttribute], metadata: &PackageMetadata) -> Option<Self> {
+        if metadata.refinements.len() >= MAX_PACKAGE_REFINEMENTS {
+            return None;
+        }
+        let target = attribute(attributes, "refines")?;
+        let property = attribute(attributes, "property")
+            .filter(|property| REFINED_PROPERTIES.contains(&property.as_str()))?;
+        Some(Self::Refinement { target, property })
+    }
+
+    fn store(self, text: String, metadata: &mut PackageMetadata) {
         match self {
-            Self::Title => &mut metadata.title,
-            Self::Creator => &mut metadata.creator,
-            Self::Description => &mut metadata.description,
+            Self::Title => metadata.title = Some(text),
+            Self::Description => metadata.description = Some(text),
+            Self::Creator {
+                id,
+                role,
+                file_as,
+                is_contributor,
+            } => metadata.creators.push(PackageCreator {
+                id,
+                name: text,
+                role,
+                file_as,
+                is_contributor,
+            }),
+            Self::Refinement { target, property } => metadata.refinements.push(Refinement {
+                target: target.trim_start_matches('#').to_string(),
+                property,
+                value: text,
+            }),
         }
     }
 
-    fn domain_limit(self) -> (&'static str, usize) {
+    fn domain_limit(&self) -> (&'static str, usize) {
         match self {
             Self::Title => ("Book title", MAX_BOOK_TITLE_CHARS),
-            Self::Creator => ("Author byline", MAX_AUTHOR_BYLINE_CHARS),
+            Self::Creator { .. } | Self::Refinement { .. } => {
+                ("Author byline", MAX_AUTHOR_BYLINE_CHARS)
+            }
             Self::Description => ("Book description", MAX_BOOK_DESCRIPTION_CHARS),
         }
     }
@@ -859,13 +965,20 @@ fn parse_opf(
                     {
                         package.metadata.cover_id = attribute(&attributes, "content");
                     }
+                    (OpfSection::Metadata, "meta") if capture.is_none() => {
+                        capture = MetadataField::refinement(&attributes, &package.metadata)
+                            .map(|field| FieldCapture::new(field, depth));
+                    }
                     (OpfSection::Metadata, local_name)
                         if capture.is_none()
                             && namespace.as_deref() == Some(DUBLIN_CORE_NAMESPACE) =>
                     {
-                        capture = MetadataField::from_dublin_core(local_name)
-                            .filter(|field| field.slot(&mut package.metadata).is_none())
-                            .map(|field| FieldCapture::new(field, depth));
+                        capture = MetadataField::from_dublin_core(
+                            local_name,
+                            &attributes,
+                            &package.metadata,
+                        )
+                        .map(|field| FieldCapture::new(field, depth));
                     }
                     _ => {}
                 }
@@ -877,7 +990,7 @@ fn parse_opf(
             }
             PackageEvent::End { depth, local_name } => {
                 if let Some(finished) = capture.take_if(|capture| capture.depth == depth) {
-                    *finished.field.slot(&mut package.metadata) = Some(finished.text);
+                    finished.field.store(finished.text, &mut package.metadata);
                 }
                 if matches!(local_name.as_str(), "metadata" | "manifest" | "spine") {
                     section = OpfSection::Other;

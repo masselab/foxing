@@ -30,7 +30,13 @@ async fn test_api_books_list_and_download_flow() {
     assert_eq!(&body_bytes[..], b"[]");
 
     let author = author_repo.get_or_create("Isaac Asimov").await.unwrap();
-    let book = Book::new("Fondation", author.id, Some("Cycle de SF".into()), None).unwrap();
+    let book = Book::new(
+        "Fondation",
+        vec![domain::Contributor::author(author.clone())],
+        Some("Cycle de SF".into()),
+        None,
+    )
+    .unwrap();
     test_app.state.book_repo.insert(&book).await.unwrap();
 
     let book_content = b"Binary stream for Fondation EPUB";
@@ -104,8 +110,20 @@ async fn test_api_books_filtering_and_sorting() {
     let author_a = author_repo.get_or_create("Camus").await.unwrap();
     let author_b = author_repo.get_or_create("Zola").await.unwrap();
 
-    let book1 = Book::new("La Peste", author_a.id, None, None).unwrap();
-    let book2 = Book::new("Germinal", author_b.id, None, None).unwrap();
+    let book1 = Book::new(
+        "La Peste",
+        vec![domain::Contributor::author(author_a.clone())],
+        None,
+        None,
+    )
+    .unwrap();
+    let book2 = Book::new(
+        "Germinal",
+        vec![domain::Contributor::author(author_b.clone())],
+        None,
+        None,
+    )
+    .unwrap();
     test_app.state.book_repo.insert(&book1).await.unwrap();
     test_app.state.book_repo.insert(&book2).await.unwrap();
 

@@ -227,7 +227,9 @@ fn test_opds_portal_renders_fully_in_english() {
     let book = domain::BookSummary {
         id: uuid::Uuid::new_v4(),
         title: "Portal Fixture".to_string(),
-        author_name: "Portal Author".to_string(),
+        contributors: vec![domain::Contributor::author(
+            domain::Author::new("Portal Author").unwrap(),
+        )],
         description: None,
         cover_path: None,
         formats: vec![domain::BookFormat::Epub],

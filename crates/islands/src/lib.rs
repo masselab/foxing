@@ -19,7 +19,7 @@ mod theme_toggle;
 mod upload;
 
 pub use auth_menu::{AuthMenu, SignedInUser};
-pub use book_card::{BookCardData, BookCardIsland, BookFileData};
+pub use book_card::{BookCardData, BookCardIsland, BookFileData, CreditData};
 pub use confirm_button::DeleteButton;
 pub use device_picker::DevicePicker;
 pub use epub_reader::EpubReader;

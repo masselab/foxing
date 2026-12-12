@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Library
+- **Several authors per book**, in order. A Calibre import keeps every author of a book and its sort name ("Pratchett, Terry") instead of merging them into one "A, B" author. EPUB uploads read every `dc:creator` and `dc:contributor` with its role and `file-as`. A PDF Author entry is split on `;` and `&` (never on commas).
+- Translators, illustrators, editors and other contributors are kept with their role, shown in the book details and listed as `<contributor>` in OPDS. The OPDS feed lists each author in its own `<author>` element.
+- Edit several authors in the book details by separating them with `&`.
+- The author sort uses each author's sort name (surname first), and search matches any author of a book.
+- The metadata edit endpoint (`PATCH /api/books/{id}`) takes `authors` instead of `author_name`, and book JSON carries `contributors` instead of `author_name`.
+
 ### Accounts
 - **Settings → Users** page for admins: list accounts, create one with a role, change a role, reset a password (closes that account's sessions) and delete an account. The last admin cannot be demoted or deleted.
 - **My account** page, linked from the account dialog: every user can change their own password, which closes their other sessions.

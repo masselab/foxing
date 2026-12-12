@@ -123,20 +123,19 @@ async fn edits_above_the_length_limits_are_refused_and_change_nothing() {
         .await
         .unwrap();
 
-    let long_title =
-        serde_json::json!({ "title": "T".repeat(513), "author_name": "Original Author" });
+    let long_title = serde_json::json!({ "title": "T".repeat(513), "authors": "Original Author" });
     assert_eq!(
         edit(&app, &book_id, long_title).await,
         StatusCode::BAD_REQUEST
     );
-    let long_author = serde_json::json!({ "title": "Original", "author_name": "A".repeat(1025) });
+    let long_author = serde_json::json!({ "title": "Original", "authors": "A".repeat(1025) });
     assert_eq!(
         edit(&app, &book_id, long_author).await,
         StatusCode::BAD_REQUEST
     );
 
     let stored: (String, String) = sqlx::query_as(
-        "SELECT books.title, authors.name FROM books JOIN authors ON authors.id = books.author_id WHERE books.id = ?",
+        "SELECT books.title, authors.name FROM books JOIN book_contributors ON book_contributors.book_id = books.id JOIN authors ON authors.id = book_contributors.author_id WHERE books.id = ?",
     )
     .bind(&book_id)
     .fetch_one(&app.pool)
@@ -152,7 +151,7 @@ async fn edits_above_the_length_limits_are_refused_and_change_nothing() {
         .unwrap();
     assert_eq!(authors, 1);
 
-    let at_limit = serde_json::json!({ "title": "T".repeat(512), "author_name": "A".repeat(1024) });
+    let at_limit = serde_json::json!({ "title": "T".repeat(512), "authors": "A".repeat(1024) });
     assert_eq!(edit(&app, &book_id, at_limit).await, StatusCode::OK);
 }
 
@@ -168,7 +167,7 @@ async fn a_description_at_the_limit_can_be_saved_through_the_edit_route_in_any_s
 
     for unit in ["d", "\u{e9}", "\u{6f22}", "\u{1d11e}"] {
         let description = unit.repeat(65_536);
-        let payload = serde_json::json!({ "title": "Described", "author_name": "Describer", "description": description });
+        let payload = serde_json::json!({ "title": "Described", "authors": "Describer", "description": description });
         assert_eq!(
             edit(&app, &book_id, payload).await,
             StatusCode::OK,
@@ -181,9 +180,9 @@ async fn a_description_at_the_limit_can_be_saved_through_the_edit_route_in_any_s
             .unwrap();
         assert_eq!(stored, description, "{unit}");
     }
-    let above = serde_json::json!({ "title": "Described", "author_name": "Describer", "description": "\u{1d11e}".repeat(65_537) });
+    let above = serde_json::json!({ "title": "Described", "authors": "Describer", "description": "\u{1d11e}".repeat(65_537) });
     assert_eq!(edit(&app, &book_id, above).await, StatusCode::BAD_REQUEST);
-    let oversized_body = serde_json::json!({ "title": "Described", "author_name": "Describer", "description": "d".repeat(513 * 1024) });
+    let oversized_body = serde_json::json!({ "title": "Described", "authors": "Describer", "description": "d".repeat(513 * 1024) });
     assert_eq!(
         edit(&app, &book_id, oversized_body).await,
         StatusCode::PAYLOAD_TOO_LARGE
@@ -212,7 +211,7 @@ const ANTHOLOGY_AUTHORS: [&str; 18] = [
 ];
 
 async fn stored_author_names(app: &TestApp) -> Vec<String> {
-    sqlx::query_scalar("SELECT authors.name FROM books JOIN authors ON authors.id = books.author_id ORDER BY books.title")
+    sqlx::query_scalar("SELECT (SELECT group_concat(a.name, ' & ' ORDER BY bc.position) FROM book_contributors bc JOIN authors a ON a.id = bc.author_id WHERE bc.book_id = books.id) FROM books ORDER BY books.title")
         .fetch_all(&app.pool)
         .await
         .unwrap()
@@ -247,7 +246,7 @@ async fn a_calibre_anthology_with_18_authors_imports_with_its_whole_byline() {
     )
     .unwrap();
     assert!(report.contains(r#""books_imported":1"#), "{report}");
-    let byline = ANTHOLOGY_AUTHORS.join(", ");
+    let byline = ANTHOLOGY_AUTHORS.join(" & ");
     assert!(byline.chars().count() > 256, "{}", byline.chars().count());
     assert_eq!(stored_author_names(&app).await, vec![byline]);
 }
@@ -258,9 +257,14 @@ async fn a_pdf_whose_author_entry_lists_12_authors_uploads() {
     let authors: Vec<String> = (1..=12)
         .map(|index| format!("Researcher Number{index:02} Withalongfamilyname"))
         .collect();
-    let byline = authors.join("; ");
-    assert!(byline.chars().count() > 256, "{}", byline.chars().count());
-    let pdf = format!("%PDF-1.4\n1 0 obj\n<< /Title (A Paper With Many Authors) /Author ({byline}) >>\nendobj\ntrailer\n<< >>\n%%EOF");
+    let author_entry = authors.join("; ");
+    assert!(
+        author_entry.chars().count() > 256,
+        "{}",
+        author_entry.chars().count()
+    );
+    let byline = authors.join(" & ");
+    let pdf = format!("%PDF-1.4\n1 0 obj\n<< /Title (A Paper With Many Authors) /Author ({author_entry}) >>\nendobj\ntrailer\n<< >>\n%%EOF");
     let boundary = "pdf-boundary";
     let mut body = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"paper.pdf\"\r\nContent-Type: application/pdf\r\n\r\n").into_bytes();
     body.extend_from_slice(pdf.as_bytes());

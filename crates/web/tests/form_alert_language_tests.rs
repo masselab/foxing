@@ -328,17 +328,17 @@ async fn metadata_edits_tag_each_validation_problem_with_a_field_and_a_reason() 
 
     let cases = [
         (
-            serde_json::json!({ "title": "T".repeat(513), "author_name": "Some Author" }),
+            serde_json::json!({ "title": "T".repeat(513), "authors": "Some Author" }),
             serde_json::json!({ "field": "book_title", "problem": "too_long", "limit": 512 }),
             "Book title is longer than 512 characters",
         ),
         (
-            serde_json::json!({ "title": "Short Title", "author_name": "A".repeat(1025) }),
+            serde_json::json!({ "title": "Short Title", "authors": "A".repeat(1025) }),
             serde_json::json!({ "field": "author", "problem": "too_long", "limit": 1024 }),
             "Author byline is longer than 1024 characters",
         ),
         (
-            serde_json::json!({ "title": "Bell\u{7}Title", "author_name": "Some Author" }),
+            serde_json::json!({ "title": "Bell\u{7}Title", "authors": "Some Author" }),
             serde_json::json!({ "field": "book_title", "problem": "control_characters" }),
             "Book title cannot contain control characters",
         ),

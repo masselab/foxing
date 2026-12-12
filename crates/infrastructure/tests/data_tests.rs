@@ -1,7 +1,7 @@
 use bytes::Bytes;
 use domain::{
-    AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository,
-    BookSortOrder, Device, DeviceKind, DeviceRepository, FileStorage, SmtpConfig,
+    Author, AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository,
+    BookSortOrder, Contributor, Device, DeviceKind, DeviceRepository, FileStorage, SmtpConfig,
     SmtpConfigRepository, SmtpEncryption,
 };
 use futures_util::stream;
@@ -14,7 +14,6 @@ use infrastructure::sqlite::{
 use infrastructure::storage::LocalFileStorage;
 use sqlx::Row;
 use tempfile::tempdir;
-use uuid::Uuid;
 
 async fn store_book_file(pool: &sqlx::SqlitePool, file: &BookFile) {
     sqlx::query("INSERT INTO book_files (id, book_id, format, file_path, size_bytes) VALUES (?, ?, ?, ?, ?)")
@@ -51,7 +50,7 @@ async fn test_sqlite_repositories_full_flow() {
 
     let book = Book::new(
         "Les Misérables",
-        author1.id,
+        vec![Contributor::author(author1.clone())],
         Some("Un chef d'oeuvre".into()),
         None,
     )
@@ -81,7 +80,7 @@ async fn test_sqlite_repositories_full_flow() {
     let summaries = book_repo.list_summaries().await.expect("List summaries");
     assert_eq!(summaries.len(), 1);
     assert_eq!(summaries[0].title, "Les Misérables");
-    assert_eq!(summaries[0].author_name, "Victor Hugo");
+    assert_eq!(summaries[0].byline(), "Victor Hugo");
     assert_eq!(summaries[0].formats, vec![BookFormat::Epub]);
 
     let search_res = book_repo.search("Hugo").await.expect("Search by author");
@@ -102,12 +101,11 @@ async fn test_sqlite_repositories_full_flow() {
         .await
         .expect("Create Zola");
     updated_book
-        .update_metadata(
-            "Germinal",
-            author_zola.id,
-            Some("Roman naturaliste".to_string()),
-        )
+        .update_metadata("Germinal", Some("Roman naturaliste".to_string()))
         .expect("Update valid");
+    updated_book
+        .replace_contributors(vec![Contributor::author(author_zola.clone())])
+        .expect("Replace author");
     book_repo
         .update(&updated_book)
         .await
@@ -119,7 +117,7 @@ async fn test_sqlite_repositories_full_flow() {
         .expect("Get book")
         .expect("Book exists");
     assert_eq!(reloaded.title, "Germinal");
-    assert_eq!(reloaded.author_id, author_zola.id);
+    assert_eq!(reloaded.contributors[0].author.id, author_zola.id);
     assert_eq!(reloaded.description, Some("Roman naturaliste".to_string()));
 }
 
@@ -191,8 +189,8 @@ async fn test_sqlite_foreign_keys_and_connection_options() {
     assert_eq!(busy_timeout, 5000);
 
     let book_repo = SqliteBookRepository::new(pool.clone());
-    let non_existent_author_id = Uuid::new_v4();
-    let orphan_book = Book::new("Orphan", non_existent_author_id, None, None).expect("Valid book");
+    let unsaved_author = Contributor::author(Author::new("Ghost Writer").unwrap());
+    let orphan_book = Book::new("Orphan", vec![unsaved_author], None, None).expect("Valid book");
     let insert_result = book_repo.insert(&orphan_book).await;
     assert!(insert_result.is_err());
 }
@@ -208,11 +206,23 @@ async fn test_sqlite_search_with_filter() {
     let author_a = author_repo.get_or_create("Albert Camus").await.unwrap();
     let author_z = author_repo.get_or_create("Stefan Zweig").await.unwrap();
 
-    let book1 = Book::new("La Peste", author_a.id, Some("Un roman".into()), None).unwrap();
-    let book2 = Book::new("L'Étranger", author_a.id, Some("Absurde".into()), None).unwrap();
+    let book1 = Book::new(
+        "La Peste",
+        vec![Contributor::author(author_a.clone())],
+        Some("Un roman".into()),
+        None,
+    )
+    .unwrap();
+    let book2 = Book::new(
+        "L'Étranger",
+        vec![Contributor::author(author_a.clone())],
+        Some("Absurde".into()),
+        None,
+    )
+    .unwrap();
     let book3 = Book::new(
         "Le Joueur d'échecs",
-        author_z.id,
+        vec![Contributor::author(author_z.clone())],
         Some("Échecs".into()),
         None,
     )
@@ -253,7 +263,7 @@ async fn test_sqlite_search_with_filter() {
         .search_with_filter(None, None, BookSortOrder::AuthorAsc)
         .await
         .unwrap();
-    assert_eq!(sorted_author[0].author_name, "Albert Camus");
+    assert_eq!(sorted_author[0].byline(), "Albert Camus");
 
     let search_and_filter = book_repo
         .search_with_filter(Some("Camus"), Some(BookFormat::Pdf), BookSortOrder::Recent)
@@ -461,7 +471,9 @@ async fn test_search_page_paginates_counts_and_escapes_wildcards() {
     let author = authors.get_or_create("Pagination Author").await.unwrap();
     for title in ["100% Pure", "Alpha", "Beta", "Gamma", "Under_score"] {
         books
-            .insert(&Book::new(title, author.id, None, None).unwrap())
+            .insert(
+                &Book::new(title, vec![Contributor::author(author.clone())], None, None).unwrap(),
+            )
             .await
             .unwrap();
     }
@@ -560,11 +572,17 @@ async fn stored_text_above_the_length_limits_is_listed_by_id_and_left_unchanged(
             .execute(&pool)
             .await
             .unwrap();
-        sqlx::query("INSERT INTO books (id, title, author_id, description, created_at) VALUES (?, ?, ?, ?, '2026-01-01T00:00:00Z')")
+        sqlx::query("INSERT INTO books (id, title, author_sort, description, created_at) VALUES (?, ?, ?, ?, '2026-01-01T00:00:00Z')")
             .bind(book_id)
             .bind(title)
-            .bind(author_id)
+            .bind(author_name)
             .bind(description)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO book_contributors (book_id, author_id, role, position) VALUES (?, ?, 'aut', 0)")
+            .bind(book_id)
+            .bind(author_id)
             .execute(&pool)
             .await
             .unwrap();

@@ -1,13 +1,21 @@
 use crate::i18n::Language;
-use domain::BookSummary;
-use islands::{BookCardData, BookCardIsland, BookFileData};
+use domain::{credited, secondary_contributors, BookSummary};
+use islands::{BookCardData, BookCardIsland, BookFileData, CreditData};
 use leptos::prelude::*;
 
 fn card_data(book: &BookSummary, can_delete: bool) -> BookCardData {
     BookCardData {
         id: book.id.to_string(),
         title: book.title.clone(),
-        author: book.author_name.clone(),
+        author: book.byline(),
+        author_count: credited(&book.contributors).count(),
+        credits: secondary_contributors(&book.contributors)
+            .into_iter()
+            .map(|contributor| CreditData {
+                role: contributor.role.code().to_string(),
+                name: contributor.author.name.clone(),
+            })
+            .collect(),
         description: book.description.clone(),
         has_cover: book.cover_path.is_some(),
         added_on: book.created_at.format("%d/%m/%Y").to_string(),

@@ -17,7 +17,7 @@ pub fn ReaderPage(
 ) -> impl IntoView {
     let language_href = language_switch_href(lang, &return_to);
     let title = book.title.clone();
-    let author = book.author_name.clone();
+    let author = book.byline();
     let file_id = file.id;
     let stream_url = format!("/api/books/{file_id}/stream");
     let download_url = format!("/api/books/{file_id}/download");

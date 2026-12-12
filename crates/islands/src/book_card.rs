@@ -18,6 +18,10 @@ pub struct BookCardData {
     pub id: String,
     pub title: String,
     pub author: String,
+    #[serde(default)]
+    pub author_count: usize,
+    #[serde(default)]
+    pub credits: Vec<CreditData>,
     pub description: Option<String>,
     pub has_cover: bool,
     pub added_on: String,
@@ -26,10 +30,25 @@ pub struct BookCardData {
     pub can_delete: bool,
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+pub struct CreditData {
+    pub role: String,
+    pub name: String,
+}
+
+fn credit_label(lang: Lang, role: &str) -> &'static str {
+    match role {
+        "edt" => lang.pick("Direction : ", "Editor: "),
+        "trl" => lang.pick("Traduction : ", "Translator: "),
+        "ill" => lang.pick("Illustrations : ", "Illustrator: "),
+        _ => lang.pick("Contribution : ", "Contributor: "),
+    }
+}
+
 #[derive(Serialize)]
 struct MetadataUpdate {
     title: String,
-    author_name: String,
+    authors: String,
     description: Option<String>,
 }
 
@@ -260,7 +279,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
         let url = format!("/api/books/{book_id}");
         let payload = MetadataUpdate {
             title: new_title,
-            author_name: new_author.clone(),
+            authors: new_author.clone(),
             description: (!new_description.is_empty()).then_some(new_description),
         };
         spawn_local(async move {
@@ -385,6 +404,19 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
     let edit_id = format!("modal-edit-{}", book.id);
     let title_field_id = format!("edit-title-{}", book.id);
     let author_field_id = format!("edit-author-{}", book.id);
+    let author_hint_id = format!("edit-author-hint-{}", book.id);
+    let credit_rows = book
+        .credits
+        .iter()
+        .map(|credit| {
+            view! {
+                <p class="modal-meta">
+                    <span class="meta-label">{credit_label(lang, &credit.role)}</span>
+                    <span class="meta-value">{credit.name.clone()}</span>
+                </p>
+            }
+        })
+        .collect::<Vec<_>>();
     let description_field_id = format!("edit-desc-{}", book.id);
 
     let delete_section = book.can_delete.then(|| {
@@ -466,9 +498,16 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                         <div class="modal-info">
                             <div id=view_id class="modal-view-pane" hidden=move || editing.get()>
                                 <p class="modal-meta">
-                                    <span class="meta-label">{lang.pick("Auteur : ", "Author: ")}</span>
+                                    <span class="meta-label">
+                                        {if book.author_count > 1 {
+                                            lang.pick("Auteurs : ", "Authors: ")
+                                        } else {
+                                            lang.pick("Auteur : ", "Author: ")
+                                        }}
+                                    </span>
                                     <span class="meta-value">{move || author.get()}</span>
                                 </p>
+                                {credit_rows}
                                 <p class="modal-meta">
                                     <span class="meta-label">{lang.pick("Ajouté le : ", "Added: ")}</span>
                                     <span class="meta-value">{book.added_on.clone()}</span>
@@ -498,16 +537,23 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                                 </div>
                                 <div class="form-group">
                                     <label for=author_field_id.clone() class="form-label">
-                                        {lang.pick("Auteur :", "Author:")}
+                                        {lang.pick("Auteurs :", "Authors:")}
                                     </label>
                                     <input
                                         type="text"
                                         id=author_field_id
                                         class="search-input"
                                         required
+                                        aria-describedby=author_hint_id.clone()
                                         prop:value=move || edit_author.get()
                                         on:input=move |ev| edit_author.set(event_target_value(&ev))
                                     />
+                                    <p id=author_hint_id class="form-hint">
+                                        {lang.pick(
+                                            "Séparez plusieurs auteurs par « & ».",
+                                            "Separate several authors with \"&\".",
+                                        )}
+                                    </p>
                                 </div>
                                 <div class="form-group">
                                     <label for=description_field_id.clone() class="form-label">

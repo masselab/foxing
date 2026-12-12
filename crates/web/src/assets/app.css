@@ -1236,6 +1236,11 @@ a:focus-visible {
     font-weight: 600;
     color: var(--md-sys-color-on-surface-variant);
 }
+.modal-edit-pane .form-hint {
+    margin: var(--space-1) 0 0;
+    font-size: 0.875rem;
+    color: var(--md-sys-color-on-surface-variant);
+}
 .modal-edit-pane textarea {
     resize: vertical;
 }

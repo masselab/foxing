@@ -49,7 +49,7 @@ async fn test_opds_books_and_recent_and_search_feeds() {
 
     let book = Book::new(
         "The Rust Programming Language".to_string(),
-        author.id,
+        vec![domain::Contributor::author(author.clone())],
         None,
         Some("covers/rust.jpg".to_string()),
     )
@@ -227,7 +227,13 @@ async fn test_opds_html_portal_and_content_negotiation() {
     let app = test_app.router.clone();
 
     let author = author_repo.get_or_create("Test Author").await.unwrap();
-    let book = Book::new("Kindle Reader Guide".to_string(), author.id, None, None).unwrap();
+    let book = Book::new(
+        "Kindle Reader Guide".to_string(),
+        vec![domain::Contributor::author(author.clone())],
+        None,
+        None,
+    )
+    .unwrap();
     test_app.state.book_repo.insert(&book).await.unwrap();
 
     let html_resp = app
