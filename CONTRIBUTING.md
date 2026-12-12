@@ -52,10 +52,8 @@ cargo fmt --all --check
 ./scripts/lint_ui_structure.sh
 ./scripts/lint_css_spacing.sh
 ./scripts/lint_docs.sh
-cargo check --workspace --all-targets
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo test -p web --test access_control
 rust-analyzer diagnostics .
 ./scripts/build_islands.sh --clippy
 ./scripts/islands_e2e.sh
@@ -63,7 +61,7 @@ rust-analyzer diagnostics .
 ./scripts/smoke_compose.sh   # builds the image, uploads and downloads an EPUB, compares SHA-256
 ```
 
-`cargo test -p web --test access_control` fails when a route answers without a session and is not explicitly public: classify every new route in `crates/web/src/routes/access.rs`.
+The `access_control` test (`crates/web/tests/access_control.rs`, run by `cargo test --workspace`) fails when a route answers without a session and is not explicitly public: classify every new route in `crates/web/src/routes/access.rs`.
 
 The scripts need `python3`, `openssl`, `curl`, `zip`, Node 22 and Chrome or Chromium. `UI_CHECK_CHROME` and `ISLANDS_E2E_CHROME` point to the browser binary, `CHROME_EXTRA_ARGS` adds flags (for example `--no-sandbox` inside a container), and `CARGO_TARGET_DIR` is honoured. A few memory tests read `/proc/self/status`, so they need Linux.
 
