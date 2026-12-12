@@ -19,7 +19,7 @@ runs:
       shell: bash
       run: echo "lock=${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}" >> "$GITHUB_OUTPUT"
     - if: inputs.cargo-home-hit != 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: |
           ~/.cache/foxing-ci/cargo-registry
@@ -29,7 +29,7 @@ runs:
       shell: bash
       run: ci/run.sh ci/trim_target.sh
     - if: inputs.cargo-target-hit != 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: ~/.cache/foxing-ci/cargo-target
         key: cargo-target-${{ inputs.target }}-${{ runner.arch }}-${{ steps.keys.outputs.lock }}
