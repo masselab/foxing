@@ -25,14 +25,16 @@ latest_conclusion() {
 }
 
 merged_tree_already_passed() {
-    local sha="$1" pull head
+    local sha="$1" pull head check
+    shift
     pull="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" --jq '.[0].number // empty')" || return 1
     [ -n "$pull" ] || return 1
     head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pull" --jq '.head.sha')" || return 1
     git fetch -q origin "$head" || return 1
     [ "$(git rev-parse "$sha^{tree}")" = "$(git rev-parse "$head^{tree}")" ] || return 1
-    [ "$(latest_conclusion "$head" "Lint, build and test")" = success ] || return 1
-    [ "$(latest_conclusion "$head" "Islands and browser checks")" = success ] || return 1
+    for check in "$@"; do
+        [ "$(latest_conclusion "$head" "$check")" = success ] || return 1
+    done
 }
 
 changed_areas() {
@@ -50,7 +52,8 @@ changed_areas() {
     code=false
     image=false
     if grep -q true <<< "$areas"; then image=true; fi
-    if grep -qx code=true <<< "$areas" && ! merged_tree_already_passed "$GITHUB_SHA"; then code=true; fi
+    if grep -qx code=true <<< "$areas" && ! merged_tree_already_passed "$GITHUB_SHA" "Lint, build and test" "Islands and browser checks"; then code=true; fi
+    if [ "${TARGET_CACHES_SAVED:-true}" != true ]; then code=true; fi
     echo "code=$code"
     echo "image=$image"
 }
