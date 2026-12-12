@@ -15,6 +15,7 @@ cleanup() {
   rm -rf "${WORK_DIR}"
 }
 trap cleanup EXIT
+source "${REPO_ROOT}/scripts/lib/playwright.sh"
 
 echo "=== UI check (headless Chrome, EN and FR, 320/375/1280px with dark/light/black themes, 360/390/430px layout) ==="
 "${REPO_ROOT}/scripts/build_islands.sh" "${WORK_DIR}/islands-pkg"
@@ -102,4 +103,4 @@ UI_CHECK_LONG_SERIES="${LONG_SERIES}" \
 UI_CHECK_LONG_TAG="${LONG_TAG}" \
 UI_CHECK_LONG_PUBLISHER="${LONG_PUBLISHER}" \
 UI_CHECK_LONG_DEVICE_NAME="${LONG_DEVICE_NAME}" \
-node "${REPO_ROOT}/scripts/ui_check.mjs"
+run_playwright --config ui-check.config.mjs "$@"

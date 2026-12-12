@@ -64,7 +64,7 @@ rust-analyzer diagnostics .
 
 The `access_control` test (`crates/web/tests/access_control.rs`, run by `cargo test --workspace`) fails when a route answers without a session and is not explicitly public: classify every new route in `crates/web/src/routes/access.rs`.
 
-The scripts need `python3`, `openssl`, `curl`, `zip`, Node 22 and Chrome or Chromium. `UI_CHECK_CHROME` and `ISLANDS_E2E_CHROME` point to the browser binary, `CHROME_EXTRA_ARGS` adds flags (for example `--no-sandbox` inside a container), and `CARGO_TARGET_DIR` is honoured. A few memory tests read `/proc/self/status`, so they need Linux.
+The scripts need `python3`, `openssl`, `curl`, `zip`, Node 22 with npm and Chrome or Chromium. `UI_CHECK_CHROME` and `ISLANDS_E2E_CHROME` point to the browser binary, `CHROME_EXTRA_ARGS` adds flags (for example `--no-sandbox` inside a container), and `CARGO_TARGET_DIR` is honoured. A few memory tests read `/proc/self/status`, so they need Linux.
 
 Tool versions live in two files, read the same way locally and in CI: `rust-toolchain.toml` (Rust, its components and the WASM target, installed by `rustup`) and `mise.toml` (Node and the `wasm-bindgen` CLI, which must match the `wasm-bindgen` version in `Cargo.lock`; `mise install` installs them). The smoke test uses its own Compose project (`foxing-smoke`), a temporary env file and port `SMOKE_PORT` (default 3900), and removes its volumes when done. With `SMOKE_PREBUILT_IMAGE=1` it starts the image named by `FOXING_IMAGE` instead of building one: CI builds that image beforehand with Buildx, reading the layer cache that the release workflow writes from `main`, so the Rust dependencies are not recompiled when `Cargo.lock` has not changed.
 

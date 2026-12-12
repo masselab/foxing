@@ -132,6 +132,12 @@ jobs:
       - run: ./scripts/build_islands.sh --clippy
       - run: ./scripts/islands_e2e.sh
       - run: ./scripts/eval_ui_harmony.sh
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces
+          path: e2e/test-results/
+          retention-days: 7
 
   compose:
     name: Docker Compose smoke test
