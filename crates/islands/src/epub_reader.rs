@@ -1,7 +1,8 @@
-use crate::browser::{store_value, stored_value};
+use crate::browser::{document, store_value, stored_value};
 use crate::http::get_json;
 use crate::icon::{Icon, IconName};
 use crate::lang::Lang;
+use crate::reader_contents::{current_item, ContentsDrawer, TocItem};
 use leptos::ev;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -123,6 +124,7 @@ pub fn EpubReader(
     lang: Lang,
     language_href: String,
     view_id: String,
+    contents: Vec<TocItem>,
 ) -> impl IntoView {
     let page = RwSignal::new(initial_page);
     let theme = RwSignal::new(ReaderTheme::Dark);
@@ -136,18 +138,25 @@ pub fn EpubReader(
     let chapter_url = StoredValue::new({
         let file_id = file_id.clone();
         let view_id = view_id.clone();
-        move |chapter: usize, chosen_theme: ReaderTheme, size: u32, turn: u64| {
+        move |chapter: usize,
+              chosen_theme: ReaderTheme,
+              size: u32,
+              turn: u64,
+              anchor: Option<&str>| {
+            let fragment = anchor
+                .map(|anchor| format!("#{anchor}"))
+                .unwrap_or_default();
             format!(
-                "/api/books/{file_id}/chapter-html/{chapter}?theme={}&font={size}&view={view_id}&turn={turn}",
+                "/api/books/{file_id}/chapter-html/{chapter}?theme={}&font={size}&view={view_id}&turn={turn}{fragment}",
                 chosen_theme.code()
             )
         }
     });
     let initial_frame_src =
-        chapter_url.with_value(|url| url(initial_page, ReaderTheme::Dark, DEFAULT_FONT, 0));
+        chapter_url.with_value(|url| url(initial_page, ReaderTheme::Dark, DEFAULT_FONT, 0, None));
     let position_url = format!("/api/books/{file_id}/reader-position/{view_id}");
 
-    let show_chapter = move || {
+    let show_chapter_at = move |anchor: Option<&str>| {
         frame_generation.update_value(|generation| *generation += 1);
         let turn = frame_generation.get_value();
         let url = chapter_url.with_value(|url| {
@@ -156,6 +165,7 @@ pub fn EpubReader(
                 theme.get_untracked(),
                 font.get_untracked(),
                 turn,
+                anchor,
             )
         });
         dimmed.set(true);
@@ -163,6 +173,7 @@ pub fn EpubReader(
             element.set_src(&url);
         }
     };
+    let show_chapter = move || show_chapter_at(None);
 
     Effect::new(move |_| {
         let (saved_theme, saved_font) = load_prefs();
@@ -209,6 +220,12 @@ pub fn EpubReader(
         }
     };
     let follow_key = move |event: &web_sys::KeyboardEvent| {
+        let dialog_open = document()
+            .and_then(|page| page.query_selector("dialog[open]").ok().flatten())
+            .is_some();
+        if dialog_open {
+            return;
+        }
         if let Some(direction) = key_direction(&event.key()) {
             go_to(page.get_untracked() as isize + direction);
         }
@@ -301,6 +318,36 @@ pub fn EpubReader(
     let position = move || format!("{} / {}", page.get() + 1, total_pages);
     let viewport_class = move || format!("epub-viewport theme-{}", theme.get().code());
 
+    let has_contents = !contents.is_empty();
+    let toc = StoredValue::new(contents.clone());
+    let picked = RwSignal::new(None::<usize>);
+    let contents_requests = RwSignal::new(0_u64);
+    let contents_word = lang.pick("Sommaire", "Contents");
+    let current_entry = Signal::derive(move || {
+        let current = page.get();
+        toc.with_value(|items| {
+            picked
+                .get()
+                .filter(|index| {
+                    items
+                        .get(*index)
+                        .is_some_and(|item| item.position == current)
+                })
+                .or_else(|| current_item(items, current))
+        })
+    });
+    let open_entry = move |index: usize| {
+        let Some(entry) = toc.with_value(|items| items.get(index).cloned()) else {
+            return;
+        };
+        if entry.position < total_pages {
+            picked.set(Some(index));
+            page.set(entry.position);
+            show_chapter_at(entry.anchor.as_deref());
+        }
+    };
+    let paper_class = Signal::derive(move || format!("theme-{}", theme.get().code()));
+
     let back = lang.pick("Bibliothèque", "Library");
     let previous_word = lang.pick("Précédent", "Previous");
     let next_word = lang.pick("Suivant", "Next");
@@ -320,6 +367,17 @@ pub fn EpubReader(
                 </div>
             </div>
             <div class="reader-controls">
+                {has_contents.then(|| view! {
+                    <ContentsDrawer
+                        items=contents.clone()
+                        lang=lang
+                        current=current_entry
+                        on_open=move |_| {}
+                        on_pick=open_entry
+                        paper_class=paper_class
+                        open_requests=contents_requests
+                    />
+                })}
                 <button type="button" id="prev-btn" class="btn btn-ghost" aria-label=previous_word title=previous_word on:click=previous_chapter>"←"</button>
                 <span id="chapter-label" class="chapter-indicator">{position}</span>
                 <button type="button" id="next-btn" class="btn btn-ghost" aria-label=next_word title=next_word on:click=next_chapter>"→"</button>
@@ -367,7 +425,24 @@ pub fn EpubReader(
                 <span aria-hidden="true">"← "</span>
                 {previous_word}
             </button>
-            <span id="chapter-label-bottom" class="chapter-indicator">{position}</span>
+            {if has_contents {
+                view! {
+                    <button
+                        type="button"
+                        id="chapter-label-bottom"
+                        class="btn btn-ghost chapter-indicator reader-toc-bottom-trigger"
+                        aria-label=move || format!("{contents_word} ({})", position())
+                        aria-haspopup="dialog"
+                        on:click=move |_| contents_requests.update(|count| *count += 1)
+                    >
+                        <Icon name=IconName::Contents />
+                        <span>{position}</span>
+                    </button>
+                }
+                .into_any()
+            } else {
+                view! { <span id="chapter-label-bottom" class="chapter-indicator">{position}</span> }.into_any()
+            }}
             <button
                 type="button"
                 id="next-bottom-btn"
