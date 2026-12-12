@@ -14,6 +14,10 @@
 ### Security
 - HTTP Basic credentials only open read-only `GET` routes. Settings, account pages and every change (uploads, edits, deletions, sending to a device) now need a web session; a script that used Basic auth for those must sign in through `/api/auth/login` instead.
 
+### Book import
+- EPUB package files may use any HTML5 named character entity (`&euro;`, `&hearts;`…), not only the 24 accepted before.
+- PDF titles, authors and descriptions read from XMP metadata now decode numeric character references (`&#233;`) and every HTML entity.
+
 ### Container image
 - Every push to `main` publishes a development image tagged `edge` (and `sha-<commit>`); `latest` still moves only on stable releases.
 - Pre-release tags such as `v0.4.0-rc.1` publish their own image tag without moving `latest` or `X.Y`.

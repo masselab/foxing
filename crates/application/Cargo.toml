@@ -7,14 +7,14 @@ license.workspace = true
 [dependencies]
 domain = { workspace = true }
 futures-util = { workspace = true }
-async-trait = { workspace = true }
 uuid = { workspace = true }
 chrono = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
-percent-encoding = "2.3"
+percent-encoding = { workspace = true }
 
 [dev-dependencies]
+async-trait = { workspace = true }
 bytes = { workspace = true }
 tokio = { workspace = true }

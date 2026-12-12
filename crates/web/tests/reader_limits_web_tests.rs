@@ -512,7 +512,7 @@ async fn html_character_entities_in_a_package_upload_and_read_with_their_charact
     let empty_library = TestApp::builder().file_database().build().await;
     assert_epub_refused(
         &empty_library,
-        described_epub("Unknown", "A &hearts; B"),
+        described_epub("Unknown", "A &notanentity; B"),
         "is not well-formed XML",
     )
     .await;
