@@ -79,4 +79,4 @@ The workflows run on GitHub-hosted runners (`ubuntu-24.04`, and `ubuntu-24.04-ar
 
 ## Releases (maintainers)
 
-Pushing a `v*` tag runs the **Release image** workflow, which builds `linux/amd64` and `linux/arm64` and publishes `ghcr.io/masselab/foxing` with the tags `X.Y.Z`, `X.Y` and `latest`. Running it by hand (Actions → Release image → Run workflow) publishes a `sha-<commit>` tag only. Add the release notes to `CHANGELOG.md` before tagging.
+Every push to `main` (except documentation-only changes) runs the **Release image** workflow, which builds `linux/amd64` and `linux/arm64` and publishes `ghcr.io/masselab/foxing:edge` and `sha-<commit>`. Pushing a `v*` tag runs the dependency audit, then publishes the release: `vX.Y.Z` publishes `X.Y.Z`, `X.Y` and `latest` (and `X` from `1.0.0` on); a pre-release tag such as `v0.4.0-rc.1` publishes only `0.4.0-rc.1` and leaves `latest` alone. Running the workflow by hand on `main` publishes `edge` and `sha-<commit>`. The tags are listed in the README under *Image tags*. Add the release notes to `CHANGELOG.md` before tagging.

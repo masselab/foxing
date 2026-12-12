@@ -158,7 +158,23 @@ Compose prefixes volume names with the project name (`foxing`, set in `compose.y
      docker compose up -d --build
      ```
 
-Database migrations run automatically at startup. They are not reversible: to go back to an older version, restore the backup taken before the upgrade. Pin `FOXING_IMAGE` to a version tag (for example `ghcr.io/masselab/foxing:0.2`) rather than `latest` to choose when you upgrade. Release notes are in [CHANGELOG.md](CHANGELOG.md).
+Database migrations run automatically at startup. They are not reversible: to go back to an older version, restore the backup taken before the upgrade. Pin `FOXING_IMAGE` to a version tag (for example `ghcr.io/masselab/foxing:0.3`) rather than `latest` to choose when you upgrade. Release notes are in [CHANGELOG.md](CHANGELOG.md).
+
+### Image tags
+
+`ghcr.io/masselab/foxing` is published for `linux/amd64` and `linux/arm64` with these tags:
+
+| Tag | Points to | Moves |
+| --- | --- | --- |
+| `latest` | The newest stable release | On each stable release |
+| `X.Y.Z` (for example `0.3.0`) | That release | Never |
+| `X.Y` (for example `0.3`) | The newest patch release of `X.Y` | On each patch release |
+| `X` (from `1.0.0` on) | The newest release of major version `X` | On each minor or patch release |
+| `X.Y.Z-rc.N` (also `-beta.N`, `-alpha.N`) | That pre-release, for testing | Never; it does not move `latest`, `X.Y` or `X` |
+| `edge` | The latest commit on `main`, not released | On every push to `main` |
+| `sha-<commit>` | One commit on `main` | Never |
+
+Use `latest` or `X.Y` for a stable install. `edge` and the `sha-` tags are development builds: they can include database migrations that no release has yet, so back up before trying one and do not go back to a release afterwards without restoring that backup.
 <!-- ANCHOR_END: operations -->
 
 <!-- ANCHOR: security -->
