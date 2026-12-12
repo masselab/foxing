@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Interface
+- New logo, a fox face drawn as an open book: browser tab icon (SVG, with `.ico` and Apple touch icon fallbacks), site header, sign-in page and documentation site.
+
 ### Accounts
 - **Settings → Users** page for admins: list accounts, create one with a role, change a role, reset a password (closes that account's sessions) and delete an account. The last admin cannot be demoted or deleted.
 - **My account** page, linked from the account dialog: every user can change their own password, which closes their other sessions.

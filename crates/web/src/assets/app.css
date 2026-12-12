@@ -1492,6 +1492,12 @@ a:focus-visible {
     border-radius: var(--radius-xl);
     padding: 32px 24px;
 }
+.login-logo {
+    display: block;
+    width: var(--space-7);
+    height: var(--space-7);
+    margin-bottom: var(--space-4);
+}
 .login-page h1 { font-size: 24px; line-height: 1.2; margin: 0 0 8px; }
 .login-page p.login-hint { color: var(--md-sys-color-on-surface-variant); font-size: 15px; margin: 0 0 24px; }
 .login-page label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; color: var(--md-sys-color-on-surface-variant); }
