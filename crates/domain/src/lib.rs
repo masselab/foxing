@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod catalog;
+pub mod contributors;
 pub mod delivery;
 pub mod email;
 pub mod entities;
@@ -14,6 +15,7 @@ pub mod storage;
 
 pub use auth::*;
 pub use catalog::*;
+pub use contributors::*;
 pub use delivery::*;
 pub use email::EmailAddress;
 pub use entities::*;

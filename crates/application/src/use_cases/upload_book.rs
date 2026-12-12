@@ -2,8 +2,8 @@ use crate::plugins::PluginRegistry;
 use crate::stored_bytes::read_prefix;
 use domain::{
     BookFileRepository, BookFormat, BookPreprocessorResult, BookRegistration, BookSummary,
-    ByteStream, DomainError, FileStorage, LibraryUnitOfWork, MetadataExtractorService, NewBookFile,
-    PluginConfig, PluginConfigRepository,
+    ByteStream, ContributorList, ContributorName, DomainError, FileStorage, LibraryUnitOfWork,
+    MetadataExtractorService, NewBookFile, PluginConfig, PluginConfigRepository,
 };
 use std::sync::Arc;
 use uuid::Uuid;
@@ -98,9 +98,22 @@ impl UploadBookUseCase {
             .extractor_service
             .extract(format, &local_temp_path)
             .await?;
+        let contributors = ContributorList::new(
+            metadata
+                .contributors
+                .iter()
+                .map(|contributor| {
+                    ContributorName::new(
+                        &contributor.name,
+                        contributor.sort_name.as_deref(),
+                        contributor.role,
+                    )
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+        )?;
         let author_dir = self
             .file_storage
-            .sanitize_path_component(&metadata.author)?;
+            .sanitize_path_component(contributors.first_credited_name())?;
         let title_file = self.file_storage.sanitize_path_component(&metadata.title)?;
 
         let author_path = format!("library/{author_dir}");
@@ -130,7 +143,7 @@ impl UploadBookUseCase {
         let registered = self
             .catalog
             .register_book(BookRegistration {
-                author_name: metadata.author,
+                contributors,
                 title: metadata.title,
                 description: metadata.description,
                 cover_path,
@@ -146,7 +159,7 @@ impl UploadBookUseCase {
         Ok(BookSummary {
             id: registered.book.id,
             title: registered.book.title,
-            author_name: registered.author.name,
+            contributors: registered.book.contributors,
             description: registered.book.description,
             cover_path: registered.book.cover_path,
             formats: registered.files.iter().map(|f| f.format).collect(),

@@ -1,7 +1,11 @@
+use super::{author_in_transaction, begin_write_transaction, parse_uuid, repository_error};
 use async_trait::async_trait;
 use domain::{Author, AuthorRepository, DomainError};
+use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use uuid::Uuid;
+
+const AUTHOR_COLUMNS: &str = "SELECT id, name, COALESCE(sort_name, name) AS sort_name FROM authors";
 
 #[derive(Clone)]
 pub struct SqliteAuthorRepository {
@@ -14,95 +18,58 @@ impl SqliteAuthorRepository {
     }
 }
 
+fn author_from_row(row: SqliteRow) -> Result<Author, DomainError> {
+    Ok(Author {
+        id: parse_uuid(&row.get::<String, _>("id"))?,
+        name: row.get("name"),
+        sort_name: row.get("sort_name"),
+    })
+}
+
 #[async_trait]
 impl AuthorRepository for SqliteAuthorRepository {
     async fn get_or_create(&self, name: &str) -> Result<Author, DomainError> {
-        let trimmed_name = name.trim();
-        if trimmed_name.is_empty() {
-            return Err(DomainError::ValidationError(
-                "Author name cannot be empty".into(),
-            ));
-        }
-
-        let existing = sqlx::query("SELECT id, name FROM authors WHERE name = ?")
-            .bind(trimmed_name)
-            .fetch_optional(&self.pool)
+        let mut transaction = begin_write_transaction(&self.pool)
             .await
-            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
-
-        if let Some(row) = existing {
-            let id_str: String = row.get("id");
-            let id = Uuid::parse_str(&id_str).map_err(|e| {
-                DomainError::RepositoryError(format!("Invalid UUID in database: {e}"))
-            })?;
-            let name: String = row.get("name");
-            return Ok(Author { id, name });
-        }
-
-        let author = Author::new(trimmed_name)?;
-        sqlx::query("INSERT INTO authors (id, name) VALUES (?, ?)")
-            .bind(author.id.to_string())
-            .bind(&author.name)
-            .execute(&self.pool)
-            .await
-            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
-
+            .map_err(repository_error)?;
+        let author = author_in_transaction(&mut transaction, name, None).await?;
+        transaction.commit().await.map_err(repository_error)?;
         Ok(author)
     }
 
     async fn find_by_name(&self, name: &str) -> Result<Option<Author>, DomainError> {
-        let row = sqlx::query("SELECT id, name FROM authors WHERE name = ?")
-            .bind(name.trim())
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
-        row.map(|r| {
-            let id_str: String = r.get("id");
-            let id = Uuid::parse_str(&id_str).map_err(|e| {
-                DomainError::RepositoryError(format!("Invalid UUID in database: {e}"))
-            })?;
-            Ok(Author {
-                id,
-                name: r.get("name"),
-            })
-        })
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "{AUTHOR_COLUMNS} WHERE name = ?"
+        )))
+        .bind(name.trim())
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(repository_error)?
+        .map(author_from_row)
         .transpose()
     }
 
     async fn get_by_id(&self, id: Uuid) -> Result<Option<Author>, DomainError> {
-        let row = sqlx::query("SELECT id, name FROM authors WHERE id = ?")
-            .bind(id.to_string())
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
-
-        row.map(|r| {
-            let id_str: String = r.get("id");
-            let id = Uuid::parse_str(&id_str).map_err(|e| {
-                DomainError::RepositoryError(format!("Invalid UUID in database: {e}"))
-            })?;
-            let name: String = r.get("name");
-            Ok(Author { id, name })
-        })
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "{AUTHOR_COLUMNS} WHERE id = ?"
+        )))
+        .bind(id.to_string())
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(repository_error)?
+        .map(author_from_row)
         .transpose()
     }
 
     async fn list_all(&self) -> Result<Vec<Author>, DomainError> {
-        let rows = sqlx::query("SELECT id, name FROM authors ORDER BY name ASC")
-            .fetch_all(&self.pool)
-            .await
-            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
-
-        let mut authors = Vec::with_capacity(rows.len());
-        for r in rows {
-            let id_str: String = r.get("id");
-            let id = Uuid::parse_str(&id_str).map_err(|e| {
-                DomainError::RepositoryError(format!("Invalid UUID in database: {e}"))
-            })?;
-            let name: String = r.get("name");
-            authors.push(Author { id, name });
-        }
-
-        Ok(authors)
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "{AUTHOR_COLUMNS} ORDER BY sort_name COLLATE NOCASE, id"
+        )))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(repository_error)?
+        .into_iter()
+        .map(author_from_row)
+        .collect()
     }
 }

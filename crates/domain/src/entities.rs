@@ -1,3 +1,4 @@
+use crate::contributors::{byline, Contributor};
 use crate::email::EmailAddress;
 use crate::errors::DomainError;
 use crate::invalid_input::{InputField, InputProblem, InvalidInput};
@@ -77,41 +78,34 @@ pub fn validated_author_name(name: &str) -> Result<String, DomainError> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Author {
-    pub id: Uuid,
-    pub name: String,
-}
-
-impl Author {
-    pub fn new(name: impl Into<String>) -> Result<Self, DomainError> {
-        Ok(Self {
-            id: Uuid::new_v4(),
-            name: validated_author_name(&name.into())?,
-        })
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Book {
     pub id: Uuid,
     pub title: String,
-    pub author_id: Uuid,
+    pub contributors: Vec<Contributor>,
     pub description: Option<String>,
     pub cover_path: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
+fn require_contributors(contributors: &[Contributor]) -> Result<(), DomainError> {
+    if contributors.is_empty() {
+        return Err(invalid(InputField::Author, InputProblem::Empty));
+    }
+    Ok(())
+}
+
 impl Book {
     pub fn new(
         title: impl Into<String>,
-        author_id: Uuid,
+        contributors: Vec<Contributor>,
         description: Option<String>,
         cover_path: Option<String>,
     ) -> Result<Self, DomainError> {
+        require_contributors(&contributors)?;
         Ok(Self {
             id: Uuid::new_v4(),
             title: validated_title(&title.into())?,
-            author_id,
+            contributors,
             description: normalized_description(description)?,
             cover_path: cover_path
                 .map(|c| c.trim().to_string())
@@ -123,15 +117,26 @@ impl Book {
     pub fn update_metadata(
         &mut self,
         title: impl Into<String>,
-        author_id: Uuid,
         description: Option<String>,
     ) -> Result<(), DomainError> {
         let title = validated_title(&title.into())?;
         let description = normalized_description(description)?;
         self.title = title;
-        self.author_id = author_id;
         self.description = description;
         Ok(())
+    }
+
+    pub fn replace_contributors(
+        &mut self,
+        contributors: Vec<Contributor>,
+    ) -> Result<(), DomainError> {
+        require_contributors(&contributors)?;
+        self.contributors = contributors;
+        Ok(())
+    }
+
+    pub fn byline(&self) -> String {
+        byline(&self.contributors)
     }
 }
 
@@ -210,12 +215,18 @@ impl BookFile {
 pub struct BookSummary {
     pub id: Uuid,
     pub title: String,
-    pub author_name: String,
+    pub contributors: Vec<Contributor>,
     pub description: Option<String>,
     pub cover_path: Option<String>,
     pub formats: Vec<BookFormat>,
     pub file_ids: Vec<Uuid>,
     pub created_at: DateTime<Utc>,
+}
+
+impl BookSummary {
+    pub fn byline(&self) -> String {
+        byline(&self.contributors)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -4,10 +4,10 @@ use crate::storage::local_fs::fingerprint_local_file;
 use crate::text::{html_to_plain_text, spaces_for_control_characters};
 use async_trait::async_trait;
 use domain::{
-    validated_title, AuthorRepository, BookFileRepository, BookFormat, BookRegistration,
-    BookRepository, ByteStream, CalibreImportReport, CalibreLibraryImporter, DomainError,
-    FileFingerprint, FileStorage, LibraryUnitOfWork, NewBookFile, MAX_COVER_BYTES,
-    MAX_READER_DOCUMENT_BYTES,
+    validated_title, BookFileRepository, BookFormat, BookRegistration, BookRepository, ByteStream,
+    CalibreImportReport, CalibreLibraryImporter, ContributorList, ContributorName, ContributorRole,
+    DomainError, FileFingerprint, FileStorage, LibraryUnitOfWork, NewBookFile, BYLINE_SEPARATOR,
+    MAX_COVER_BYTES, MAX_READER_DOCUMENT_BYTES,
 };
 use futures_util::{StreamExt, TryStreamExt};
 use sqlx::Row;
@@ -152,9 +152,31 @@ fn import_failure_reason(calibre_id: i64, title: &str, error: &DomainError) -> S
     }
 }
 
+fn calibre_contributors(authors_json: &str) -> Result<ContributorList, String> {
+    let authors: Vec<(String, Option<String>)> = serde_json::from_str(authors_json)
+        .map_err(|_| "its author list cannot be read".to_string())?;
+    let contributors = authors
+        .iter()
+        .map(|(name, sort_name)| {
+            ContributorName::new(
+                &name.replace('|', ","),
+                sort_name
+                    .as_deref()
+                    .map(|sort| sort.replace('|', ","))
+                    .as_deref(),
+                ContributorRole::Author,
+            )
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| match error {
+            DomainError::InvalidInput(problem) => problem.to_string(),
+            other => other.to_string(),
+        })?;
+    ContributorList::new(contributors).map_err(|_| "missing or empty author".to_string())
+}
+
 pub struct SqliteCalibreImporter {
     catalog: Arc<dyn LibraryUnitOfWork>,
-    author_repo: Arc<dyn AuthorRepository>,
     book_repo: Arc<dyn BookRepository>,
     book_file_repo: Arc<dyn BookFileRepository>,
     file_storage: Arc<dyn FileStorage>,
@@ -164,7 +186,7 @@ struct CalibreBookRow {
     calibre_id: i64,
     title: String,
     relative_dir: String,
-    author_name: String,
+    contributors: ContributorList,
     description: Option<String>,
 }
 
@@ -174,21 +196,22 @@ struct BookSource<'a> {
 }
 
 enum BookOutcome {
-    Imported { author_name: String, files: usize },
+    Imported {
+        author_names: Vec<String>,
+        files: usize,
+    },
     Skipped(Option<String>),
 }
 
 impl SqliteCalibreImporter {
     pub fn new(
         catalog: Arc<dyn LibraryUnitOfWork>,
-        author_repo: Arc<dyn AuthorRepository>,
         book_repo: Arc<dyn BookRepository>,
         book_file_repo: Arc<dyn BookFileRepository>,
         file_storage: Arc<dyn FileStorage>,
     ) -> Self {
         Self {
             catalog,
-            author_repo,
             book_repo,
             book_file_repo,
             file_storage,
@@ -196,14 +219,18 @@ impl SqliteCalibreImporter {
     }
 
     async fn is_already_imported(&self, row: &CalibreBookRow) -> Result<bool, DomainError> {
-        match self.author_repo.find_by_name(&row.author_name).await? {
-            Some(author) => Ok(self
-                .book_repo
-                .find_by_title_and_author(&row.title, author.id)
-                .await?
-                .is_some()),
-            None => Ok(false),
-        }
+        let byline = row
+            .contributors
+            .items()
+            .iter()
+            .map(|contributor| contributor.name.as_str())
+            .collect::<Vec<_>>()
+            .join(BYLINE_SEPARATOR);
+        Ok(self
+            .book_repo
+            .find_by_title_and_byline(&row.title, &byline)
+            .await?
+            .is_some())
     }
 
     async fn stage_files(
@@ -366,7 +393,7 @@ impl SqliteCalibreImporter {
         }
         let author_dir = self
             .file_storage
-            .sanitize_path_component(&row.author_name)?;
+            .sanitize_path_component(row.contributors.first_credited_name())?;
         let title_file = self.file_storage.sanitize_path_component(&row.title)?;
         let author_path = format!("library/{author_dir}");
         let book_dir = match self
@@ -419,7 +446,7 @@ impl SqliteCalibreImporter {
         let registered = self
             .catalog
             .register_book(BookRegistration {
-                author_name: row.author_name.clone(),
+                contributors: row.contributors.clone(),
                 title: row.title.clone(),
                 description: row.description.clone(),
                 cover_path,
@@ -427,7 +454,12 @@ impl SqliteCalibreImporter {
             })
             .await?;
         Ok(BookOutcome::Imported {
-            author_name: registered.author.name,
+            author_names: registered
+                .book
+                .contributors
+                .into_iter()
+                .map(|contributor| contributor.author.name)
+                .collect(),
             files: file_count,
         })
     }
@@ -546,11 +578,11 @@ impl SqliteCalibreImporter {
                 b.path,
                 b.has_cover,
                 (
-                    SELECT GROUP_CONCAT(a.name, ', ')
+                    SELECT json_group_array(json_array(a.name, a.sort) ORDER BY bal.id)
                     FROM books_authors_link bal
                     JOIN authors a ON bal.author = a.id
                     WHERE bal.book = b.id
-                ) as author_names,
+                ) as authors_json,
                 (
                     SELECT c.text
                     FROM comments c
@@ -588,33 +620,36 @@ impl SqliteCalibreImporter {
                 report.books_skipped += 1;
                 continue;
             }
-            let author_names: Option<String> = b_row.get("author_names");
-            let Some(author_name) = author_names
-                .map(|a| a.trim().to_string())
-                .filter(|a| !a.is_empty())
-            else {
-                report.errors.push(format!(
-                    "Book ID {calibre_id} ('{trimmed_title}'): missing or empty author"
-                ));
-                report.books_skipped += 1;
-                continue;
+            let authors_json: String = b_row.get("authors_json");
+            let contributors = match calibre_contributors(&authors_json) {
+                Ok(contributors) => contributors,
+                Err(reason) => {
+                    report.errors.push(format!(
+                        "Book ID {calibre_id} ('{trimmed_title}'): {reason}"
+                    ));
+                    report.books_skipped += 1;
+                    continue;
+                }
             };
             let comment_text: Option<String> = b_row.get("comment_text");
             let row = CalibreBookRow {
                 calibre_id,
                 title: trimmed_title.clone(),
                 relative_dir: b_row.get("path"),
-                author_name,
+                contributors,
                 description: comment_text
                     .map(|c| spaces_for_control_characters(&html_to_plain_text(&c)))
                     .filter(|c| !c.is_empty()),
             };
 
             match self.import_book(&pool, &library, row).await {
-                Ok(BookOutcome::Imported { author_name, files }) => {
+                Ok(BookOutcome::Imported {
+                    author_names,
+                    files,
+                }) => {
                     report.books_imported += 1;
                     report.files_imported += files;
-                    imported_authors.insert(author_name);
+                    imported_authors.extend(author_names);
                 }
                 Ok(BookOutcome::Skipped(reason)) => {
                     report.books_skipped += 1;

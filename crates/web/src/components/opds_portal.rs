@@ -19,7 +19,7 @@ pub fn OpdsPortalPage(
         .into_iter()
         .map(|book| {
             let title = book.title.clone();
-            let author = book.author_name.clone();
+            let author = book.byline();
             let dl_buttons = book
                 .file_ids
                 .iter()

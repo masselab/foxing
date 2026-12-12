@@ -170,7 +170,7 @@ async fn test_ebook_full_lifecycle_e2e() {
         .expect("Deserialize BookSummary from response");
 
     assert_eq!(summary.title, fixture.title);
-    assert_eq!(summary.author_name, fixture.author);
+    assert_eq!(summary.byline(), fixture.author);
     assert_eq!(
         summary.description.as_deref(),
         Some(fixture.description.as_str())
@@ -216,7 +216,7 @@ async fn test_ebook_full_lifecycle_e2e() {
     assert_eq!(author_db_name, fixture.author);
 
     let book_row =
-        sqlx::query("SELECT id, title, author_id, description, cover_path FROM books WHERE id = ?")
+        sqlx::query("SELECT b.id, b.title, bc.author_id, b.description, b.cover_path FROM books b JOIN book_contributors bc ON bc.book_id = b.id WHERE b.id = ?")
             .bind(book_id.to_string())
             .fetch_one(&test_app.pool)
             .await
@@ -469,7 +469,7 @@ async fn test_upload_book_exceeding_default_2mb_limit() {
         .expect("Deserialize BookSummary from response");
 
     assert_eq!(summary.title, fixture.title);
-    assert_eq!(summary.author_name, fixture.author);
+    assert_eq!(summary.byline(), fixture.author);
     assert_eq!(summary.formats, vec![BookFormat::Epub]);
 
     let file_id = summary.file_ids[0];

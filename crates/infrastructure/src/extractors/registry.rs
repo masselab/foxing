@@ -1,8 +1,8 @@
 use crate::text::{single_line_text, spaces_for_control_characters};
 use async_trait::async_trait;
 use domain::{
-    normalized_description, validated_author_name, validated_title, BookFormat, DomainError,
-    ExtractedMetadata, FormatExtractor, MetadataExtractorService,
+    normalized_description, validated_title, BookFormat, ContributorName, DomainError,
+    ExtractedContributor, ExtractedMetadata, FormatExtractor, MetadataExtractorService,
 };
 use std::collections::HashMap;
 use std::path::Path;
@@ -39,8 +39,32 @@ impl MetadataExtractorService for MetadataExtractorRegistry {
         let mut metadata = extractor.extract_from_path(file_path).await?;
         metadata.title =
             validated_title(&single_line_text(&metadata.title)).map_err(unusable_metadata)?;
-        metadata.author = validated_author_name(&single_line_text(&metadata.author))
+        metadata.contributors = metadata
+            .contributors
+            .into_iter()
+            .map(|contributor| {
+                ContributorName::new(
+                    &single_line_text(&contributor.name),
+                    contributor
+                        .sort_name
+                        .as_deref()
+                        .map(single_line_text)
+                        .as_deref(),
+                    contributor.role,
+                )
+                .map(|valid| ExtractedContributor {
+                    name: valid.name,
+                    sort_name: valid.sort_name,
+                    role: valid.role,
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()
             .map_err(unusable_metadata)?;
+        if metadata.contributors.is_empty() {
+            return Err(DomainError::ExtractionError(
+                "The book's embedded metadata names no author".to_string(),
+            ));
+        }
         metadata.description = normalized_description(
             metadata
                 .description

@@ -143,7 +143,7 @@ async fn framework_rejections_use_the_json_error_shape_and_400() {
         .method("PATCH")
         .uri("/api/books/zzz")
         .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(r#"{"title":"t","author_name":"a"}"#))
+        .body(Body::from(r#"{"title":"t","authors":"a"}"#))
         .unwrap();
     let (status, content_type, body) = send(&app, bad_uuid).await;
     assert_json_error(status, &content_type, &body, StatusCode::BAD_REQUEST);
