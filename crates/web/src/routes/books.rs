@@ -1,3 +1,4 @@
+use crate::components::catalog_nav::CatalogScope;
 use crate::components::form_notice::UploadProblem;
 use crate::error::AppError;
 use crate::extract::Checked;
@@ -7,6 +8,7 @@ use crate::routes::file_response::{book_file_response, Disposition};
 use crate::routes::paging::{page_request, stale_anchor_redirect};
 use crate::security::prefers_html;
 use crate::state::AppState;
+use application::BookMetadataEdit;
 use axum::body::Body;
 use axum::extract::{Multipart, Path, Query, State};
 use axum::http::header::CONTENT_TYPE;
@@ -16,7 +18,7 @@ use axum::response::Redirect;
 use axum::response::{IntoResponse, Response};
 use axum::Extension;
 use axum::Json;
-use domain::{BookFormat, BookSortOrder, BookSummary, DomainError, PageRequest};
+use domain::{BookFilter, BookFormat, BookSortOrder, BookSummary, DomainError, PageRequest};
 use futures_util::{StreamExt, TryStreamExt};
 use infrastructure::text::html_to_plain_text;
 use serde::Deserialize;
@@ -29,6 +31,8 @@ pub struct SearchQuery {
     pub q: Option<String>,
     pub format: Option<String>,
     pub sort: Option<String>,
+    pub series: Option<String>,
+    pub tag: Option<String>,
     pub page: Option<u32>,
     pub per_page: Option<u32>,
     pub after: Option<Uuid>,
@@ -44,6 +48,25 @@ impl SearchQuery {
                 BookFormat::from_extension(format).map(Some)
             }
             _ => Ok(None),
+        }
+    }
+
+    pub fn filter(&self) -> Result<BookFilter, DomainError> {
+        Ok(BookFilter {
+            text: self.q.clone(),
+            format: self.format_filter()?,
+            series: self.series.clone(),
+            tag: self.tag.clone(),
+        })
+    }
+
+    pub fn scope(&self) -> CatalogScope {
+        CatalogScope {
+            query: self.q.clone(),
+            format: self.format.clone(),
+            sort: self.sort.clone(),
+            series: self.series.clone(),
+            tag: self.tag.clone(),
         }
     }
 
@@ -72,12 +95,7 @@ pub async fn list_or_search_books(
     let page = params.page_request(API_DEFAULT_PER_PAGE)?;
     let result = match state
         .search_books_use_case
-        .execute_page(
-            params.q.clone(),
-            params.format_filter()?,
-            params.sort_order()?,
-            page,
-        )
+        .execute_page(&params.filter()?, params.sort_order()?, page)
         .await
     {
         Err(error) => return stale_anchor_redirect(&error, page, &uri).ok_or(error.into()),
@@ -290,6 +308,10 @@ pub struct UpdateBookMetadataRequest {
     pub title: String,
     pub authors: String,
     pub description: Option<String>,
+    pub series: Option<String>,
+    pub series_index: Option<String>,
+    #[serde(default)]
+    pub tags: String,
 }
 
 pub async fn update_book_metadata(
@@ -301,11 +323,16 @@ pub async fn update_book_metadata(
         .update_book_metadata_use_case
         .execute(
             book_id,
-            payload.title,
-            payload.authors,
-            payload
-                .description
-                .map(|description| html_to_plain_text(&description)),
+            BookMetadataEdit {
+                title: payload.title,
+                authors: payload.authors,
+                description: payload
+                    .description
+                    .map(|description| html_to_plain_text(&description)),
+                series: payload.series,
+                series_index: payload.series_index,
+                tags: payload.tags,
+            },
         )
         .await?;
     Ok(Json(updated))

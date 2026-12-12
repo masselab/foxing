@@ -1,8 +1,8 @@
 use bytes::Bytes;
 use domain::{
-    Author, AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookRepository,
-    BookSortOrder, Contributor, Device, DeviceKind, DeviceRepository, FileStorage, SmtpConfig,
-    SmtpConfigRepository, SmtpEncryption,
+    Author, AuthorRepository, Book, BookFile, BookFileRepository, BookFilter, BookFormat,
+    BookRepository, BookSortOrder, Contributor, Device, DeviceKind, DeviceRepository, FileStorage,
+    SmtpConfig, SmtpConfigRepository, SmtpEncryption,
 };
 use futures_util::stream;
 use futures_util::StreamExt;
@@ -241,32 +241,51 @@ async fn test_sqlite_search_with_filter() {
     store_book_file(&pool, &file3).await;
 
     let epubs = book_repo
-        .search_with_filter(None, Some(BookFormat::Epub), BookSortOrder::Recent)
+        .search_with_filter(
+            &BookFilter {
+                format: Some(BookFormat::Epub),
+                ..BookFilter::default()
+            },
+            BookSortOrder::Recent,
+        )
         .await
         .unwrap();
     assert_eq!(epubs.len(), 2);
 
     let pdfs = book_repo
-        .search_with_filter(None, Some(BookFormat::Pdf), BookSortOrder::Recent)
+        .search_with_filter(
+            &BookFilter {
+                format: Some(BookFormat::Pdf),
+                ..BookFilter::default()
+            },
+            BookSortOrder::Recent,
+        )
         .await
         .unwrap();
     assert_eq!(pdfs.len(), 1);
     assert_eq!(pdfs[0].title, "L'Étranger");
 
     let sorted_title = book_repo
-        .search_with_filter(None, None, BookSortOrder::TitleAsc)
+        .search_with_filter(&BookFilter::default(), BookSortOrder::TitleAsc)
         .await
         .unwrap();
     assert_eq!(sorted_title[0].title, "L'Étranger");
 
     let sorted_author = book_repo
-        .search_with_filter(None, None, BookSortOrder::AuthorAsc)
+        .search_with_filter(&BookFilter::default(), BookSortOrder::AuthorAsc)
         .await
         .unwrap();
     assert_eq!(sorted_author[0].byline(), "Albert Camus");
 
     let search_and_filter = book_repo
-        .search_with_filter(Some("Camus"), Some(BookFormat::Pdf), BookSortOrder::Recent)
+        .search_with_filter(
+            &BookFilter {
+                text: Some("Camus".to_string()),
+                format: Some(BookFormat::Pdf),
+                ..BookFilter::default()
+            },
+            BookSortOrder::Recent,
+        )
         .await
         .unwrap();
     assert_eq!(search_and_filter.len(), 1);
@@ -480,8 +499,7 @@ async fn test_search_page_paginates_counts_and_escapes_wildcards() {
 
     let first = books
         .search_page(
-            None,
-            None,
+            &BookFilter::default(),
             BookSortOrder::TitleAsc,
             PageRequest::new(1, 2).unwrap(),
         )
@@ -500,8 +518,7 @@ async fn test_search_page_paginates_counts_and_escapes_wildcards() {
 
     let last = books
         .search_page(
-            None,
-            None,
+            &BookFilter::default(),
             BookSortOrder::TitleAsc,
             PageRequest::new(3, 2).unwrap(),
         )
@@ -510,7 +527,13 @@ async fn test_search_page_paginates_counts_and_escapes_wildcards() {
     assert_eq!(last.items.len(), 1);
 
     let percent = books
-        .search_with_filter(Some("%"), None, BookSortOrder::TitleAsc)
+        .search_with_filter(
+            &BookFilter {
+                text: Some("%".to_string()),
+                ..BookFilter::default()
+            },
+            BookSortOrder::TitleAsc,
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -518,7 +541,13 @@ async fn test_search_page_paginates_counts_and_escapes_wildcards() {
         ["100% Pure"]
     );
     let underscore = books
-        .search_with_filter(Some("_"), None, BookSortOrder::TitleAsc)
+        .search_with_filter(
+            &BookFilter {
+                text: Some("_".to_string()),
+                ..BookFilter::default()
+            },
+            BookSortOrder::TitleAsc,
+        )
         .await
         .unwrap();
     assert_eq!(

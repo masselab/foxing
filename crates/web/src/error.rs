@@ -47,6 +47,9 @@ pub fn input_problem(invalid: InvalidInput) -> islands::InvalidInput {
         InputField::SmtpPort => islands::InputField::SmtpPort,
         InputField::SmtpUsername => islands::InputField::SmtpUsername,
         InputField::SmtpPassword => islands::InputField::SmtpPassword,
+        InputField::Series => islands::InputField::Series,
+        InputField::SeriesIndex => islands::InputField::SeriesIndex,
+        InputField::Tag => islands::InputField::Tag,
     };
     let problem = match invalid.problem {
         InputProblem::Empty => islands::InputProblem::Empty,

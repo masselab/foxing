@@ -282,6 +282,41 @@ impl Language {
         }
     }
 
+    pub fn series_label(&self) -> &'static str {
+        match self {
+            Self::Fr => "Série",
+            Self::En => "Series",
+        }
+    }
+
+    pub fn tag_label(&self) -> &'static str {
+        match self {
+            Self::Fr => "Tag",
+            Self::En => "Tag",
+        }
+    }
+
+    pub fn active_filters(&self) -> &'static str {
+        match self {
+            Self::Fr => "Filtres actifs",
+            Self::En => "Active filters",
+        }
+    }
+
+    pub fn remove_filter_aria(&self, value: &str) -> String {
+        match self {
+            Self::Fr => format!("Retirer le filtre « {value} »"),
+            Self::En => format!("Remove the “{value}” filter"),
+        }
+    }
+
+    pub fn sort_series_index(&self) -> &'static str {
+        match self {
+            Self::Fr => "Numéro",
+            Self::En => "Number",
+        }
+    }
+
     pub fn read(&self) -> &'static str {
         match self {
             Self::Fr => "Lire",
