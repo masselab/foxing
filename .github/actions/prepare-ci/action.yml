@@ -25,12 +25,12 @@ runs:
       run: |
         echo "recipe=$(ci/run.sh --recipe)" >> "$GITHUB_OUTPUT"
         echo "lock=${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}" >> "$GITHUB_OUTPUT"
-    - uses: actions/cache@v4
+    - uses: actions/cache@v6
       with:
         path: ~/.cache/foxing-ci/image
         key: ci-image-${{ runner.arch }}-${{ steps.keys.outputs.recipe }}
     - if: inputs.cargo-home == 'true'
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: |
           ~/.cache/foxing-ci/cargo-registry
@@ -38,13 +38,13 @@ runs:
         key: cargo-home-${{ runner.arch }}-${{ steps.keys.outputs.lock }}
         restore-keys: cargo-home-${{ runner.arch }}-
     - if: inputs.target != ''
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ~/.cache/foxing-ci/cargo-target
         key: cargo-target-${{ inputs.target }}-${{ runner.arch }}-${{ steps.keys.outputs.lock }}
         restore-keys: cargo-target-${{ inputs.target }}-${{ runner.arch }}-
     - if: inputs.advisory-db == 'true'
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ~/.cache/foxing-ci/advisory-db
         key: advisory-db-${{ github.run_id }}-${{ github.run_attempt }}
