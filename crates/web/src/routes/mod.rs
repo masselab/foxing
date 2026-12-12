@@ -20,7 +20,8 @@ pub mod smtp;
 pub mod users;
 
 use crate::assets::{
-    APP_CSS_PATH, FAVICON_PATH, INTERFACE_FONT_PATH, ISLANDS_ROUTE, THEME_INIT_PATH,
+    APPLE_TOUCH_ICON_PATH, APP_CSS_PATH, FAVICON_PATH, FAVICON_SVG_PATH, INTERFACE_FONT_PATH,
+    ISLANDS_ROUTE, THEME_INIT_PATH,
 };
 use crate::state::AppState;
 use axum::extract::DefaultBodyLimit;
@@ -38,7 +39,9 @@ pub fn app_router(state: AppState) -> Router {
         .route("/healthz", get(health::healthz))
         .route(APP_CSS_PATH, get(assets::serve_app_css))
         .route(THEME_INIT_PATH, get(assets::serve_theme_init))
-        .route(FAVICON_PATH, get(assets::serve_favicon))
+        .route(FAVICON_PATH, get(assets::serve_favicon_ico))
+        .route(FAVICON_SVG_PATH, get(assets::serve_favicon_svg))
+        .route(APPLE_TOUCH_ICON_PATH, get(assets::serve_apple_touch_icon))
         .route(INTERFACE_FONT_PATH, get(assets::serve_interface_font))
         .route(ISLANDS_ROUTE, get(assets::serve_islands_asset))
         .route(

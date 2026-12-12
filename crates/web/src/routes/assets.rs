@@ -1,4 +1,7 @@
-use crate::assets::{APP_CSS, APP_CSS_VERSION, FAVICON_SVG, INTERFACE_FONT_WOFF2, THEME_INIT_JS};
+use crate::assets::{
+    APPLE_TOUCH_ICON_PNG, APP_CSS, APP_CSS_VERSION, FAVICON_ICO, FAVICON_SVG, INTERFACE_FONT_WOFF2,
+    THEME_INIT_JS,
+};
 use crate::extract::Checked;
 use crate::state::AppState;
 use axum::extract::{Path, RawQuery, State};
@@ -62,13 +65,35 @@ pub async fn serve_interface_font() -> impl IntoResponse {
     )
 }
 
-pub async fn serve_favicon() -> impl IntoResponse {
+const ICON_CACHE_CONTROL: &str = "public, max-age=86400";
+
+pub async fn serve_favicon_svg() -> impl IntoResponse {
     (
         [
             (CONTENT_TYPE, "image/svg+xml"),
-            (CACHE_CONTROL, "public, max-age=86400"),
+            (CACHE_CONTROL, ICON_CACHE_CONTROL),
         ],
         FAVICON_SVG,
+    )
+}
+
+pub async fn serve_favicon_ico() -> impl IntoResponse {
+    (
+        [
+            (CONTENT_TYPE, "image/x-icon"),
+            (CACHE_CONTROL, ICON_CACHE_CONTROL),
+        ],
+        FAVICON_ICO,
+    )
+}
+
+pub async fn serve_apple_touch_icon() -> impl IntoResponse {
+    (
+        [
+            (CONTENT_TYPE, "image/png"),
+            (CACHE_CONTROL, ICON_CACHE_CONTROL),
+        ],
+        APPLE_TOUCH_ICON_PNG,
     )
 }
 

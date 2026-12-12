@@ -9,7 +9,7 @@ use support::{minimal_epub, upload_epub, TestApp};
 use tower::ServiceExt;
 use web::assets::APP_CSS;
 
-const FAVICON_LINK: &str = "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.ico\"";
+const FAVICON_LINK: &str = "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\"";
 const STYLESHEET_HREF_PREFIX: &str = "<link rel=\"stylesheet\" href=\"";
 const STYLESHEET_LINK: &str = "<link rel=\"stylesheet\" href=\"/assets/app.css?v=";
 const TOKEN_DECLARATION: &str = "--md-sys-color-surface-container-highest:";
@@ -483,10 +483,34 @@ fn markup_carries_no_inline_styles_or_colour_literals() {
 #[tokio::test]
 async fn favicon_is_a_public_svg() {
     let app = TestApp::new().await;
-    let (status, headers, body) = fetch(&app.anonymous_router, "/favicon.ico").await;
+    let (status, headers, body) = fetch(&app.anonymous_router, "/favicon.svg").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers.get(CONTENT_TYPE).unwrap(), "image/svg+xml");
     assert!(body.starts_with("<svg"));
+}
+
+#[tokio::test]
+async fn bitmap_icons_are_public() {
+    let app = TestApp::new().await;
+    for (uri, content_type, magic) in [
+        ("/favicon.ico", "image/x-icon", &[0, 0, 1, 0][..]),
+        (
+            "/apple-touch-icon.png",
+            "image/png",
+            &[0x89, b'P', b'N', b'G'][..],
+        ),
+    ] {
+        let response = app
+            .anonymous_router
+            .clone()
+            .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "{uri}");
+        assert_eq!(response.headers().get(CONTENT_TYPE).unwrap(), content_type);
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        assert!(bytes.starts_with(magic), "{uri} is not a {content_type}");
+    }
 }
 
 #[test]
