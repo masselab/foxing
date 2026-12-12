@@ -31,7 +31,7 @@ pub enum IconName {
 impl IconName {
     fn paths(self) -> &'static str {
         match self {
-            Self::Brand => "<path d=\"M6 3h9l4 4v14H6z\"/><path d=\"M15 3v4h4\"/><circle cx=\"10.5\" cy=\"12\" r=\"1.1\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"14\" cy=\"15.5\" r=\"0.8\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"10\" cy=\"17.5\" r=\"0.6\" fill=\"currentColor\" stroke=\"none\"/>",
+            Self::Brand => "<path d=\"M12 9.2 7.8 7.4 4.2 2.8 3 12.7l9 5.3 9-5.3-1.2-9.9-3.6 4.6z\"/><path d=\"M12 9.2V18\"/><path d=\"M3 16.3 12 21.5l9-5.2\"/><circle cx=\"7.8\" cy=\"11.8\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"16.2\" cy=\"11.8\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/>",
             Self::Library => "<path d=\"M4 4h4v16H4z\"/><path d=\"M10 4h4v16h-4z\"/><path d=\"m16.5 5 3.5 1-3.5 14-3-1\"/>",
             Self::Ereader => "<rect x=\"5\" y=\"3\" width=\"14\" height=\"18\" rx=\"2\"/><path d=\"M9 7h6M9 10.5h6M9 14h4\"/>",
             Self::Settings => "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1\"/>",

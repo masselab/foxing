@@ -1,3 +1,5 @@
+<p align="center"><img src="crates/web/src/assets/favicon.svg" width="96" height="96" alt="Foxing logo: a fox face drawn as an open book"></p>
+
 # Foxing
 
 <!-- ANCHOR: intro -->
