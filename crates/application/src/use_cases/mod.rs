@@ -16,6 +16,7 @@ pub mod login_attempts;
 pub mod manage_app_passwords;
 pub mod manage_devices;
 pub mod manage_sessions;
+pub mod manage_shelves;
 pub mod manage_smtp;
 pub mod manage_users;
 pub mod proxy_sign_in;
@@ -50,6 +51,7 @@ pub use manage_sessions::{
     AccountDirectoryUseCase, AdminBootstrapOutcome, BootstrapAdminUseCase, IssuedSession,
     LoginUseCase, LogoutUseCase, ResolveSessionUseCase, ResolvedSession,
 };
+pub use manage_shelves::{ManageShelvesUseCase, ShelvesForBook};
 pub use manage_smtp::{
     GetSmtpConfigUseCase, SaveSmtpConfigInput, SaveSmtpConfigUseCase, SmtpPasswordInput,
     TestSmtpConnectionUseCase,

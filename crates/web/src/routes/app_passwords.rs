@@ -22,14 +22,6 @@ pub struct CreateAppPasswordForm {
     pub label: Option<String>,
 }
 
-fn signed_in(CurrentUser(user): CurrentUser) -> Result<User, AppError> {
-    user.ok_or_else(|| {
-        AppError(DomainError::AuthenticationError(
-            "Authentication required".to_string(),
-        ))
-    })
-}
-
 async fn account_with_panel(
     state: &AppState,
     user: User,
@@ -58,7 +50,7 @@ pub async fn create_app_password_form(
     lang: Language,
     form: Result<Form<CreateAppPasswordForm>, FormRejection>,
 ) -> Result<Response, AppError> {
-    let user = signed_in(current)?;
+    let user = current.signed_in()?;
     let label = form.ok().and_then(|Form(payload)| payload.label);
     let Some(label) = label else {
         let message = lang.app_password_label_rules().to_string();
@@ -118,7 +110,7 @@ pub async fn revoke_app_password_form(
     lang: Language,
     Checked(Path(id)): Checked<Path<Uuid>>,
 ) -> Result<Response, AppError> {
-    let user = signed_in(current)?;
+    let user = current.signed_in()?;
     match state.manage_app_passwords_use_case.revoke(&user, id).await {
         Ok(()) => Ok(Redirect::to(&format!(
             "{ACCOUNT_PATH}?status=app-password-revoked#app-passwords"

@@ -1,4 +1,4 @@
-use crate::components::catalog_nav::CatalogScope;
+use crate::components::catalog_nav::{CatalogScope, ShelfScope};
 use crate::components::form_notice::UploadProblem;
 use crate::error::AppError;
 use crate::extract::Checked;
@@ -6,7 +6,7 @@ use crate::i18n::Language;
 use crate::reader_limits::{deadline_body, detached_chunks, ReaderClient};
 use crate::routes::file_response::{book_file_response, Disposition};
 use crate::routes::paging::{page_request, stale_anchor_redirect};
-use crate::security::prefers_html;
+use crate::security::{prefers_html, CurrentUser};
 use crate::state::AppState;
 use application::BookMetadataEdit;
 use axum::body::Body;
@@ -20,6 +20,7 @@ use axum::Extension;
 use axum::Json;
 use domain::{
     BookFilter, BookFormat, BookSortOrder, BookSummary, DomainError, LanguageCode, PageRequest,
+    User,
 };
 use futures_util::{StreamExt, TryStreamExt};
 use infrastructure::text::html_to_plain_text;
@@ -38,6 +39,7 @@ pub struct SearchQuery {
     #[serde(rename = "language")]
     pub lang_filter: Option<String>,
     pub publisher: Option<String>,
+    pub shelf: Option<Uuid>,
     pub page: Option<u32>,
     pub per_page: Option<u32>,
     pub after: Option<Uuid>,
@@ -56,7 +58,7 @@ impl SearchQuery {
         }
     }
 
-    pub fn filter(&self) -> Result<BookFilter, DomainError> {
+    fn filter(&self) -> Result<BookFilter, DomainError> {
         Ok(BookFilter {
             text: self.q.clone(),
             format: self.format_filter()?,
@@ -69,6 +71,7 @@ impl SearchQuery {
                 .map(LanguageCode::parse)
                 .transpose()?,
             publisher: self.publisher.clone(),
+            shelf: self.shelf,
         })
     }
 
@@ -81,7 +84,28 @@ impl SearchQuery {
             tag: self.tag.clone(),
             language: self.lang_filter.clone(),
             publisher: self.publisher.clone(),
+            shelf: None,
         }
+    }
+
+    pub async fn checked_search(
+        &self,
+        state: &AppState,
+        viewer: Option<&User>,
+    ) -> Result<(BookFilter, CatalogScope), AppError> {
+        let filter = self.filter()?;
+        let mut scope = self.scope();
+        if let Some(id) = self.shelf {
+            let shelf = match viewer {
+                Some(viewer) => state.manage_shelves_use_case.visible(viewer, id).await?,
+                None => return Err(DomainError::NotFound(format!("Shelf '{id}' not found")).into()),
+            };
+            scope.shelf = Some(ShelfScope {
+                id,
+                name: shelf.name,
+            });
+        }
+        Ok((filter, scope))
     }
 
     pub fn sort_order(&self) -> Result<Option<BookSortOrder>, DomainError> {
@@ -103,13 +127,15 @@ impl SearchQuery {
 
 pub async fn list_or_search_books(
     State(state): State<AppState>,
+    Extension(CurrentUser(viewer)): Extension<CurrentUser>,
     uri: Uri,
     Checked(Query(params)): Checked<Query<SearchQuery>>,
 ) -> Result<Response, AppError> {
     let page = params.page_request(API_DEFAULT_PER_PAGE)?;
+    let (filter, _) = params.checked_search(&state, viewer.as_ref()).await?;
     let result = match state
         .search_books_use_case
-        .execute_page(&params.filter()?, params.sort_order()?, page)
+        .execute_page(&filter, params.sort_order()?, page)
         .await
     {
         Err(error) => return stale_anchor_redirect(&error, page, &uri).ok_or(error.into()),

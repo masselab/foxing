@@ -11,6 +11,13 @@ pub enum ScopeFilter {
     Tag,
     Language,
     Publisher,
+    Shelf,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShelfScope {
+    pub id: Uuid,
+    pub name: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -22,6 +29,7 @@ pub struct CatalogScope {
     pub tag: Option<String>,
     pub language: Option<String>,
     pub publisher: Option<String>,
+    pub shelf: Option<ShelfScope>,
 }
 
 impl CatalogScope {
@@ -55,6 +63,13 @@ impl CatalogScope {
             let value = value.as_deref().map(str::trim).filter(|v| !v.is_empty())?;
             Some((filter, value.to_string(), self.without(filter)))
         })
+        .chain(self.shelf.as_ref().map(|shelf| {
+            (
+                ScopeFilter::Shelf,
+                shelf.name.clone(),
+                self.without(ScopeFilter::Shelf),
+            )
+        }))
         .collect()
     }
 
@@ -70,6 +85,7 @@ impl CatalogScope {
             ScopeFilter::Tag => cleared.tag = None,
             ScopeFilter::Language => cleared.language = None,
             ScopeFilter::Publisher => cleared.publisher = None,
+            ScopeFilter::Shelf => cleared.shelf = None,
         }
         cleared
     }
@@ -81,6 +97,7 @@ impl CatalogScope {
         anchor: Option<PageAnchor>,
         per_page: Option<u32>,
     ) -> String {
+        let shelf_id = self.shelf.as_ref().map(|shelf| shelf.id.to_string());
         let defaults = [
             ("q", self.query.as_deref(), ""),
             ("format", self.format.as_deref(), "all"),
@@ -89,6 +106,7 @@ impl CatalogScope {
             ("tag", self.tag.as_deref(), ""),
             ("language", self.language.as_deref(), ""),
             ("publisher", self.publisher.as_deref(), ""),
+            ("shelf", shelf_id.as_deref(), ""),
         ];
         let mut params = defaults
             .into_iter()

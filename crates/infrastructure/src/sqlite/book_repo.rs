@@ -524,6 +524,9 @@ pub const SERIES_FILTER_CLAUSE: &str =
 pub const LANGUAGE_FILTER_CLAUSE: &str =
     "EXISTS (SELECT 1 FROM book_languages fl WHERE fl.book_id = b.id AND fl.lang_code = ?)";
 
+pub const SHELF_FILTER_CLAUSE: &str =
+    "EXISTS (SELECT 1 FROM shelf_books fs WHERE fs.book_id = b.id AND fs.shelf_id = ?)";
+
 pub const PUBLISHER_FILTER_CLAUSE: &str =
     "b.publisher_id = (SELECT fp.id FROM publishers fp WHERE fp.name = ?)";
 
@@ -586,6 +589,10 @@ impl CatalogFilter {
         if let Some(language) = filter.language {
             clauses.push(LANGUAGE_FILTER_CLAUSE);
             bindings.push(language.code().to_string());
+        }
+        if let Some(shelf) = filter.shelf {
+            clauses.push(SHELF_FILTER_CLAUSE);
+            bindings.push(shelf.to_string());
         }
         let named = [
             (SERIES_FILTER_CLAUSE, &filter.series),

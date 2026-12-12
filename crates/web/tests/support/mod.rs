@@ -188,6 +188,31 @@ impl TestApp {
         Self::builder().build().await
     }
 
+    pub async fn book_id_of(&self, file_id: uuid::Uuid) -> uuid::Uuid {
+        let book_id: String = sqlx::query_scalar("SELECT book_id FROM book_files WHERE id = ?")
+            .bind(file_id.to_string())
+            .fetch_one(&self.pool)
+            .await
+            .expect("the uploaded file belongs to a book");
+        uuid::Uuid::parse_str(&book_id).expect("book ids are UUIDs")
+    }
+
+    pub async fn session_of_new_user(&self, username: &str, role: UserRole) -> String {
+        let password = format!("{username}-password");
+        self.state
+            .create_user_use_case
+            .execute(username, &password, role)
+            .await
+            .expect("create test user");
+        let issued = self
+            .state
+            .login_use_case
+            .execute(username, &password)
+            .await
+            .expect("log test user in");
+        issued.token.as_str().to_string()
+    }
+
     pub async fn get_text(&self, uri: &str) -> (axum::http::StatusCode, String) {
         use http_body_util::BodyExt;
         use tower::ServiceExt;

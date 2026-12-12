@@ -27,15 +27,6 @@ async fn author_count(app: &TestApp, name: &str) -> i64 {
         .unwrap()
 }
 
-async fn book_id_of(app: &TestApp, file_id: uuid::Uuid) -> uuid::Uuid {
-    let book_id: String = sqlx::query_scalar("SELECT book_id FROM book_files WHERE id = ?")
-        .bind(file_id.to_string())
-        .fetch_one(&app.pool)
-        .await
-        .unwrap();
-    uuid::Uuid::parse_str(&book_id).unwrap()
-}
-
 #[tokio::test]
 async fn rejected_title_creates_no_author() {
     let app = TestApp::builder().file_database().build().await;
@@ -48,7 +39,7 @@ async fn rejected_title_creates_no_author() {
         ),
     )
     .await;
-    let book_id = book_id_of(&app, file_id).await;
+    let book_id = app.book_id_of(file_id).await;
 
     let outcome = app
         .state
@@ -78,7 +69,7 @@ async fn failed_book_update_rolls_back_the_new_author() {
         ),
     )
     .await;
-    let book_id = book_id_of(&app, file_id).await;
+    let book_id = app.book_id_of(file_id).await;
     sqlx::query("CREATE TRIGGER refuse_book_updates BEFORE UPDATE ON books BEGIN SELECT RAISE(ABORT, 'refused'); END;")
         .execute(&app.pool)
         .await
@@ -109,7 +100,7 @@ async fn accepted_edit_moves_the_book_to_the_new_author() {
         ),
     )
     .await;
-    let book_id = book_id_of(&app, file_id).await;
+    let book_id = app.book_id_of(file_id).await;
 
     let revised = app
         .state
@@ -189,7 +180,7 @@ async fn moving_the_only_book_of_an_author_removes_that_author() {
         ),
     )
     .await;
-    let book_id = book_id_of(&app, file_id).await;
+    let book_id = app.book_id_of(file_id).await;
 
     edit_author_through_the_api(&app, book_id, "Lonely", "Adopting Author").await;
 
@@ -218,7 +209,7 @@ async fn moving_one_of_several_books_keeps_the_author() {
         ),
     )
     .await;
-    let book_id = book_id_of(&app, first).await;
+    let book_id = app.book_id_of(first).await;
 
     edit_author_through_the_api(&app, book_id, "First", "Adopting Author").await;
 
@@ -237,7 +228,7 @@ async fn an_edit_with_several_authors_keeps_their_order_and_shows_each_in_the_op
         ),
     )
     .await;
-    let book_id = book_id_of(&app, file_id).await;
+    let book_id = app.book_id_of(file_id).await;
 
     edit_author_through_the_api(&app, book_id, "Good Omens", "Terry Pratchett & Neil Gaiman").await;
 
@@ -302,7 +293,7 @@ async fn series_and_tags_set_in_the_editor_filter_and_order_the_catalog() {
             ),
         )
         .await;
-        book_ids.push(book_id_of(&app, file_id).await);
+        book_ids.push(app.book_id_of(file_id).await);
     }
     let placements = [
         ("Mort", Some("Discworld"), "4", "Fantasy, Humour"),
@@ -394,7 +385,7 @@ async fn publication_details_set_in_the_editor_filter_the_catalog_and_reach_the_
             ),
         )
         .await;
-        book_ids.push(book_id_of(&app, file_id).await);
+        book_ids.push(app.book_id_of(file_id).await);
     }
     let (status, body) = patch_book(
         &app,

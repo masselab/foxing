@@ -1,7 +1,7 @@
 use domain::{
     credited, secondary_contributors, BookFilter, BookFormat, BookPage, BookRepository,
     BookSortOrder, DomainError, DublinCoreTerm, OpdsEntry, OpdsFeed, OpdsLink, OpdsPaging,
-    PageAnchor, PageRequest, Publication,
+    PageAnchor, PageRequest, Publication, Shelf, ShelfSummary,
 };
 use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use std::sync::Arc;
@@ -15,12 +15,15 @@ const QUERY_VALUE: &AsciiSet = &NON_ALPHANUMERIC
 pub const OPDS_PAGE_SIZE: u32 = 50;
 
 const ACQUISITION_FEED_TYPE: &str = "application/atom+xml;profile=opds-catalog;kind=acquisition";
+const NAVIGATION_FEED_TYPE: &str = "application/atom+xml;profile=opds-catalog;kind=navigation";
 
 pub enum OpdsFeedType {
     Root,
     AllBooks(PageRequest),
     Recent(PageRequest),
     Search(String, PageRequest),
+    Shelves(Vec<ShelfSummary>),
+    Shelf(Shelf, PageRequest),
 }
 
 fn page_href(base_href: &str, page: u32, anchor: Option<PageAnchor>) -> String {
@@ -44,6 +47,32 @@ pub struct OpdsFeedLabels {
     pub search: &'static str,
     pub search_results_prefix: &'static str,
     pub home: &'static str,
+    pub shelves: &'static str,
+    pub shelves_summary: &'static str,
+    pub shelf_summary_prefix: &'static str,
+}
+
+fn navigation_entry(
+    feed: &OpdsFeed,
+    id: &str,
+    title: &str,
+    summary: String,
+    href: String,
+    mime_type: &str,
+) -> OpdsEntry {
+    OpdsEntry {
+        id: id.to_string(),
+        title: title.to_string(),
+        updated: feed.updated,
+        summary: Some(summary),
+        links: vec![OpdsLink {
+            href,
+            rel: "subsection".to_string(),
+            mime_type: mime_type.to_string(),
+            title: Some(title.to_string()),
+        }],
+        ..OpdsEntry::default()
+    }
 }
 
 fn dublin_core_of(publication: &Publication) -> Vec<(DublinCoreTerm, String)> {
@@ -113,6 +142,28 @@ impl GenerateOpdsFeedUseCase {
                     labels,
                 )?
             }
+            OpdsFeedType::Shelves(shelves) => self.build_shelves_feed(shelves, labels),
+            OpdsFeedType::Shelf(shelf, page) => {
+                let books = self
+                    .book_repo
+                    .search_page(
+                        &BookFilter {
+                            shelf: Some(shelf.id),
+                            ..BookFilter::default()
+                        },
+                        BookSortOrder::TitleAsc,
+                        page,
+                    )
+                    .await?;
+                self.build_acquisition_feed(
+                    &format!("urn:foxing:shelf:{}", shelf.id),
+                    &shelf.name,
+                    &format!("/opds/shelves/{}", shelf.id),
+                    books,
+                    page,
+                    labels,
+                )?
+            }
             OpdsFeedType::Search(query, page) => {
                 let books = self
                     .book_repo
@@ -143,56 +194,77 @@ impl GenerateOpdsFeedUseCase {
         feed.links.push(OpdsLink {
             href: "/opds".to_string(),
             rel: "self".to_string(),
-            mime_type: "application/atom+xml;profile=opds-catalog;kind=navigation".to_string(),
+            mime_type: NAVIGATION_FEED_TYPE.to_string(),
             title: None,
         });
         feed.links.push(OpdsLink {
             href: "/opds".to_string(),
             rel: "start".to_string(),
-            mime_type: "application/atom+xml;profile=opds-catalog;kind=navigation".to_string(),
+            mime_type: NAVIGATION_FEED_TYPE.to_string(),
             title: None,
         });
         feed.links.push(OpdsLink {
             href: "/opds/search?q={searchTerms}".to_string(),
             rel: "search".to_string(),
-            mime_type: "application/atom+xml;profile=opds-catalog;kind=acquisition".to_string(),
+            mime_type: ACQUISITION_FEED_TYPE.to_string(),
             title: Some(labels.search.to_string()),
         });
 
-        feed.entries.push(OpdsEntry {
-            id: "urn:foxing:nav:all".to_string(),
-            title: labels.all_books.to_string(),
-            updated: feed.updated,
-            authors: Vec::new(),
-            contributors: Vec::new(),
-            categories: Vec::new(),
-            dublin_core: Vec::new(),
-            summary: Some(labels.all_books_summary.to_string()),
-            links: vec![OpdsLink {
-                href: "/opds/books".to_string(),
-                rel: "subsection".to_string(),
-                mime_type: "application/atom+xml;profile=opds-catalog;kind=acquisition".to_string(),
-                title: Some(labels.all_books.to_string()),
-            }],
-        });
+        let entries = [
+            navigation_entry(
+                &feed,
+                "urn:foxing:nav:all",
+                labels.all_books,
+                labels.all_books_summary.to_string(),
+                "/opds/books".to_string(),
+                ACQUISITION_FEED_TYPE,
+            ),
+            navigation_entry(
+                &feed,
+                "urn:foxing:nav:recent",
+                labels.recent,
+                labels.recent_summary.to_string(),
+                "/opds/recent".to_string(),
+                ACQUISITION_FEED_TYPE,
+            ),
+            navigation_entry(
+                &feed,
+                "urn:foxing:nav:shelves",
+                labels.shelves,
+                labels.shelves_summary.to_string(),
+                "/opds/shelves".to_string(),
+                NAVIGATION_FEED_TYPE,
+            ),
+        ];
+        feed.entries.extend(entries);
 
-        feed.entries.push(OpdsEntry {
-            id: "urn:foxing:nav:recent".to_string(),
-            title: labels.recent.to_string(),
-            updated: feed.updated,
-            authors: Vec::new(),
-            contributors: Vec::new(),
-            categories: Vec::new(),
-            dublin_core: Vec::new(),
-            summary: Some(labels.recent_summary.to_string()),
-            links: vec![OpdsLink {
-                href: "/opds/recent".to_string(),
-                rel: "subsection".to_string(),
-                mime_type: "application/atom+xml;profile=opds-catalog;kind=acquisition".to_string(),
-                title: Some(labels.recent.to_string()),
-            }],
-        });
+        feed
+    }
 
+    fn build_shelves_feed(&self, shelves: Vec<ShelfSummary>, labels: &OpdsFeedLabels) -> OpdsFeed {
+        let mut feed = OpdsFeed::new("urn:foxing:shelves", labels.shelves);
+        for (rel, href) in [("self", "/opds/shelves"), ("start", "/opds")] {
+            feed.links.push(OpdsLink {
+                href: href.to_string(),
+                rel: rel.to_string(),
+                mime_type: NAVIGATION_FEED_TYPE.to_string(),
+                title: None,
+            });
+        }
+        let entries: Vec<OpdsEntry> = shelves
+            .into_iter()
+            .map(|summary| {
+                navigation_entry(
+                    &feed,
+                    &format!("urn:foxing:shelf:{}", summary.shelf.id),
+                    &summary.shelf.name,
+                    format!("{}{}", labels.shelf_summary_prefix, summary.book_count),
+                    format!("/opds/shelves/{}", summary.shelf.id),
+                    ACQUISITION_FEED_TYPE,
+                )
+            })
+            .collect();
+        feed.entries = entries;
         feed
     }
 
@@ -230,7 +302,7 @@ impl GenerateOpdsFeedUseCase {
         feed.links.push(OpdsLink {
             href: "/opds".to_string(),
             rel: "start".to_string(),
-            mime_type: "application/atom+xml;profile=opds-catalog;kind=navigation".to_string(),
+            mime_type: NAVIGATION_FEED_TYPE.to_string(),
             title: Some(labels.home.to_string()),
         });
         feed.links.push(page_link("first", 1, None));

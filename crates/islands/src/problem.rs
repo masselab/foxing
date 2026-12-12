@@ -21,6 +21,7 @@ pub enum InputField {
     PublicationDate,
     Language,
     Identifier,
+    ShelfName,
 }
 
 impl InputField {
@@ -43,6 +44,7 @@ impl InputField {
             Self::PublicationDate => lang.pick("date de publication", "publication date"),
             Self::Language => lang.pick("langue", "language"),
             Self::Identifier => lang.pick("ISBN", "ISBN"),
+            Self::ShelfName => lang.pick("nom de l'étagère", "shelf name"),
         }
     }
 
