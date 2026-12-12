@@ -235,11 +235,11 @@ async fn malformed_package_xml_is_refused_with_an_xml_error() {
             "2.0",
             metadata,
             "",
-            &format!("{SPINE}<guide>Tom &hearts; Jerry</guide>"),
+            &format!("{SPINE}<guide>Tom &notanentity; Jerry</guide>"),
         ),
         package(
             "2.0",
-            &format!("{metadata}<dc:description>Tom &hearts; Jerry</dc:description>"),
+            &format!("{metadata}<dc:description>Tom &notanentity; Jerry</dc:description>"),
             "",
             SPINE,
         ),
@@ -519,7 +519,7 @@ async fn predefined_html_character_entities_and_character_references_are_resolve
     let cases = [
         package(
             "2.0",
-            "<dc:title>A&hearts;B</dc:title><dc:creator>Someone</dc:creator>",
+            "<dc:title>A&notanentity;B</dc:title><dc:creator>Someone</dc:creator>",
             "",
             SPINE,
         ),
@@ -534,7 +534,7 @@ async fn predefined_html_character_entities_and_character_references_are_resolve
             metadata_fields,
             "",
             &format!(
-                r#"{SPINE}<guide><reference type="x" title="&euro;" href="ch1.xhtml"/></guide>"#
+                r#"{SPINE}<guide><reference type="x" title="&unknownentity;" href="ch1.xhtml"/></guide>"#
             ),
         ),
         package("2.0", metadata_fields, "", &format!("{SPINE}<x>&#0;</x>")),

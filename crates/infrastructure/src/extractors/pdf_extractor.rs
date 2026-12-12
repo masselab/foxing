@@ -145,15 +145,6 @@ fn parse_pdf_string(slice: &[u8]) -> Option<(String, usize)> {
     }
 }
 
-fn decode_xml_entities(input: &str) -> String {
-    input
-        .replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-}
-
 fn xmp_block_value(block: &str, close_tag_len: usize) -> Option<String> {
     if let Some(li_pos) = block.find("<rdf:li") {
         let after_li = &block[li_pos..];
@@ -161,7 +152,7 @@ fn xmp_block_value(block: &str, close_tag_len: usize) -> Option<String> {
             let content_start = gt_pos + 1;
             if let Some(li_end) = after_li[content_start..].find("</rdf:li>") {
                 let val = &after_li[content_start..content_start + li_end];
-                let decoded = decode_xml_entities(val.trim());
+                let decoded = html_escape::decode_html_entities(val.trim()).into_owned();
                 if !decoded.is_empty() {
                     return Some(decoded);
                 }
@@ -171,7 +162,7 @@ fn xmp_block_value(block: &str, close_tag_len: usize) -> Option<String> {
 
     if let Some(gt_pos) = block.find('>') {
         let inner = &block[gt_pos + 1..block.len() - close_tag_len];
-        let decoded = decode_xml_entities(inner.trim());
+        let decoded = html_escape::decode_html_entities(inner.trim()).into_owned();
         if !decoded.is_empty() && !decoded.contains('<') {
             return Some(decoded);
         }
