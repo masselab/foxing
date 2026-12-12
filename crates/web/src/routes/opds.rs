@@ -1,4 +1,4 @@
-use crate::components::catalog_nav::PagerState;
+use crate::components::catalog_nav::{CatalogScope, PagerState};
 use crate::components::language_switch::return_target;
 use crate::components::OpdsPortalPage;
 use crate::error::AppError;
@@ -11,7 +11,7 @@ use axum::extract::{Query, State};
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, VARY};
 use axum::http::{HeaderMap, HeaderValue, Uri};
 use axum::response::{Html, IntoResponse, Response};
-use domain::{DomainError, PageRequest};
+use domain::{BookFilter, DomainError, PageRequest};
 use leptos::prelude::*;
 use serde::Deserialize;
 use uuid::Uuid;
@@ -171,7 +171,7 @@ async fn render_opds_portal(
     let page = position.page_request()?;
     let result = match state
         .search_books_use_case
-        .execute_page(None, None, None, page)
+        .execute_page(&BookFilter::default(), None, page)
         .await
     {
         Ok(result) => result,
@@ -182,9 +182,7 @@ async fn render_opds_portal(
         page: result.page,
         page_count: result.page_count(),
         total: result.total,
-        query: None,
-        format: None,
-        sort: None,
+        scope: CatalogScope::default(),
         per_page: None,
         first_id: result.items.first().map(|book| book.id),
         last_id: result.items.last().map(|book| book.id),

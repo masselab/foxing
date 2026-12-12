@@ -1,12 +1,9 @@
 mod support;
 
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::StatusCode;
 use domain::Book;
-use http_body_util::BodyExt;
 use support::TestApp;
-use tower::ServiceExt;
-use web::components::catalog_nav::{catalog_url, CATALOG_PAGE_SIZE};
+use web::components::catalog_nav::{CatalogScope, CATALOG_PAGE_SIZE};
 
 async fn seed_books(app: &TestApp, count: u32) {
     let author = app.author_repo.get_or_create("Pager Author").await.unwrap();
@@ -22,24 +19,12 @@ async fn seed_books(app: &TestApp, count: u32) {
     }
 }
 
-async fn body_of(app: &TestApp, uri: &str) -> (StatusCode, String) {
-    let response = app
-        .router
-        .clone()
-        .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
-        .await
-        .unwrap();
-    let status = response.status();
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    (status, String::from_utf8(bytes.to_vec()).unwrap())
-}
-
 #[tokio::test]
 async fn fragment_returns_server_rendered_page_with_pager() {
     let app = TestApp::new().await;
     seed_books(&app, CATALOG_PAGE_SIZE + 2).await;
 
-    let (status, first) = body_of(&app, "/fragments/books?sort=title_asc").await;
+    let (status, first) = app.get_text("/fragments/books?sort=title_asc").await;
     assert_eq!(status, StatusCode::OK);
     assert!(
         first.starts_with("<section id=\"catalog-section\""),
@@ -59,7 +44,7 @@ async fn fragment_returns_server_rendered_page_with_pager() {
         next.replacen('/', "/fragments/books", 1),
         "/fragments/books?sort=title_asc&page=2".to_string(),
     ] {
-        let (_, second) = body_of(&app, &second_page).await;
+        let (_, second) = app.get_text(&second_page).await;
         assert_eq!(
             second.matches("class=\"book-card").count(),
             2,
@@ -85,33 +70,44 @@ async fn index_page_paginates_and_empty_search_renders_server_empty_state() {
     let app = TestApp::new().await;
     seed_books(&app, CATALOG_PAGE_SIZE + 1).await;
 
-    let (_, index) = body_of(&app, "/").await;
+    let (_, index) = app.get_text("/").await;
     assert_eq!(
         index.matches("class=\"book-card").count(),
         CATALOG_PAGE_SIZE as usize
     );
     assert!(index.contains("class=\"catalog-pager\""));
 
-    let (_, empty) = body_of(&app, "/fragments/books?q=introuvable").await;
+    let (_, empty) = app.get_text("/fragments/books?q=introuvable").await;
     assert!(empty.contains("empty-state"));
     assert!(empty.contains("introuvable"));
     assert!(!empty.contains("catalog-pager"));
 
-    let (status, _) = body_of(&app, "/fragments/books?page=0").await;
+    let (status, _) = app.get_text("/fragments/books?page=0").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
 #[test]
 fn catalog_urls_encode_utf8_bytes() {
+    let scope = |query: Option<&str>, format: Option<&str>, sort: Option<&str>| CatalogScope {
+        query: query.map(str::to_string),
+        format: format.map(str::to_string),
+        sort: sort.map(str::to_string),
+        ..CatalogScope::default()
+    };
     assert_eq!(
-        catalog_url("/", Some("été"), None, None, 1),
+        scope(Some("été"), None, None).url("/", 1),
         "/?q=%C3%A9t%C3%A9"
     );
     assert_eq!(
-        catalog_url("/", Some("a b"), Some("pdf"), Some("title_asc"), 3),
+        scope(Some("a b"), Some("pdf"), Some("title_asc")).url("/", 3),
         "/?q=a+b&format=pdf&sort=title_asc&page=3"
     );
-    assert_eq!(catalog_url("/", None, Some("all"), Some("recent"), 1), "/");
+    assert_eq!(scope(None, Some("all"), Some("recent")).url("/", 1), "/");
+    assert_eq!(
+        islands::series_filter_url("Dune & co"),
+        "/?sort=series&series=Dune+%26+co"
+    );
+    assert_eq!(islands::tag_filter_url("SF"), "/?tag=SF");
 }
 
 #[tokio::test]
@@ -119,7 +115,7 @@ async fn pager_links_keep_a_custom_page_size() {
     let app = TestApp::new().await;
     seed_books(&app, 9).await;
 
-    let (_, page) = body_of(&app, "/?per_page=3&page=2&lang=en").await;
+    let (_, page) = app.get_text("/?per_page=3&page=2&lang=en").await;
     assert!(page.contains("Page 2 of 3"), "{page}");
     assert_eq!(pager_link(&page, "prev"), "/?per_page=3");
     let next = pager_link(&page, "next");
@@ -128,11 +124,9 @@ async fn pager_links_keep_a_custom_page_size() {
         "{next}"
     );
 
-    let (_, default_size) = body_of(
-        &app,
-        &format!("/fragments/books?per_page={CATALOG_PAGE_SIZE}"),
-    )
-    .await;
+    let (_, default_size) = app
+        .get_text(&format!("/fragments/books?per_page={CATALOG_PAGE_SIZE}"))
+        .await;
     assert!(!default_size.contains("per_page="));
 }
 
@@ -141,14 +135,16 @@ async fn page_past_the_end_says_so_and_links_back_to_the_last_page() {
     let app = TestApp::new().await;
     seed_books(&app, 9).await;
 
-    let (status, past) = body_of(&app, "/fragments/books?per_page=3&page=7&lang=en").await;
+    let (status, past) = app
+        .get_text("/fragments/books?per_page=3&page=7&lang=en")
+        .await;
     assert_eq!(status, StatusCode::OK);
     assert!(past.contains("No books on this page"), "{past}");
     assert!(past.contains("href=\"/?page=3&amp;per_page=3\""), "{past}");
     assert!(!past.contains("Your library is empty"));
     assert!(!past.contains("catalog-pager"));
 
-    let (_, french) = body_of(&app, "/fragments/books?page=2&lang=fr").await;
+    let (_, french) = app.get_text("/fragments/books?page=2&lang=fr").await;
     assert!(french.contains("Aucun livre sur cette page"), "{french}");
     assert!(french.contains("href=\"/\""), "{french}");
 }
@@ -174,7 +170,7 @@ async fn every_island_a_catalog_swap_can_bring_is_released_by_the_next_swap() {
         (&filled_app, "/fragments/books?format=pdf"),
         (&filled_app, "/fragments/books?page=9"),
     ] {
-        let (status, fragment) = body_of(app, uri).await;
+        let (status, fragment) = app.get_text(uri).await;
         assert_eq!(status, StatusCode::OK, "{uri}");
         assert!(
             fragment.starts_with("<section id=\"catalog-section\""),
@@ -226,7 +222,7 @@ async fn a_skip_link_before_the_cards_leads_to_the_pager() {
             "Skip to pagination",
         ),
     ] {
-        let (status, page) = body_of(&app, uri).await;
+        let (status, page) = app.get_text(uri).await;
         assert_eq!(status, StatusCode::OK, "{uri}");
         let skip = page
             .find("class=\"btn btn-primary skip-to-pager\"")
@@ -250,7 +246,7 @@ async fn a_skip_link_before_the_cards_leads_to_the_pager() {
     }
 
     for uri in ["/?lang=en", "/fragments/books?per_page=2&page=9&lang=en"] {
-        let (_, page) = body_of(&app, uri).await;
+        let (_, page) = app.get_text(uri).await;
         assert!(
             !page.contains("skip-to-pager"),
             "{uri}: a skip link without a pager"

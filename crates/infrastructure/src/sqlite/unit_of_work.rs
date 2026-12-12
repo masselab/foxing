@@ -1,11 +1,11 @@
-use super::{
-    begin_write_transaction, contributor_author_ids, remove_authors_without_books,
-    repository_error, resolve_contributors, write_contributors,
+use super::catalog_links::{
+    book_links, remove_unlinked, resolve_classification, write_classification,
 };
+use super::{begin_write_transaction, repository_error, resolve_contributors, write_contributors};
 use async_trait::async_trait;
 use domain::{
-    Book, BookFile, BookRegistration, ContributorList, DeletedBook, DomainError, LibraryUnitOfWork,
-    RegisteredBook,
+    Book, BookFile, BookRegistration, Classification, ContributorList, DeletedBook, DomainError,
+    LibraryUnitOfWork, RegisteredBook,
 };
 use sqlx::{Row, SqlitePool};
 use uuid::Uuid;
@@ -38,12 +38,14 @@ impl LibraryUnitOfWork for SqliteLibraryUnitOfWork {
             .map_err(repository_error)?;
         let contributors =
             resolve_contributors(&mut transaction, &registration.contributors).await?;
-        let book = Book::new(
+        let mut book = Book::new(
             registration.title,
             contributors,
             registration.description,
             registration.cover_path,
         )?;
+        (book.series, book.tags) =
+            resolve_classification(&mut transaction, &registration.classification).await?;
         sqlx::query(
             "INSERT INTO books (id, title, author_sort, description, cover_path, created_at) VALUES (?, ?, '', ?, ?, ?)",
         )
@@ -56,6 +58,7 @@ impl LibraryUnitOfWork for SqliteLibraryUnitOfWork {
         .await
         .map_err(repository_error)?;
         write_contributors(&mut transaction, book.id, &book.contributors).await?;
+        write_classification(&mut transaction, book.id, &book.series, &book.tags).await?;
 
         let mut files = Vec::with_capacity(registration.files.len());
         for new_file in registration.files {
@@ -90,14 +93,17 @@ impl LibraryUnitOfWork for SqliteLibraryUnitOfWork {
         &self,
         book: Book,
         contributors: ContributorList,
+        classification: Classification,
     ) -> Result<Book, DomainError> {
         let mut transaction = begin_write_transaction(&self.pool)
             .await
             .map_err(repository_error)?;
-        let previous_author_ids = contributor_author_ids(&mut transaction, book.id).await?;
+        let previous_links = book_links(&mut transaction, book.id).await?;
         let mut revised = book;
         let resolved = resolve_contributors(&mut transaction, &contributors).await?;
         revised.replace_contributors(resolved)?;
+        (revised.series, revised.tags) =
+            resolve_classification(&mut transaction, &classification).await?;
         let updated = sqlx::query("UPDATE books SET title = ?, description = ? WHERE id = ?")
             .bind(&revised.title)
             .bind(&revised.description)
@@ -112,7 +118,8 @@ impl LibraryUnitOfWork for SqliteLibraryUnitOfWork {
             )));
         }
         write_contributors(&mut transaction, revised.id, &revised.contributors).await?;
-        remove_authors_without_books(&mut transaction, &previous_author_ids).await?;
+        write_classification(&mut transaction, revised.id, &revised.series, &revised.tags).await?;
+        remove_unlinked(&mut transaction, &previous_links).await?;
         transaction.commit().await.map_err(repository_error)?;
         Ok(revised)
     }
@@ -122,7 +129,7 @@ impl LibraryUnitOfWork for SqliteLibraryUnitOfWork {
             .await
             .map_err(repository_error)?;
         let book_id_text = book_id.to_string();
-        let author_ids = contributor_author_ids(&mut transaction, book_id).await?;
+        let links = book_links(&mut transaction, book_id).await?;
         let book_row = sqlx::query("SELECT cover_path FROM books WHERE id = ?")
             .bind(&book_id_text)
             .fetch_optional(&mut *transaction)
@@ -155,7 +162,7 @@ impl LibraryUnitOfWork for SqliteLibraryUnitOfWork {
             return Err(DomainError::NotFound(format!("Book '{book_id}' not found")));
         }
 
-        remove_authors_without_books(&mut transaction, &author_ids).await?;
+        remove_unlinked(&mut transaction, &links).await?;
         transaction.commit().await.map_err(repository_error)?;
 
         Ok(DeletedBook {

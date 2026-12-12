@@ -1,18 +1,19 @@
 use application::{
-    CreateDeviceUseCase, DeleteDeviceUseCase, DownloadBookUseCase, GetBookCoverUseCase,
-    GetSmtpConfigUseCase, ImportCalibreUseCase, ListDevicesUseCase, SaveSmtpConfigInput,
-    SaveSmtpConfigUseCase, SearchBooksUseCase, SmtpPasswordInput, TestSmtpConnectionUseCase,
-    UploadBookUseCase,
+    BookMetadataEdit, CreateDeviceUseCase, DeleteDeviceUseCase, DownloadBookUseCase,
+    GetBookCoverUseCase, GetSmtpConfigUseCase, ImportCalibreUseCase, ListDevicesUseCase,
+    SaveSmtpConfigInput, SaveSmtpConfigUseCase, SearchBooksUseCase, SmtpPasswordInput,
+    TestSmtpConnectionUseCase, UploadBookUseCase,
 };
 use async_trait::async_trait;
 use bytes::Bytes;
 use domain::{
-    Author, AuthorRepository, Book, BookFile, BookFileRepository, BookFormat, BookPage,
-    BookRegistration, BookRepository, BookSortOrder, BookSummary, ByteStream, ContentDigest,
-    Contributor, ContributorList, Device, DeviceKind, DeviceRepository, DomainError,
-    ExtractedContributor, ExtractedCover, ExtractedMetadata, FileFingerprint, FileStorage,
-    LibraryUnitOfWork, MessageLocale, MetadataExtractorService, PageRequest, RegisteredBook,
-    SmtpConfig, SmtpConfigRepository, SmtpEncryption, SmtpTester, StaticByteStream, StoredFile,
+    Author, AuthorRepository, Book, BookFile, BookFileRepository, BookFilter, BookFormat, BookPage,
+    BookRegistration, BookRepository, BookSortOrder, BookSummary, ByteStream, Classification,
+    ContentDigest, Contributor, ContributorList, Device, DeviceKind, DeviceRepository, DomainError,
+    ExtractedContributor, ExtractedCover, ExtractedMetadata, ExtractedSeries, FileFingerprint,
+    FileStorage, LibraryUnitOfWork, MessageLocale, MetadataExtractorService, PageRequest,
+    RegisteredBook, Series, SeriesEntry, SmtpConfig, SmtpConfigRepository, SmtpEncryption,
+    SmtpTester, StaticByteStream, StoredFile, Tag,
 };
 use futures_util::stream;
 use futures_util::StreamExt;
@@ -95,6 +96,8 @@ impl BookRepository for MockBookRepo {
                 id: b.id,
                 title: b.title.clone(),
                 contributors: b.contributors.clone(),
+                series: b.series.clone(),
+                tags: b.tags.clone(),
                 description: b.description.clone(),
                 cover_path: b.cover_path.clone(),
                 formats: vec![BookFormat::Epub],
@@ -115,18 +118,23 @@ impl BookRepository for MockBookRepo {
 
     async fn search_with_filter(
         &self,
-        query: Option<&str>,
-        format: Option<BookFormat>,
+        filter: &BookFilter,
         sort: BookSortOrder,
     ) -> Result<Vec<BookSummary>, DomainError> {
         let mut list = self.list_summaries().await?;
-        if let Some(q) = query.filter(|s| !s.trim().is_empty()) {
+        if let Some(series) = &filter.series {
+            list.retain(|b| b.series.as_ref().is_some_and(|e| &e.series.name == series));
+        }
+        if let Some(tag) = &filter.tag {
+            list.retain(|b| b.tags.iter().any(|t| &t.name == tag));
+        }
+        if let Some(q) = filter.text.as_deref().filter(|s| !s.trim().is_empty()) {
             list.retain(|b| {
                 b.title.to_lowercase().contains(&q.to_lowercase())
                     || b.byline().to_lowercase().contains(&q.to_lowercase())
             });
         }
-        if let Some(fmt) = format {
+        if let Some(fmt) = filter.format {
             list.retain(|b| b.formats.contains(&fmt));
         }
         match sort {
@@ -134,18 +142,21 @@ impl BookRepository for MockBookRepo {
             BookSortOrder::TitleAsc => list.sort_by(|a, b| a.title.cmp(&b.title)),
             BookSortOrder::TitleDesc => list.sort_by(|a, b| b.title.cmp(&a.title)),
             BookSortOrder::AuthorAsc => list.sort_by_key(|b| b.byline()),
+            BookSortOrder::SeriesIndex => list.sort_by(|a, b| {
+                let index = |s: &BookSummary| s.series.as_ref().map(|e| e.index.value());
+                index(a).partial_cmp(&index(b)).unwrap()
+            }),
         }
         Ok(list)
     }
 
     async fn search_page(
         &self,
-        query: Option<&str>,
-        format: Option<BookFormat>,
+        filter: &BookFilter,
         sort: BookSortOrder,
         page: PageRequest,
     ) -> Result<BookPage, DomainError> {
-        let all = self.search_with_filter(query, format, sort).await?;
+        let all = self.search_with_filter(filter, sort).await?;
         let items = all
             .iter()
             .skip(page.offset() as usize)
@@ -442,10 +453,36 @@ impl MetadataExtractorService for MockMetadataExtractor {
         Ok(ExtractedMetadata {
             title: "Dune".to_string(),
             contributors: vec![ExtractedContributor::author("Frank Herbert")],
+            series: Some(ExtractedSeries {
+                name: "Dune".to_string(),
+                index: None,
+            }),
+            tags: vec!["SF".to_string(), "sf".to_string(), "Classique".to_string()],
             description: Some("Science fiction masterpiece".to_string()),
             cover_image: self.cover.clone(),
         })
     }
+}
+
+fn classified(classification: &Classification) -> (Option<SeriesEntry>, Vec<Tag>) {
+    let series = classification.series.as_ref().map(|placement| SeriesEntry {
+        series: Series {
+            id: Uuid::new_v4(),
+            name: placement.name.clone(),
+            sort_name: placement.name.clone(),
+        },
+        index: placement.index,
+    });
+    let tags = classification
+        .tags
+        .items()
+        .iter()
+        .map(|name| Tag {
+            id: Uuid::new_v4(),
+            name: name.clone(),
+        })
+        .collect();
+    (series, tags)
 }
 
 struct MockCatalog {
@@ -498,12 +535,13 @@ impl LibraryUnitOfWork for MockCatalog {
             ));
         }
         let contributors = self.resolve(&registration.contributors).await?;
-        let book = Book::new(
+        let mut book = Book::new(
             registration.title,
             contributors,
             registration.description,
             registration.cover_path,
         )?;
+        (book.series, book.tags) = classified(&registration.classification);
         self.books.insert(&book).await?;
         let mut files = Vec::new();
         for new_file in registration.files {
@@ -528,9 +566,11 @@ impl LibraryUnitOfWork for MockCatalog {
         &self,
         mut book: Book,
         contributors: ContributorList,
+        classification: Classification,
     ) -> Result<Book, DomainError> {
         let contributors = self.resolve(&contributors).await?;
         book.replace_contributors(contributors)?;
+        (book.series, book.tags) = classified(&classification);
         self.books.update(&book).await?;
         Ok(book)
     }
@@ -662,7 +702,7 @@ async fn test_upload_and_download_flow() {
 
     let search_uc = SearchBooksUseCase::new(fixture.books.clone());
     let results = search_uc
-        .execute(Some("Dune".to_string()), None, None)
+        .execute(&BookFilter::text(Some("Dune")), None)
         .await
         .expect("Search success");
     assert_eq!(results.len(), 1);
@@ -843,36 +883,45 @@ async fn test_search_books_query_variations() {
 
     let search_uc = SearchBooksUseCase::new(book_repo);
 
-    let all_books = search_uc.execute(None, None, None).await.expect("List all");
+    let all_books = search_uc
+        .execute(&BookFilter::default(), None)
+        .await
+        .expect("List all");
     assert_eq!(all_books.len(), 3);
 
     let whitespace_query = search_uc
-        .execute(Some("   ".to_string()), None, None)
+        .execute(&BookFilter::text(Some("   ")), None)
         .await
         .expect("List all on whitespace");
     assert_eq!(whitespace_query.len(), 3);
 
     let filtered = search_uc
-        .execute(Some("Messiah".to_string()), None, None)
+        .execute(&BookFilter::text(Some("Messiah")), None)
         .await
         .expect("Search filtered");
     assert_eq!(filtered.len(), 1);
     assert_eq!(filtered[0].title, "Dune Messiah");
 
     let no_match = search_uc
-        .execute(Some("Hyperion".to_string()), None, None)
+        .execute(&BookFilter::text(Some("Hyperion")), None)
         .await
         .expect("Search no match");
     assert!(no_match.is_empty());
 
     let sorted_desc = search_uc
-        .execute(None, None, Some(BookSortOrder::TitleDesc))
+        .execute(&BookFilter::default(), Some(BookSortOrder::TitleDesc))
         .await
         .expect("Search sorted desc");
     assert_eq!(sorted_desc[0].title, "Foundation");
 
     let filtered_format = search_uc
-        .execute(None, Some(BookFormat::Epub), None)
+        .execute(
+            &BookFilter {
+                format: Some(BookFormat::Epub),
+                ..BookFilter::default()
+            },
+            None,
+        )
         .await
         .expect("Filter format");
     assert_eq!(filtered_format.len(), 3);
@@ -978,15 +1027,31 @@ async fn test_update_book_metadata_use_case() {
     let updated = uc
         .execute(
             book.id,
-            "Updated Title".to_string(),
-            "New Author".to_string(),
-            Some("Updated Desc".to_string()),
+            BookMetadataEdit {
+                title: "Updated Title".to_string(),
+                authors: "New Author".to_string(),
+                description: Some("Updated Desc".to_string()),
+                series: Some("Dune".to_string()),
+                series_index: Some("2,5".to_string()),
+                tags: "SF, , Classique, sf".to_string(),
+            },
         )
         .await
         .unwrap();
 
     assert_eq!(updated.title, "Updated Title");
     assert_eq!(updated.description, Some("Updated Desc".to_string()));
+    let series = updated.series.as_ref().expect("series kept");
+    assert_eq!(series.series.name, "Dune");
+    assert_eq!(series.index.value(), 2.5);
+    assert_eq!(
+        updated
+            .tags
+            .iter()
+            .map(|t| t.name.as_str())
+            .collect::<Vec<_>>(),
+        ["SF", "Classique"]
+    );
 
     let updated_author = author_repo
         .get_by_id(updated.contributors[0].author.id)
@@ -1001,9 +1066,14 @@ async fn test_update_book_metadata_use_case() {
     let empty_title_res = uc
         .execute(
             book.id,
-            "   ".to_string(),
-            "Never Created Author".to_string(),
-            None,
+            BookMetadataEdit {
+                title: "   ".to_string(),
+                authors: "Never Created Author".to_string(),
+                description: None,
+                series: None,
+                series_index: None,
+                tags: String::new(),
+            },
         )
         .await;
     assert!(matches!(empty_title_res, Err(DomainError::InvalidInput(_))));
@@ -1014,7 +1084,17 @@ async fn test_update_book_metadata_use_case() {
         .is_none());
 
     let empty_author_res = uc
-        .execute(book.id, "Valid Title".to_string(), "  ".to_string(), None)
+        .execute(
+            book.id,
+            BookMetadataEdit {
+                title: "Valid Title".to_string(),
+                authors: "  ".to_string(),
+                description: None,
+                series: None,
+                series_index: None,
+                tags: String::new(),
+            },
+        )
         .await;
     assert!(matches!(
         empty_author_res,
@@ -1028,9 +1108,14 @@ async fn test_update_book_metadata_use_case() {
     let not_found_res = uc
         .execute(
             Uuid::new_v4(),
-            "Title".to_string(),
-            "Author".to_string(),
-            None,
+            BookMetadataEdit {
+                title: "Title".to_string(),
+                authors: "Author".to_string(),
+                description: None,
+                series: None,
+                series_index: None,
+                tags: String::new(),
+            },
         )
         .await;
     assert!(matches!(not_found_res, Err(DomainError::NotFound(_))));
@@ -1562,8 +1647,11 @@ impl LibraryUnitOfWork for RecordingCatalog {
         &self,
         book: Book,
         contributors: ContributorList,
+        classification: Classification,
     ) -> Result<Book, DomainError> {
-        self.inner.revise_book(book, contributors).await
+        self.inner
+            .revise_book(book, contributors, classification)
+            .await
     }
 
     async fn delete_book(&self, book_id: Uuid) -> Result<domain::DeletedBook, DomainError> {
@@ -1597,6 +1685,7 @@ async fn delete_book_use_case_commits_db_before_removing_files_and_prunes_direct
     let registered = catalog
         .register_book(BookRegistration {
             contributors: ContributorList::authors_from_byline("Ada").unwrap(),
+            classification: Classification::default(),
             title: "Volume".to_string(),
             description: None,
             cover_path: Some("library/Ada/Volume/cover.png".to_string()),
@@ -1654,6 +1743,7 @@ async fn delete_book_use_case_keeps_files_when_db_fails_and_continues_on_single_
     let registered = catalog
         .register_book(BookRegistration {
             contributors: ContributorList::authors_from_byline("Ada").unwrap(),
+            classification: Classification::default(),
             title: "Volume".to_string(),
             description: None,
             cover_path: Some("library/Ada/Volume/cover.png".to_string()),

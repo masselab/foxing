@@ -2,8 +2,9 @@ use crate::plugins::PluginRegistry;
 use crate::stored_bytes::read_prefix;
 use domain::{
     BookFileRepository, BookFormat, BookPreprocessorResult, BookRegistration, BookSummary,
-    ByteStream, ContributorList, ContributorName, DomainError, FileStorage, LibraryUnitOfWork,
-    MetadataExtractorService, NewBookFile, PluginConfig, PluginConfigRepository,
+    ByteStream, Classification, ContributorList, ContributorName, DomainError, FileStorage,
+    LibraryUnitOfWork, MetadataExtractorService, NewBookFile, PluginConfig, PluginConfigRepository,
+    SeriesIndex, SeriesPlacement, TagList,
 };
 use std::sync::Arc;
 use uuid::Uuid;
@@ -111,6 +112,17 @@ impl UploadBookUseCase {
                 })
                 .collect::<Result<Vec<_>, _>>()?,
         )?;
+        let classification = Classification {
+            series: metadata
+                .series
+                .as_ref()
+                .map(|series| {
+                    SeriesIndex::new(series.index.unwrap_or(1.0))
+                        .and_then(|index| SeriesPlacement::new(&series.name, index))
+                })
+                .transpose()?,
+            tags: TagList::new(&metadata.tags)?,
+        };
         let author_dir = self
             .file_storage
             .sanitize_path_component(contributors.first_credited_name())?;
@@ -144,6 +156,7 @@ impl UploadBookUseCase {
             .catalog
             .register_book(BookRegistration {
                 contributors,
+                classification,
                 title: metadata.title,
                 description: metadata.description,
                 cover_path,
@@ -160,6 +173,8 @@ impl UploadBookUseCase {
             id: registered.book.id,
             title: registered.book.title,
             contributors: registered.book.contributors,
+            series: registered.book.series,
+            tags: registered.book.tags,
             description: registered.book.description,
             cover_path: registered.book.cover_path,
             formats: registered.files.iter().map(|f| f.format).collect(),

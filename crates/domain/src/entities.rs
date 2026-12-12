@@ -1,3 +1,4 @@
+use crate::classification::{SeriesEntry, Tag};
 use crate::contributors::{byline, Contributor};
 use crate::email::EmailAddress;
 use crate::errors::DomainError;
@@ -82,6 +83,10 @@ pub struct Book {
     pub id: Uuid,
     pub title: String,
     pub contributors: Vec<Contributor>,
+    #[serde(default)]
+    pub series: Option<SeriesEntry>,
+    #[serde(default)]
+    pub tags: Vec<Tag>,
     pub description: Option<String>,
     pub cover_path: Option<String>,
     pub created_at: DateTime<Utc>,
@@ -106,6 +111,8 @@ impl Book {
             id: Uuid::new_v4(),
             title: validated_title(&title.into())?,
             contributors,
+            series: None,
+            tags: Vec::new(),
             description: normalized_description(description)?,
             cover_path: cover_path
                 .map(|c| c.trim().to_string())
@@ -216,6 +223,10 @@ pub struct BookSummary {
     pub id: Uuid,
     pub title: String,
     pub contributors: Vec<Contributor>,
+    #[serde(default)]
+    pub series: Option<SeriesEntry>,
+    #[serde(default)]
+    pub tags: Vec<Tag>,
     pub description: Option<String>,
     pub cover_path: Option<String>,
     pub formats: Vec<BookFormat>,
@@ -308,6 +319,36 @@ impl BookPage {
     }
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BookFilter {
+    pub text: Option<String>,
+    pub format: Option<BookFormat>,
+    pub series: Option<String>,
+    pub tag: Option<String>,
+}
+
+impl BookFilter {
+    pub fn text(query: Option<&str>) -> Self {
+        Self {
+            text: query.map(str::to_string),
+            ..Self::default()
+        }
+    }
+
+    pub fn ensure_sortable_by(&self, sort: BookSortOrder) -> Result<(), DomainError> {
+        let has_series = self
+            .series
+            .as_deref()
+            .is_some_and(|series| !series.trim().is_empty());
+        if sort == BookSortOrder::SeriesIndex && !has_series {
+            return Err(DomainError::ValidationError(
+                "Sorting by series number needs a series filter".to_string(),
+            ));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum BookSortOrder {
     #[default]
@@ -315,6 +356,7 @@ pub enum BookSortOrder {
     TitleAsc,
     TitleDesc,
     AuthorAsc,
+    SeriesIndex,
 }
 
 impl BookSortOrder {
@@ -324,6 +366,7 @@ impl BookSortOrder {
             "title" | "title_asc" => Ok(Self::TitleAsc),
             "title_desc" => Ok(Self::TitleDesc),
             "author" | "author_asc" => Ok(Self::AuthorAsc),
+            "series" => Ok(Self::SeriesIndex),
             other => Err(DomainError::ValidationError(format!(
                 "Invalid sort order: {other}"
             ))),
@@ -336,6 +379,7 @@ impl BookSortOrder {
             Self::TitleAsc => "title_asc",
             Self::TitleDesc => "title_desc",
             Self::AuthorAsc => "author_asc",
+            Self::SeriesIndex => "series",
         }
     }
 }

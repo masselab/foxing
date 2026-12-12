@@ -442,6 +442,8 @@ fn extract_pdf_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainErr
         Some(title) if !contributors.is_empty() => Ok(ExtractedMetadata {
             title,
             contributors,
+            series: None,
+            tags: Vec::new(),
             description,
             cover_image: None,
         }),

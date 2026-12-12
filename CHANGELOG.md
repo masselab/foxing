@@ -8,6 +8,8 @@
 - Edit several authors in the book details by separating them with `&`.
 - The author sort uses each author's sort name (surname first), and search matches any author of a book.
 - The metadata edit endpoint (`PATCH /api/books/{id}`) takes `authors` instead of `author_name`, and book JSON carries `contributors` instead of `author_name`.
+- **Series and tags.** A Calibre import keeps each book's series, its number (1.5 stays 1.5) and its tags. EPUB uploads read the EPUB 3 series collection (`belongs-to-collection`), Calibre's `calibre:series` metadata and `dc:subject` tags. Edit the series, number and comma-separated tags in the book details.
+- Filter the catalog by series (`?series=`) or tag (`?tag=`) from the links in the book details; a series lists its books in order (`sort=series`). Search also matches series and tag names. A series or tag disappears with its last book.
 
 ### Accounts
 - **Settings → Users** page for admins: list accounts, create one with a role, change a role, reset a password (closes that account's sessions) and delete an account. The last admin cannot be demoted or deleted.

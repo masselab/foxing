@@ -140,17 +140,6 @@ async fn get_status(app: &TestApp, uri: &str) -> StatusCode {
         .status()
 }
 
-async fn get_text(app: &TestApp, uri: &str) -> (StatusCode, String) {
-    let response = app
-        .router
-        .clone()
-        .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
-        .await
-        .unwrap();
-    let status = response.status();
-    (status, body_text(response).await)
-}
-
 #[tokio::test]
 async fn deleting_a_book_removes_it_from_every_route_and_from_disk_while_keeping_sibling_books() {
     let app = TestApp::builder().file_database().build().await;
@@ -284,7 +273,7 @@ async fn deleting_a_book_removes_it_from_every_route_and_from_disk_while_keeping
         "/opds/recent",
         "/opds/search?q=Vanishing",
     ] {
-        let (status, text) = get_text(&app, list_uri).await;
+        let (status, text) = app.get_text(list_uri).await;
         assert_eq!(status, StatusCode::OK, "{list_uri}");
         assert!(
             !text.contains("Vanishing Volume"),
@@ -296,7 +285,7 @@ async fn deleting_a_book_removes_it_from_every_route_and_from_disk_while_keeping
         );
     }
 
-    let (status, surviving_catalog) = get_text(&app, "/api/books").await;
+    let (status, surviving_catalog) = app.get_text("/api/books").await;
     assert_eq!(status, StatusCode::OK);
     assert!(surviving_catalog.contains("Surviving Volume"));
     assert_eq!(app.author_repo.list_all().await.unwrap().len(), 1);
@@ -340,7 +329,7 @@ async fn form_delete_works_without_islands_removes_orphan_author_and_shows_confi
     )
     .await;
 
-    let (status, catalog_html) = get_text(&app, "/").await;
+    let (status, catalog_html) = app.get_text("/").await;
     assert_eq!(status, StatusCode::OK);
     let delete_action = format!("action=\"/api/books/{}/delete\"", book.book_id);
     assert!(

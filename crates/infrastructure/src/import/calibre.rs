@@ -5,9 +5,10 @@ use crate::text::{html_to_plain_text, spaces_for_control_characters};
 use async_trait::async_trait;
 use domain::{
     validated_title, BookFileRepository, BookFormat, BookRegistration, BookRepository, ByteStream,
-    CalibreImportReport, CalibreLibraryImporter, ContributorList, ContributorName, ContributorRole,
-    DomainError, FileFingerprint, FileStorage, LibraryUnitOfWork, NewBookFile, BYLINE_SEPARATOR,
-    MAX_COVER_BYTES, MAX_READER_DOCUMENT_BYTES,
+    CalibreImportReport, CalibreLibraryImporter, Classification, ContributorList, ContributorName,
+    ContributorRole, DomainError, FileFingerprint, FileStorage, LibraryUnitOfWork, NewBookFile,
+    SeriesIndex, SeriesPlacement, TagList, BYLINE_SEPARATOR, MAX_COVER_BYTES,
+    MAX_READER_DOCUMENT_BYTES,
 };
 use futures_util::{StreamExt, TryStreamExt};
 use sqlx::Row;
@@ -175,6 +176,31 @@ fn calibre_contributors(authors_json: &str) -> Result<ContributorList, String> {
     ContributorList::new(contributors).map_err(|_| "missing or empty author".to_string())
 }
 
+fn calibre_classification(
+    series: Option<(String, Option<String>)>,
+    series_index: Option<f64>,
+    tags_json: &str,
+) -> Result<Classification, String> {
+    let readable = |error: DomainError| match error {
+        DomainError::InvalidInput(problem) => problem.to_string(),
+        other => other.to_string(),
+    };
+    let tags: Vec<String> =
+        serde_json::from_str(tags_json).map_err(|_| "its tag list cannot be read".to_string())?;
+    let series = series
+        .map(|(name, sort_name)| {
+            SeriesIndex::new(series_index.unwrap_or(1.0))
+                .and_then(|index| SeriesPlacement::new(&name.replace('|', ","), index))
+                .and_then(|placement| placement.with_sort_name(sort_name.as_deref()))
+        })
+        .transpose()
+        .map_err(readable)?;
+    Ok(Classification {
+        series,
+        tags: TagList::new(tags.iter().map(|tag| tag.replace('|', ","))).map_err(readable)?,
+    })
+}
+
 pub struct SqliteCalibreImporter {
     catalog: Arc<dyn LibraryUnitOfWork>,
     book_repo: Arc<dyn BookRepository>,
@@ -187,6 +213,7 @@ struct CalibreBookRow {
     title: String,
     relative_dir: String,
     contributors: ContributorList,
+    classification: Classification,
     description: Option<String>,
 }
 
@@ -447,6 +474,7 @@ impl SqliteCalibreImporter {
             .catalog
             .register_book(BookRegistration {
                 contributors: row.contributors.clone(),
+                classification: row.classification.clone(),
                 title: row.title.clone(),
                 description: row.description.clone(),
                 cover_path,
@@ -584,6 +612,27 @@ impl SqliteCalibreImporter {
                     WHERE bal.book = b.id
                 ) as authors_json,
                 (
+                    SELECT s.name
+                    FROM books_series_link bsl
+                    JOIN series s ON bsl.series = s.id
+                    WHERE bsl.book = b.id
+                    LIMIT 1
+                ) as series_name,
+                (
+                    SELECT s.sort
+                    FROM books_series_link bsl
+                    JOIN series s ON bsl.series = s.id
+                    WHERE bsl.book = b.id
+                    LIMIT 1
+                ) as series_sort,
+                b.series_index,
+                (
+                    SELECT json_group_array(t.name ORDER BY t.name)
+                    FROM books_tags_link btl
+                    JOIN tags t ON btl.tag = t.id
+                    WHERE btl.book = b.id
+                ) as tags_json,
+                (
                     SELECT c.text
                     FROM comments c
                     WHERE c.book = b.id
@@ -631,12 +680,28 @@ impl SqliteCalibreImporter {
                     continue;
                 }
             };
+            let series_name: Option<String> = b_row.get("series_name");
+            let classification = match calibre_classification(
+                series_name.map(|name| (name, b_row.get("series_sort"))),
+                b_row.get("series_index"),
+                b_row.get("tags_json"),
+            ) {
+                Ok(classification) => classification,
+                Err(reason) => {
+                    report.errors.push(format!(
+                        "Book ID {calibre_id} ('{trimmed_title}'): {reason}"
+                    ));
+                    report.books_skipped += 1;
+                    continue;
+                }
+            };
             let comment_text: Option<String> = b_row.get("comment_text");
             let row = CalibreBookRow {
                 calibre_id,
                 title: trimmed_title.clone(),
                 relative_dir: b_row.get("path"),
                 contributors,
+                classification,
                 description: comment_text
                     .map(|c| spaces_for_control_characters(&html_to_plain_text(&c)))
                     .filter(|c| !c.is_empty()),

@@ -112,6 +112,8 @@ fn extract_epub_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainEr
     Ok(ExtractedMetadata {
         title,
         contributors,
+        series: package.series(),
+        tags: package.subjects(),
         description,
         cover_image,
     })

@@ -2,8 +2,9 @@ use crate::archive::{open_verified_file, ArchiveLimits};
 use crate::extractors::registry::unusable_metadata;
 use domain::{
     ensure_package_document_fits, longer_than_limit, ContributorRole, DomainError,
-    ExtractedContributor, MAX_AUTHOR_BYLINE_CHARS, MAX_BOOK_DESCRIPTION_CHARS,
+    ExtractedContributor, ExtractedSeries, MAX_AUTHOR_BYLINE_CHARS, MAX_BOOK_DESCRIPTION_CHARS,
     MAX_BOOK_TITLE_CHARS, MAX_CONTRIBUTORS_PER_BOOK, MAX_PACKAGE_DOCUMENT_BYTES,
+    MAX_SERIES_NAME_CHARS, MAX_TAGS_PER_BOOK, MAX_TAG_CHARS,
 };
 use quick_xml::escape::resolve_xml_entity;
 use quick_xml::events::{BytesRef, BytesStart, Event};
@@ -48,6 +49,10 @@ struct PackageMetadata {
     title: Option<String>,
     creators: Vec<PackageCreator>,
     refinements: Vec<Refinement>,
+    subjects: Vec<String>,
+    collections: Vec<(Option<String>, String)>,
+    calibre_series: Option<String>,
+    calibre_series_index: Option<String>,
     description: Option<String>,
     cover_id: Option<String>,
 }
@@ -67,6 +72,25 @@ struct Refinement {
 }
 
 impl PackageMetadata {
+    fn record_calibre_meta(&mut self, attributes: &[PackageAttribute]) {
+        let slot = match attribute(attributes, "name").as_deref() {
+            Some("calibre:series") => &mut self.calibre_series,
+            Some("calibre:series_index") => &mut self.calibre_series_index,
+            _ => return,
+        };
+        if slot.is_none() {
+            *slot = attribute(attributes, "content");
+        }
+    }
+
+    fn refined_id(&self, id: Option<&str>, property: &str) -> Option<&str> {
+        let id = id?;
+        self.refinements
+            .iter()
+            .find(|refinement| refinement.target == id && refinement.property == property)
+            .map(|refinement| refinement.value.as_str())
+    }
+
     fn refined(&self, creator: &PackageCreator, property: &str) -> Option<&str> {
         let id = creator.id.as_deref()?;
         self.refinements
@@ -86,6 +110,42 @@ pub struct EpubPackage {
 impl EpubPackage {
     pub fn title(&self) -> Option<&str> {
         self.metadata.title.as_deref()
+    }
+
+    pub fn subjects(&self) -> Vec<String> {
+        self.metadata
+            .subjects
+            .iter()
+            .map(|subject| subject.trim().to_string())
+            .filter(|subject| !subject.is_empty())
+            .collect()
+    }
+
+    pub fn series(&self) -> Option<ExtractedSeries> {
+        let metadata = &self.metadata;
+        let collection = metadata.collections.iter().find(|(id, name)| {
+            !name.trim().is_empty()
+                && metadata
+                    .refined_id(id.as_deref(), "collection-type")
+                    .is_none_or(|kind| kind.trim() == "series")
+        });
+        let (name, position) = match collection {
+            Some((id, name)) => (
+                name.trim().to_string(),
+                metadata.refined_id(id.as_deref(), "group-position"),
+            ),
+            None => (
+                metadata.calibre_series.as_deref()?.trim().to_string(),
+                metadata.calibre_series_index.as_deref(),
+            ),
+        };
+        if name.is_empty() {
+            return None;
+        }
+        Some(ExtractedSeries {
+            name,
+            index: position.and_then(|raw| raw.trim().parse::<f64>().ok()),
+        })
     }
 
     pub fn contributors(&self) -> Vec<ExtractedContributor> {
@@ -748,9 +808,15 @@ enum MetadataField {
         target: String,
         property: String,
     },
+    Subject,
+    Collection {
+        id: Option<String>,
+    },
 }
 
-const REFINED_PROPERTIES: [&str; 2] = ["role", "file-as"];
+const REFINED_PROPERTIES: [&str; 4] = ["role", "file-as", "collection-type", "group-position"];
+const MAX_PACKAGE_SUBJECTS: usize = MAX_TAGS_PER_BOOK;
+const MAX_PACKAGE_COLLECTIONS: usize = 8;
 const MAX_PACKAGE_CREATORS: usize = MAX_CONTRIBUTORS_PER_BOOK;
 const MAX_PACKAGE_REFINEMENTS: usize = MAX_CONTRIBUTORS_PER_BOOK * REFINED_PROPERTIES.len();
 
@@ -763,6 +829,7 @@ impl MetadataField {
         match local_name {
             "title" if metadata.title.is_none() => Some(Self::Title),
             "description" if metadata.description.is_none() => Some(Self::Description),
+            "subject" if metadata.subjects.len() < MAX_PACKAGE_SUBJECTS => Some(Self::Subject),
             "creator" | "contributor" if metadata.creators.len() < MAX_PACKAGE_CREATORS => {
                 Some(Self::Creator {
                     id: attribute(attributes, "id"),
@@ -775,7 +842,14 @@ impl MetadataField {
         }
     }
 
-    fn refinement(attributes: &[PackageAttribute], metadata: &PackageMetadata) -> Option<Self> {
+    fn from_meta(attributes: &[PackageAttribute], metadata: &PackageMetadata) -> Option<Self> {
+        if attribute(attributes, "property").as_deref() == Some("belongs-to-collection") {
+            return (metadata.collections.len() < MAX_PACKAGE_COLLECTIONS).then(|| {
+                Self::Collection {
+                    id: attribute(attributes, "id"),
+                }
+            });
+        }
         if metadata.refinements.len() >= MAX_PACKAGE_REFINEMENTS {
             return None;
         }
@@ -806,6 +880,8 @@ impl MetadataField {
                 property,
                 value: text,
             }),
+            Self::Subject => metadata.subjects.push(text),
+            Self::Collection { id } => metadata.collections.push((id, text)),
         }
     }
 
@@ -815,6 +891,8 @@ impl MetadataField {
             Self::Creator { .. } | Self::Refinement { .. } => {
                 ("Author byline", MAX_AUTHOR_BYLINE_CHARS)
             }
+            Self::Subject => ("Tag", MAX_TAG_CHARS),
+            Self::Collection { .. } => ("Series", MAX_SERIES_NAME_CHARS),
             Self::Description => ("Book description", MAX_BOOK_DESCRIPTION_CHARS),
         }
     }
@@ -966,7 +1044,8 @@ fn parse_opf(
                         package.metadata.cover_id = attribute(&attributes, "content");
                     }
                     (OpfSection::Metadata, "meta") if capture.is_none() => {
-                        capture = MetadataField::refinement(&attributes, &package.metadata)
+                        package.metadata.record_calibre_meta(&attributes);
+                        capture = MetadataField::from_meta(&attributes, &package.metadata)
                             .map(|field| FieldCapture::new(field, depth));
                     }
                     (OpfSection::Metadata, local_name)

@@ -1,3 +1,4 @@
+use crate::classification::Classification;
 use crate::contributors::ContributorList;
 use crate::entities::{Book, BookFile, BookFormat};
 use crate::errors::DomainError;
@@ -41,6 +42,7 @@ pub struct NewBookFile {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BookRegistration {
     pub contributors: ContributorList,
+    pub classification: Classification,
     pub title: String,
     pub description: Option<String>,
     pub cover_path: Option<String>,
@@ -72,6 +74,7 @@ pub trait LibraryUnitOfWork: Send + Sync {
         &self,
         book: Book,
         contributors: ContributorList,
+        classification: Classification,
     ) -> Result<Book, DomainError>;
 
     async fn delete_book(&self, book_id: Uuid) -> Result<DeletedBook, DomainError>;

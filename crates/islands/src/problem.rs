@@ -14,6 +14,9 @@ pub enum InputField {
     SmtpPort,
     SmtpUsername,
     SmtpPassword,
+    Series,
+    SeriesIndex,
+    Tag,
 }
 
 impl InputField {
@@ -29,6 +32,9 @@ impl InputField {
             Self::SmtpPort => lang.pick("port SMTP", "SMTP port"),
             Self::SmtpUsername => lang.pick("identifiant SMTP", "SMTP username"),
             Self::SmtpPassword => lang.pick("mot de passe SMTP", "SMTP password"),
+            Self::Series => lang.pick("série", "series"),
+            Self::SeriesIndex => lang.pick("numéro dans la série", "series number"),
+            Self::Tag => lang.pick("tag", "tag"),
         }
     }
 
@@ -37,6 +43,7 @@ impl InputField {
         match lang {
             Lang::En => format!("the {name}"),
             Lang::Fr if name.starts_with(['a', 'e', 'é', 'i', 'o', 'u']) => format!("l'{name}"),
+            Lang::Fr if self == Self::Series => format!("la {name}"),
             Lang::Fr => format!("le {name}"),
         }
     }

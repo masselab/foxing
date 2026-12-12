@@ -2,6 +2,7 @@ pub mod app_password_repo;
 pub mod author_repo;
 pub mod book_file_repo;
 pub mod book_repo;
+mod catalog_links;
 pub mod device_repo;
 pub mod plugin_config_repo;
 pub mod session_repo;
@@ -73,33 +74,6 @@ pub(crate) fn contributors_from_json(raw: &str) -> Result<Vec<Contributor>, Doma
 
 pub(crate) fn parse_uuid(raw: &str) -> Result<Uuid, DomainError> {
     Uuid::parse_str(raw).map_err(|e| DomainError::RepositoryError(format!("Invalid UUID: {e}")))
-}
-
-pub(crate) async fn contributor_author_ids(
-    connection: &mut SqliteConnection,
-    book_id: Uuid,
-) -> Result<Vec<String>, DomainError> {
-    sqlx::query_scalar("SELECT author_id FROM book_contributors WHERE book_id = ?")
-        .bind(book_id.to_string())
-        .fetch_all(&mut *connection)
-        .await
-        .map_err(repository_error)
-}
-
-pub(crate) async fn remove_authors_without_books(
-    connection: &mut SqliteConnection,
-    author_ids: &[String],
-) -> Result<(), DomainError> {
-    for author_id in author_ids {
-        sqlx::query(
-            "DELETE FROM authors WHERE id = ? AND NOT EXISTS (SELECT 1 FROM book_contributors bc WHERE bc.author_id = authors.id)",
-        )
-        .bind(author_id)
-        .execute(&mut *connection)
-        .await
-        .map_err(repository_error)?;
-    }
-    Ok(())
 }
 
 pub(crate) async fn author_in_transaction(

@@ -22,6 +22,10 @@ pub struct BookCardData {
     pub author_count: usize,
     #[serde(default)]
     pub credits: Vec<CreditData>,
+    #[serde(default)]
+    pub series: Option<SeriesData>,
+    #[serde(default)]
+    pub tags: Vec<String>,
     pub description: Option<String>,
     pub has_cover: bool,
     pub added_on: String,
@@ -34,6 +38,52 @@ pub struct BookCardData {
 pub struct CreditData {
     pub role: String,
     pub name: String,
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct SeriesData {
+    pub name: String,
+    pub index: f64,
+}
+
+pub fn series_filter_url(name: &str) -> String {
+    format!(
+        "/?{}",
+        form_urlencoded::Serializer::new(String::new())
+            .append_pair("sort", "series")
+            .append_pair("series", name)
+            .finish()
+    )
+}
+
+pub fn tag_filter_url(name: &str) -> String {
+    format!(
+        "/?{}",
+        form_urlencoded::Serializer::new(String::new())
+            .append_pair("tag", name)
+            .finish()
+    )
+}
+
+fn series_number(lang: Lang, index: f64) -> String {
+    let number = if index.fract() == 0.0 {
+        format!("{index:.0}")
+    } else {
+        index.to_string()
+    };
+    match lang {
+        Lang::Fr => number.replace('.', ","),
+        Lang::En => number,
+    }
+}
+
+fn series_line(lang: Lang, series: &SeriesData) -> String {
+    format!(
+        "{}{}{}",
+        series.name,
+        lang.pick(", n° ", " #"),
+        series_number(lang, series.index)
+    )
 }
 
 fn credit_label(lang: Lang, role: &str) -> &'static str {
@@ -50,12 +100,28 @@ struct MetadataUpdate {
     title: String,
     authors: String,
     description: Option<String>,
+    series: Option<String>,
+    series_index: Option<String>,
+    tags: String,
+}
+
+#[derive(Deserialize)]
+struct NamedEntry {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct UpdatedSeries {
+    series: NamedEntry,
+    index: f64,
 }
 
 #[derive(Deserialize)]
 struct UpdatedBook {
     title: String,
     description: Option<String>,
+    series: Option<UpdatedSeries>,
+    tags: Vec<NamedEntry>,
 }
 
 #[derive(Deserialize)]
@@ -201,6 +267,23 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
     let edit_title = RwSignal::new(book.title.clone());
     let edit_author = RwSignal::new(book.author.clone());
     let edit_description = RwSignal::new(non_blank(book.description.clone()).unwrap_or_default());
+    let series = RwSignal::new(book.series.clone());
+    let tags = RwSignal::new(book.tags.clone());
+    let edit_series = RwSignal::new(String::new());
+    let edit_series_index = RwSignal::new(String::new());
+    let edit_tags = RwSignal::new(String::new());
+    let reset_classification_fields = move || {
+        let current = series.get_untracked();
+        edit_series.set(current.as_ref().map(|s| s.name.clone()).unwrap_or_default());
+        edit_series_index.set(
+            current
+                .as_ref()
+                .map(|s| series_number(lang, s.index))
+                .unwrap_or_default(),
+        );
+        edit_tags.set(tags.get_untracked().join(", "));
+    };
+    reset_classification_fields();
     let dialog = NodeRef::<leptos::html::Dialog>::new();
     let title_input = NodeRef::<leptos::html::Input>::new();
     let delete_disclosure = NodeRef::<leptos::html::Details>::new();
@@ -250,6 +333,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
         edit_title.set(title.get_untracked());
         edit_author.set(author.get_untracked());
         edit_description.set(description.get_untracked().unwrap_or_default());
+        reset_classification_fields();
         editing.set(false);
     };
 
@@ -261,6 +345,8 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
         let new_title = edit_title.get_untracked().trim().to_string();
         let new_author = edit_author.get_untracked().trim().to_string();
         let new_description = edit_description.get_untracked().trim().to_string();
+        let new_series = edit_series.get_untracked().trim().to_string();
+        let new_series_index = edit_series_index.get_untracked().trim().to_string();
         if new_title.is_empty() {
             alert(lang.pick(
                 "Le titre ne peut pas être vide.",
@@ -281,6 +367,9 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
             title: new_title,
             authors: new_author.clone(),
             description: (!new_description.is_empty()).then_some(new_description),
+            series: (!new_series.is_empty()).then_some(new_series),
+            series_index: (!new_series_index.is_empty()).then_some(new_series_index),
+            tags: edit_tags.get_untracked(),
         };
         spawn_local(async move {
             let failure = lang.pick(
@@ -296,6 +385,12 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                     edit_title.set(updated.title);
                     edit_author.set(new_author);
                     edit_description.set(updated_description.unwrap_or_default());
+                    series.set(updated.series.map(|entry| SeriesData {
+                        name: entry.series.name,
+                        index: entry.index,
+                    }));
+                    tags.set(updated.tags.into_iter().map(|tag| tag.name).collect());
+                    reset_classification_fields();
                     editing.set(false);
                 }
                 Err(refused) => alert(&refused.explained(lang, failure)),
@@ -418,6 +513,49 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
         })
         .collect::<Vec<_>>();
     let description_field_id = format!("edit-desc-{}", book.id);
+    let series_field_id = format!("edit-series-{}", book.id);
+    let series_index_field_id = format!("edit-series-index-{}", book.id);
+    let tags_field_id = format!("edit-tags-{}", book.id);
+    let tags_hint_id = format!("edit-tags-hint-{}", book.id);
+    let series_row = move || {
+        series.get().map(|current| {
+            view! {
+                <p class="modal-meta">
+                    <span class="meta-label">{lang.pick("Série : ", "Series: ")}</span>
+                    <a class="meta-value meta-link" href=series_filter_url(&current.name)>
+                        {series_line(lang, &current)}
+                    </a>
+                </p>
+            }
+        })
+    };
+    let tag_row = move || {
+        let current = tags.get();
+        (!current.is_empty()).then(|| {
+            let chips = current
+                .into_iter()
+                .map(|tag| {
+                    let href = tag_filter_url(&tag);
+                    view! {
+                        <li>
+                            <a class="chip chip-sm" href=href>{tag}</a>
+                        </li>
+                    }
+                })
+                .collect_view();
+            view! {
+                <div class="modal-meta modal-tags">
+                    <span class="meta-label">{lang.pick("Tags : ", "Tags: ")}</span>
+                    <ul class="tag-list">{chips}</ul>
+                </div>
+            }
+        })
+    };
+    let card_series = move || {
+        series
+            .get()
+            .map(|current| view! { <p class="book-series">{series_line(lang, &current)}</p> })
+    };
 
     let delete_section = book.can_delete.then(|| {
         let delete_action = format!("/api/books/{}/delete", book.id);
@@ -465,6 +603,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                     </button>
                 </h3>
                 <p class="book-author">{move || author.get()}</p>
+                {card_series}
                 <p class="book-formats">{formats_line}</p>
             </div>
             <dialog id=modal_id class="book-modal-dialog" aria-labelledby=modal_title_id.clone() node_ref=dialog on:click=close_on_backdrop on:close=on_dialog_close>
@@ -508,6 +647,8 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                                     <span class="meta-value">{move || author.get()}</span>
                                 </p>
                                 {credit_rows}
+                                {series_row}
+                                {tag_row}
                                 <p class="modal-meta">
                                     <span class="meta-label">{lang.pick("Ajouté le : ", "Added: ")}</span>
                                     <span class="meta-value">{book.added_on.clone()}</span>
@@ -552,6 +693,52 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                                         {lang.pick(
                                             "Séparez plusieurs auteurs par « & ».",
                                             "Separate several authors with \"&\".",
+                                        )}
+                                    </p>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group form-group-grow">
+                                        <label for=series_field_id.clone() class="form-label">
+                                            {lang.pick("Série :", "Series:")}
+                                        </label>
+                                        <input
+                                            type="text"
+                                            id=series_field_id
+                                            class="search-input"
+                                            prop:value=move || edit_series.get()
+                                            on:input=move |ev| edit_series.set(event_target_value(&ev))
+                                        />
+                                    </div>
+                                    <div class="form-group form-group-narrow">
+                                        <label for=series_index_field_id.clone() class="form-label">
+                                            {lang.pick("Numéro :", "Number:")}
+                                        </label>
+                                        <input
+                                            type="text"
+                                            inputmode="decimal"
+                                            id=series_index_field_id
+                                            class="search-input"
+                                            prop:value=move || edit_series_index.get()
+                                            on:input=move |ev| edit_series_index.set(event_target_value(&ev))
+                                        />
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label for=tags_field_id.clone() class="form-label">
+                                        {lang.pick("Tags :", "Tags:")}
+                                    </label>
+                                    <input
+                                        type="text"
+                                        id=tags_field_id
+                                        class="search-input"
+                                        aria-describedby=tags_hint_id.clone()
+                                        prop:value=move || edit_tags.get()
+                                        on:input=move |ev| edit_tags.set(event_target_value(&ev))
+                                    />
+                                    <p id=tags_hint_id class="form-hint">
+                                        {lang.pick(
+                                            "Séparez les tags par des virgules.",
+                                            "Separate tags with commas.",
                                         )}
                                     </p>
                                 </div>

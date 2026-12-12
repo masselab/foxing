@@ -3,6 +3,7 @@ use domain::{BookFormat, BookSummary};
 use leptos::prelude::*;
 use uuid::Uuid;
 use web::assets::APP_CSS;
+use web::components::catalog_nav::CatalogScope;
 use web::components::AppLayout;
 
 #[test]
@@ -16,6 +17,8 @@ fn test_leptos_app_layout_ssr_rendering() {
         contributors: vec![domain::Contributor::author(
             domain::Author::new("Alexandre Dumas").unwrap(),
         )],
+        series: None,
+        tags: Vec::new(),
         description: Some("Roman d'aventures".to_string()),
         cover_path: Some("library/Alexandre_Dumas/Monte_Cristo/cover.jpg".to_string()),
         formats: vec![BookFormat::Epub],
@@ -76,7 +79,7 @@ fn test_leptos_empty_state_rendering() {
 #[test]
 fn test_leptos_search_empty_state_rendering() {
     let html = view! {
-        <AppLayout books=vec![] query=Some("Fondation".to_string()) />
+        <AppLayout books=vec![] scope=CatalogScope { query: Some("Fondation".to_string()), ..CatalogScope::default() } />
     }
     .to_html();
 
@@ -99,6 +102,8 @@ fn test_leptos_placeholder_cover_rendering() {
         contributors: vec![domain::Contributor::author(
             domain::Author::new("Isaac Asimov").unwrap(),
         )],
+        series: None,
+        tags: Vec::new(),
         description: None,
         cover_path: None,
         formats: vec![BookFormat::Pdf],
@@ -127,6 +132,8 @@ fn test_leptos_catalog_controls_and_modal_rendering() {
         contributors: vec![domain::Contributor::author(
             domain::Author::new("Frank Herbert").unwrap(),
         )],
+        series: None,
+        tags: Vec::new(),
         description: Some("Une épopée spatiale sur Arrakis".to_string()),
         cover_path: None,
         formats: vec![BookFormat::Epub],
@@ -137,9 +144,12 @@ fn test_leptos_catalog_controls_and_modal_rendering() {
     let html = view! {
         <AppLayout
             books=vec![book]
-            query=Some("Dune".to_string())
-            current_format=Some("epub".to_string())
-            current_sort=Some("title_asc".to_string())
+            scope=CatalogScope {
+                query: Some("Dune".to_string()),
+                format: Some("epub".to_string()),
+                sort: Some("title_asc".to_string()),
+                ..CatalogScope::default()
+            }
         />
     }
     .to_html();
@@ -162,7 +172,7 @@ fn test_leptos_catalog_controls_and_modal_rendering() {
 #[test]
 fn test_leptos_format_empty_state_rendering() {
     let html = view! {
-        <AppLayout books=vec![] current_format=Some("pdf".to_string()) />
+        <AppLayout books=vec![] scope=CatalogScope { format: Some("pdf".to_string()), ..CatalogScope::default() } />
     }
     .to_html();
 
@@ -204,7 +214,7 @@ fn test_leptos_live_search_markup_rendering() {
     );
 
     let html_with_query = view! {
-        <AppLayout books=vec![] query=Some("test".to_string()) />
+        <AppLayout books=vec![] scope=CatalogScope { query: Some("test".to_string()), ..CatalogScope::default() } />
     }
     .to_html();
 
@@ -227,6 +237,8 @@ fn test_leptos_book_card_balanced_layout() {
         contributors: vec![domain::Contributor::author(
             domain::Author::new("Frank Herbert").unwrap(),
         )],
+        series: None,
+        tags: Vec::new(),
         description: Some("Chef-d'oeuvre SF".to_string()),
         cover_path: None,
         formats: vec![BookFormat::Epub],

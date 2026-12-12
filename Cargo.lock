@@ -1654,6 +1654,7 @@ checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
 name = "islands"
 version = "0.3.0"
 dependencies = [
+ "form_urlencoded",
  "gloo-net",
  "js-sys",
  "leptos",
@@ -4014,6 +4015,7 @@ dependencies = [
  "bytes",
  "chrono",
  "domain",
+ "form_urlencoded",
  "futures-util",
  "http-body-util",
  "infrastructure",

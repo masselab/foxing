@@ -7,6 +7,8 @@ use async_trait::async_trait;
 pub struct ExtractedMetadata {
     pub title: String,
     pub contributors: Vec<ExtractedContributor>,
+    pub series: Option<ExtractedSeries>,
+    pub tags: Vec<String>,
     pub description: Option<String>,
     pub cover_image: Option<ExtractedCover>,
 }
@@ -26,6 +28,12 @@ impl ExtractedContributor {
             role: ContributorRole::Author,
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExtractedSeries {
+    pub name: String,
+    pub index: Option<f64>,
 }
 
 #[derive(Debug, Clone)]

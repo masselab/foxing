@@ -115,7 +115,10 @@ fn refused_device_field(error: &DomainError) -> Option<DeviceField> {
             | InputField::SmtpHost
             | InputField::SmtpPort
             | InputField::SmtpUsername
-            | InputField::SmtpPassword => None,
+            | InputField::SmtpPassword
+            | InputField::Series
+            | InputField::SeriesIndex
+            | InputField::Tag => None,
         },
         DomainError::ValidationError(_) => Some(DeviceField::Kind),
         _ => None,

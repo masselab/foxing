@@ -1,7 +1,7 @@
 use crate::catalog::{ContentDigest, FileFingerprint};
 use crate::contributors::Author;
 use crate::entities::{
-    Book, BookFile, BookFormat, BookPage, BookSortOrder, BookSummary, Device, PageRequest,
+    Book, BookFile, BookFilter, BookPage, BookSortOrder, BookSummary, Device, PageRequest,
     SmtpConfig, User, UserRole,
 };
 use crate::errors::DomainError;
@@ -24,14 +24,12 @@ pub trait BookRepository: Send + Sync {
     async fn search(&self, query: &str) -> Result<Vec<BookSummary>, DomainError>;
     async fn search_with_filter(
         &self,
-        query: Option<&str>,
-        format: Option<BookFormat>,
+        filter: &BookFilter,
         sort: BookSortOrder,
     ) -> Result<Vec<BookSummary>, DomainError>;
     async fn search_page(
         &self,
-        query: Option<&str>,
-        format: Option<BookFormat>,
+        filter: &BookFilter,
         sort: BookSortOrder,
         page: PageRequest,
     ) -> Result<BookPage, DomainError>;

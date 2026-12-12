@@ -61,5 +61,5 @@ pub use read_pdf_page::{ReadPdfPageUseCase, PDF_PAGE_WIDTHS};
 pub use save_plugin_config::SavePluginConfigUseCase;
 pub use search_books::SearchBooksUseCase;
 pub use send_book_to_device::SendBookToDeviceUseCase;
-pub use update_book_metadata::UpdateBookMetadataUseCase;
+pub use update_book_metadata::{BookMetadataEdit, UpdateBookMetadataUseCase};
 pub use upload_book::UploadBookUseCase;

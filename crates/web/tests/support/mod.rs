@@ -187,6 +187,20 @@ impl TestApp {
     pub async fn new() -> Self {
         Self::builder().build().await
     }
+
+    pub async fn get_text(&self, uri: &str) -> (axum::http::StatusCode, String) {
+        use http_body_util::BodyExt;
+        use tower::ServiceExt;
+        let response = self
+            .router
+            .clone()
+            .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, String::from_utf8(bytes.to_vec()).unwrap())
+    }
 }
 
 pub fn minimal_epub(title: &str, author: &str, chapter_xhtml: &str) -> Vec<u8> {

@@ -80,6 +80,14 @@ make_fixture "${WORK_DIR}/long-title.epub" "${LONG_TITLE}" "${LONG_AUTHOR}" "ui-
 upload_fixture "${WORK_DIR}/fixture.epub" > /dev/null
 FILE_ID="$(upload_fixture "${WORK_DIR}/long-title.epub")"
 
+LONG_SERIES="Weltraumabenteuerromanreihenfortsetzungsgeschichtensammlung"
+LONG_TAG="Wissenschaftlichefantastischeabenteuerliteratur"
+BOOK_ID="$(curl -fsS -b "${WORK_DIR}/jar" "${BASE_URL}/api/books" \
+  | python3 -I -c 'import json,sys; print(next(b["id"] for b in json.load(sys.stdin) if b["title"].startswith("Donau")))')"
+curl -fsS -X PATCH -b "${WORK_DIR}/jar" -H "Content-Type: application/json" -H "Origin: ${BASE_URL}" \
+  -d "{\"title\":\"${LONG_TITLE}\",\"authors\":\"${LONG_AUTHOR}\",\"series\":\"${LONG_SERIES}\",\"series_index\":\"12.5\",\"tags\":\"${LONG_TAG}, SF, Classique\"}" \
+  "${BASE_URL}/api/books/${BOOK_ID}" > /dev/null
+
 LONG_DEVICE_NAME="Liseuse_du_salon_de_la_bibliotheque_principale_avec_un_nom_sans_aucune_espace_pour_couper"
 curl -fsS -b "${WORK_DIR}/jar" -H "Content-Type: application/json" -H "Origin: ${BASE_URL}" \
   -d "{\"name\":\"${LONG_DEVICE_NAME}\",\"email\":\"camille.martin_paperwhite_signature_edition@kindle.com\",\"kind\":\"Kindle\"}" \
@@ -89,5 +97,7 @@ UI_CHECK_BASE_URL="${BASE_URL}" \
 UI_CHECK_SESSION="${SESSION}" \
 UI_CHECK_READER_FILE_ID="${FILE_ID}" \
 UI_CHECK_LONG_TITLE="${LONG_TITLE}" \
+UI_CHECK_LONG_SERIES="${LONG_SERIES}" \
+UI_CHECK_LONG_TAG="${LONG_TAG}" \
 UI_CHECK_LONG_DEVICE_NAME="${LONG_DEVICE_NAME}" \
 node "${REPO_ROOT}/scripts/ui_check.mjs"

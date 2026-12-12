@@ -136,6 +136,53 @@ async fn creator_roles_and_sort_names_come_from_opf_attributes_and_epub3_refinem
 }
 
 #[tokio::test]
+async fn epub3_collections_and_subjects_become_series_and_tags() {
+    let opf = package(
+        "3.0",
+        r##"<dc:title>Mort</dc:title><dc:creator>Terry Pratchett</dc:creator><dc:subject> Fantasy </dc:subject><dc:subject>   </dc:subject><dc:subject>Humour</dc:subject><meta property="belongs-to-collection" id="set">Box Set</meta><meta refines="#set" property="collection-type">set</meta><meta property="belongs-to-collection" id="c1">Discworld</meta><meta refines="#c1" property="collection-type">series</meta><meta refines="#c1" property="group-position"> 4 </meta><meta name="calibre:series" content="Ignored"/>"##,
+        "",
+        SPINE,
+    );
+
+    let metadata = extract(&opf, &[]).await.unwrap();
+
+    let series = metadata.series.expect("series");
+    assert_eq!(
+        (series.name.as_str(), series.index),
+        ("Discworld", Some(4.0))
+    );
+    assert_eq!(metadata.tags, ["Fantasy", "Humour"]);
+}
+
+#[tokio::test]
+async fn calibre_series_meta_is_read_when_no_collection_is_declared() {
+    let opf = package(
+        "2.0",
+        r##"<dc:title>Sourcery</dc:title><dc:creator>Terry Pratchett</dc:creator><meta name="calibre:series" content="Discworld"/><meta name="calibre:series_index" content="5.5"/>"##,
+        "",
+        SPINE,
+    );
+
+    let metadata = extract(&opf, &[]).await.unwrap();
+
+    let series = metadata.series.expect("series");
+    assert_eq!(
+        (series.name.as_str(), series.index),
+        ("Discworld", Some(5.5))
+    );
+    assert!(metadata.tags.is_empty());
+
+    let unnumbered = package(
+        "2.0",
+        r##"<dc:title>Sourcery</dc:title><dc:creator>Terry Pratchett</dc:creator><meta name="calibre:series" content="Discworld"/><meta name="calibre:series_index" content="soon"/>"##,
+        "",
+        SPINE,
+    );
+    let series = extract(&unnumbered, &[]).await.unwrap().series.unwrap();
+    assert_eq!(series.index, None);
+}
+
+#[tokio::test]
 async fn epub2_cover_meta_names_the_manifest_item_holding_the_cover() {
     let opf = package(
         "2.0",

@@ -1,8 +1,39 @@
 use domain::{
-    Book, BookRepository, ContributorList, ContributorName, DomainError, LibraryUnitOfWork,
+    Book, BookRepository, Classification, ContributorList, ContributorName, DomainError,
+    LibraryUnitOfWork, SeriesIndex, SeriesPlacement, TagList,
 };
 use std::sync::Arc;
 use uuid::Uuid;
+
+pub struct BookMetadataEdit {
+    pub title: String,
+    pub authors: String,
+    pub description: Option<String>,
+    pub series: Option<String>,
+    pub series_index: Option<String>,
+    pub tags: String,
+}
+
+impl BookMetadataEdit {
+    fn classification(&self) -> Result<Classification, DomainError> {
+        let series = self
+            .series
+            .as_deref()
+            .filter(|name| !name.trim().is_empty())
+            .map(|name| {
+                let index = match self.series_index.as_deref().map(str::trim) {
+                    Some(raw) if !raw.is_empty() => SeriesIndex::parse(raw)?,
+                    _ => SeriesIndex::new(1.0)?,
+                };
+                SeriesPlacement::new(name, index)
+            })
+            .transpose()?;
+        Ok(Classification {
+            series,
+            tags: TagList::from_comma_list(&self.tags)?,
+        })
+    }
+}
 
 pub struct UpdateBookMetadataUseCase {
     catalog: Arc<dyn LibraryUnitOfWork>,
@@ -30,9 +61,7 @@ impl UpdateBookMetadataUseCase {
     pub async fn execute(
         &self,
         book_id: Uuid,
-        title: String,
-        authors: String,
-        description: Option<String>,
+        edit: BookMetadataEdit,
     ) -> Result<Book, DomainError> {
         let mut book = self
             .book_repo
@@ -40,7 +69,8 @@ impl UpdateBookMetadataUseCase {
             .await?
             .ok_or_else(|| DomainError::NotFound(format!("Book '{book_id}' not found")))?;
 
-        let requested = ContributorList::authors_from_byline(&authors)?;
+        let classification = edit.classification()?;
+        let requested = ContributorList::authors_from_byline(&edit.authors)?;
         let unchanged = requested
             .items()
             .iter()
@@ -51,8 +81,10 @@ impl UpdateBookMetadataUseCase {
         } else {
             requested.replacing_credited(&book.contributors)?
         };
-        book.update_metadata(title, description)?;
+        book.update_metadata(edit.title, edit.description)?;
 
-        self.catalog.revise_book(book, contributors).await
+        self.catalog
+            .revise_book(book, contributors, classification)
+            .await
     }
 }
