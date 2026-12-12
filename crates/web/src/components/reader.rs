@@ -2,8 +2,8 @@ use crate::components::language_switch::{language_switch_href, LanguageSwitch};
 use crate::components::page_shell::PageShell;
 use crate::i18n::Language;
 use application::PDF_PAGE_WIDTHS;
-use domain::{BookFile, BookSummary, PdfPageSize};
-use islands::{EpubReader, Icon, IconName};
+use domain::{BookFile, BookSummary, PdfPageSize, TocEntry};
+use islands::{EpubReader, Icon, IconName, PdfOutline, TocItem};
 use leptos::prelude::*;
 
 #[component]
@@ -12,6 +12,7 @@ pub fn ReaderPage(
     file: BookFile,
     epub_chapters: Option<usize>,
     #[prop(default = None)] pdf_pages: Option<Vec<PdfPageSize>>,
+    #[prop(default = Vec::new())] contents: Vec<TocEntry>,
     #[prop(default = Language::Fr)] lang: Language,
     #[prop(default = "/".to_string())] return_to: String,
 ) -> impl IntoView {
@@ -21,6 +22,8 @@ pub fn ReaderPage(
     let file_id = file.id;
     let stream_url = format!("/api/books/{file_id}/stream");
     let download_url = format!("/api/books/{file_id}/download");
+    let contents: Vec<TocItem> = contents.into_iter().map(toc_item).collect();
+    let pdf_outline = (pdf_pages.is_some() && !contents.is_empty()).then(|| contents.clone());
 
     view! {
         <PageShell lang=lang title=format!("{} • Foxing Reader", title) body_class="reader-page">
@@ -39,6 +42,7 @@ pub fn ReaderPage(
                                     </div>
                                 </div>
                                 <div class="reader-controls">
+                                    {pdf_outline.clone().map(|items| view! { <PdfOutline items=items lang=lang.island_lang() /> })}
                                     <span class="chapter-indicator">"PDF"</span>
                                     <a href={stream_url.clone()} class="btn btn-ghost" target="_blank" rel="noopener" aria-label={lang.pdf_open_original()} title={lang.pdf_open_original()}>
                                         <Icon name=IconName::External />
@@ -71,11 +75,21 @@ pub fn ReaderPage(
                                 lang=lang.island_lang()
                                 language_href=language_href.clone()
                                 view_id=uuid::Uuid::new_v4().simple().to_string()
+                                contents=contents.clone()
                             />
                         }.into_any()
                     }
                 }}
         </PageShell>
+    }
+}
+
+fn toc_item(entry: TocEntry) -> TocItem {
+    TocItem {
+        title: entry.title,
+        depth: entry.depth,
+        position: entry.position,
+        anchor: entry.anchor,
     }
 }
 
@@ -97,6 +111,7 @@ fn PdfPages(file_id: String, pages: Vec<PdfPageSize>, lang: Language) -> impl In
             let display_height = (size.height / size.width * display_width as f32).round() as u32;
             view! {
                 <img
+                    id=format!("pdf-page-{}", index + 1)
                     class="pdf-page"
                     src=source(display_width)
                     srcset=srcset

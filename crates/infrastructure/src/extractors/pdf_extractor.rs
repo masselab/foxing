@@ -30,7 +30,7 @@ fn is_pdf_delimiter_or_whitespace(b: u8) -> bool {
         )
 }
 
-fn decode_pdf_bytes(bytes: &[u8]) -> Option<String> {
+pub(crate) fn decode_pdf_bytes(bytes: &[u8]) -> Option<String> {
     if bytes.starts_with(&[0xFE, 0xFF]) {
         let u16_chars: Vec<u16> = bytes[2..]
             .as_chunks::<2>()

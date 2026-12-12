@@ -1,5 +1,6 @@
+use crate::pdf_outline::pdf_outline;
 use async_trait::async_trait;
-use domain::{DomainError, PdfPageRenderer, PdfPageSize};
+use domain::{DomainError, PdfPageRenderer, PdfPageSize, TocEntry};
 use hayro::hayro_interpret::InterpreterSettings;
 use hayro::hayro_syntax::Pdf;
 use hayro::vello_cpu::color::palette::css::WHITE;
@@ -358,13 +359,29 @@ impl PdfPageRenderer for HayroPdfRenderer {
         Ok(image)
     }
 
+    async fn outline(
+        &self,
+        file_id: Uuid,
+        local_path: &Path,
+    ) -> Result<Vec<TocEntry>, DomainError> {
+        let path: PathBuf = local_path.to_path_buf();
+        let caches = self.caches.clone();
+        let limits = self.limits;
+        self.run_blocking(move || {
+            let stamp = FileStamp::read(&path)?;
+            let pdf = Self::open(&caches, limits, file_id, &path, stamp)?;
+            Ok(pdf_outline(&pdf))
+        })
+        .await
+    }
+
     fn evict_file(&self, file_id: Uuid) {
         self.caches().evict(file_id);
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -446,11 +463,14 @@ mod tests {
     }
 
     fn minimal_pdf() -> Vec<u8> {
-        let objects = [
+        pdf_with_objects(&[
             "<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
-        ];
+        ])
+    }
+
+    pub(crate) fn pdf_with_objects(objects: &[&str]) -> Vec<u8> {
         let mut pdf = String::from("%PDF-1.4\n");
         let mut offsets = Vec::new();
         for (index, object) in objects.iter().enumerate() {
@@ -458,12 +478,16 @@ mod tests {
             pdf.push_str(&format!("{} 0 obj\n{object}\nendobj\n", index + 1));
         }
         let xref = pdf.len();
-        pdf.push_str("xref\n0 4\n0000000000 65535 f \n");
+        pdf.push_str(&format!(
+            "xref\n0 {}\n0000000000 65535 f \n",
+            objects.len() + 1
+        ));
         for offset in offsets {
             pdf.push_str(&format!("{offset:010} 00000 n \n"));
         }
         pdf.push_str(&format!(
-            "trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            objects.len() + 1
         ));
         pdf.into_bytes()
     }

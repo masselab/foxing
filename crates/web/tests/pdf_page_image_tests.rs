@@ -59,11 +59,15 @@ async fn answer(router: &Router, uri: &str) -> Answer {
 }
 
 fn two_page_pdf() -> Vec<u8> {
+    two_page_pdf_with("", &[])
+}
+
+fn two_page_pdf_with(catalog_entries: &str, extra_objects: &[&str]) -> Vec<u8> {
     let page = |text: &str| format!("BT /F1 24 Tf 72 700 Td ({text}) Tj ET");
     let first = page("First page");
     let second = page("Second page");
-    let objects = [
-        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+    let mut objects = vec![
+        format!("<< /Type /Catalog /Pages 2 0 R {catalog_entries}>>"),
         "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>".to_string(),
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 7 0 R >> >> >>".to_string(),
         format!("<< /Length {} >>\nstream\n{first}\nendstream", first.len()),
@@ -72,6 +76,7 @@ fn two_page_pdf() -> Vec<u8> {
         "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
         "<< /Title (Paged Pdf) /Author (Fixture Author) >>".to_string(),
     ];
+    objects.extend(extra_objects.iter().map(|object| object.to_string()));
     let mut pdf = String::from("%PDF-1.4\n");
     let mut offsets = Vec::new();
     for (index, object) in objects.iter().enumerate() {
@@ -154,6 +159,41 @@ async fn the_pdf_reader_lists_one_lazy_image_per_page() {
         html.contains(&format!("href=\"/api/books/{file_id}/stream\"")),
         "{html}"
     );
+}
+
+#[tokio::test]
+async fn pdf_bookmarks_become_a_contents_drawer_pointing_at_page_anchors() {
+    let app = TestApp::new().await;
+    let pdf = two_page_pdf_with(
+        "/Outlines 9 0 R ",
+        &[
+            "<< /Type /Outlines /First 10 0 R /Last 11 0 R >>",
+            "<< /Title (Opening) /Parent 9 0 R /Next 11 0 R /Dest [3 0 R /Fit] >>",
+            "<< /Title (Closing) /Parent 9 0 R /Prev 10 0 R /Dest [5 0 R /Fit] >>",
+        ],
+    );
+    let file_id = upload_pdf(&app, &pdf).await;
+
+    let html = answer(&app.router, &format!("/reader/{file_id}"))
+        .await
+        .text();
+
+    assert!(html.contains("data-component=\"PdfOutline"), "{html}");
+    assert!(html.contains(">Opening</button>"), "{html}");
+    assert!(html.contains(">Closing</button>"), "{html}");
+    assert!(html.contains("id=\"pdf-page-2\""), "{html}");
+}
+
+#[tokio::test]
+async fn a_pdf_without_bookmarks_has_no_contents_button() {
+    let app = TestApp::new().await;
+    let file_id = upload_pdf(&app, &two_page_pdf()).await;
+
+    let html = answer(&app.router, &format!("/reader/{file_id}"))
+        .await
+        .text();
+
+    assert!(!html.contains("contents-btn"), "{html}");
 }
 
 #[tokio::test]

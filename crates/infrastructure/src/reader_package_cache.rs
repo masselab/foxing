@@ -1,5 +1,5 @@
 use crate::epub_package::EpubPackage;
-use domain::{ContentDigest, DomainError, PackageCacheUsage, StoredEpub};
+use domain::{ContentDigest, DomainError, PackageCacheUsage, StoredEpub, TocEntry};
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::Path;
@@ -24,11 +24,16 @@ pub struct ReaderPackage {
     title: Option<Box<str>>,
     chapters: Box<[Option<Box<str>>]>,
     media_types: Box<[ManifestEntry]>,
+    contents: Box<[TocEntry]>,
     footprint_bytes: u64,
 }
 
 impl ReaderPackage {
-    pub fn index(package: &EpubPackage, served_media_type: fn(&str) -> &'static str) -> Self {
+    pub fn index(
+        package: &EpubPackage,
+        contents: Vec<TocEntry>,
+        served_media_type: fn(&str) -> &'static str,
+    ) -> Self {
         let mut media_types: Vec<ManifestEntry> = package
             .manifest_media_types()
             .map(|(path, media_type)| (Box::from(path), served_media_type(media_type)))
@@ -40,22 +45,35 @@ impl ReaderPackage {
             .map(|index| package.chapter_path(index).map(Box::from))
             .collect();
         let title = package.title().map(Box::from);
+        let contents = contents.into_boxed_slice();
         let footprint_bytes = heap_block_bytes(size_of::<Self>() + ARC_COUNTERS_BYTES)
             + slice_bytes(&media_types)
             + text_bytes(media_types.iter().map(|(path, _)| &**path))
             + slice_bytes(&chapters)
             + text_bytes(chapters.iter().flatten().map(|path| &**path))
-            + text_bytes(title.as_deref());
+            + text_bytes(title.as_deref())
+            + slice_bytes(&contents)
+            + text_bytes(
+                contents
+                    .iter()
+                    .flat_map(|entry| [Some(entry.title.as_str()), entry.anchor.as_deref()])
+                    .flatten(),
+            );
         Self {
             title,
             chapters,
             media_types,
+            contents,
             footprint_bytes,
         }
     }
 
     pub fn title(&self) -> Option<&str> {
         self.title.as_deref()
+    }
+
+    pub fn contents(&self) -> &[TocEntry] {
+        &self.contents
     }
 
     pub fn chapter_count(&self) -> usize {
