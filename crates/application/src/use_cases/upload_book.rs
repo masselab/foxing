@@ -179,6 +179,7 @@ impl UploadBookUseCase {
                 publication,
                 title: metadata.title,
                 title_sort: metadata.title_sort,
+                added_at: None,
                 description: metadata.description,
                 cover_path,
                 files: vec![NewBookFile {

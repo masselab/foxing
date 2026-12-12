@@ -314,12 +314,13 @@ pub(crate) async fn write_book_details(
     book: &Book,
 ) -> Result<Option<String>, DomainError> {
     sqlx::query(
-        "UPDATE books SET title = ?, title_sort = ?, description = ?, cover_path = ? WHERE id = ?",
+        "UPDATE books SET title = ?, title_sort = ?, description = ?, cover_path = ?, created_at = ? WHERE id = ?",
     )
     .bind(&book.title)
     .bind(&book.title_sort)
     .bind(&book.description)
     .bind(&book.cover_path)
+    .bind(book.created_at.to_rfc3339())
     .bind(book.id.to_string())
     .execute(&mut *connection)
     .await

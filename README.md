@@ -77,6 +77,8 @@ Boolean variables accept `1`, `true`, `yes` or `on`, and `0`, `false`, `no`, `of
 ### Importing a Calibre library
 
 Put (or symlink) your Calibre library under `./calibre-import/` next to `compose.yaml`. It is mounted read-only at `/import` and server-side import paths must stay inside that directory (for example `/import/Foxing Library`).
+
+Importing the same library again is safe. A book whose files are already in Foxing (same SHA-256) is updated from Calibre instead of added twice: its title, authors, series, tags, publication details, description and Calibre added date are replaced by Calibre's, so edits made in Foxing to those fields are lost. This also repairs books imported by Foxing 0.3 or earlier, which stored several authors as one ("A, B"). A book whose files carry another Calibre book's identity is skipped with a reason.
 <!-- ANCHOR_END: install -->
 
 <!-- ANCHOR: sharing -->

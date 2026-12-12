@@ -1499,6 +1499,7 @@ async fn test_import_from_path_is_refused_when_policy_rejects_the_path() {
 async fn test_import_calibre_use_case() {
     let mock_report = domain::CalibreImportReport {
         books_imported: 5,
+        books_updated: 2,
         authors_imported: 3,
         files_imported: 4,
         books_skipped: 1,
@@ -1711,6 +1712,7 @@ async fn delete_book_use_case_commits_db_before_removing_files_and_prunes_direct
             classification: Classification::default(),
             publication: Publication::default(),
             title_sort: None,
+            added_at: None,
             title: "Volume".to_string(),
             description: None,
             cover_path: Some("library/Ada/Volume/cover.png".to_string()),
@@ -1771,6 +1773,7 @@ async fn delete_book_use_case_keeps_files_when_db_fails_and_continues_on_single_
             classification: Classification::default(),
             publication: Publication::default(),
             title_sort: None,
+            added_at: None,
             title: "Volume".to_string(),
             description: None,
             cover_path: Some("library/Ada/Volume/cover.png".to_string()),

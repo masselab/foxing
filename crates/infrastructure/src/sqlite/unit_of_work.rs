@@ -48,6 +48,9 @@ impl LibraryUnitOfWork for SqliteLibraryUnitOfWork {
             resolve_classification(&mut transaction, &registration.classification).await?;
         book.sort_title_as(registration.title_sort.as_deref())?;
         book.publication = registration.publication;
+        if let Some(added_at) = registration.added_at {
+            book.created_at = added_at;
+        }
         book.publication.publisher = insert_book(&mut transaction, &book).await?;
 
         let mut files = Vec::with_capacity(registration.files.len());

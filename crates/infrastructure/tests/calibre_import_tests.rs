@@ -33,7 +33,8 @@ async fn setup_mock_calibre_db(db_path: &std::path::Path) -> sqlx::SqlitePool {
             series_index REAL NOT NULL DEFAULT 1.0,
             sort TEXT,
             pubdate TIMESTAMP DEFAULT '0101-01-01 00:00:00+00:00',
-            uuid TEXT
+            uuid TEXT,
+            timestamp TIMESTAMP
         );
         CREATE TABLE publishers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort TEXT);
         CREATE TABLE books_publishers_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, publisher INTEGER NOT NULL);
@@ -178,7 +179,9 @@ async fn test_calibre_import_from_path_and_idempotency() {
 
     let report_reimport = importer.import_from_path(calibre_dir.path()).await.unwrap();
     assert_eq!(report_reimport.books_imported, 0);
-    assert_eq!(report_reimport.books_skipped, 3);
+    assert_eq!(report_reimport.books_updated, 2);
+    assert_eq!(report_reimport.books_skipped, 1);
+    assert_eq!(book_repo.list_summaries().await.unwrap().len(), 2);
 }
 
 #[tokio::test]
@@ -777,7 +780,8 @@ async fn calibre_import_keeps_every_author_in_calibre_order_with_sort_names() {
 
     let again = importer.import_from_path(calibre_dir.path()).await.unwrap();
     assert_eq!(again.books_imported, 0);
-    assert_eq!(again.books_skipped, 2);
+    assert_eq!(again.books_updated, 2);
+    assert_eq!(again.books_skipped, 0);
 }
 
 fn package_epub(title: &str, padding_bytes: usize) -> Vec<u8> {
@@ -1268,4 +1272,134 @@ async fn calibre_import_keeps_publisher_date_languages_identifiers_and_sort_titl
         .await
         .unwrap();
     assert_eq!(publishers_left, 0);
+}
+
+#[tokio::test]
+async fn reimporting_repairs_an_old_import_matched_by_file_content() {
+    let app_pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+    let book_repo = Arc::new(SqliteBookRepository::new(app_pool.clone()));
+    let storage_dir = tempdir().unwrap();
+    let calibre_dir = tempdir().unwrap();
+    let calibre_pool = setup_mock_calibre_db(&calibre_dir.path().join("metadata.db")).await;
+    for statement in [
+        "INSERT INTO authors (id, name, sort) VALUES (1, 'Terry Pratchett', 'Pratchett, Terry'), (2, 'Neil Gaiman', 'Gaiman, Neil')",
+        "INSERT INTO books (id, title, path, uuid, timestamp) VALUES (1, 'Good Omens', 'P/Good Omens (1)', 'aaaaaaaa-0000-4000-8000-000000000001', '2014-03-02 18:04:05.123456+00:00')",
+        "INSERT INTO books_authors_link (book, author) VALUES (1, 1), (1, 2)",
+        "INSERT INTO data (book, format, uncompressed_size, name) VALUES (1, 'EPUB', 1, 'Good Omens')",
+    ] {
+        sqlx::query(statement).execute(&calibre_pool).await.unwrap();
+    }
+    let book_dir = calibre_dir.path().join("P/Good Omens (1)");
+    std::fs::create_dir_all(&book_dir).unwrap();
+    std::fs::write(
+        book_dir.join("Good Omens.epub"),
+        package_epub("Good Omens", 0),
+    )
+    .unwrap();
+    let importer = importer_for(&app_pool, storage_dir.path());
+    let first = importer.import_from_path(calibre_dir.path()).await.unwrap();
+    assert_eq!(first.books_imported, 1, "{first:?}");
+    let (book_id, added_at): (String, String) = sqlx::query_as("SELECT id, created_at FROM books")
+        .fetch_one(&app_pool)
+        .await
+        .unwrap();
+    assert_eq!(added_at, "2014-03-02T18:04:05.123456+00:00");
+    for statement in [
+        "INSERT INTO authors (id, name, sort_name) VALUES ('0b0b0b0b-0000-4000-8000-000000000000', 'Terry Pratchett, Neil Gaiman', 'Terry Pratchett, Neil Gaiman')",
+        "DELETE FROM book_contributors",
+        "INSERT INTO book_contributors (book_id, author_id, role, position) SELECT id, '0b0b0b0b-0000-4000-8000-000000000000', 'aut', 0 FROM books",
+        "UPDATE books SET author_sort = 'Terry Pratchett, Neil Gaiman', created_at = '2026-12-01T00:00:00+00:00'",
+        "DELETE FROM book_identifiers",
+        "DELETE FROM authors WHERE name <> 'Terry Pratchett, Neil Gaiman'",
+    ] {
+        sqlx::query(statement).execute(&app_pool).await.unwrap();
+    }
+    sqlx::query("INSERT INTO tags (id, name) VALUES (1, 'Fantasy')")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO books_tags_link (book, tag) VALUES (1, 1)")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+
+    let repaired = importer.import_from_path(calibre_dir.path()).await.unwrap();
+
+    assert_eq!(
+        (
+            repaired.books_imported,
+            repaired.books_updated,
+            repaired.books_skipped
+        ),
+        (0, 1, 0),
+        "{repaired:?}"
+    );
+    let book = book_repo
+        .get_by_id(book_id.parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(book.byline(), "Terry Pratchett & Neil Gaiman");
+    assert_eq!(book.tags[0].name, "Fantasy");
+    assert_eq!(
+        book.created_at.to_rfc3339(),
+        "2014-03-02T18:04:05.123456+00:00"
+    );
+    let author_names: Vec<String> = sqlx::query_scalar("SELECT name FROM authors ORDER BY name")
+        .fetch_all(&app_pool)
+        .await
+        .unwrap();
+    assert_eq!(author_names, ["Neil Gaiman", "Terry Pratchett"]);
+    let files: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM book_files")
+        .fetch_one(&app_pool)
+        .await
+        .unwrap();
+    assert_eq!(files, 1);
+
+    sqlx::query("UPDATE books SET uuid = 'bbbbbbbb-0000-4000-8000-000000000002'")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE books SET title = 'Another Book'")
+        .execute(&calibre_pool)
+        .await
+        .unwrap();
+    let foreign = importer.import_from_path(calibre_dir.path()).await.unwrap();
+    assert_eq!(foreign.books_updated, 0, "{foreign:?}");
+    assert_eq!(foreign.books_skipped, 1);
+    assert!(
+        foreign.errors[0].contains("another Calibre book"),
+        "{foreign:?}"
+    );
+    let title: String = sqlx::query_scalar("SELECT title FROM books")
+        .fetch_one(&app_pool)
+        .await
+        .unwrap();
+    assert_eq!(title, "Good Omens");
+}
+
+#[tokio::test]
+async fn an_unreadable_calibre_added_date_skips_the_book_with_a_reason() {
+    let app_pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+    let storage_dir = tempdir().unwrap();
+    let calibre_dir = tempdir().unwrap();
+    let calibre_pool = setup_mock_calibre_db(&calibre_dir.path().join("metadata.db")).await;
+    for statement in [
+        "INSERT INTO authors (id, name) VALUES (1, 'Someone')",
+        "INSERT INTO books (id, title, path, timestamp) VALUES (1, 'Dated', 'S/Dated (1)', 'yesterday')",
+        "INSERT INTO books_authors_link (book, author) VALUES (1, 1)",
+    ] {
+        sqlx::query(statement).execute(&calibre_pool).await.unwrap();
+    }
+
+    let report = importer_for(&app_pool, storage_dir.path())
+        .import_from_path(calibre_dir.path())
+        .await
+        .unwrap();
+
+    assert_eq!(report.books_skipped, 1);
+    assert!(
+        report.errors[0].contains("Book ID 1 ('Dated'): its added date 'yesterday'"),
+        "{report:?}"
+    );
 }
