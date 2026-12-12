@@ -1,10 +1,12 @@
 use domain::{
     credited, secondary_contributors, BookFilter, BookFormat, BookPage, BookRepository,
-    BookSortOrder, DomainError, DublinCoreTerm, OpdsEntry, OpdsFeed, OpdsLink, OpdsPaging,
-    PageAnchor, PageRequest, Publication, Shelf, ShelfSummary,
+    BookSortOrder, CatalogIndexRepository, DomainError, DublinCoreTerm, IndexKind, IndexPage,
+    OpdsEntry, OpdsFeed, OpdsLink, OpdsPaging, PageAnchor, PageRequest, Publication, Shelf,
+    ShelfSummary,
 };
 use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use std::sync::Arc;
+use uuid::Uuid;
 
 const QUERY_VALUE: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'-')
@@ -24,6 +26,15 @@ pub enum OpdsFeedType {
     Search(String, PageRequest),
     Shelves(Vec<ShelfSummary>),
     Shelf(Shelf, PageRequest),
+    Index(IndexKind, PageRequest),
+    IndexBooks(IndexKind, Uuid, PageRequest),
+}
+
+fn index_slug(kind: IndexKind) -> &'static str {
+    match kind {
+        IndexKind::Authors => "authors",
+        IndexKind::Series => "series",
+    }
 }
 
 fn page_href(base_href: &str, page: u32, anchor: Option<PageAnchor>) -> String {
@@ -49,7 +60,20 @@ pub struct OpdsFeedLabels {
     pub home: &'static str,
     pub shelves: &'static str,
     pub shelves_summary: &'static str,
-    pub shelf_summary_prefix: &'static str,
+    pub book_count_prefix: &'static str,
+    pub authors: &'static str,
+    pub authors_summary: &'static str,
+    pub series: &'static str,
+    pub series_summary: &'static str,
+}
+
+impl OpdsFeedLabels {
+    fn index_title(&self, kind: IndexKind) -> &'static str {
+        match kind {
+            IndexKind::Authors => self.authors,
+            IndexKind::Series => self.series,
+        }
+    }
 }
 
 fn navigation_entry(
@@ -100,11 +124,12 @@ fn dublin_core_of(publication: &Publication) -> Vec<(DublinCoreTerm, String)> {
 
 pub struct GenerateOpdsFeedUseCase {
     book_repo: Arc<dyn BookRepository>,
+    index: Arc<dyn CatalogIndexRepository>,
 }
 
 impl GenerateOpdsFeedUseCase {
-    pub fn new(book_repo: Arc<dyn BookRepository>) -> Self {
-        Self { book_repo }
+    pub fn new(book_repo: Arc<dyn BookRepository>, index: Arc<dyn CatalogIndexRepository>) -> Self {
+        Self { book_repo, index }
     }
 
     pub async fn execute(
@@ -159,6 +184,40 @@ impl GenerateOpdsFeedUseCase {
                     &format!("urn:foxing:shelf:{}", shelf.id),
                     &shelf.name,
                     &format!("/opds/shelves/{}", shelf.id),
+                    books,
+                    page,
+                    labels,
+                )?
+            }
+            OpdsFeedType::Index(kind, page) => {
+                let index = self.index.page(kind, page).await?;
+                self.build_index_feed(kind, index, labels)?
+            }
+            OpdsFeedType::IndexBooks(kind, id, page) => {
+                let entry = self.index.entry(kind, id).await?.ok_or_else(|| {
+                    DomainError::NotFound(format!("No {} entry '{id}'", index_slug(kind)))
+                })?;
+                let (filter, order) = match kind {
+                    IndexKind::Authors => (
+                        BookFilter {
+                            author: Some(entry.name.clone()),
+                            ..BookFilter::default()
+                        },
+                        BookSortOrder::TitleAsc,
+                    ),
+                    IndexKind::Series => (
+                        BookFilter {
+                            series: Some(entry.name.clone()),
+                            ..BookFilter::default()
+                        },
+                        BookSortOrder::SeriesIndex,
+                    ),
+                };
+                let books = self.book_repo.search_page(&filter, order, page).await?;
+                self.build_acquisition_feed(
+                    &format!("urn:foxing:{}:{}", index_slug(kind), entry.id),
+                    &entry.name,
+                    &format!("/opds/{}/{}", index_slug(kind), entry.id),
                     books,
                     page,
                     labels,
@@ -229,6 +288,22 @@ impl GenerateOpdsFeedUseCase {
             ),
             navigation_entry(
                 &feed,
+                "urn:foxing:nav:authors",
+                labels.authors,
+                labels.authors_summary.to_string(),
+                "/opds/authors".to_string(),
+                NAVIGATION_FEED_TYPE,
+            ),
+            navigation_entry(
+                &feed,
+                "urn:foxing:nav:series",
+                labels.series,
+                labels.series_summary.to_string(),
+                "/opds/series".to_string(),
+                NAVIGATION_FEED_TYPE,
+            ),
+            navigation_entry(
+                &feed,
                 "urn:foxing:nav:shelves",
                 labels.shelves,
                 labels.shelves_summary.to_string(),
@@ -239,6 +314,63 @@ impl GenerateOpdsFeedUseCase {
         feed.entries.extend(entries);
 
         feed
+    }
+
+    fn build_index_feed(
+        &self,
+        kind: IndexKind,
+        index: IndexPage,
+        labels: &OpdsFeedLabels,
+    ) -> Result<OpdsFeed, DomainError> {
+        let page_count = index.page_count();
+        if index.page > page_count {
+            return Err(DomainError::NotFound(format!(
+                "Page {} is past the last page ({page_count})",
+                index.page
+            )));
+        }
+        let slug = index_slug(kind);
+        let base = format!("/opds/{slug}");
+        let mut feed = OpdsFeed::new(format!("urn:foxing:{slug}"), labels.index_title(kind));
+        feed.paging = Some(OpdsPaging {
+            total_results: index.total,
+            items_per_page: index.per_page,
+            start_index: u64::from(index.page - 1) * u64::from(index.per_page) + 1,
+        });
+        let mut links = vec![
+            ("self", page_href(&base, index.page, None)),
+            ("start", "/opds".to_string()),
+        ];
+        if index.page > 1 {
+            links.push(("previous", page_href(&base, index.page - 1, None)));
+        }
+        if index.page < page_count {
+            links.push(("next", page_href(&base, index.page + 1, None)));
+        }
+        for (rel, href) in links {
+            feed.links.push(OpdsLink {
+                href,
+                rel: rel.to_string(),
+                mime_type: NAVIGATION_FEED_TYPE.to_string(),
+                title: None,
+            });
+        }
+        let entries: Vec<OpdsEntry> = index
+            .entries
+            .into_iter()
+            .map(|entry| {
+                navigation_entry(
+                    &feed,
+                    &format!("urn:foxing:{slug}:{}", entry.id),
+                    &entry.name,
+                    format!("{}{}", labels.book_count_prefix, entry.book_count),
+                    format!("{base}/{}", entry.id),
+                    ACQUISITION_FEED_TYPE,
+                )
+            })
+            .collect();
+        feed.entries = entries;
+        Ok(feed)
     }
 
     fn build_shelves_feed(&self, shelves: Vec<ShelfSummary>, labels: &OpdsFeedLabels) -> OpdsFeed {
@@ -258,7 +390,7 @@ impl GenerateOpdsFeedUseCase {
                     &feed,
                     &format!("urn:foxing:shelf:{}", summary.shelf.id),
                     &summary.shelf.name,
-                    format!("{}{}", labels.shelf_summary_prefix, summary.book_count),
+                    format!("{}{}", labels.book_count_prefix, summary.book_count),
                     format!("/opds/shelves/{}", summary.shelf.id),
                     ACQUISITION_FEED_TYPE,
                 )

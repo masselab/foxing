@@ -25,7 +25,16 @@ fn fragment_query(query: &str) -> Option<String> {
     if !query.is_empty() {
         params.set("q", query);
     }
-    for kept in ["format", "sort", "series", "tag", "language", "publisher"] {
+    for kept in [
+        "format",
+        "sort",
+        "author",
+        "series",
+        "tag",
+        "language",
+        "publisher",
+        "shelf",
+    ] {
         if let Some(value) = current
             .get(kept)
             .filter(|value| !value.is_empty() && value != "all")

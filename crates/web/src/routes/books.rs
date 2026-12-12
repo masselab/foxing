@@ -34,6 +34,7 @@ pub struct SearchQuery {
     pub q: Option<String>,
     pub format: Option<String>,
     pub sort: Option<String>,
+    pub author: Option<String>,
     pub series: Option<String>,
     pub tag: Option<String>,
     #[serde(rename = "language")]
@@ -62,6 +63,7 @@ impl SearchQuery {
         Ok(BookFilter {
             text: self.q.clone(),
             format: self.format_filter()?,
+            author: self.author.clone(),
             series: self.series.clone(),
             tag: self.tag.clone(),
             language: self
@@ -80,6 +82,7 @@ impl SearchQuery {
             query: self.q.clone(),
             format: self.format.clone(),
             sort: self.sort.clone(),
+            author: self.author.clone(),
             series: self.series.clone(),
             tag: self.tag.clone(),
             language: self.lang_filter.clone(),
