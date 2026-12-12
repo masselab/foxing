@@ -35,9 +35,9 @@ use infrastructure::plugins::FsPluginInstaller;
 use infrastructure::reader::EpubContentReader;
 use infrastructure::sqlite::{
     SqliteAppPasswordRepository, SqliteBookFileRepository, SqliteBookRepository,
-    SqliteDeviceRepository, SqliteLibraryUnitOfWork, SqlitePluginConfigRepository,
-    SqliteSessionRepository, SqliteShelfRepository, SqliteSmtpConfigRepository,
-    SqliteUserRepository,
+    SqliteCatalogIndexRepository, SqliteDeviceRepository, SqliteLibraryUnitOfWork,
+    SqlitePluginConfigRepository, SqliteSessionRepository, SqliteShelfRepository,
+    SqliteSmtpConfigRepository, SqliteUserRepository,
 };
 use infrastructure::storage::LocalFileStorage;
 use sqlx::SqlitePool;
@@ -201,7 +201,10 @@ pub fn build_app_state(
             library_catalog.clone(),
             file_storage.clone(),
         )),
-        generate_opds_feed_use_case: Arc::new(GenerateOpdsFeedUseCase::new(book_repo.clone())),
+        generate_opds_feed_use_case: Arc::new(GenerateOpdsFeedUseCase::new(
+            book_repo.clone(),
+            Arc::new(SqliteCatalogIndexRepository::new(pool.clone())),
+        )),
         authenticate_user_use_case: authenticate_user_use_case.clone(),
         create_user_use_case: create_user_use_case.clone(),
         manage_app_passwords_use_case: Arc::new(ManageAppPasswordsUseCase::new(

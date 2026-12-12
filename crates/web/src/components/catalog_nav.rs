@@ -7,6 +7,7 @@ pub const CATALOG_PAGE_SIZE: u32 = 48;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScopeFilter {
+    Author,
     Series,
     Tag,
     Language,
@@ -25,6 +26,7 @@ pub struct CatalogScope {
     pub query: Option<String>,
     pub format: Option<String>,
     pub sort: Option<String>,
+    pub author: Option<String>,
     pub series: Option<String>,
     pub tag: Option<String>,
     pub language: Option<String>,
@@ -53,6 +55,7 @@ impl CatalogScope {
 
     pub fn active_filters(&self) -> Vec<(ScopeFilter, String, Self)> {
         [
+            (ScopeFilter::Author, &self.author),
             (ScopeFilter::Series, &self.series),
             (ScopeFilter::Tag, &self.tag),
             (ScopeFilter::Language, &self.language),
@@ -82,6 +85,7 @@ impl CatalogScope {
                     cleared.sort = None;
                 }
             }
+            ScopeFilter::Author => cleared.author = None,
             ScopeFilter::Tag => cleared.tag = None,
             ScopeFilter::Language => cleared.language = None,
             ScopeFilter::Publisher => cleared.publisher = None,
@@ -102,6 +106,7 @@ impl CatalogScope {
             ("q", self.query.as_deref(), ""),
             ("format", self.format.as_deref(), "all"),
             ("sort", self.sort.as_deref(), "recent"),
+            ("author", self.author.as_deref(), ""),
             ("series", self.series.as_deref(), ""),
             ("tag", self.tag.as_deref(), ""),
             ("language", self.language.as_deref(), ""),

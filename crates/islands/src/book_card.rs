@@ -19,7 +19,7 @@ pub struct BookCardData {
     pub title: String,
     pub author: String,
     #[serde(default)]
-    pub author_count: usize,
+    pub author_names: Vec<String>,
     #[serde(default)]
     pub credits: Vec<CreditData>,
     #[serde(default)]
@@ -137,8 +137,26 @@ struct UpdatedSeries {
 }
 
 #[derive(Deserialize)]
+struct UpdatedContributor {
+    author: NamedEntry,
+    role: String,
+}
+
+fn credited_names(contributors: Vec<UpdatedContributor>) -> Vec<String> {
+    let has_author = contributors
+        .iter()
+        .any(|contributor| contributor.role == "Author");
+    contributors
+        .into_iter()
+        .filter(|contributor| !has_author || contributor.role == "Author")
+        .map(|contributor| contributor.author.name)
+        .collect()
+}
+
+#[derive(Deserialize)]
 struct UpdatedBook {
     title: String,
+    contributors: Vec<UpdatedContributor>,
     description: Option<String>,
     series: Option<UpdatedSeries>,
     tags: Vec<NamedEntry>,
@@ -321,6 +339,7 @@ fn FileActionRow(file: BookFileData, title: RwSignal<String>, lang: Lang) -> imp
 pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
     let title = RwSignal::new(book.title.clone());
     let author = RwSignal::new(book.author.clone());
+    let author_names = RwSignal::new(book.author_names.clone());
     let description = RwSignal::new(non_blank(book.description.clone()));
     let editing = RwSignal::new(false);
     let saving = RwSignal::new(false);
@@ -462,6 +481,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                     let updated_description = non_blank(updated.description);
                     title.set(updated.title.clone());
                     author.set(new_author.clone());
+                    author_names.set(credited_names(updated.contributors));
                     description.set(updated_description.clone());
                     edit_title.set(updated.title);
                     edit_author.set(new_author);
@@ -583,6 +603,20 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
     let title_field_id = format!("edit-title-{}", book.id);
     let author_field_id = format!("edit-author-{}", book.id);
     let author_hint_id = format!("edit-author-hint-{}", book.id);
+    let author_links = move || {
+        author_names
+            .get()
+            .into_iter()
+            .enumerate()
+            .map(|(position, name)| {
+                let href = filter_url("author", &name);
+                view! {
+                    {(position > 0).then_some(" & ")}
+                    <a class="meta-link" href=href>{name}</a>
+                }
+            })
+            .collect_view()
+    };
     let credit_rows = book
         .credits
         .iter()
@@ -775,13 +809,13 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                             <div id=view_id class="modal-view-pane" hidden=move || editing.get()>
                                 <p class="modal-meta">
                                     <span class="meta-label">
-                                        {if book.author_count > 1 {
+                                        {move || if author_names.with(Vec::len) > 1 {
                                             lang.pick("Auteurs : ", "Authors: ")
                                         } else {
                                             lang.pick("Auteur : ", "Author: ")
                                         }}
                                     </span>
-                                    <span class="meta-value">{move || author.get()}</span>
+                                    <span class="meta-value">{author_links}</span>
                                 </p>
                                 {credit_rows}
                                 {series_row}

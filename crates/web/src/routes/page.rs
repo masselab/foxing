@@ -18,7 +18,7 @@ use islands::SignedInUser;
 use leptos::prelude::*;
 
 enum CatalogPage {
-    Listed(Vec<BookSummary>, PagerState),
+    Listed(Vec<BookSummary>, Box<PagerState>),
     Moved(Response),
 }
 
@@ -52,7 +52,7 @@ async fn catalog_page(
         first_id: result.items.first().map(|book| book.id),
         last_id: result.items.last().map(|book| book.id),
     };
-    Ok(CatalogPage::Listed(result.items, pager))
+    Ok(CatalogPage::Listed(result.items, Box::new(pager)))
 }
 
 #[derive(serde::Deserialize, Default)]
@@ -70,7 +70,7 @@ pub async fn render_index_page(
     lang: Language,
 ) -> Result<Response, AppError> {
     let (books, pager) = match catalog_page(&state, &params, viewer.as_ref(), &uri).await? {
-        CatalogPage::Listed(books, pager) => (books, pager),
+        CatalogPage::Listed(books, pager) => (books, *pager),
         CatalogPage::Moved(redirect) => return Ok(redirect),
     };
     let can_delete = viewer
@@ -104,7 +104,7 @@ pub async fn render_catalog_fragment(
     lang: Language,
 ) -> Result<Response, AppError> {
     let (books, pager) = match catalog_page(&state, &params, viewer.as_ref(), &uri).await? {
-        CatalogPage::Listed(books, pager) => (books, pager),
+        CatalogPage::Listed(books, pager) => (books, *pager),
         CatalogPage::Moved(redirect) => return Ok(redirect),
     };
     let can_delete = viewer

@@ -69,6 +69,10 @@ pub fn app_router(state: AppState) -> Router {
         .route("/opds/books", get(opds::all_books_opds))
         .route("/opds/recent", get(opds::recent_books_opds))
         .route("/opds/search", get(opds::search_books_opds))
+        .route("/opds/authors", get(opds::authors_opds))
+        .route("/opds/authors/:id", get(opds::author_books_opds))
+        .route("/opds/series", get(opds::series_index_opds))
+        .route("/opds/series/:id", get(opds::series_books_opds))
         .route("/opds/shelves", get(opds::shelves_opds))
         .route("/opds/shelves/:id", get(opds::shelf_books_opds))
         .route(

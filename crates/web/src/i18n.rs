@@ -285,6 +285,8 @@ impl Language {
 
     pub fn filter_label(&self, filter: ScopeFilter) -> &'static str {
         match (self, filter) {
+            (Self::Fr, ScopeFilter::Author) => "Auteur",
+            (Self::En, ScopeFilter::Author) => "Author",
             (Self::Fr, ScopeFilter::Series) => "Série",
             (Self::En, ScopeFilter::Series) => "Series",
             (_, ScopeFilter::Tag) => "Tag",
@@ -1222,7 +1224,11 @@ impl Language {
                 home: "Accueil",
                 shelves: "Étagères",
                 shelves_summary: "Les étagères partagées et les vôtres",
-                shelf_summary_prefix: "Livres : ",
+                book_count_prefix: "Livres : ",
+                authors: "Auteurs",
+                authors_summary: "Parcourir les auteurs et leurs livres",
+                series: "Séries",
+                series_summary: "Parcourir les séries, dans l'ordre de lecture",
             },
             Self::En => application::OpdsFeedLabels {
                 catalog_title: "Foxing Library",
@@ -1235,7 +1241,11 @@ impl Language {
                 home: "Home",
                 shelves: "Shelves",
                 shelves_summary: "Shared shelves and your own",
-                shelf_summary_prefix: "Books: ",
+                book_count_prefix: "Books: ",
+                authors: "Authors",
+                authors_summary: "Browse authors and their books",
+                series: "Series",
+                series_summary: "Browse series in reading order",
             },
         }
     }

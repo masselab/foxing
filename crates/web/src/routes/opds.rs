@@ -13,7 +13,7 @@ use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, VARY};
 use axum::http::{HeaderMap, HeaderValue, Uri};
 use axum::response::{Html, IntoResponse, Response};
 use axum::Extension;
-use domain::{BookFilter, DomainError, PageRequest};
+use domain::{BookFilter, DomainError, IndexKind, PageRequest, INDEX_PAGE_SIZE};
 use leptos::prelude::*;
 use serde::Deserialize;
 use uuid::Uuid;
@@ -268,4 +268,63 @@ pub async fn shelf_books_opds(
     let shelf = state.manage_shelves_use_case.visible(&viewer, id).await?;
     let page = query.page_request()?;
     paged_feed(&state, &uri, page, OpdsFeedType::Shelf(shelf, page), lang).await
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct OpdsIndexQuery {
+    pub page: Option<u32>,
+}
+
+async fn index_feed(
+    state: &AppState,
+    kind: IndexKind,
+    query: OpdsIndexQuery,
+    lang: crate::i18n::Language,
+) -> Result<Response, AppError> {
+    let page = PageRequest::new(query.page.unwrap_or(1), INDEX_PAGE_SIZE)?;
+    let xml = state
+        .generate_opds_feed_use_case
+        .execute(OpdsFeedType::Index(kind, page), &lang.opds_feed_labels())
+        .await?;
+    Ok(feed_response(xml))
+}
+
+pub async fn authors_opds(
+    State(state): State<AppState>,
+    Checked(Query(query)): Checked<Query<OpdsIndexQuery>>,
+    lang: crate::i18n::Language,
+) -> Result<Response, AppError> {
+    index_feed(&state, IndexKind::Authors, query, lang).await
+}
+
+pub async fn series_index_opds(
+    State(state): State<AppState>,
+    Checked(Query(query)): Checked<Query<OpdsIndexQuery>>,
+    lang: crate::i18n::Language,
+) -> Result<Response, AppError> {
+    index_feed(&state, IndexKind::Series, query, lang).await
+}
+
+pub async fn author_books_opds(
+    State(state): State<AppState>,
+    uri: Uri,
+    Checked(Path(id)): Checked<Path<Uuid>>,
+    Checked(Query(query)): Checked<Query<OpdsPageQuery>>,
+    lang: crate::i18n::Language,
+) -> Result<Response, AppError> {
+    let page = query.page_request()?;
+    let feed = OpdsFeedType::IndexBooks(IndexKind::Authors, id, page);
+    paged_feed(&state, &uri, page, feed, lang).await
+}
+
+pub async fn series_books_opds(
+    State(state): State<AppState>,
+    uri: Uri,
+    Checked(Path(id)): Checked<Path<Uuid>>,
+    Checked(Query(query)): Checked<Query<OpdsPageQuery>>,
+    lang: crate::i18n::Language,
+) -> Result<Response, AppError> {
+    let page = query.page_request()?;
+    let feed = OpdsFeedType::IndexBooks(IndexKind::Series, id, page);
+    paged_feed(&state, &uri, page, feed, lang).await
 }

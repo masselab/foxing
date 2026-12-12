@@ -518,6 +518,8 @@ const SEARCH_CLAUSE: &str = "(b.title LIKE ? ESCAPE '\\' \
      OR EXISTS (SELECT 1 FROM series ss WHERE ss.id = b.series_id AND ss.name LIKE ? ESCAPE '\\') \
      OR EXISTS (SELECT 1 FROM book_tags st JOIN tags sg ON sg.id = st.tag_id WHERE st.book_id = b.id AND sg.name LIKE ? ESCAPE '\\'))";
 
+pub const AUTHOR_FILTER_CLAUSE: &str = "EXISTS (SELECT 1 FROM book_contributors fc WHERE fc.book_id = b.id AND fc.author_id = (SELECT fa.id FROM authors fa WHERE fa.name = ?))";
+
 pub const SERIES_FILTER_CLAUSE: &str =
     "b.series_id = (SELECT fs.id FROM series fs WHERE fs.name = ?)";
 
@@ -595,6 +597,7 @@ impl CatalogFilter {
             bindings.push(shelf.to_string());
         }
         let named = [
+            (AUTHOR_FILTER_CLAUSE, &filter.author),
             (SERIES_FILTER_CLAUSE, &filter.series),
             (TAG_FILTER_CLAUSE, &filter.tag),
             (PUBLISHER_FILTER_CLAUSE, &filter.publisher),
