@@ -5,6 +5,14 @@ use uuid::Uuid;
 
 pub const CATALOG_PAGE_SIZE: u32 = 48;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScopeFilter {
+    Series,
+    Tag,
+    Language,
+    Publisher,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CatalogScope {
     pub query: Option<String>,
@@ -12,6 +20,8 @@ pub struct CatalogScope {
     pub sort: Option<String>,
     pub series: Option<String>,
     pub tag: Option<String>,
+    pub language: Option<String>,
+    pub publisher: Option<String>,
 }
 
 impl CatalogScope {
@@ -33,18 +43,35 @@ impl CatalogScope {
         }
     }
 
-    pub fn without_series(&self) -> Self {
-        Self {
-            series: None,
-            ..self.clone()
-        }
+    pub fn active_filters(&self) -> Vec<(ScopeFilter, String, Self)> {
+        [
+            (ScopeFilter::Series, &self.series),
+            (ScopeFilter::Tag, &self.tag),
+            (ScopeFilter::Language, &self.language),
+            (ScopeFilter::Publisher, &self.publisher),
+        ]
+        .into_iter()
+        .filter_map(|(filter, value)| {
+            let value = value.as_deref().map(str::trim).filter(|v| !v.is_empty())?;
+            Some((filter, value.to_string(), self.without(filter)))
+        })
+        .collect()
     }
 
-    pub fn without_tag(&self) -> Self {
-        Self {
-            tag: None,
-            ..self.clone()
+    fn without(&self, filter: ScopeFilter) -> Self {
+        let mut cleared = self.clone();
+        match filter {
+            ScopeFilter::Series => {
+                cleared.series = None;
+                if cleared.sort.as_deref() == Some("series") {
+                    cleared.sort = None;
+                }
+            }
+            ScopeFilter::Tag => cleared.tag = None,
+            ScopeFilter::Language => cleared.language = None,
+            ScopeFilter::Publisher => cleared.publisher = None,
         }
+        cleared
     }
 
     fn anchored_url(
@@ -60,6 +87,8 @@ impl CatalogScope {
             ("sort", self.sort.as_deref(), "recent"),
             ("series", self.series.as_deref(), ""),
             ("tag", self.tag.as_deref(), ""),
+            ("language", self.language.as_deref(), ""),
+            ("publisher", self.publisher.as_deref(), ""),
         ];
         let mut params = defaults
             .into_iter()

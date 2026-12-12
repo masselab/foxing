@@ -1224,8 +1224,15 @@ a:focus-visible {
     flex: 1 1 12rem;
     min-width: 0;
 }
+.modal-edit-pane .form-row {
+    align-items: flex-start;
+}
 .modal-edit-pane .form-group-narrow {
     flex: 0 1 6rem;
+    min-width: 0;
+}
+.modal-edit-pane .form-group-date {
+    flex: 0 1 10rem;
     min-width: 0;
 }
 .meta-link {

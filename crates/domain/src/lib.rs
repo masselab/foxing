@@ -11,6 +11,7 @@ pub mod invalid_input;
 pub mod metadata;
 pub mod opds;
 pub mod plugins;
+pub mod publication;
 pub mod repositories;
 pub mod storage;
 
@@ -27,5 +28,6 @@ pub use invalid_input::{InputField, InputProblem, InvalidInput};
 pub use metadata::*;
 pub use opds::*;
 pub use plugins::*;
+pub use publication::*;
 pub use repositories::*;
 pub use storage::*;

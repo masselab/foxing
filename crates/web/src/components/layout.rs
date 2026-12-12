@@ -1,11 +1,11 @@
 use crate::components::book_grid::BookGrid;
-use crate::components::catalog_nav::{CatalogScope, PagerState};
+use crate::components::catalog_nav::{CatalogScope, PagerState, ScopeFilter};
 use crate::components::form_notice::{CatalogNotice, ErrorNotice, SuccessNotice, UploadProblem};
 use crate::components::page_shell::PageShell;
 use crate::components::site_frame::{FrameWidth, SiteFrame};
 use crate::components::site_header::NavSection;
 use crate::i18n::Language;
-use domain::BookSummary;
+use domain::{BookSummary, LanguageCode};
 use islands::{
     AddBookButton, DevicePicker, SearchBar, SignedInUser, SortOption, SortSelect, UploadDropzone,
 };
@@ -29,31 +29,25 @@ pub fn AppLayout(
     let url_all = scope.with_format(None).url("/", 1);
     let url_epub = scope.with_format(Some("epub")).url("/", 1);
     let url_pdf = scope.with_format(Some("pdf")).url("/", 1);
-    let active_filters = [
-        (
-            lang.series_label(),
-            scope.series.clone(),
-            scope.without_series(),
-        ),
-        (lang.tag_label(), scope.tag.clone(), scope.without_tag()),
-    ]
-    .into_iter()
-    .filter_map(|(label, value, cleared)| {
-        let value = value.filter(|value| !value.trim().is_empty())?;
-        let cleared = if cleared.sort.as_deref() == Some("series") && cleared.series.is_none() {
-            cleared.with_sort(None)
-        } else {
-            cleared
-        };
-        let remove = lang.remove_filter_aria(&value);
-        Some(view! {
-            <a href=cleared.url("/", 1) class="chip active chip-removable" aria-label=remove>
-                {format!("{label} : {value}")}
-                <span aria-hidden="true">" ×"</span>
-            </a>
+    let active_filters = scope
+        .active_filters()
+        .into_iter()
+        .map(|(filter, value, cleared)| {
+            let shown = match filter {
+                ScopeFilter::Language => LanguageCode::parse(&value)
+                    .map(|code| code.name().to_string())
+                    .unwrap_or(value),
+                _ => value,
+            };
+            let remove = lang.remove_filter_aria(&shown);
+            view! {
+                <a href=cleared.url("/", 1) class="chip active chip-removable" aria-label=remove>
+                    {format!("{} : {shown}", lang.filter_label(filter))}
+                    <span aria-hidden="true">" ×"</span>
+                </a>
+            }
         })
-    })
-    .collect::<Vec<_>>();
+        .collect::<Vec<_>>();
     let filters_view = (!active_filters.is_empty()).then(|| {
         view! {
             <div class="active-filters" role="group" aria-label=lang.active_filters()>
