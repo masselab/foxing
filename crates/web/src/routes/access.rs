@@ -1,5 +1,6 @@
 use crate::assets::{
-    APP_CSS_PATH, FAVICON_PATH, INTERFACE_FONT_PATH, ISLANDS_ROUTE, THEME_INIT_PATH,
+    APPLE_TOUCH_ICON_PATH, APP_CSS_PATH, FAVICON_PATH, FAVICON_SVG_PATH, INTERFACE_FONT_PATH,
+    ISLANDS_ROUTE, THEME_INIT_PATH,
 };
 use crate::error::AppError;
 use crate::reader_limits::ReaderClient;
@@ -47,6 +48,8 @@ pub const ROUTE_POLICIES: &[RoutePolicy] = &[
     rule("GET", APP_CSS_PATH, Public),
     rule("GET", THEME_INIT_PATH, Public),
     rule("GET", FAVICON_PATH, Public),
+    rule("GET", FAVICON_SVG_PATH, Public),
+    rule("GET", APPLE_TOUCH_ICON_PATH, Public),
     rule("GET", INTERFACE_FONT_PATH, Public),
     rule("GET", ISLANDS_ROUTE, Public),
     rule("GET", "/set-language", Public),

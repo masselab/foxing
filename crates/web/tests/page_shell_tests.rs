@@ -13,13 +13,15 @@ use web::i18n::Language;
 const CHROME_ACCEPT: &str = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8";
 const DOCTYPE: &str = "<!DOCTYPE html>";
 
-const SHELL_HEAD_ORDER: [&str; 7] = [
+const SHELL_HEAD_ORDER: [&str; 9] = [
     "<meta charset=\"utf-8\"",
     "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\"",
     "<title>",
     "<script src=\"/assets/theme-init.js\"></script>",
     "<link rel=\"stylesheet\" href=\"/assets/app.css?v=",
-    "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.ico\"",
+    "<link rel=\"icon\" href=\"/favicon.ico\" sizes=\"32x32\"",
+    "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\"",
+    "<link rel=\"apple-touch-icon\" href=\"/apple-touch-icon.png\"",
     "<script type=\"module\" src=\"/islands/boot.js\"></script>",
 ];
 

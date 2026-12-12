@@ -1,3 +1,4 @@
+use crate::assets::FAVICON_SVG_PATH;
 use crate::components::form_notice::FormRefusal;
 use crate::components::language_switch::LanguageSwitch;
 use crate::components::page_shell::PageShell;
@@ -44,6 +45,7 @@ pub fn LoginPage(
     view! {
         <PageShell lang=lang title=title.to_string() body_class="login-page">
                 <main class="login-card">
+                    <img class="login-logo" src=FAVICON_SVG_PATH alt="" width="48" height="48" />
                     <h1>{title}</h1>
                     <p class="login-hint">{hint}</p>
                     {error.map(|refusal| view! { <p class="login-error" role="alert" id=LOGIN_ERROR_ID>{refusal.message}</p> })}

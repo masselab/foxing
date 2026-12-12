@@ -1,4 +1,4 @@
-use crate::assets::{APP_CSS, APP_CSS_VERSION, FAVICON_SVG, INTERFACE_FONT_WOFF2, THEME_INIT_JS};
+use crate::assets::{EmbeddedAsset, APP_CSS, APP_CSS_VERSION};
 use crate::extract::Checked;
 use crate::state::AppState;
 use axum::extract::{Path, RawQuery, State};
@@ -42,34 +42,15 @@ pub async fn serve_app_css(RawQuery(query): RawQuery, headers: HeaderMap) -> Res
         .into_response()
 }
 
-pub async fn serve_theme_init() -> impl IntoResponse {
+pub fn serve_embedded_asset(asset: &'static EmbeddedAsset) -> Response {
     (
         [
-            (CONTENT_TYPE, "text/javascript; charset=utf-8"),
-            (CACHE_CONTROL, "public, max-age=3600"),
+            (CONTENT_TYPE, asset.content_type),
+            (CACHE_CONTROL, asset.cache_control),
         ],
-        THEME_INIT_JS,
+        asset.body,
     )
-}
-
-pub async fn serve_interface_font() -> impl IntoResponse {
-    (
-        [
-            (CONTENT_TYPE, "font/woff2"),
-            (CACHE_CONTROL, "public, max-age=604800"),
-        ],
-        INTERFACE_FONT_WOFF2,
-    )
-}
-
-pub async fn serve_favicon() -> impl IntoResponse {
-    (
-        [
-            (CONTENT_TYPE, "image/svg+xml"),
-            (CACHE_CONTROL, "public, max-age=86400"),
-        ],
-        FAVICON_SVG,
-    )
+        .into_response()
 }
 
 fn islands_content_type(file_name: &str) -> Option<&'static str> {

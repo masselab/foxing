@@ -1,4 +1,7 @@
-use crate::assets::{APP_CSS_HREF, FAVICON_PATH, ISLANDS_BOOT_PATH, THEME_INIT_PATH};
+use crate::assets::{
+    APPLE_TOUCH_ICON_PATH, APP_CSS_HREF, FAVICON_PATH, FAVICON_SVG_PATH, ISLANDS_BOOT_PATH,
+    THEME_INIT_PATH,
+};
 use crate::i18n::Language;
 use leptos::prelude::*;
 
@@ -18,7 +21,9 @@ pub fn PageShell(
                 <title>{title}</title>
                 <script src=THEME_INIT_PATH></script>
                 <link rel="stylesheet" href=APP_CSS_HREF.as_str() />
-                <link rel="icon" type="image/svg+xml" href=FAVICON_PATH />
+                <link rel="icon" href=FAVICON_PATH sizes="32x32" />
+                <link rel="icon" type="image/svg+xml" href=FAVICON_SVG_PATH />
+                <link rel="apple-touch-icon" href=APPLE_TOUCH_ICON_PATH />
                 <script type="module" src=ISLANDS_BOOT_PATH></script>
             </head>
             <body class=body_class>{children()}</body>
