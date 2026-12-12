@@ -3,7 +3,7 @@ use async_trait::async_trait;
 use domain::{
     BookCompressor, BookContentReader, BookFile, BookFileRepository, BookFormat, BookResource,
     ByteStream, ChapterLocation, ContentDigest, DomainError, EpubChapter, FileFingerprint,
-    FileStorage, PackageCacheUsage, StaticByteStream, StoredEpub, StoredFile,
+    FileStorage, PackageCacheUsage, StaticByteStream, StoredEpub, StoredFile, TocEntry,
 };
 use futures_util::StreamExt;
 use std::collections::HashMap;
@@ -187,6 +187,10 @@ impl BookContentReader for MockContentReader {
         Err(DomainError::NotFound(format!(
             "Resource '{resource_path}' not found"
         )))
+    }
+
+    async fn table_of_contents(&self, _epub: &StoredEpub) -> Result<Vec<TocEntry>, DomainError> {
+        Ok(Vec::new())
     }
 
     fn package_cache_usage(&self) -> PackageCacheUsage {

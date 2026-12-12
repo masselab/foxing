@@ -1,6 +1,6 @@
 use domain::{
     BookContentReader, BookFile, BookFileRepository, BookFormat, ChapterLocation, DomainError,
-    EpubChapter, FileStorage, StoredEpub,
+    EpubChapter, FileStorage, StoredEpub, TocEntry,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -20,6 +20,7 @@ impl LocatedChapter {
 pub struct ReadableBook {
     pub file: BookFile,
     pub epub_chapters: Option<usize>,
+    pub contents: Vec<TocEntry>,
 }
 
 pub struct ReadBookChapterUseCase {
@@ -63,19 +64,22 @@ impl ReadBookChapterUseCase {
 
     pub async fn open_for_reading(&self, file_id: Uuid) -> Result<ReadableBook, DomainError> {
         let file = self.book_file(file_id).await?;
-        let epub_chapters = match file.format {
+        let (epub_chapters, contents) = match file.format {
             BookFormat::Epub => {
                 let epub = self.stored_epub_of(&file).await?;
-                Some(self.content_reader.count_chapters(&epub).await?)
+                let chapters = self.content_reader.count_chapters(&epub).await?;
+                let contents = self.content_reader.table_of_contents(&epub).await?;
+                (Some(chapters), contents)
             }
             BookFormat::Pdf => {
                 self.file_storage.open_file(&file.file_path).await?;
-                None
+                (None, Vec::new())
             }
         };
         Ok(ReadableBook {
             file,
             epub_chapters,
+            contents,
         })
     }
 

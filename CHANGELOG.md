@@ -21,6 +21,9 @@
 - A signed-in reader picks a shelf from the **Shelf** menu above the catalog controls, grouped into shared shelves and their own, with each shelf's book count; "All shelves" clears it.
 - **Browse by author and series.** Each author named on a book card links to their books (`?author=`, exact name, any role), shown as an "Author" chip like the other filters. OPDS gains `/opds/authors` and `/opds/series`: alphabetical navigation feeds with the number of books, 100 entries per page (`?page=`), each leading to the author's books by title or the series in its order.
 
+### Reader
+- **Contents** panel in the reader: EPUB books list their table of contents (EPUB 3 navigation document, or the EPUB 2 NCX) with nested sections, the current chapter highlighted, and a tap jumps to the chapter or section. PDF files with bookmarks get the same panel, which scrolls to the bookmarked page. It follows the reader theme; on phones it opens from the chapter counter in the bottom bar.
+
 ### Accounts
 - **Settings → Users** page for admins: list accounts, create one with a role, change a role, reset a password (closes that account's sessions) and delete an account. The last admin cannot be demoted or deleted.
 - **My account** page, linked from the account dialog: every user can change their own password, which closes their other sessions.
