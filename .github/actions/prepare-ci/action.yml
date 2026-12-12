@@ -1,13 +1,13 @@
 name: Prepare the CI image and caches
-description: Frees disk space on the GitHub-hosted runner when it is short and restores the caches used by ci/run.sh. It only reads the cargo caches, which save-ci writes from main.
+description: Frees disk space on the GitHub-hosted runner when it is short, restores the CI image used by ci/run.sh and, with a target, the cargo cache of Swatinem/rust-cache, which is saved from main only.
 
 inputs:
   target:
-    description: Name of the cargo target cache to restore, or empty for none.
+    description: Name of the cargo cache (the rust-cache shared key), or empty for none.
     default: ""
-  cargo-home:
-    description: Restore the cargo registry and git caches.
-    default: "true"
+  lookup-only:
+    description: Only check whether the cargo cache exists, without restoring it.
+    default: "false"
   advisory-db:
     description: Restore the cargo audit advisory database.
     default: "false"
@@ -16,12 +16,9 @@ inputs:
     default: "40"
 
 outputs:
-  cargo-home-hit:
-    description: Whether the cargo registry cache of the current Cargo.lock was restored.
-    value: ${{ steps.cargo-home.outputs.cache-hit }}
-  cargo-target-hit:
-    description: Whether the target cache of the current Cargo.lock was restored.
-    value: ${{ steps.cargo-target.outputs.cache-hit }}
+  cargo-cache-hit:
+    description: Whether the cargo cache of the current lock files and toolchain exists.
+    value: ${{ steps.cargo.outputs.cache-hit }}
 
 runs:
   using: composite
@@ -40,31 +37,27 @@ runs:
         fi
     - id: keys
       shell: bash
-      run: |
-        echo "recipe=$(ci/run.sh --recipe)" >> "$GITHUB_OUTPUT"
-        echo "lock=${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}" >> "$GITHUB_OUTPUT"
-    - uses: actions/cache@v4
+      run: echo "recipe=$(ci/run.sh --recipe)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v6
       with:
         path: ~/.cache/foxing-ci/image
         key: ci-image-${{ runner.arch }}-${{ steps.keys.outputs.recipe }}
-    - id: cargo-home
-      if: inputs.cargo-home == 'true'
-      uses: actions/cache/restore@v6
-      with:
-        path: |
-          ~/.cache/foxing-ci/cargo-registry
-          ~/.cache/foxing-ci/cargo-git
-        key: cargo-home-${{ inputs.target }}-${{ runner.arch }}-${{ steps.keys.outputs.lock }}
-        restore-keys: cargo-home-${{ inputs.target }}-${{ runner.arch }}-
-    - id: cargo-target
+    - if: inputs.target != ''
+      shell: bash
+      run: |
+        echo "CI_CARGO_HOME=$HOME/.cargo" >> "$GITHUB_ENV"
+        echo "CI_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
+    - id: cargo
       if: inputs.target != ''
-      uses: actions/cache/restore@v6
+      uses: Swatinem/rust-cache@v2
       with:
-        path: ~/.cache/foxing-ci/cargo-target
-        key: cargo-target-${{ inputs.target }}-${{ runner.arch }}-${{ steps.keys.outputs.lock }}
-        restore-keys: cargo-target-${{ inputs.target }}-${{ runner.arch }}-
+        shared-key: ${{ inputs.target }}
+        cmd-format: ${{ github.workspace }}/ci/run.sh {0}
+        cache-bin: "false"
+        lookup-only: ${{ inputs.lookup-only }}
+        save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.lookup-only != 'true' }}
     - if: inputs.advisory-db == 'true'
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ~/.cache/foxing-ci/advisory-db
         key: advisory-db-${{ github.run_id }}-${{ github.run_attempt }}

@@ -51,20 +51,26 @@ if [ "$(built_recipe)" != "$recipe" ]; then
     fi
 fi
 
-for dir in registry git target; do
-    mkdir -p "$cache/cargo-$dir"
-done
+if [ -n "${CI_CARGO_HOME:-}" ]; then
+    registry_dir="$CI_CARGO_HOME/registry"
+    git_dir="$CI_CARGO_HOME/git"
+else
+    registry_dir="$cache/cargo-registry"
+    git_dir="$cache/cargo-git"
+fi
+target_dir="${CI_TARGET_DIR:-$cache/cargo-target}"
+mkdir -p "$registry_dir" "$git_dir" "$target_dir"
 
 if [ "$(free_gb)" -lt "$target_reset_gb" ]; then
     echo "ci/run.sh: only $(free_gb) GB free, clearing the cargo target cache" >&2
-    docker run --rm -v "$cache/cargo-target:/target" "$image" find /target -mindepth 1 -delete
+    docker run --rm -v "$target_dir:/target" "$image" find /target -mindepth 1 -delete
 fi
 
 exec docker run --rm --init --shm-size=1g \
     -v "$root:$root" -w "$root" \
-    -v "$cache/cargo-registry:/usr/local/cargo/registry" \
-    -v "$cache/cargo-git:/usr/local/cargo/git" \
-    -v "$cache/cargo-target:/target" \
+    -v "$registry_dir:/usr/local/cargo/registry" \
+    -v "$git_dir:/usr/local/cargo/git" \
+    -v "$target_dir:/target" \
     -e CARGO_TARGET_DIR=/target \
     -e ISLANDS_TARGET_DIR=/target/islands \
     -e CARGO_INCREMENTAL=0 \

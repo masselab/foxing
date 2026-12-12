@@ -29,29 +29,27 @@ jobs:
       code: ${{ steps.areas.outputs.code }}
       image: ${{ steps.areas.outputs.image }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - id: gates-cache
         if: github.event_name == 'push'
-        uses: actions/cache/restore@v6
+        uses: ./.github/actions/prepare-ci
         with:
-          path: ~/.cache/foxing-ci/cargo-target
-          key: cargo-target-gates-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
-          lookup-only: true
+          target: gates
+          lookup-only: "true"
       - id: browser-cache
         if: github.event_name == 'push'
-        uses: actions/cache/restore@v6
+        uses: ./.github/actions/prepare-ci
         with:
-          path: ~/.cache/foxing-ci/cargo-target
-          key: cargo-target-browser-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
-          lookup-only: true
+          target: browser
+          lookup-only: "true"
       - id: areas
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           BEFORE_SHA: ${{ github.event.before }}
-          TARGET_CACHES_SAVED: ${{ steps.gates-cache.outputs.cache-hit == 'true' && steps.browser-cache.outputs.cache-hit == 'true' }}
+          TARGET_CACHES_SAVED: ${{ steps.gates-cache.outputs.cargo-cache-hit == 'true' && steps.browser-cache.outputs.cargo-cache-hit == 'true' }}
         run: ci/changes.sh | tee -a "$GITHUB_OUTPUT"
 
   gates:
@@ -60,9 +58,8 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - id: prepare
-        uses: ./.github/actions/prepare-ci
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/prepare-ci
         with:
           target: gates
       - run: ci/run.sh cargo fmt --all --check
@@ -75,12 +72,9 @@ jobs:
       - run: ci/run.sh cargo test --workspace
       - run: ci/run.sh cargo test -p web --test access_control
       - run: ci/run.sh rust-analyzer diagnostics .
-      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: ./.github/actions/save-ci
-        with:
-          target: gates
-          cargo-home-hit: ${{ steps.prepare.outputs.cargo-home-hit }}
-          cargo-target-hit: ${{ steps.prepare.outputs.cargo-target-hit }}
+      - name: Hand the cargo cache back to the runner user for rust-cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: sudo chown -R "$(id -u):$(id -g)" "$CI_CARGO_HOME" "$CI_TARGET_DIR"
 
   browser:
     name: Islands and browser checks
@@ -88,20 +82,16 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - id: prepare
-        uses: ./.github/actions/prepare-ci
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/prepare-ci
         with:
           target: browser
       - run: ci/run.sh ./scripts/build_islands.sh --clippy
       - run: ci/run.sh ./scripts/islands_e2e.sh
       - run: ci/run.sh ./scripts/eval_ui_harmony.sh
-      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: ./.github/actions/save-ci
-        with:
-          target: browser
-          cargo-home-hit: ${{ steps.prepare.outputs.cargo-home-hit }}
-          cargo-target-hit: ${{ steps.prepare.outputs.cargo-target-hit }}
+      - name: Hand the cargo cache back to the runner user for rust-cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: sudo chown -R "$(id -u):$(id -g)" "$CI_CARGO_HOME" "$CI_TARGET_DIR"
 
   compose:
     name: Docker Compose smoke test
@@ -109,10 +99,8 @@ jobs:
     if: needs.changes.outputs.image == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/prepare-ci
-        with:
-          cargo-home: "false"
       - uses: docker/setup-buildx-action@v4
       - name: Build the image with the release build cache
         uses: docker/build-push-action@v7
