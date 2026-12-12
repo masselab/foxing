@@ -1,7 +1,7 @@
-FROM docker:29.8.2-cli AS docker-cli
-FROM node:22.23.3-trixie-slim AS node
+FROM docker:29.10.0-cli AS docker-cli
+FROM node:26.14.0-trixie-slim AS node
 
-FROM debian:trixie-20261005-slim
+FROM debian:trixie-20261123-slim
 
 ARG RUST_TOOLCHAIN
 ARG WASM_BINDGEN_VERSION
