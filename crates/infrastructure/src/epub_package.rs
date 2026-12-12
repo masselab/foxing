@@ -4,7 +4,8 @@ use domain::{
     ensure_package_document_fits, longer_than_limit, DomainError, MAX_AUTHOR_BYLINE_CHARS,
     MAX_BOOK_DESCRIPTION_CHARS, MAX_BOOK_TITLE_CHARS, MAX_PACKAGE_DOCUMENT_BYTES,
 };
-use quick_xml::escape::resolve_xml_entity;
+use percent_encoding::percent_decode_str;
+use quick_xml::escape::{resolve_html5_entity, resolve_xml_entity};
 use quick_xml::events::{BytesRef, BytesStart, Event};
 use quick_xml::name::{NamespaceError, ResolveResult};
 use quick_xml::{NsReader, XmlVersion};
@@ -234,27 +235,10 @@ pub(crate) fn package_entry_name<R: Read + Seek>(
 }
 
 fn percent_decoded(raw: &str) -> Option<String> {
-    let bytes = raw.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        let escaped = (bytes[index] == b'%')
-            .then(|| bytes.get(index + 1..index + 3))
-            .flatten()
-            .and_then(|pair| std::str::from_utf8(pair).ok())
-            .and_then(|pair| u8::from_str_radix(pair, 16).ok());
-        match escaped {
-            Some(byte) => {
-                decoded.push(byte);
-                index += 3;
-            }
-            None => {
-                decoded.push(bytes[index]);
-                index += 1;
-            }
-        }
-    }
-    String::from_utf8(decoded).ok()
+    percent_decode_str(raw)
+        .decode_utf8()
+        .ok()
+        .map(|decoded| decoded.into_owned())
 }
 
 fn read_package_document<R: Read + Seek, T>(
@@ -379,40 +363,8 @@ fn utf16_text(bytes: &[u8], code_unit: fn([u8; 2]) -> u16) -> Option<String> {
         .ok()
 }
 
-const HTML_CHARACTER_ENTITIES: [(&str, &str); 24] = [
-    ("nbsp", "\u{a0}"),
-    ("copy", "\u{a9}"),
-    ("reg", "\u{ae}"),
-    ("trade", "\u{2122}"),
-    ("mdash", "\u{2014}"),
-    ("ndash", "\u{2013}"),
-    ("hellip", "\u{2026}"),
-    ("laquo", "\u{ab}"),
-    ("raquo", "\u{bb}"),
-    ("lsquo", "\u{2018}"),
-    ("rsquo", "\u{2019}"),
-    ("ldquo", "\u{201c}"),
-    ("rdquo", "\u{201d}"),
-    ("bull", "\u{2022}"),
-    ("middot", "\u{b7}"),
-    ("deg", "\u{b0}"),
-    ("eacute", "\u{e9}"),
-    ("egrave", "\u{e8}"),
-    ("agrave", "\u{e0}"),
-    ("ccedil", "\u{e7}"),
-    ("uuml", "\u{fc}"),
-    ("ouml", "\u{f6}"),
-    ("auml", "\u{e4}"),
-    ("szlig", "\u{df}"),
-];
-
 fn named_entity(name: &str) -> Option<&'static str> {
-    resolve_xml_entity(name).or_else(|| {
-        HTML_CHARACTER_ENTITIES
-            .iter()
-            .find(|(entity, _)| *entity == name)
-            .map(|(_, character)| *character)
-    })
+    resolve_xml_entity(name).or_else(|| resolve_html5_entity(name))
 }
 
 fn declares_internal_subset(doctype: &str) -> bool {

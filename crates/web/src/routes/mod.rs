@@ -34,7 +34,7 @@ const UPLOAD_BODY_LIMIT_BYTES: usize = 1024 * 1024 * 1024;
 pub const PLUGIN_UPLOAD_BODY_LIMIT_BYTES: usize = 51 * 1024 * 1024;
 
 pub fn app_router(state: AppState) -> Router {
-    Router::new()
+    let router = Router::new()
         .route("/healthz", get(health::healthz))
         .route(APP_CSS_PATH, get(assets::serve_app_css))
         .route(THEME_INIT_PATH, get(assets::serve_theme_init))
@@ -136,8 +136,8 @@ pub fn app_router(state: AppState) -> Router {
         .merge(reader_content_router(state.clone()))
         .fallback(error_pages::unknown_route)
         .layer(DefaultBodyLimit::max(DEFAULT_BODY_LIMIT_BYTES))
-        .layer(map_response(security_headers::add_security_headers))
-        .with_state(state)
+        .with_state(state);
+    security_headers::with_security_headers(router)
 }
 
 fn page_router(state: AppState) -> Router<AppState> {

@@ -1,17 +1,5 @@
 [advisories]
 ignore = [
-    # zip 2.x: Foxing builds zip with only the deflate feature and reads
-    # entries through its own bounded reader (crates/infrastructure/src/archive.rs).
-    # It never calls ZipArchive::extract or ZipStreamReader, never writes
-    # symlinks or Unix modes, and refuses symlink entries. AES support is
-    # not compiled in. Moving to zip 9 changes the entry name API across the
-    # archive and reader parsers and is tracked as a separate change.
-    "RUSTSEC-2026-0367",
-    "RUSTSEC-2026-0368",
-    "RUSTSEC-2026-0369",
-    "RUSTSEC-2026-0429",
-    "RUSTSEC-2026-0545",
-    "RUSTSEC-2026-0548",
     # Unmaintained, no known vulnerability. chrono is used for timestamps
     # across every crate; paste and proc-macro-error2 are compile-time
     # dependencies of Leptos and leave with a Leptos release that drops them.

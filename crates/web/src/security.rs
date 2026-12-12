@@ -4,6 +4,7 @@ use axum::http::HeaderMap;
 use base64::prelude::*;
 use chrono::Duration;
 use domain::User;
+use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use std::path::PathBuf;
 
 pub const SESSION_COOKIE: &str = "foxing_session";
@@ -107,17 +108,15 @@ pub fn is_safe_redirect_target(target: &str) -> bool {
         && !target.chars().any(char::is_control)
 }
 
+const PATH_RESERVED: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'~')
+    .remove(b'/');
+
 pub fn percent_encode_path(raw: &str) -> String {
-    let mut encoded = String::with_capacity(raw.len());
-    for byte in raw.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => {
-                encoded.push(char::from(byte));
-            }
-            other => encoded.push_str(&format!("%{other:02X}")),
-        }
-    }
-    encoded
+    utf8_percent_encode(raw, PATH_RESERVED).to_string()
 }
 
 pub fn prefers_html(headers: &HeaderMap) -> bool {
