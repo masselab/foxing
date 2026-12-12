@@ -11,7 +11,9 @@ fn card_data(book: &BookSummary, can_delete: bool) -> BookCardData {
         id: book.id.to_string(),
         title: book.title.clone(),
         author: book.byline(),
-        author_count: credited(&book.contributors).count(),
+        author_names: credited(&book.contributors)
+            .map(|contributor| contributor.author.name.clone())
+            .collect(),
         credits: secondary_contributors(&book.contributors)
             .into_iter()
             .map(|contributor| CreditData {

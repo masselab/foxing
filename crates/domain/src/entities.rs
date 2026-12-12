@@ -333,10 +333,14 @@ pub struct BookPage {
     pub per_page: u32,
 }
 
+pub fn page_count(total: u64, per_page: u32) -> u32 {
+    let pages = total.div_ceil(u64::from(per_page.max(1)));
+    u32::try_from(pages.max(1)).unwrap_or(u32::MAX)
+}
+
 impl BookPage {
     pub fn page_count(&self) -> u32 {
-        let pages = self.total.div_ceil(u64::from(self.per_page.max(1)));
-        u32::try_from(pages.max(1)).unwrap_or(u32::MAX)
+        page_count(self.total, self.per_page)
     }
 }
 
@@ -344,6 +348,7 @@ impl BookPage {
 pub struct BookFilter {
     pub text: Option<String>,
     pub format: Option<BookFormat>,
+    pub author: Option<String>,
     pub series: Option<String>,
     pub tag: Option<String>,
     pub language: Option<LanguageCode>,
