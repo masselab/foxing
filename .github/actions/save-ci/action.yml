@@ -1,0 +1,35 @@
+name: Save the cargo caches
+description: Saves the cargo registry and target caches restored by prepare-ci when they did not match the current Cargo.lock, after removing the workspace's own build outputs.
+
+inputs:
+  target:
+    description: Name of the cargo target cache, as given to prepare-ci.
+    required: true
+  cargo-home-hit:
+    description: The cargo-home-hit output of prepare-ci.
+    default: "false"
+  cargo-target-hit:
+    description: The cargo-target-hit output of prepare-ci.
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - id: keys
+      shell: bash
+      run: echo "lock=${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}" >> "$GITHUB_OUTPUT"
+    - if: inputs.cargo-home-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ~/.cache/foxing-ci/cargo-registry
+          ~/.cache/foxing-ci/cargo-git
+        key: cargo-home-${{ inputs.target }}-${{ runner.arch }}-${{ steps.keys.outputs.lock }}
+    - if: inputs.cargo-target-hit != 'true'
+      shell: bash
+      run: ci/run.sh ci/trim_target.sh
+    - if: inputs.cargo-target-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ~/.cache/foxing-ci/cargo-target
+        key: cargo-target-${{ inputs.target }}-${{ runner.arch }}-${{ steps.keys.outputs.lock }}

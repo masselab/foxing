@@ -1,5 +1,5 @@
 name: Prepare the CI image and caches
-description: Frees disk space on the GitHub-hosted runner when it is short and restores the caches used by ci/run.sh.
+description: Frees disk space on the GitHub-hosted runner when it is short and restores the caches used by ci/run.sh. It only reads the cargo caches, which save-ci writes from main.
 
 inputs:
   target:
@@ -14,6 +14,14 @@ inputs:
   min-free-gb:
     description: Remove the preinstalled SDKs of the runner only when less than this many GB are free.
     default: "40"
+
+outputs:
+  cargo-home-hit:
+    description: Whether the cargo registry cache of the current Cargo.lock was restored.
+    value: ${{ steps.cargo-home.outputs.cache-hit }}
+  cargo-target-hit:
+    description: Whether the target cache of the current Cargo.lock was restored.
+    value: ${{ steps.cargo-target.outputs.cache-hit }}
 
 runs:
   using: composite
@@ -35,26 +43,28 @@ runs:
       run: |
         echo "recipe=$(ci/run.sh --recipe)" >> "$GITHUB_OUTPUT"
         echo "lock=${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}" >> "$GITHUB_OUTPUT"
-    - uses: actions/cache@v6
+    - uses: actions/cache@v4
       with:
         path: ~/.cache/foxing-ci/image
         key: ci-image-${{ runner.arch }}-${{ steps.keys.outputs.recipe }}
-    - if: inputs.cargo-home == 'true'
-      uses: actions/cache@v6
+    - id: cargo-home
+      if: inputs.cargo-home == 'true'
+      uses: actions/cache/restore@v4
       with:
         path: |
           ~/.cache/foxing-ci/cargo-registry
           ~/.cache/foxing-ci/cargo-git
-        key: cargo-home-${{ runner.arch }}-${{ steps.keys.outputs.lock }}
-        restore-keys: cargo-home-${{ runner.arch }}-
-    - if: inputs.target != ''
-      uses: actions/cache@v6
+        key: cargo-home-${{ inputs.target }}-${{ runner.arch }}-${{ steps.keys.outputs.lock }}
+        restore-keys: cargo-home-${{ inputs.target }}-${{ runner.arch }}-
+    - id: cargo-target
+      if: inputs.target != ''
+      uses: actions/cache/restore@v4
       with:
         path: ~/.cache/foxing-ci/cargo-target
         key: cargo-target-${{ inputs.target }}-${{ runner.arch }}-${{ steps.keys.outputs.lock }}
         restore-keys: cargo-target-${{ inputs.target }}-${{ runner.arch }}-
     - if: inputs.advisory-db == 'true'
-      uses: actions/cache@v6
+      uses: actions/cache@v4
       with:
         path: ~/.cache/foxing-ci/advisory-db
         key: advisory-db-${{ github.run_id }}-${{ github.run_attempt }}
