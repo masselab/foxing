@@ -961,6 +961,13 @@ impl Language {
         }
     }
 
+    pub fn import_stat_updated(&self) -> &'static str {
+        match self {
+            Self::Fr => "Livres mis à jour",
+            Self::En => "Books updated",
+        }
+    }
+
     pub fn import_stat_authors(&self) -> &'static str {
         match self {
             Self::Fr => "Auteurs importés",
