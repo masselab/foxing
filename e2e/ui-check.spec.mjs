@@ -1,10 +1,11 @@
-import { defaultChromePath, evaluate, navigate, sleep, waitFor, withChrome } from "./lib/chrome.mjs";
+import { expect, test } from "@playwright/test";
+import { evaluate, waitFor } from "./fixtures.mjs";
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { buildInsetProbe, describeInsetProblem } from "./inset_probe.mjs";
-import { compareShell, expectedActiveLinks, shellPages, shellProbe, spacingProblems } from "./shell_probe.mjs";
+import { buildInsetProbe, describeInsetProblem } from "../scripts/inset_probe.mjs";
+import { compareShell, expectedActiveLinks, shellPages, shellProbe, spacingProblems } from "../scripts/shell_probe.mjs";
 
-const insetBaselinePath = process.env.UI_CHECK_INSET_BASELINE ?? new URL("./inset_baseline.json", import.meta.url);
+const insetBaselinePath = process.env.UI_CHECK_INSET_BASELINE ?? new URL("../scripts/inset_baseline.json", import.meta.url);
 const enforcedInsetKinds = new Set(["inset", "gap"]);
 const insetFindings = new Map();
 
@@ -30,11 +31,12 @@ function settleInsetFindings(failures) {
 const baseUrl = process.env.UI_CHECK_BASE_URL;
 const sessionCookie = process.env.UI_CHECK_SESSION;
 const readerFileId = process.env.UI_CHECK_READER_FILE_ID;
-const chromePath = process.env.UI_CHECK_CHROME ?? defaultChromePath;
 
-if (!baseUrl || !sessionCookie) {
-  console.error("UI_CHECK_BASE_URL and UI_CHECK_SESSION are required");
-  process.exit(2);
+const sleep = (page, ms) => page.waitForTimeout(ms);
+
+async function navigate(page, url) {
+  await page.goto(url, { timeout: 10000 });
+  await sleep(page, 300);
 }
 
 const themes = ["dark", "light", "black"];
@@ -329,21 +331,13 @@ async function auditDevicesFixture(page, scope, failures) {
   }
 }
 
-const keys = {
-  Tab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 },
-  Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
-  Escape: { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 },
-};
 const maximumTabsToCard = 80;
 const cardOpeners = [
   { name: "cover", selector: ".book-card .cover-wrapper" },
   { name: "title", selector: ".book-card .book-title-button" },
 ];
 
-async function pressKey(page, name) {
-  await page.send("Input.dispatchKeyEvent", { type: "keyDown", ...keys[name] });
-  await page.send("Input.dispatchKeyEvent", { type: "keyUp", ...keys[name] });
-}
+const pressKey = (page, name) => page.keyboard.press(name);
 
 const focusedOpenerProbe = (selector) => `(() => {
   const el = document.activeElement;
@@ -533,10 +527,10 @@ const refusedFieldProbe = (field) => `(() => {
 const minimumBorderContrast = 3;
 
 async function submitAndWait(page, expression) {
-  const loaded = new Promise((resolve) => page.on((m) => m.method === "Page.loadEventFired" && resolve()));
+  const loaded = page.waitForEvent("load", { timeout: 10000 }).catch(() => {});
   await evaluate(page, expression);
-  await Promise.race([loaded, sleep(10000)]);
-  await sleep(300);
+  await loaded;
+  await sleep(page, 300);
 }
 
 async function auditRefusedForms(page, scope, results, failures) {
@@ -568,20 +562,6 @@ async function auditRefusedForms(page, scope, results, failures) {
   if (formEndpoint.path !== "/settings/devices" || formEndpoint.text === 0) failures.push(`${scope.lang} ${scope.viewport.name} GET /api/devices/form gave ${JSON.stringify(formEndpoint)}`);
 }
 
-async function useViewport(page, viewport) {
-  await page.send("Emulation.setDeviceMetricsOverride", {
-    width: viewport.width,
-    height: viewport.height,
-    deviceScaleFactor: viewport.mobile ? 3 : 1,
-    mobile: viewport.mobile,
-  });
-}
-
-async function useLanguage(page, lang) {
-  const { hostname } = new URL(baseUrl);
-  await page.send("Network.setCookie", { name: "foxing_lang", value: lang, domain: hostname, path: "/" });
-}
-
 const cspViolationRecorder = `window.__cspViolations = [];
 document.addEventListener("securitypolicyviolation", (event) => {
   window.__cspViolations.push(\`\${event.effectiveDirective} blocked \${event.blockedURI || "inline"} at \${event.sourceFile}:\${event.lineNumber}\`);
@@ -608,7 +588,7 @@ async function auditShellStability(page, scope, results, failures) {
       await evaluate(page, applyTheme(theme));
       const where = `${scope.lang} ${scope.viewport.name} ${theme} ${path}`;
       const beforeHydration = await evaluate(page, shellProbe);
-      await sleep(1200);
+      await sleep(page, 1200);
       await auditCspViolations(page, where, failures);
       const shell = await evaluate(page, shellProbe);
       results.push({ lang: scope.lang, viewport: scope.viewport.name, theme, path, shell: shell.header });
@@ -622,71 +602,83 @@ async function auditShellStability(page, scope, results, failures) {
   await evaluate(page, 'localStorage.removeItem("foxing-theme")');
 }
 
-async function auditLanguage(page, lang, readerPath, results, failures) {
-  await useLanguage(page, lang);
-  for (const viewport of viewports) {
-    const scope = { lang, viewport };
-    await useViewport(page, viewport);
-    for (const path of pages) {
-      await navigate(page, baseUrl + path);
-      await auditThemes(page, scope, path, results, failures);
-      await auditInsets(page, scope, path);
-      if (errorPages.includes(path)) {
-        await auditErrorPage(page, scope, path, results, failures);
-      }
-      if (path === "/") {
-        await auditModals(page, scope, results, failures);
-        await auditCardKeyboardThemes(page, scope, failures);
-        await auditPagerKeyboardThemes(page, scope, failures);
-        await navigate(page, baseUrl + "/");
-        await auditDevicePicker(page, scope, results, failures);
-      }
-      if (path === "/settings/devices") {
-        await auditDevicesFixture(page, scope, failures);
-      }
-      if (!viewport.mobile && (path === "/" || path.startsWith("/?q="))) {
-        await auditSearchWidth(page, scope, path, results, failures);
-      }
-    }
-    await auditShellStability(page, scope, results, failures);
-    await auditRefusedForms(page, scope, results, failures);
-    if (readerPath) {
-      await navigate(page, baseUrl + readerPath);
-      await sleep(1500);
-      await auditCspViolations(page, `${scope.lang} ${scope.viewport.name} ${readerPath}`, failures);
-      await auditThemes(page, scope, readerPath, results, failures);
-    }
-  }
-  for (const viewport of narrowViewports) {
-    const scope = { lang, viewport };
-    await useViewport(page, viewport);
-    for (const path of readerPath ? [...pages, readerPath] : pages) {
-      await navigate(page, baseUrl + path);
-      await auditLayout(page, scope, path, results, failures);
-    }
+async function withPage(browser, lang, viewport, readerResponses, run) {
+  const context = await browser.newContext({
+    viewport: { width: viewport.width, height: viewport.height },
+    deviceScaleFactor: viewport.mobile ? 3 : 1,
+    isMobile: viewport.mobile,
+    reducedMotion: "reduce",
+  });
+  try {
+    await context.addCookies([
+      { name: "foxing_session", value: sessionCookie, url: baseUrl },
+      { name: "foxing_lang", value: lang, url: baseUrl },
+    ]);
+    await context.addInitScript(cspViolationRecorder);
+    const page = await context.newPage();
+    page.on("response", (response) => {
+      if (response.url().includes("/reader-content/")) readerResponses.push({ url: response.url(), status: response.status() });
+    });
+    await run(page);
+  } finally {
+    await context.close();
   }
 }
 
-async function main() {
+async function auditLanguage(browser, lang, readerPath, results, failures, readerResponses) {
+  for (const viewport of viewports) {
+    const scope = { lang, viewport };
+    await withPage(browser, lang, viewport, readerResponses, async (page) => {
+      for (const path of pages) {
+        await navigate(page, baseUrl + path);
+        await auditThemes(page, scope, path, results, failures);
+        await auditInsets(page, scope, path);
+        if (errorPages.includes(path)) {
+          await auditErrorPage(page, scope, path, results, failures);
+        }
+        if (path === "/") {
+          await auditModals(page, scope, results, failures);
+          await auditCardKeyboardThemes(page, scope, failures);
+          await auditPagerKeyboardThemes(page, scope, failures);
+          await navigate(page, baseUrl + "/");
+          await auditDevicePicker(page, scope, results, failures);
+        }
+        if (path === "/settings/devices") {
+          await auditDevicesFixture(page, scope, failures);
+        }
+        if (!viewport.mobile && (path === "/" || path.startsWith("/?q="))) {
+          await auditSearchWidth(page, scope, path, results, failures);
+        }
+      }
+      await auditShellStability(page, scope, results, failures);
+      await auditRefusedForms(page, scope, results, failures);
+      if (readerPath) {
+        await navigate(page, baseUrl + readerPath);
+        await sleep(page, 1500);
+        await auditCspViolations(page, `${scope.lang} ${scope.viewport.name} ${readerPath}`, failures);
+        await auditThemes(page, scope, readerPath, results, failures);
+      }
+    });
+  }
+  for (const viewport of narrowViewports) {
+    const scope = { lang, viewport };
+    await withPage(browser, lang, viewport, readerResponses, async (page) => {
+      for (const path of readerPath ? [...pages, readerPath] : pages) {
+        await navigate(page, baseUrl + path);
+        await auditLayout(page, scope, path, results, failures);
+      }
+    });
+  }
+}
+
+test("pages hold together in every language, viewport and theme", async ({ browser }) => {
+  test.skip(!baseUrl || !sessionCookie, "UI_CHECK_BASE_URL and UI_CHECK_SESSION are required");
   const failures = [];
   const results = [];
   const readerResponses = [];
   const readerPath = readerFileId ? `/reader/${readerFileId}` : null;
 
-  await Promise.all(
-    languages.map((lang) =>
-      withChrome({ chromePath, sessionCookie, baseUrl }, async (page) => {
-        await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-        await page.send("Page.addScriptToEvaluateOnNewDocument", { source: cspViolationRecorder });
-        page.on((m) => {
-          if (m.method === "Network.responseReceived" && m.params.response.url.includes("/reader-content/")) {
-            readerResponses.push({ url: m.params.response.url, status: m.params.response.status });
-          }
-        });
-        await auditLanguage(page, lang, readerPath, results, failures);
-      }),
-    ),
-  );
+  await Promise.all(languages.map((lang) => auditLanguage(browser, lang, readerPath, results, failures, readerResponses)));
 
   if (readerPath) {
     const ok = readerResponses.filter((r) => r.status === 200);
@@ -700,11 +692,6 @@ async function main() {
   const modalReport = results.filter((r) => r.modals).map((r) => ({ lang: r.lang, viewport: r.viewport, modals: r.modals }));
   const searchWidths = results.filter((r) => r.searchInputWidth !== undefined).map((r) => `${r.lang} ${r.viewport} ${r.path}: ${JSON.stringify(r.searchInputWidth)}`);
   const refusedChecks = results.filter((r) => r.refused).length;
-  console.log(JSON.stringify({ checked: results.length, refusedChecks, modals: modalReport, searchWidths, failures }, null, 2));
-  process.exit(failures.length === 0 ? 0 : 1);
-}
-
-main().catch((error) => {
-  console.error(error);
-  process.exit(2);
+  console.log(JSON.stringify({ checked: results.length, refusedChecks, modals: modalReport, searchWidths }, null, 2));
+  expect(failures).toEqual([]);
 });

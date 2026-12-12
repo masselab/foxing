@@ -1,43 +1,37 @@
-import { defaultChromePath, evaluate, navigate, waitFor, withChrome } from "./lib/chrome.mjs";
-import { buildEpub, uploadEpub } from "./lib/epub.mjs";
+import { readFileSync } from "node:fs";
+import { expect, test as base } from "@playwright/test";
+import { buildEpub, uploadEpub } from "../scripts/lib/epub.mjs";
+import { baseUrl, evaluate, password, seededBooks, seededFilesPath, sessionCookieFor, username, waitFor } from "./fixtures.mjs";
 
-const baseUrl = process.env.ISLANDS_E2E_BASE_URL;
-const username = process.env.ISLANDS_E2E_USERNAME;
-const password = process.env.ISLANDS_E2E_PASSWORD;
-const chromePath = process.env.ISLANDS_E2E_CHROME ?? defaultChromePath;
+const DIALOG_TIMEOUT = 5000;
 
-if (!baseUrl || !username || !password) {
-  console.error("ISLANDS_E2E_BASE_URL, ISLANDS_E2E_USERNAME and ISLANDS_E2E_PASSWORD are required");
-  process.exit(2);
-}
+const test = base.extend({
+  page: async ({ page }, use) => {
+    const sessionCookie = await sessionCookieFor(username, password);
+    await page.context().addCookies([{ name: "foxing_session", value: sessionCookie, url: baseUrl }]);
+    const uncaught = [];
+    page.on("pageerror", (error) => uncaught.push(error.message));
+    await use(page);
+    expect(uncaught, "uncaught page exceptions").toEqual([]);
+  },
+});
 
-async function sessionCookieFor(user, pass) {
-  const response = await fetch(`${baseUrl}/api/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: user, password: pass }),
-  });
-  if (!response.ok) throw new Error(`login failed with ${response.status}`);
-  const cookie = response.headers.getSetCookie().find((c) => c.startsWith("foxing_session="));
-  if (!cookie) throw new Error("login did not set foxing_session");
-  return cookie.split(";")[0].split("=")[1];
-}
+const nextDialogMessage = (page, timeout) =>
+  page.waitForEvent("dialog", { timeout }).then(
+    async (dialog) => {
+      const message = dialog.message();
+      await dialog.accept();
+      return message;
+    },
+    () => null,
+  );
 
 async function openHydrated(page, url) {
-  await navigate(page, url);
+  await page.goto(url);
   await waitFor(page, "document.documentElement.dataset.islands === 'ready'", "islands to hydrate");
 }
 
-const seededBooks = [
-  { title: "Zanzibar Chronicles", author: "Ada Quill" },
-  { title: "Quokka Tales", author: "Bo Marsh" },
-  { title: "Editable Tome", author: "Cy Vale" },
-  { title: "Serial Saga", author: "Di Ashe", chapters: 3 },
-  { title: "Broken Opening", author: "Ev Rook", chapters: 3, firstChapter: Buffer.from([0x3c, 0x70, 0x3e, 0xff, 0xfe, 0x3c, 0x2f, 0x70, 0x3e]) },
-  { title: "Linked Saga", author: "Fa Lynn", chapters: 3, firstChapter: '<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>Linked Saga chapter 1</h1><p><a id="to-second" href="ch2.xhtml">Read on</a></p></body></html>' },
-  { title: "Painted Pages", author: "Gil Hue", chapters: 2, firstChapter: '<html xmlns="http://www.w3.org/1999/xhtml"><head><style>h1, p { color: #ffffff; background-color: #000000; } @media (prefers-color-scheme: dark) { body, h1, p, span { color: #fefefe; } }</style></head><body><h1 id="styled-title">Painted Pages chapter 1</h1><p id="styled-text">Body <span id="styled-span" style="color: #ffff00">text</span> and <a id="styled-link" href="ch2.xhtml"><em>a link</em></a></p></body></html>' },
-];
-const seededFiles = new Map();
+const seededFiles = new Map(Object.entries(JSON.parse(readFileSync(seededFilesPath, "utf8"))));
 
 const bookTitles = "[...document.querySelectorAll('.book-card .book-title')].map(el => el.textContent.trim()).sort()";
 const typeInto = (id, value) => `(() => { const el = document.getElementById(${JSON.stringify(id)}); el.focus(); el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('input', { bubbles: true })); })()`;
@@ -46,16 +40,8 @@ const textOf = (selector) => `(document.querySelector(${JSON.stringify(selector)
 const isDisplayed = (selector) => `(() => { const el = document.querySelector(${JSON.stringify(selector)}); return !!el && getComputedStyle(el).display !== 'none'; })()`;
 
 async function inReaderFrame(page, expression) {
-  const { targetInfos } = await page.send("Target.getTargets");
-  const frame = targetInfos.find((info) => info.type === "iframe" && info.url.includes("/reader-content/"));
-  if (!frame) return evaluate(page, `(() => { const doc = document.getElementById('epub-frame')?.contentDocument; return doc ? (() => { const document = doc; return ${expression}; })() : null; })()`);
-  const { sessionId } = await page.send("Target.attachToTarget", { targetId: frame.targetId, flatten: true });
-  try {
-    const { result } = await page.send("Runtime.evaluate", { expression, returnByValue: true }, sessionId);
-    return result.value ?? null;
-  } finally {
-    await page.send("Target.detachFromTarget", { sessionId }).catch(() => {});
-  }
+  const frame = page.frames().find((candidate) => candidate.url().includes("/reader-content/"));
+  return frame ? frame.evaluate(expression) : null;
 }
 
 async function waitForFrameText(page, text, what) {
@@ -98,8 +84,7 @@ const scenarios = [
 
       await evaluate(page, typeInto("search-input", "zanzibar"));
       await waitFor(page, `${bookTitles}.length === 1`, "grid filtered to Zanzibar Chronicles");
-      await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-      await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await page.keyboard.press("Escape");
       await waitFor(page, `${bookTitles}.length === ${seededBooks.length}`, "Escape to clear the search");
       if ((await evaluate(page, "document.getElementById('search-input').value")) !== "") throw new Error("Escape left text in the input");
 
@@ -113,8 +98,7 @@ const scenarios = [
       await openHydrated(page, `${baseUrl}/`);
       await waitFor(page, `${bookTitles}.length === ${seededBooks.length}`, "the full grid");
       await evaluate(page, typeInto("search-input", "quokka"));
-      await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-      await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await page.keyboard.press("Escape");
       await new Promise((resolve) => setTimeout(resolve, 900));
       const state = await evaluate(page, `JSON.stringify({ search: location.search, input: document.getElementById('search-input').value, cards: ${bookTitles}.length })`);
       const parsed = JSON.parse(state);
@@ -138,10 +122,11 @@ const scenarios = [
           `search swap to "${query}"`,
         );
       };
+      const cdp = await page.context().newCDPSession(page);
       const measure = async () => {
-        await page.send("HeapProfiler.enable");
-        for (let pass = 0; pass < 3; pass += 1) await page.send("HeapProfiler.collectGarbage");
-        const { nodes, jsEventListeners } = await page.send("Memory.getDOMCounters");
+        await cdp.send("HeapProfiler.enable");
+        for (let pass = 0; pass < 3; pass += 1) await cdp.send("HeapProfiler.collectGarbage");
+        const { nodes, jsEventListeners } = await cdp.send("Memory.getDOMCounters");
         return { nodes, listeners: jsEventListeners };
       };
 
@@ -153,7 +138,7 @@ const scenarios = [
         await swapTo("", seededBooks.length);
       }
       const after = await measure();
-      await page.send("HeapProfiler.disable");
+      await cdp.send("HeapProfiler.disable");
       console.log(`  dom counters after ${swaps} swaps: nodes ${baseline.nodes} -> ${after.nodes}, listeners ${baseline.listeners} -> ${after.listeners}`);
 
       await evaluate(page, "document.querySelector('.book-card .cover-wrapper').click()");
@@ -174,12 +159,12 @@ const scenarios = [
       await openHydrated(page, `${baseUrl}/`);
       await waitFor(page, `${bookTitles}.length === ${seededBooks.length}`, "the full grid");
 
-      await page.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+      await page.context().setOffline(true);
       try {
         await evaluate(page, typeInto("search-input", "quokka"));
         await waitFor(page, isDisplayed(".search-island [role=alert]"), "the search failure message");
       } finally {
-        await page.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+        await page.context().setOffline(false);
       }
       const message = await evaluate(page, textOf(".search-island [role=alert]"));
       if (!/Search failed|La recherche a échoué/.test(message)) throw new Error(`unexpected failure message: ${message}`);
@@ -189,18 +174,17 @@ const scenarios = [
       await evaluate(page, typeInto("search-input", "zanzibar"));
       await waitFor(page, `${bookTitles}.length === 1 && !document.querySelector('.search-island [role=alert]')`, "a successful search to clear the failure message");
 
-      const origin = new URL(baseUrl);
-      const cookies = await page.send("Network.getCookies", { urls: [baseUrl] });
-      const session = cookies.cookies.find((c) => c.name === "foxing_session");
+      const cookies = await page.context().cookies(baseUrl);
+      const session = cookies.find((c) => c.name === "foxing_session");
       if (!session) throw new Error("no session cookie to expire");
-      await page.send("Network.deleteCookies", { name: "foxing_session", domain: origin.hostname, path: "/" });
+      await page.context().clearCookies({ name: "foxing_session" });
       try {
         await evaluate(page, typeInto("search-input", "quokka"));
         await waitFor(page, "location.pathname === '/login'", "the expired session to land on the login page");
         const next = await evaluate(page, "new URLSearchParams(location.search).get('next')");
         if (next !== "/?q=zanzibar") throw new Error(`login page lost the catalog address: ${next}`);
       } finally {
-        await page.send("Network.setCookie", { name: "foxing_session", value: session.value, domain: origin.hostname, path: "/" });
+        await page.context().addCookies([{ name: "foxing_session", value: session.value, url: baseUrl }]);
       }
     },
   },
@@ -242,20 +226,14 @@ const scenarios = [
     name: "book card refuses to save a blank title",
     async run(page) {
       await openHydrated(page, `${baseUrl}/`);
-      const dialogs = [];
-      page.on((m) => {
-        if (m.method === "Page.javascriptDialogOpening") dialogs.push(m.params.message);
-      });
-      await page.send("Page.enable");
       const card = `[...document.querySelectorAll('.book-card')].find(c => c.querySelector('.book-title').textContent.trim() === 'Rewritten Tome')`;
       await evaluate(page, `${card}.querySelector('.cover-wrapper').click()`);
       await evaluate(page, `${card}.querySelector('.btn-edit-toggle').click()`);
       const bookId = await evaluate(page, `${card}.dataset.bookId`);
       await evaluate(page, `(() => { const el = document.getElementById('edit-title-${bookId}'); el.value = '   '; el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-      const dialogSeen = new Promise((resolve) => page.on((m) => m.method === "Page.javascriptDialogOpening" && resolve(m.params.message)));
+      const dialogSeen = nextDialogMessage(page, DIALOG_TIMEOUT);
       const clickPromise = evaluate(page, `${card}.querySelector('.btn-save-metadata').click()`);
-      const message = await Promise.race([dialogSeen, new Promise((r) => setTimeout(() => r(null), 3000))]);
-      await page.send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {});
+      const message = await dialogSeen;
       await clickPromise.catch(() => {});
       if (!message || !/title/i.test(message) && !/titre/i.test(message)) throw new Error(`no blank-title alert, got: ${message}`);
       if ((await evaluate(page, `${card}.querySelector('.book-title').textContent.trim()`)) !== "Rewritten Tome") throw new Error("title changed despite validation");
@@ -346,13 +324,9 @@ const scenarios = [
     name: "add book button opens the native file chooser",
     async run(page) {
       await openHydrated(page, `${baseUrl}/`);
-      await page.send("Page.setInterceptFileChooserDialog", { enabled: true });
-      const opened = new Promise((resolve) => page.on((m) => m.method === "Page.fileChooserOpened" && resolve(true)));
-      const { x, y } = await evaluate(page, "(() => { const r = document.querySelector('.btn-upload-trigger').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
-      await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
-      await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
-      const result = await Promise.race([opened, new Promise((r) => setTimeout(() => r(false), 4000))]);
-      await page.send("Page.setInterceptFileChooserDialog", { enabled: false });
+      const opened = page.waitForEvent("filechooser", { timeout: 4000 }).then(() => true, () => false);
+      await page.locator(".btn-upload-trigger").click();
+      const result = await opened;
       if (!result) throw new Error("clicking the add-book button did not open a file chooser");
     },
   },
@@ -373,15 +347,12 @@ const scenarios = [
       await waitFor(page, `!!(${doomedCard})`, "the Doomed Kobo card");
       await waitFor(page, `${doomedCard}.querySelector('button[type=submit]').disabled === false`, "the delete button to become active after hydration");
 
-      const answerNextDialog = (accept) => new Promise((resolve) => {
-        let answered = false;
-        page.on((m) => {
-          if (m.method === "Page.javascriptDialogOpening" && !answered) {
-            answered = true;
-            page.send("Page.handleJavaScriptDialog", { accept }).then(() => resolve(m.params.message), () => resolve(m.params.message));
-          }
+      const answerNextDialog = (accept) =>
+        page.waitForEvent("dialog").then(async (dialog) => {
+          const message = dialog.message();
+          await (accept ? dialog.accept() : dialog.dismiss());
+          return message;
         });
-      });
       const declined = answerNextDialog(false);
       evaluate(page, `${doomedCard}.querySelector('button[type=submit]').click()`).catch(() => {});
       const declinedMessage = await Promise.race([declined, new Promise((r) => setTimeout(() => r(null), 4000))]);
@@ -413,8 +384,7 @@ const scenarios = [
       await new Promise((r) => setTimeout(r, 300));
       if ((await evaluate(page, label)) !== "3 / 3") throw new Error("navigated past the last chapter");
 
-      await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 });
-      await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 });
+      await page.keyboard.press("ArrowLeft");
       await waitFor(page, `${label} === '2 / 3'`, "ArrowLeft to go back one chapter");
 
       await evaluate(page, "document.getElementById('theme-btn').click()");
@@ -436,8 +406,9 @@ const scenarios = [
     async run(page) {
       const fileId = seededFiles.get("Painted Pages");
       if (!fileId) throw new Error("no file id recorded for the Painted Pages fixture");
-      await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+      await page.emulateMedia({ colorScheme: "dark" });
       try {
+        await openHydrated(page, `${baseUrl}/`);
         await evaluate(page, "localStorage.removeItem('foxing-reader-prefs')");
         await openHydrated(page, `${baseUrl}/reader/${fileId}`);
         const frameSrc = "document.getElementById('epub-frame').getAttribute('src')";
@@ -464,7 +435,7 @@ const scenarios = [
           }
         }
       } finally {
-        await page.send("Emulation.setEmulatedMedia", { features: [] });
+        await page.emulateMedia({ colorScheme: null });
         await evaluate(page, "localStorage.removeItem('foxing-reader-prefs')");
       }
     },
@@ -520,14 +491,13 @@ const scenarios = [
   {
     name: "edit dialog explains an overlong title in the page language",
     async run(page) {
-      const origin = new URL(baseUrl);
       const expected = {
         en: "Could not update the metadata: the title is longer than 512 characters.",
         fr: "Erreur lors de la mise à jour des métadonnées : le titre dépasse 512 caractères.",
       };
       try {
         for (const [language, message] of Object.entries(expected)) {
-          await navigate(page, `${baseUrl}/set-language?lang=${language}&return_to=/`);
+          await page.goto(`${baseUrl}/set-language?lang=${language}&return_to=/`);
           await waitFor(page, `document.documentElement.lang === '${language}' && document.documentElement.dataset.islands === 'ready'`, `the ${language} catalog`);
           const card = `[...document.querySelectorAll('.book-card')].find(c => c.querySelector('.book-title').textContent.trim() === 'Zanzibar Chronicles')`;
           await waitFor(page, `!!(${card})`, "the Zanzibar Chronicles card");
@@ -536,16 +506,15 @@ const scenarios = [
           await evaluate(page, `${card}.querySelector('.btn-edit-toggle').click()`);
           await waitFor(page, isDisplayed(`#modal-edit-${bookId}`), "edit pane");
           await evaluate(page, typeInto(`edit-title-${bookId}`, "Z".repeat(513)));
-          const dialogSeen = new Promise((resolve) => page.on((m) => m.method === "Page.javascriptDialogOpening" && resolve(m.params.message)));
+          const dialogSeen = nextDialogMessage(page, DIALOG_TIMEOUT);
           const clickPromise = evaluate(page, `${card}.querySelector('.btn-save-metadata').click()`);
-          const seen = await Promise.race([dialogSeen, new Promise((r) => setTimeout(() => r(null), 5000))]);
-          await page.send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {});
+          const seen = await dialogSeen;
           await clickPromise.catch(() => {});
           if (seen !== message) throw new Error(`${language} alert was ${JSON.stringify(seen)}, expected ${JSON.stringify(message)}`);
           if ((await evaluate(page, `${card}.querySelector('.book-title').textContent.trim()`)) !== "Zanzibar Chronicles") throw new Error("title changed despite the refusal");
         }
       } finally {
-        await page.send("Network.deleteCookies", { name: "foxing_lang", domain: origin.hostname, path: "/" });
+        await page.context().clearCookies({ name: "foxing_lang" });
       }
     },
   },
@@ -554,7 +523,6 @@ const scenarios = [
     async run(page) {
       const fileId = seededFiles.get("Broken Opening");
       if (!fileId) throw new Error("no file id recorded for the Broken Opening fixture");
-      const origin = new URL(baseUrl);
       const expected = {
         en: "This chapter cannot be read from the book.",
         fr: "Ce chapitre ne peut pas être lu dans ce livre.",
@@ -562,7 +530,7 @@ const scenarios = [
       const frameText = async () => (await inReaderFrame(page, "document.body ? document.body.innerText : ''")) ?? "";
       try {
         for (const [language, message] of Object.entries(expected)) {
-          await navigate(page, `${baseUrl}/set-language?lang=${language}&return_to=/reader/${fileId}`);
+          await page.goto(`${baseUrl}/set-language?lang=${language}&return_to=/reader/${fileId}`);
           await waitFor(page, `document.documentElement.lang === '${language}' && document.documentElement.dataset.islands === 'ready'`, `the ${language} reader`);
           const deadline = Date.now() + 8000;
           let text = "";
@@ -574,7 +542,7 @@ const scenarios = [
           if (text.includes('{"error"')) throw new Error(`${language} frame still shows JSON: ${text.slice(0, 300)}`);
         }
       } finally {
-        await page.send("Network.deleteCookies", { name: "foxing_lang", domain: origin.hostname, path: "/" });
+        await page.context().clearCookies({ name: "foxing_lang" });
       }
     },
   },
@@ -582,11 +550,9 @@ const scenarios = [
     name: "smtp test panel validates input and reports a failed connection",
     async run(page) {
       await openHydrated(page, `${baseUrl}/settings/smtp`);
-      await page.send("Page.enable");
-      const dialogSeen = new Promise((resolve) => page.on((m) => m.method === "Page.javascriptDialogOpening" && resolve(m.params.message)));
+      const dialogSeen = nextDialogMessage(page, DIALOG_TIMEOUT);
       evaluate(page, "document.getElementById('btn-run-smtp-test').click()").catch(() => {});
-      const message = await Promise.race([dialogSeen, new Promise((r) => setTimeout(() => r(null), 3000))]);
-      await page.send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {});
+      const message = await dialogSeen;
       if (!message) throw new Error("no validation alert when neither recipient nor sender email is set");
 
       await evaluate(page, `(() => {
@@ -607,7 +573,7 @@ const scenarios = [
   {
     name: "opds portal shows absolute addresses and copies the feed url",
     async run(page) {
-      await page.send("Browser.grantPermissions", { permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"], origin: baseUrl });
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseUrl });
       await openHydrated(page, `${baseUrl}/kindle`);
       await waitFor(page, `document.getElementById('opds-feed-url-input').value === ${JSON.stringify(baseUrl + "/opds?format=xml")}`, "absolute feed url");
       await waitFor(page, `${textOf("#kindle-addr-display")} === ${JSON.stringify(baseUrl + "/kindle")}`, "absolute catalog address");
@@ -680,7 +646,6 @@ const scenarios = [
   {
     name: "auth menu marks refused credentials and moves focus to the username",
     async run(page) {
-      const { hostname } = new URL(baseUrl);
       const fieldState = (id) => `(() => { const el = document.getElementById(${JSON.stringify(id)}); return { invalid: el.getAttribute('aria-invalid'), describedBy: el.getAttribute('aria-describedby') }; })()`;
       const submitCredentials = (secret) => `(() => {
         const set = (id, value) => { const el = document.getElementById(id); el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); };
@@ -691,7 +656,7 @@ const scenarios = [
       })()`;
       try {
         for (const lang of ["en", "fr"]) {
-          await page.send("Network.setCookie", { name: "foxing_lang", value: lang, domain: hostname, path: "/" });
+          await page.context().addCookies([{ name: "foxing_lang", value: lang, url: baseUrl }]);
           await openHydrated(page, `${baseUrl}/`);
           await evaluate(page, "document.getElementById('global-auth-btn').click()");
           await waitFor(page, "document.getElementById('auth-modal-dialog').open", `${lang}: auth dialog to open`);
@@ -724,7 +689,7 @@ const scenarios = [
           }
         }
       } finally {
-        await page.send("Network.deleteCookies", { name: "foxing_lang", domain: hostname, path: "/" });
+        await page.context().clearCookies({ name: "foxing_lang" });
       }
     },
   },
@@ -820,39 +785,6 @@ const scenarios = [
   },
 ];
 
-process.on("unhandledRejection", (error) => {
-  console.error("unhandled rejection:", error);
-  process.exit(2);
-});
-
-async function main() {
-  const sessionCookie = await sessionCookieFor(username, password);
-  for (const book of seededBooks) {
-    const created = await uploadEpub(baseUrl, sessionCookie, book.title, book.author, book.chapters ?? 1, book.firstChapter);
-    seededFiles.set(book.title, created.file_ids[0]);
-  }
-  const failures = [];
-  await withChrome({ chromePath, sessionCookie, baseUrl }, async (page) => {
-    const consoleErrors = [];
-    page.on((m) => {
-      if (m.method === "Runtime.exceptionThrown") consoleErrors.push(m.params.exceptionDetails.text + " " + (m.params.exceptionDetails.exception?.description ?? ""));
-    });
-    const only = process.env.ISLANDS_E2E_ONLY;
-    for (const scenario of scenarios.filter((s) => !only || s.name.includes(only))) {
-      try {
-        await scenario.run(page);
-        console.log(`PASS ${scenario.name}`);
-      } catch (error) {
-        failures.push(`${scenario.name}: ${error.message}`);
-        console.log(`FAIL ${scenario.name}: ${error.message}`);
-      }
-    }
-    consoleErrors.forEach((e) => failures.push(`uncaught page exception: ${e}`));
-  });
-  process.exit(failures.length === 0 ? 0 : 1);
+for (const scenario of scenarios) {
+  test(scenario.name, ({ page }) => scenario.run(page));
 }
-
-main().catch((error) => {
-  console.error(error);
-  process.exit(2);
-});
