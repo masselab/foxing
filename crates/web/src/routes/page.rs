@@ -76,8 +76,13 @@ pub async fn render_index_page(
     let can_delete = viewer
         .as_ref()
         .is_some_and(|user| user.role == UserRole::Admin);
+    let shelves = match viewer.as_ref() {
+        Some(user) => state.manage_shelves_use_case.list(user).await?,
+        None => Vec::new(),
+    };
     let rendered_html = view! {
         <AppLayout
+            shelves=shelves
             books=books
             scope=pager.scope.clone()
             lang=lang

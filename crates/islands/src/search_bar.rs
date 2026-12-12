@@ -112,7 +112,7 @@ fn sync_address_bar_and_links(query: &str) {
         let _ = history.replace_state_with_url(&JsValue::NULL, "", Some(&address));
     }
     rewrite_attribute(".filter-chips a", "href", query, &origin);
-    rewrite_attribute("#sort-select option", "value", query, &origin);
+    rewrite_attribute("select.sort-select option", "value", query, &origin);
 }
 
 fn redirect_to_login() {

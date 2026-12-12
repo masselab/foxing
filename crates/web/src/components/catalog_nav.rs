@@ -53,6 +53,13 @@ impl CatalogScope {
         }
     }
 
+    pub fn with_shelf(&self, shelf: Option<ShelfScope>) -> Self {
+        Self {
+            shelf,
+            ..self.clone()
+        }
+    }
+
     pub fn active_filters(&self) -> Vec<(ScopeFilter, String, Self)> {
         [
             (ScopeFilter::Author, &self.author),
