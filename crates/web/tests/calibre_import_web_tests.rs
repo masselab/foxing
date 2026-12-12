@@ -27,7 +27,12 @@ async fn create_mock_calibre_library(dir: &std::path::Path) -> std::path::PathBu
 
     sqlx::query(
         r#"
-        CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT NOT NULL, path TEXT NOT NULL, has_cover BOOL DEFAULT 0, series_index REAL NOT NULL DEFAULT 1.0);
+        CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT NOT NULL, path TEXT NOT NULL, has_cover BOOL DEFAULT 0, series_index REAL NOT NULL DEFAULT 1.0, sort TEXT, pubdate TIMESTAMP DEFAULT '0101-01-01 00:00:00+00:00', uuid TEXT);
+        CREATE TABLE publishers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort TEXT);
+        CREATE TABLE books_publishers_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, publisher INTEGER NOT NULL);
+        CREATE TABLE languages (id INTEGER PRIMARY KEY, lang_code TEXT NOT NULL);
+        CREATE TABLE books_languages_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, lang_code INTEGER NOT NULL, item_order INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE identifiers (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, type TEXT NOT NULL DEFAULT 'isbn', val TEXT NOT NULL);
         CREATE TABLE series (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort TEXT);
         CREATE TABLE books_series_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, series INTEGER NOT NULL);
         CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
@@ -587,7 +592,12 @@ async fn library_with_an_unreadable_and_a_readable_book(dir: &std::path::Path) {
         .await
         .unwrap();
     for statement in [
-        "CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT NOT NULL, path TEXT NOT NULL, has_cover BOOL DEFAULT 0, series_index REAL NOT NULL DEFAULT 1.0)",
+        "CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT NOT NULL, path TEXT NOT NULL, has_cover BOOL DEFAULT 0, series_index REAL NOT NULL DEFAULT 1.0, sort TEXT, pubdate TIMESTAMP DEFAULT '0101-01-01 00:00:00+00:00', uuid TEXT)",
+        "CREATE TABLE publishers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort TEXT)",
+        "CREATE TABLE books_publishers_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, publisher INTEGER NOT NULL)",
+        "CREATE TABLE languages (id INTEGER PRIMARY KEY, lang_code TEXT NOT NULL)",
+        "CREATE TABLE books_languages_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, lang_code INTEGER NOT NULL, item_order INTEGER NOT NULL DEFAULT 0)",
+        "CREATE TABLE identifiers (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, type TEXT NOT NULL DEFAULT 'isbn', val TEXT NOT NULL)",
         "CREATE TABLE series (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort TEXT)",
         "CREATE TABLE books_series_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, series INTEGER NOT NULL)",
         "CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT NOT NULL)",
@@ -695,7 +705,12 @@ async fn zipped_library_with_package_probes() -> Vec<u8> {
         .await
         .unwrap();
     for statement in [
-        "CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT NOT NULL, path TEXT NOT NULL, has_cover BOOL DEFAULT 0, series_index REAL NOT NULL DEFAULT 1.0)",
+        "CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT NOT NULL, path TEXT NOT NULL, has_cover BOOL DEFAULT 0, series_index REAL NOT NULL DEFAULT 1.0, sort TEXT, pubdate TIMESTAMP DEFAULT '0101-01-01 00:00:00+00:00', uuid TEXT)",
+        "CREATE TABLE publishers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort TEXT)",
+        "CREATE TABLE books_publishers_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, publisher INTEGER NOT NULL)",
+        "CREATE TABLE languages (id INTEGER PRIMARY KEY, lang_code TEXT NOT NULL)",
+        "CREATE TABLE books_languages_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, lang_code INTEGER NOT NULL, item_order INTEGER NOT NULL DEFAULT 0)",
+        "CREATE TABLE identifiers (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, type TEXT NOT NULL DEFAULT 'isbn', val TEXT NOT NULL)",
         "CREATE TABLE series (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort TEXT)",
         "CREATE TABLE books_series_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, series INTEGER NOT NULL)",
         "CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT NOT NULL)",

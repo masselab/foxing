@@ -1,6 +1,7 @@
 use domain::{
     credited, secondary_contributors, BookFilter, BookFormat, BookPage, BookRepository,
-    BookSortOrder, DomainError, OpdsEntry, OpdsFeed, OpdsLink, OpdsPaging, PageAnchor, PageRequest,
+    BookSortOrder, DomainError, DublinCoreTerm, OpdsEntry, OpdsFeed, OpdsLink, OpdsPaging,
+    PageAnchor, PageRequest, Publication,
 };
 use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use std::sync::Arc;
@@ -43,6 +44,29 @@ pub struct OpdsFeedLabels {
     pub search: &'static str,
     pub search_results_prefix: &'static str,
     pub home: &'static str,
+}
+
+fn dublin_core_of(publication: &Publication) -> Vec<(DublinCoreTerm, String)> {
+    let languages = publication
+        .languages
+        .iter()
+        .map(|language| (DublinCoreTerm::Language, language.tag().to_string()));
+    let publisher = publication
+        .publisher
+        .iter()
+        .map(|name| (DublinCoreTerm::Publisher, name.clone()));
+    let issued = publication
+        .published
+        .iter()
+        .map(|date| (DublinCoreTerm::Issued, date.as_str().to_string()));
+    let isbn = publication
+        .isbn()
+        .map(|isbn| (DublinCoreTerm::Identifier, format!("urn:isbn:{isbn}")));
+    languages
+        .chain(publisher)
+        .chain(issued)
+        .chain(isbn)
+        .collect()
 }
 
 pub struct GenerateOpdsFeedUseCase {
@@ -141,6 +165,8 @@ impl GenerateOpdsFeedUseCase {
             updated: feed.updated,
             authors: Vec::new(),
             contributors: Vec::new(),
+            categories: Vec::new(),
+            dublin_core: Vec::new(),
             summary: Some(labels.all_books_summary.to_string()),
             links: vec![OpdsLink {
                 href: "/opds/books".to_string(),
@@ -156,6 +182,8 @@ impl GenerateOpdsFeedUseCase {
             updated: feed.updated,
             authors: Vec::new(),
             contributors: Vec::new(),
+            categories: Vec::new(),
+            dublin_core: Vec::new(),
             summary: Some(labels.recent_summary.to_string()),
             links: vec![OpdsLink {
                 href: "/opds/recent".to_string(),
@@ -267,6 +295,8 @@ impl GenerateOpdsFeedUseCase {
                     .into_iter()
                     .map(|contributor| contributor.author.name.clone())
                     .collect(),
+                categories: book.tags.into_iter().map(|tag| tag.name).collect(),
+                dublin_core: dublin_core_of(&book.publication),
                 summary: book.description,
                 links,
             });

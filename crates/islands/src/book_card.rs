@@ -26,6 +26,8 @@ pub struct BookCardData {
     pub series: Option<SeriesData>,
     #[serde(default)]
     pub tags: Vec<String>,
+    #[serde(default)]
+    pub publication: PublicationData,
     pub description: Option<String>,
     pub has_cover: bool,
     pub added_on: String,
@@ -38,6 +40,20 @@ pub struct BookCardData {
 pub struct CreditData {
     pub role: String,
     pub name: String,
+}
+
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LanguageData {
+    pub code: String,
+    pub name: String,
+}
+
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PublicationData {
+    pub publisher: Option<String>,
+    pub published: Option<String>,
+    pub languages: Vec<LanguageData>,
+    pub isbn: Option<String>,
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -56,11 +72,11 @@ pub fn series_filter_url(name: &str) -> String {
     )
 }
 
-pub fn tag_filter_url(name: &str) -> String {
+pub fn filter_url(key: &str, value: &str) -> String {
     format!(
         "/?{}",
         form_urlencoded::Serializer::new(String::new())
-            .append_pair("tag", name)
+            .append_pair(key, value)
             .finish()
     )
 }
@@ -103,6 +119,10 @@ struct MetadataUpdate {
     series: Option<String>,
     series_index: Option<String>,
     tags: String,
+    publisher: Option<String>,
+    published: Option<String>,
+    languages: String,
+    isbn: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -122,6 +142,46 @@ struct UpdatedBook {
     description: Option<String>,
     series: Option<UpdatedSeries>,
     tags: Vec<NamedEntry>,
+    publication: UpdatedPublication,
+}
+
+#[derive(Deserialize)]
+struct UpdatedIdentifier {
+    scheme: String,
+    value: String,
+}
+
+#[derive(Deserialize)]
+struct UpdatedPublication {
+    publisher: Option<String>,
+    published: Option<String>,
+    languages: Vec<String>,
+    identifiers: Vec<UpdatedIdentifier>,
+}
+
+impl UpdatedPublication {
+    fn shown(self, previous: &[LanguageData]) -> PublicationData {
+        PublicationData {
+            publisher: self.publisher,
+            published: self.published,
+            languages: self
+                .languages
+                .into_iter()
+                .map(|code| LanguageData {
+                    name: previous
+                        .iter()
+                        .find(|known| known.code == code)
+                        .map_or_else(|| code.clone(), |known| known.name.clone()),
+                    code,
+                })
+                .collect(),
+            isbn: self
+                .identifiers
+                .into_iter()
+                .find(|identifier| identifier.scheme == "isbn")
+                .map(|identifier| identifier.value),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -272,6 +332,11 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
     let edit_series = RwSignal::new(String::new());
     let edit_series_index = RwSignal::new(String::new());
     let edit_tags = RwSignal::new(String::new());
+    let publication = RwSignal::new(book.publication.clone());
+    let edit_publisher = RwSignal::new(String::new());
+    let edit_published = RwSignal::new(String::new());
+    let edit_languages = RwSignal::new(String::new());
+    let edit_isbn = RwSignal::new(String::new());
     let reset_classification_fields = move || {
         let current = series.get_untracked();
         edit_series.set(current.as_ref().map(|s| s.name.clone()).unwrap_or_default());
@@ -282,6 +347,18 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                 .unwrap_or_default(),
         );
         edit_tags.set(tags.get_untracked().join(", "));
+        let current = publication.get_untracked();
+        edit_publisher.set(current.publisher.unwrap_or_default());
+        edit_published.set(current.published.unwrap_or_default());
+        edit_languages.set(
+            current
+                .languages
+                .iter()
+                .map(|language| language.code.as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
+        );
+        edit_isbn.set(current.isbn.unwrap_or_default());
     };
     reset_classification_fields();
     let dialog = NodeRef::<leptos::html::Dialog>::new();
@@ -370,6 +447,10 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
             series: (!new_series.is_empty()).then_some(new_series),
             series_index: (!new_series_index.is_empty()).then_some(new_series_index),
             tags: edit_tags.get_untracked(),
+            publisher: non_blank(Some(edit_publisher.get_untracked())),
+            published: non_blank(Some(edit_published.get_untracked())),
+            languages: edit_languages.get_untracked(),
+            isbn: non_blank(Some(edit_isbn.get_untracked())),
         };
         spawn_local(async move {
             let failure = lang.pick(
@@ -390,6 +471,8 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                         index: entry.index,
                     }));
                     tags.set(updated.tags.into_iter().map(|tag| tag.name).collect());
+                    let known_languages = publication.get_untracked().languages;
+                    publication.set(updated.publication.shown(&known_languages));
                     reset_classification_fields();
                     editing.set(false);
                 }
@@ -517,6 +600,60 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
     let series_index_field_id = format!("edit-series-index-{}", book.id);
     let tags_field_id = format!("edit-tags-{}", book.id);
     let tags_hint_id = format!("edit-tags-hint-{}", book.id);
+    let publisher_field_id = format!("edit-publisher-{}", book.id);
+    let published_field_id = format!("edit-published-{}", book.id);
+    let languages_field_id = format!("edit-languages-{}", book.id);
+    let languages_hint_id = format!("edit-languages-hint-{}", book.id);
+    let isbn_field_id = format!("edit-isbn-{}", book.id);
+    let publication_rows = move || {
+        let current = publication.get();
+        let publisher = current.publisher.map(|name| {
+            let href = filter_url("publisher", &name);
+            view! {
+                <p class="modal-meta">
+                    <span class="meta-label">{lang.pick("Éditeur : ", "Publisher: ")}</span>
+                    <a class="meta-value meta-link" href=href>{name}</a>
+                </p>
+            }
+        });
+        let published = current.published.map(|date| {
+            view! {
+                <p class="modal-meta">
+                    <span class="meta-label">{lang.pick("Publication : ", "Published: ")}</span>
+                    <span class="meta-value">{date}</span>
+                </p>
+            }
+        });
+        let languages = (!current.languages.is_empty()).then(|| {
+            let links = current
+                .languages
+                .into_iter()
+                .map(|language| {
+                    let href = filter_url("language", &language.code);
+                    view! {
+                        <li>
+                            <a class="chip chip-sm" href=href lang=language.code>{language.name}</a>
+                        </li>
+                    }
+                })
+                .collect_view();
+            view! {
+                <div class="modal-meta modal-tags">
+                    <span class="meta-label">{lang.pick("Langues : ", "Languages: ")}</span>
+                    <ul class="tag-list">{links}</ul>
+                </div>
+            }
+        });
+        let isbn = current.isbn.map(|isbn| {
+            view! {
+                <p class="modal-meta">
+                    <span class="meta-label">{lang.pick("ISBN : ", "ISBN: ")}</span>
+                    <span class="meta-value">{isbn}</span>
+                </p>
+            }
+        });
+        view! { {publisher} {published} {languages} {isbn} }
+    };
     let series_row = move || {
         series.get().map(|current| {
             view! {
@@ -535,7 +672,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
             let chips = current
                 .into_iter()
                 .map(|tag| {
-                    let href = tag_filter_url(&tag);
+                    let href = filter_url("tag", &tag);
                     view! {
                         <li>
                             <a class="chip chip-sm" href=href>{tag}</a>
@@ -649,6 +786,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                                 {credit_rows}
                                 {series_row}
                                 {tag_row}
+                                {publication_rows}
                                 <p class="modal-meta">
                                     <span class="meta-label">{lang.pick("Ajouté le : ", "Added: ")}</span>
                                     <span class="meta-value">{book.added_on.clone()}</span>
@@ -741,6 +879,66 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                                             "Separate tags with commas.",
                                         )}
                                     </p>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group form-group-grow">
+                                        <label for=publisher_field_id.clone() class="form-label">
+                                            {lang.pick("Éditeur :", "Publisher:")}
+                                        </label>
+                                        <input
+                                            type="text"
+                                            id=publisher_field_id
+                                            class="search-input"
+                                            prop:value=move || edit_publisher.get()
+                                            on:input=move |ev| edit_publisher.set(event_target_value(&ev))
+                                        />
+                                    </div>
+                                    <div class="form-group form-group-date">
+                                        <label for=published_field_id.clone() class="form-label">
+                                            {lang.pick("Date :", "Date:")}
+                                        </label>
+                                        <input
+                                            type="text"
+                                            inputmode="numeric"
+                                            placeholder=lang.pick("AAAA-MM-JJ", "YYYY-MM-DD")
+                                            id=published_field_id
+                                            class="search-input"
+                                            prop:value=move || edit_published.get()
+                                            on:input=move |ev| edit_published.set(event_target_value(&ev))
+                                        />
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group form-group-grow">
+                                        <label for=languages_field_id.clone() class="form-label">
+                                            {lang.pick("Langues :", "Languages:")}
+                                        </label>
+                                        <input
+                                            type="text"
+                                            id=languages_field_id
+                                            class="search-input"
+                                            aria-describedby=languages_hint_id.clone()
+                                            prop:value=move || edit_languages.get()
+                                            on:input=move |ev| edit_languages.set(event_target_value(&ev))
+                                        />
+                                        <p id=languages_hint_id class="form-hint">
+                                            {lang.pick(
+                                                "Codes ISO séparés par des virgules (fr, en).",
+                                                "ISO codes separated by commas (en, fr).",
+                                            )}
+                                        </p>
+                                    </div>
+                                    <div class="form-group form-group-grow">
+                                        <label for=isbn_field_id.clone() class="form-label">"ISBN :"</label>
+                                        <input
+                                            type="text"
+                                            inputmode="numeric"
+                                            id=isbn_field_id
+                                            class="search-input"
+                                            prop:value=move || edit_isbn.get()
+                                            on:input=move |ev| edit_isbn.set(event_target_value(&ev))
+                                        />
+                                    </div>
                                 </div>
                                 <div class="form-group">
                                     <label for=description_field_id.clone() class="form-label">

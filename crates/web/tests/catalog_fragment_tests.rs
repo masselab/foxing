@@ -107,7 +107,7 @@ fn catalog_urls_encode_utf8_bytes() {
         islands::series_filter_url("Dune & co"),
         "/?sort=series&series=Dune+%26+co"
     );
-    assert_eq!(islands::tag_filter_url("SF"), "/?tag=SF");
+    assert_eq!(islands::filter_url("tag", "SF"), "/?tag=SF");
 }
 
 #[tokio::test]

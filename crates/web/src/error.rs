@@ -50,6 +50,10 @@ pub fn input_problem(invalid: InvalidInput) -> islands::InvalidInput {
         InputField::Series => islands::InputField::Series,
         InputField::SeriesIndex => islands::InputField::SeriesIndex,
         InputField::Tag => islands::InputField::Tag,
+        InputField::Publisher => islands::InputField::Publisher,
+        InputField::PublicationDate => islands::InputField::PublicationDate,
+        InputField::Language => islands::InputField::Language,
+        InputField::Identifier => islands::InputField::Identifier,
     };
     let problem = match invalid.problem {
         InputProblem::Empty => islands::InputProblem::Empty,

@@ -9,11 +9,15 @@ pub const MAX_TAG_CHARS: usize = 256;
 pub const MAX_TAGS_PER_BOOK: usize = 100;
 pub const MAX_SERIES_INDEX: f64 = 1_000_000.0;
 
-fn refused(field: InputField, problem: InputProblem) -> DomainError {
+pub(crate) fn refused(field: InputField, problem: InputProblem) -> DomainError {
     DomainError::InvalidInput(InvalidInput::new(field, problem))
 }
 
-fn validated_label(raw: &str, field: InputField, max_chars: usize) -> Result<String, DomainError> {
+pub(crate) fn validated_label(
+    raw: &str,
+    field: InputField,
+    max_chars: usize,
+) -> Result<String, DomainError> {
     let label = raw.split_whitespace().collect::<Vec<_>>().join(" ");
     if label.is_empty() {
         return Err(refused(field, InputProblem::Empty));

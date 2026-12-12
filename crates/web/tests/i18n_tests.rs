@@ -232,6 +232,7 @@ fn test_opds_portal_renders_fully_in_english() {
         )],
         series: None,
         tags: Vec::new(),
+        publication: domain::Publication::default(),
         description: None,
         cover_path: None,
         formats: vec![domain::BookFormat::Epub],

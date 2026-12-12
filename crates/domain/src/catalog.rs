@@ -2,6 +2,7 @@ use crate::classification::Classification;
 use crate::contributors::ContributorList;
 use crate::entities::{Book, BookFile, BookFormat};
 use crate::errors::DomainError;
+use crate::publication::Publication;
 use async_trait::async_trait;
 use uuid::Uuid;
 
@@ -43,7 +44,9 @@ pub struct NewBookFile {
 pub struct BookRegistration {
     pub contributors: ContributorList,
     pub classification: Classification,
+    pub publication: Publication,
     pub title: String,
+    pub title_sort: Option<String>,
     pub description: Option<String>,
     pub cover_path: Option<String>,
     pub files: Vec<NewBookFile>,

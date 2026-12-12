@@ -484,6 +484,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "codegen"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "573800db6c3319bc125ddbf9b9cb001ad1602957f53642ba8d09ff3ddd4da7f1"
+dependencies = [
+ "indexmap",
+]
+
+[[package]]
 name = "collection_literals"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -730,6 +739,8 @@ dependencies = [
  "chrono",
  "futures-util",
  "human_name",
+ "isbn",
+ "isolang",
  "serde",
  "serde_json",
  "thiserror 1.0.69",
@@ -1651,6 +1662,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
 
 [[package]]
+name = "isbn"
+version = "0.8.20261211"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fb1657f6093853ca3cd4748ef43326bff18759e7e059b4fd9ffc52995e29807c"
+dependencies = [
+ "arrayvec",
+ "codegen",
+ "roxmltree",
+]
+
+[[package]]
 name = "islands"
 version = "0.3.0"
 dependencies = [
@@ -1663,6 +1685,15 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+]
+
+[[package]]
+name = "isolang"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fe50d48c77760c55188549098b9a7f6e37ae980c586a24693d6b01c3b2010c3c"
+dependencies = [
+ "phf 0.11.3",
 ]
 
 [[package]]
@@ -2711,6 +2742,15 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "roxmltree"
+version = "0.21.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]

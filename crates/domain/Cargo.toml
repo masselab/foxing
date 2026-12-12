@@ -14,3 +14,5 @@ bytes = { workspace = true }
 futures-util = { workspace = true }
 serde_json = { workspace = true }
 human_name = { version = "2.0.4", default-features = false }
+isolang = { version = "2.4", features = ["local_names"] }
+isbn = "0.8"

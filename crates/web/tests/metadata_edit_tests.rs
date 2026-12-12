@@ -15,6 +15,7 @@ fn edit(title: String, authors: String, description: Option<String>) -> BookMeta
         series: None,
         series_index: None,
         tags: String::new(),
+        ..BookMetadataEdit::default()
     }
 }
 
@@ -377,4 +378,100 @@ async fn series_and_tags_set_in_the_editor_filter_and_order_the_catalog() {
         .await
         .unwrap();
     assert_eq!(tags, ["Fantasy"]);
+}
+
+#[tokio::test]
+async fn publication_details_set_in_the_editor_filter_the_catalog_and_reach_the_opds_feed() {
+    let app = TestApp::builder().file_database().build().await;
+    let mut book_ids = Vec::new();
+    for title in ["Mort", "Nation"] {
+        let file_id = upload_epub(
+            &app,
+            minimal_epub(
+                title,
+                "Terry Pratchett",
+                "<html><body><p>x</p></body></html>",
+            ),
+        )
+        .await;
+        book_ids.push(book_id_of(&app, file_id).await);
+    }
+    let (status, body) = patch_book(
+        &app,
+        book_ids[0],
+        serde_json::json!({
+            "title": "Mort",
+            "authors": "Terry Pratchett",
+            "publisher": "L'Atalante",
+            "published": "1987-11",
+            "languages": "fr, en",
+            "isbn": "0-441-01359-7",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["publication"]["languages"],
+        serde_json::json!(["fr", "en"])
+    );
+
+    let (status, in_french) = app.get_text("/?language=fra").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(in_french.contains("Mort") && !in_french.contains("Nation"));
+    assert!(in_french.contains("Langue : fra"), "{in_french}");
+    assert!(in_french.contains("href=\"/?language=fr\""), "{in_french}");
+    let (_, by_publisher) = app
+        .get_text("/fragments/books?publisher=l%27atalante")
+        .await;
+    assert!(by_publisher.contains("Mort") && !by_publisher.contains("Nation"));
+    let (status, _) = app.get_text("/?language=klingon").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, feed) = app.get_text("/opds/books").await;
+    assert_eq!(status, StatusCode::OK);
+    for expected in [
+        "<dc:publisher>L&apos;Atalante</dc:publisher>",
+        "<dc:issued>1987-11</dc:issued>",
+        "<dc:language>fr</dc:language>",
+        "<dc:identifier>urn:isbn:9780441013593</dc:identifier>",
+    ] {
+        assert!(feed.contains(expected), "{expected} missing from {feed}");
+    }
+
+    for (payload, field) in [
+        (
+            serde_json::json!({ "published": "1987-13" }),
+            "publication_date",
+        ),
+        (serde_json::json!({ "isbn": "0-441-01359-8" }), "identifier"),
+        (serde_json::json!({ "languages": "fr, xx" }), "language"),
+    ] {
+        let mut edit = serde_json::json!({ "title": "Mort", "authors": "Terry Pratchett" });
+        edit.as_object_mut()
+            .unwrap()
+            .extend(payload.as_object().unwrap().clone());
+        let (status, refused) = patch_book(&app, book_ids[0], edit).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+        assert_eq!(refused["invalid_input"]["field"], field, "{refused}");
+    }
+
+    let (status, _) = patch_book(
+        &app,
+        book_ids[0],
+        serde_json::json!({ "title": "Mort", "authors": "Terry Pratchett" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let publishers: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM publishers")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(publishers, 0);
+    let languages: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM book_languages WHERE book_id = ?")
+            .bind(book_ids[0].to_string())
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+    assert_eq!(languages, 0);
 }

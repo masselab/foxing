@@ -9,6 +9,11 @@ pub struct ExtractedMetadata {
     pub contributors: Vec<ExtractedContributor>,
     pub series: Option<ExtractedSeries>,
     pub tags: Vec<String>,
+    pub title_sort: Option<String>,
+    pub publisher: Option<String>,
+    pub published: Option<String>,
+    pub languages: Vec<String>,
+    pub identifiers: Vec<(String, String)>,
     pub description: Option<String>,
     pub cover_image: Option<ExtractedCover>,
 }

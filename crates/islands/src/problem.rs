@@ -17,6 +17,10 @@ pub enum InputField {
     Series,
     SeriesIndex,
     Tag,
+    Publisher,
+    PublicationDate,
+    Language,
+    Identifier,
 }
 
 impl InputField {
@@ -35,6 +39,10 @@ impl InputField {
             Self::Series => lang.pick("série", "series"),
             Self::SeriesIndex => lang.pick("numéro dans la série", "series number"),
             Self::Tag => lang.pick("tag", "tag"),
+            Self::Publisher => lang.pick("éditeur", "publisher"),
+            Self::PublicationDate => lang.pick("date de publication", "publication date"),
+            Self::Language => lang.pick("langue", "language"),
+            Self::Identifier => lang.pick("ISBN", "ISBN"),
         }
     }
 
@@ -43,7 +51,9 @@ impl InputField {
         match lang {
             Lang::En => format!("the {name}"),
             Lang::Fr if name.starts_with(['a', 'e', 'é', 'i', 'o', 'u']) => format!("l'{name}"),
-            Lang::Fr if self == Self::Series => format!("la {name}"),
+            Lang::Fr if matches!(self, Self::Series | Self::PublicationDate | Self::Language) => {
+                format!("la {name}")
+            }
             Lang::Fr => format!("le {name}"),
         }
     }

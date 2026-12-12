@@ -1,7 +1,7 @@
 use super::catalog_links::{
-    book_links, remove_unlinked, resolve_classification, write_classification,
+    book_links, insert_book, remove_unlinked, resolve_classification, write_book_details,
 };
-use super::{begin_write_transaction, repository_error, resolve_contributors, write_contributors};
+use super::{begin_write_transaction, repository_error, resolve_contributors};
 use async_trait::async_trait;
 use domain::{
     Book, BookFile, BookRegistration, Classification, ContributorList, DeletedBook, DomainError,
@@ -46,19 +46,9 @@ impl LibraryUnitOfWork for SqliteLibraryUnitOfWork {
         )?;
         (book.series, book.tags) =
             resolve_classification(&mut transaction, &registration.classification).await?;
-        sqlx::query(
-            "INSERT INTO books (id, title, author_sort, description, cover_path, created_at) VALUES (?, ?, '', ?, ?, ?)",
-        )
-        .bind(book.id.to_string())
-        .bind(&book.title)
-        .bind(&book.description)
-        .bind(&book.cover_path)
-        .bind(book.created_at.to_rfc3339())
-        .execute(&mut *transaction)
-        .await
-        .map_err(repository_error)?;
-        write_contributors(&mut transaction, book.id, &book.contributors).await?;
-        write_classification(&mut transaction, book.id, &book.series, &book.tags).await?;
+        book.sort_title_as(registration.title_sort.as_deref())?;
+        book.publication = registration.publication;
+        book.publication.publisher = insert_book(&mut transaction, &book).await?;
 
         let mut files = Vec::with_capacity(registration.files.len());
         for new_file in registration.files {
@@ -104,21 +94,18 @@ impl LibraryUnitOfWork for SqliteLibraryUnitOfWork {
         revised.replace_contributors(resolved)?;
         (revised.series, revised.tags) =
             resolve_classification(&mut transaction, &classification).await?;
-        let updated = sqlx::query("UPDATE books SET title = ?, description = ? WHERE id = ?")
-            .bind(&revised.title)
-            .bind(&revised.description)
+        let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM books WHERE id = ?")
             .bind(revised.id.to_string())
-            .execute(&mut *transaction)
+            .fetch_optional(&mut *transaction)
             .await
             .map_err(repository_error)?;
-        if updated.rows_affected() == 0 {
+        if exists.is_none() {
             return Err(DomainError::NotFound(format!(
                 "Book '{}' not found",
                 revised.id
             )));
         }
-        write_contributors(&mut transaction, revised.id, &revised.contributors).await?;
-        write_classification(&mut transaction, revised.id, &revised.series, &revised.tags).await?;
+        revised.publication.publisher = write_book_details(&mut transaction, &revised).await?;
         remove_unlinked(&mut transaction, &previous_links).await?;
         transaction.commit().await.map_err(repository_error)?;
         Ok(revised)

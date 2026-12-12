@@ -183,6 +183,52 @@ async fn calibre_series_meta_is_read_when_no_collection_is_declared() {
 }
 
 #[tokio::test]
+async fn epub3_publication_details_and_title_sort_refinement_are_read() {
+    let opf = package(
+        "3.0",
+        r##"<dc:title id="t1">La Huitième Couleur</dc:title><meta refines="#t1" property="file-as">Huitième Couleur, La</meta><dc:creator>Terry Pratchett</dc:creator><dc:language>fr-FR</dc:language><dc:language> en </dc:language><dc:publisher> L'Atalante </dc:publisher><dc:date>1983-11-24T00:00:00Z</dc:date><dc:identifier id="uid">urn:isbn:0-441-01359-7</dc:identifier><meta name="calibre:title_sort" content="Ignored"/>"##,
+        "",
+        SPINE,
+    );
+
+    let metadata = extract(&opf, &[]).await.unwrap();
+
+    assert_eq!(metadata.title_sort.as_deref(), Some("Huitième Couleur, La"));
+    assert_eq!(metadata.languages, ["en", "fr-FR", "en"]);
+    assert_eq!(metadata.publisher.as_deref(), Some("L'Atalante"));
+    assert_eq!(metadata.published.as_deref(), Some("1983-11-24T00:00:00Z"));
+    assert_eq!(
+        metadata.identifiers,
+        [
+            ("uuid".to_string(), "probe".to_string()),
+            ("isbn".to_string(), "0-441-01359-7".to_string()),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn epub2_publication_date_event_and_scheme_attributes_are_read() {
+    let opf = package(
+        "2.0",
+        r##"<dc:title>Nation</dc:title><dc:creator>Terry Pratchett</dc:creator><dc:date opf:event="modification">2020-01-01</dc:date><dc:date opf:event="publication">2008</dc:date><dc:identifier opf:scheme="ISBN">9780061433016</dc:identifier><meta name="calibre:title_sort" content="Nation (novel)"/>"##,
+        "",
+        SPINE,
+    );
+
+    let metadata = extract(&opf, &[]).await.unwrap();
+
+    assert_eq!(metadata.title_sort.as_deref(), Some("Nation (novel)"));
+    assert_eq!(metadata.published.as_deref(), Some("2008"));
+    assert_eq!(
+        metadata.identifiers,
+        [
+            ("uuid".to_string(), "probe".to_string()),
+            ("isbn".to_string(), "9780061433016".to_string()),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn epub2_cover_meta_names_the_manifest_item_holding_the_cover() {
     let opf = package(
         "2.0",

@@ -1,10 +1,12 @@
 use domain::{
     Book, BookRepository, Classification, ContributorList, ContributorName, DomainError,
-    LibraryUnitOfWork, SeriesIndex, SeriesPlacement, TagList,
+    Identifier, LanguageCode, LibraryUnitOfWork, PartialDate, Publication, SeriesIndex,
+    SeriesPlacement, TagList, ISBN_SCHEME,
 };
 use std::sync::Arc;
 use uuid::Uuid;
 
+#[derive(Default)]
 pub struct BookMetadataEdit {
     pub title: String,
     pub authors: String,
@@ -12,9 +14,45 @@ pub struct BookMetadataEdit {
     pub series: Option<String>,
     pub series_index: Option<String>,
     pub tags: String,
+    pub publisher: Option<String>,
+    pub published: Option<String>,
+    pub languages: String,
+    pub isbn: Option<String>,
+}
+
+fn filled(value: Option<&str>) -> Option<&str> {
+    value.map(str::trim).filter(|value| !value.is_empty())
 }
 
 impl BookMetadataEdit {
+    fn publication(&self, current: &Publication) -> Result<Publication, DomainError> {
+        let isbn = filled(self.isbn.as_deref())
+            .map(|isbn| Identifier::new(ISBN_SCHEME, isbn))
+            .transpose()?;
+        let identifiers = isbn
+            .into_iter()
+            .chain(
+                current
+                    .identifiers
+                    .iter()
+                    .filter(|identifier| identifier.scheme != ISBN_SCHEME)
+                    .cloned(),
+            )
+            .collect();
+        Publication::new(
+            filled(self.publisher.as_deref()),
+            filled(self.published.as_deref())
+                .map(PartialDate::parse)
+                .transpose()?,
+            self.languages
+                .split(',')
+                .filter(|code| !code.trim().is_empty())
+                .map(LanguageCode::parse)
+                .collect::<Result<_, _>>()?,
+            identifiers,
+        )
+    }
+
     fn classification(&self) -> Result<Classification, DomainError> {
         let series = self
             .series
@@ -70,6 +108,7 @@ impl UpdateBookMetadataUseCase {
             .ok_or_else(|| DomainError::NotFound(format!("Book '{book_id}' not found")))?;
 
         let classification = edit.classification()?;
+        book.publication = edit.publication(&book.publication)?;
         let requested = ContributorList::authors_from_byline(&edit.authors)?;
         let unchanged = requested
             .items()

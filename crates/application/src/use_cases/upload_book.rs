@@ -3,8 +3,9 @@ use crate::stored_bytes::read_prefix;
 use domain::{
     BookFileRepository, BookFormat, BookPreprocessorResult, BookRegistration, BookSummary,
     ByteStream, Classification, ContributorList, ContributorName, DomainError, FileStorage,
-    LibraryUnitOfWork, MetadataExtractorService, NewBookFile, PluginConfig, PluginConfigRepository,
-    SeriesIndex, SeriesPlacement, TagList,
+    Identifier, LanguageCode, LibraryUnitOfWork, MetadataExtractorService, NewBookFile,
+    PartialDate, PluginConfig, PluginConfigRepository, Publication, SeriesIndex, SeriesPlacement,
+    TagList,
 };
 use std::sync::Arc;
 use uuid::Uuid;
@@ -123,6 +124,24 @@ impl UploadBookUseCase {
                 .transpose()?,
             tags: TagList::new(&metadata.tags)?,
         };
+        let publication = Publication::new(
+            metadata.publisher.as_deref(),
+            metadata
+                .published
+                .as_deref()
+                .map(PartialDate::parse)
+                .transpose()?,
+            metadata
+                .languages
+                .iter()
+                .map(|code| LanguageCode::parse(code))
+                .collect::<Result<_, _>>()?,
+            metadata
+                .identifiers
+                .iter()
+                .map(|(scheme, value)| Identifier::new(scheme, value))
+                .collect::<Result<_, _>>()?,
+        )?;
         let author_dir = self
             .file_storage
             .sanitize_path_component(contributors.first_credited_name())?;
@@ -157,7 +176,9 @@ impl UploadBookUseCase {
             .register_book(BookRegistration {
                 contributors,
                 classification,
+                publication,
                 title: metadata.title,
+                title_sort: metadata.title_sort,
                 description: metadata.description,
                 cover_path,
                 files: vec![NewBookFile {
@@ -175,6 +196,7 @@ impl UploadBookUseCase {
             contributors: registered.book.contributors,
             series: registered.book.series,
             tags: registered.book.tags,
+            publication: registered.book.publication,
             description: registered.book.description,
             cover_path: registered.book.cover_path,
             formats: registered.files.iter().map(|f| f.format).collect(),

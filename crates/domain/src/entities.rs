@@ -3,6 +3,7 @@ use crate::contributors::{byline, Contributor};
 use crate::email::EmailAddress;
 use crate::errors::DomainError;
 use crate::invalid_input::{InputField, InputProblem, InvalidInput};
+use crate::publication::{LanguageCode, Publication};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -82,11 +83,15 @@ pub fn validated_author_name(name: &str) -> Result<String, DomainError> {
 pub struct Book {
     pub id: Uuid,
     pub title: String,
+    #[serde(default)]
+    pub title_sort: String,
     pub contributors: Vec<Contributor>,
     #[serde(default)]
     pub series: Option<SeriesEntry>,
     #[serde(default)]
     pub tags: Vec<Tag>,
+    #[serde(default)]
+    pub publication: Publication,
     pub description: Option<String>,
     pub cover_path: Option<String>,
     pub created_at: DateTime<Utc>,
@@ -107,12 +112,15 @@ impl Book {
         cover_path: Option<String>,
     ) -> Result<Self, DomainError> {
         require_contributors(&contributors)?;
+        let title = validated_title(&title.into())?;
         Ok(Self {
             id: Uuid::new_v4(),
-            title: validated_title(&title.into())?,
+            title_sort: title.clone(),
+            title,
             contributors,
             series: None,
             tags: Vec::new(),
+            publication: Publication::default(),
             description: normalized_description(description)?,
             cover_path: cover_path
                 .map(|c| c.trim().to_string())
@@ -128,8 +136,19 @@ impl Book {
     ) -> Result<(), DomainError> {
         let title = validated_title(&title.into())?;
         let description = normalized_description(description)?;
+        if self.title_sort == self.title {
+            self.title_sort = title.clone();
+        }
         self.title = title;
         self.description = description;
+        Ok(())
+    }
+
+    pub fn sort_title_as(&mut self, title_sort: Option<&str>) -> Result<(), DomainError> {
+        self.title_sort = match title_sort.filter(|sort| !sort.trim().is_empty()) {
+            Some(sort) => validated_title(sort)?,
+            None => self.title.clone(),
+        };
         Ok(())
     }
 
@@ -227,6 +246,8 @@ pub struct BookSummary {
     pub series: Option<SeriesEntry>,
     #[serde(default)]
     pub tags: Vec<Tag>,
+    #[serde(default)]
+    pub publication: Publication,
     pub description: Option<String>,
     pub cover_path: Option<String>,
     pub formats: Vec<BookFormat>,
@@ -325,6 +346,8 @@ pub struct BookFilter {
     pub format: Option<BookFormat>,
     pub series: Option<String>,
     pub tag: Option<String>,
+    pub language: Option<LanguageCode>,
+    pub publisher: Option<String>,
 }
 
 impl BookFilter {

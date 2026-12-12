@@ -10,6 +10,9 @@
 - The metadata edit endpoint (`PATCH /api/books/{id}`) takes `authors` instead of `author_name`, and book JSON carries `contributors` instead of `author_name`.
 - **Series and tags.** A Calibre import keeps each book's series, its number (1.5 stays 1.5) and its tags. EPUB uploads read the EPUB 3 series collection (`belongs-to-collection`), Calibre's `calibre:series` metadata and `dc:subject` tags. Edit the series, number and comma-separated tags in the book details.
 - Filter the catalog by series (`?series=`) or tag (`?tag=`) from the links in the book details; a series lists its books in order (`sort=series`). Search also matches series and tag names. A series or tag disappears with its last book.
+- **Publisher, publication date, languages and ISBN.** A Calibre import keeps the publisher, the publication date (Calibre's "undefined" date is left out), the languages in order, every identifier (ISBN, Goodreads, …, plus Calibre's book UUID as `calibre`) and the sort title. EPUB uploads read `dc:publisher`, `dc:date` (the publication event first), `dc:language`, `dc:identifier` and the title's `file-as`. Dates keep their precision (`1987`, `1987-11` or `1987-11-24`); languages are ISO 639 codes; ISBN-10 is stored as ISBN-13 after its check digit is verified. Edit them in the book details.
+- Filter the catalog by language (`?language=fr`) or publisher (`?publisher=`). The title sort uses the sort title ("Huitième Couleur, La"). OPDS entries carry `dc:language`, `dc:publisher`, `dc:issued`, the ISBN as `dc:identifier` and tags as `<category>`.
+- `PATCH /api/books/{id}` also takes `publisher`, `published`, `languages` (comma-separated) and `isbn`; leaving one out clears it.
 
 ### Accounts
 - **Settings → Users** page for admins: list accounts, create one with a role, change a role, reset a password (closes that account's sessions) and delete an account. The last admin cannot be demoted or deleted.

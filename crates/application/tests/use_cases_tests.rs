@@ -12,8 +12,8 @@ use domain::{
     ContentDigest, Contributor, ContributorList, Device, DeviceKind, DeviceRepository, DomainError,
     ExtractedContributor, ExtractedCover, ExtractedMetadata, ExtractedSeries, FileFingerprint,
     FileStorage, LibraryUnitOfWork, MessageLocale, MetadataExtractorService, PageRequest,
-    RegisteredBook, Series, SeriesEntry, SmtpConfig, SmtpConfigRepository, SmtpEncryption,
-    SmtpTester, StaticByteStream, StoredFile, Tag,
+    Publication, RegisteredBook, Series, SeriesEntry, SmtpConfig, SmtpConfigRepository,
+    SmtpEncryption, SmtpTester, StaticByteStream, StoredFile, Tag,
 };
 use futures_util::stream;
 use futures_util::StreamExt;
@@ -98,6 +98,7 @@ impl BookRepository for MockBookRepo {
                 contributors: b.contributors.clone(),
                 series: b.series.clone(),
                 tags: b.tags.clone(),
+                publication: b.publication.clone(),
                 description: b.description.clone(),
                 cover_path: b.cover_path.clone(),
                 formats: vec![BookFormat::Epub],
@@ -458,6 +459,11 @@ impl MetadataExtractorService for MockMetadataExtractor {
                 index: None,
             }),
             tags: vec!["SF".to_string(), "sf".to_string(), "Classique".to_string()],
+            title_sort: Some("Dune (roman)".to_string()),
+            publisher: Some("Robert Laffont".to_string()),
+            published: Some("1970-05-01T00:00:00Z".to_string()),
+            languages: vec!["fr-FR".to_string(), "fra".to_string(), "en".to_string()],
+            identifiers: vec![("isbn".to_string(), "0-441-01359-7".to_string())],
             description: Some("Science fiction masterpiece".to_string()),
             cover_image: self.cover.clone(),
         })
@@ -542,6 +548,8 @@ impl LibraryUnitOfWork for MockCatalog {
             registration.cover_path,
         )?;
         (book.series, book.tags) = classified(&registration.classification);
+        book.sort_title_as(registration.title_sort.as_deref())?;
+        book.publication = registration.publication;
         self.books.insert(&book).await?;
         let mut files = Vec::new();
         for new_file in registration.files {
@@ -681,6 +689,17 @@ async fn test_upload_and_download_flow() {
     assert_eq!(summary.title, "Dune");
     assert_eq!(summary.byline(), "Frank Herbert");
     assert_eq!(summary.file_ids.len(), 1);
+    let publication = &summary.publication;
+    assert_eq!(publication.publisher.as_deref(), Some("Robert Laffont"));
+    assert_eq!(
+        publication.published.as_ref().map(|date| date.as_str()),
+        Some("1970-05-01")
+    );
+    let codes: Vec<&str> = publication.languages.iter().map(|l| l.code()).collect();
+    assert_eq!(codes, ["fra", "eng"]);
+    assert_eq!(publication.isbn(), Some("9780441013593"));
+    let stored = fixture.books.get_by_id(summary.id).await.unwrap().unwrap();
+    assert_eq!(stored.title_sort, "Dune (roman)");
 
     let download_uc = DownloadBookUseCase::new(fixture.files.clone(), fixture.storage.clone());
     let opened = download_uc
@@ -1034,6 +1053,7 @@ async fn test_update_book_metadata_use_case() {
                 series: Some("Dune".to_string()),
                 series_index: Some("2,5".to_string()),
                 tags: "SF, , Classique, sf".to_string(),
+                ..BookMetadataEdit::default()
             },
         )
         .await
@@ -1073,6 +1093,7 @@ async fn test_update_book_metadata_use_case() {
                 series: None,
                 series_index: None,
                 tags: String::new(),
+                ..BookMetadataEdit::default()
             },
         )
         .await;
@@ -1093,6 +1114,7 @@ async fn test_update_book_metadata_use_case() {
                 series: None,
                 series_index: None,
                 tags: String::new(),
+                ..BookMetadataEdit::default()
             },
         )
         .await;
@@ -1115,6 +1137,7 @@ async fn test_update_book_metadata_use_case() {
                 series: None,
                 series_index: None,
                 tags: String::new(),
+                ..BookMetadataEdit::default()
             },
         )
         .await;
@@ -1686,6 +1709,8 @@ async fn delete_book_use_case_commits_db_before_removing_files_and_prunes_direct
         .register_book(BookRegistration {
             contributors: ContributorList::authors_from_byline("Ada").unwrap(),
             classification: Classification::default(),
+            publication: Publication::default(),
+            title_sort: None,
             title: "Volume".to_string(),
             description: None,
             cover_path: Some("library/Ada/Volume/cover.png".to_string()),
@@ -1744,6 +1769,8 @@ async fn delete_book_use_case_keeps_files_when_db_fails_and_continues_on_single_
         .register_book(BookRegistration {
             contributors: ContributorList::authors_from_byline("Ada").unwrap(),
             classification: Classification::default(),
+            publication: Publication::default(),
+            title_sort: None,
             title: "Volume".to_string(),
             description: None,
             cover_path: Some("library/Ada/Volume/cover.png".to_string()),

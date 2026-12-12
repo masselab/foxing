@@ -3,8 +3,9 @@ use crate::extractors::registry::unusable_metadata;
 use domain::{
     ensure_package_document_fits, longer_than_limit, ContributorRole, DomainError,
     ExtractedContributor, ExtractedSeries, MAX_AUTHOR_BYLINE_CHARS, MAX_BOOK_DESCRIPTION_CHARS,
-    MAX_BOOK_TITLE_CHARS, MAX_CONTRIBUTORS_PER_BOOK, MAX_PACKAGE_DOCUMENT_BYTES,
-    MAX_SERIES_NAME_CHARS, MAX_TAGS_PER_BOOK, MAX_TAG_CHARS,
+    MAX_BOOK_TITLE_CHARS, MAX_CONTRIBUTORS_PER_BOOK, MAX_IDENTIFIERS_PER_BOOK,
+    MAX_IDENTIFIER_VALUE_CHARS, MAX_LANGUAGES_PER_BOOK, MAX_PACKAGE_DOCUMENT_BYTES,
+    MAX_PUBLISHER_CHARS, MAX_SERIES_NAME_CHARS, MAX_TAGS_PER_BOOK, MAX_TAG_CHARS,
 };
 use quick_xml::escape::resolve_xml_entity;
 use quick_xml::events::{BytesRef, BytesStart, Event};
@@ -47,6 +48,12 @@ pub struct EpubCover<'a> {
 #[derive(Default)]
 struct PackageMetadata {
     title: Option<String>,
+    title_id: Option<String>,
+    calibre_title_sort: Option<String>,
+    languages: Vec<String>,
+    publisher: Option<String>,
+    dates: Vec<(Option<String>, String)>,
+    identifiers: Vec<(Option<String>, String)>,
     creators: Vec<PackageCreator>,
     refinements: Vec<Refinement>,
     subjects: Vec<String>,
@@ -74,6 +81,7 @@ struct Refinement {
 impl PackageMetadata {
     fn record_calibre_meta(&mut self, attributes: &[PackageAttribute]) {
         let slot = match attribute(attributes, "name").as_deref() {
+            Some("calibre:title_sort") => &mut self.calibre_title_sort,
             Some("calibre:series") => &mut self.calibre_series,
             Some("calibre:series_index") => &mut self.calibre_series_index,
             _ => return,
@@ -112,13 +120,58 @@ impl EpubPackage {
         self.metadata.title.as_deref()
     }
 
-    pub fn subjects(&self) -> Vec<String> {
+    pub fn title_sort(&self) -> Option<String> {
+        let metadata = &self.metadata;
+        metadata
+            .refined_id(metadata.title_id.as_deref(), "file-as")
+            .or(metadata.calibre_title_sort.as_deref())
+            .map(str::trim)
+            .filter(|sort| !sort.is_empty())
+            .map(str::to_string)
+    }
+
+    pub fn languages(&self) -> Vec<String> {
+        non_blank(&self.metadata.languages)
+    }
+
+    pub fn publisher(&self) -> Option<String> {
         self.metadata
-            .subjects
+            .publisher
+            .as_deref()
+            .map(str::trim)
+            .filter(|publisher| !publisher.is_empty())
+            .map(str::to_string)
+    }
+
+    pub fn published(&self) -> Option<String> {
+        let dates = &self.metadata.dates;
+        dates
             .iter()
-            .map(|subject| subject.trim().to_string())
-            .filter(|subject| !subject.is_empty())
+            .find(|(event, _)| event.as_deref() == Some("publication"))
+            .or_else(|| dates.iter().find(|(event, _)| event.is_none()))
+            .map(|(_, date)| date.trim().to_string())
+            .filter(|date| !date.is_empty())
+    }
+
+    pub fn identifiers(&self) -> Vec<(String, String)> {
+        self.metadata
+            .identifiers
+            .iter()
+            .filter_map(|(scheme, value)| {
+                let value = value.trim();
+                let (urn_scheme, urn_value) = value
+                    .strip_prefix("urn:")
+                    .and_then(|rest| rest.split_once(':'))
+                    .unzip();
+                let scheme = scheme.as_deref().or(urn_scheme)?.trim().to_lowercase();
+                let value = urn_value.unwrap_or(value).trim();
+                (!scheme.is_empty() && !value.is_empty()).then(|| (scheme, value.to_string()))
+            })
             .collect()
+    }
+
+    pub fn subjects(&self) -> Vec<String> {
+        non_blank(&self.metadata.subjects)
     }
 
     pub fn series(&self) -> Option<ExtractedSeries> {
@@ -796,8 +849,18 @@ enum OpfSection {
 
 #[derive(Clone, PartialEq, Eq)]
 enum MetadataField {
-    Title,
+    Title {
+        id: Option<String>,
+    },
     Description,
+    Language,
+    Publisher,
+    Date {
+        event: Option<String>,
+    },
+    Identifier {
+        scheme: Option<String>,
+    },
     Creator {
         id: Option<String>,
         role: Option<String>,
@@ -817,6 +880,9 @@ enum MetadataField {
 const REFINED_PROPERTIES: [&str; 4] = ["role", "file-as", "collection-type", "group-position"];
 const MAX_PACKAGE_SUBJECTS: usize = MAX_TAGS_PER_BOOK;
 const MAX_PACKAGE_COLLECTIONS: usize = 8;
+const MAX_PACKAGE_DATES: usize = 8;
+const MAX_PACKAGE_DATE_CHARS: usize = 64;
+const MAX_PACKAGE_LANGUAGE_CHARS: usize = 64;
 const MAX_PACKAGE_CREATORS: usize = MAX_CONTRIBUTORS_PER_BOOK;
 const MAX_PACKAGE_REFINEMENTS: usize = MAX_CONTRIBUTORS_PER_BOOK * REFINED_PROPERTIES.len();
 
@@ -827,7 +893,19 @@ impl MetadataField {
         metadata: &PackageMetadata,
     ) -> Option<Self> {
         match local_name {
-            "title" if metadata.title.is_none() => Some(Self::Title),
+            "title" if metadata.title.is_none() => Some(Self::Title {
+                id: attribute(attributes, "id"),
+            }),
+            "language" if metadata.languages.len() < MAX_LANGUAGES_PER_BOOK => Some(Self::Language),
+            "publisher" if metadata.publisher.is_none() => Some(Self::Publisher),
+            "date" if metadata.dates.len() < MAX_PACKAGE_DATES => Some(Self::Date {
+                event: attribute(attributes, "event"),
+            }),
+            "identifier" if metadata.identifiers.len() < MAX_IDENTIFIERS_PER_BOOK => {
+                Some(Self::Identifier {
+                    scheme: attribute(attributes, "scheme"),
+                })
+            }
             "description" if metadata.description.is_none() => Some(Self::Description),
             "subject" if metadata.subjects.len() < MAX_PACKAGE_SUBJECTS => Some(Self::Subject),
             "creator" | "contributor" if metadata.creators.len() < MAX_PACKAGE_CREATORS => {
@@ -861,7 +939,14 @@ impl MetadataField {
 
     fn store(self, text: String, metadata: &mut PackageMetadata) {
         match self {
-            Self::Title => metadata.title = Some(text),
+            Self::Title { id } => {
+                metadata.title = Some(text);
+                metadata.title_id = id;
+            }
+            Self::Language => metadata.languages.push(text),
+            Self::Publisher => metadata.publisher = Some(text),
+            Self::Date { event } => metadata.dates.push((event, text)),
+            Self::Identifier { scheme } => metadata.identifiers.push((scheme, text)),
             Self::Description => metadata.description = Some(text),
             Self::Creator {
                 id,
@@ -887,7 +972,11 @@ impl MetadataField {
 
     fn domain_limit(&self) -> (&'static str, usize) {
         match self {
-            Self::Title => ("Book title", MAX_BOOK_TITLE_CHARS),
+            Self::Title { .. } => ("Book title", MAX_BOOK_TITLE_CHARS),
+            Self::Language => ("Language", MAX_PACKAGE_LANGUAGE_CHARS),
+            Self::Publisher => ("Publisher", MAX_PUBLISHER_CHARS),
+            Self::Date { .. } => ("Publication date", MAX_PACKAGE_DATE_CHARS),
+            Self::Identifier { .. } => ("Identifier", MAX_IDENTIFIER_VALUE_CHARS),
             Self::Creator { .. } | Self::Refinement { .. } => {
                 ("Author byline", MAX_AUTHOR_BYLINE_CHARS)
             }
@@ -1083,4 +1172,12 @@ fn parse_opf(
         )));
     }
     Ok(package)
+}
+
+fn non_blank(values: &[String]) -> Vec<String> {
+    values
+        .iter()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .collect()
 }

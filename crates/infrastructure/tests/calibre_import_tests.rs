@@ -1,6 +1,6 @@
 use domain::{
     AuthorRepository, BookFilter, BookFormat, BookRepository, BookSortOrder,
-    CalibreLibraryImporter, LibraryUnitOfWork, MAX_TAG_CHARS,
+    CalibreLibraryImporter, LanguageCode, LibraryUnitOfWork, MAX_TAG_CHARS,
 };
 use infrastructure::import::SqliteCalibreImporter;
 use infrastructure::sqlite::{
@@ -30,8 +30,16 @@ async fn setup_mock_calibre_db(db_path: &std::path::Path) -> sqlx::SqlitePool {
             title TEXT NOT NULL,
             path TEXT NOT NULL,
             has_cover BOOL DEFAULT 0,
-            series_index REAL NOT NULL DEFAULT 1.0
+            series_index REAL NOT NULL DEFAULT 1.0,
+            sort TEXT,
+            pubdate TIMESTAMP DEFAULT '0101-01-01 00:00:00+00:00',
+            uuid TEXT
         );
+        CREATE TABLE publishers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort TEXT);
+        CREATE TABLE books_publishers_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, publisher INTEGER NOT NULL);
+        CREATE TABLE languages (id INTEGER PRIMARY KEY, lang_code TEXT NOT NULL);
+        CREATE TABLE books_languages_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, lang_code INTEGER NOT NULL, item_order INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE identifiers (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, type TEXT NOT NULL DEFAULT 'isbn', val TEXT NOT NULL);
         CREATE TABLE series (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort TEXT);
         CREATE TABLE books_series_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, series INTEGER NOT NULL);
         CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
@@ -1153,4 +1161,111 @@ async fn calibre_import_keeps_series_numbers_and_tags_and_drops_them_with_their_
         .await
         .unwrap();
     assert_eq!(tag_names, ["Fantasy"]);
+}
+
+#[tokio::test]
+async fn calibre_import_keeps_publisher_date_languages_identifiers_and_sort_title() {
+    let app_pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
+    let book_repo = Arc::new(SqliteBookRepository::new(app_pool.clone()));
+    let catalog = Arc::new(SqliteLibraryUnitOfWork::new(app_pool.clone()));
+    let storage_dir = tempdir().unwrap();
+    let calibre_dir = tempdir().unwrap();
+    let calibre_pool = setup_mock_calibre_db(&calibre_dir.path().join("metadata.db")).await;
+    let statements = [
+        "INSERT INTO authors (id, name, sort) VALUES (1, 'Terry Pratchett', 'Pratchett, Terry')",
+        "INSERT INTO books (id, title, path, sort, pubdate, uuid) VALUES (1, 'La Huitième Couleur', 'P/Couleur (1)', 'Huitième Couleur, La', '1983-11-24 00:00:00+00:00', 'f1a2b3c4-0000-4000-8000-000000000001'), (2, 'Nation', 'P/Nation (2)', 'Nation', '0101-01-01 00:00:00+00:00', 'f1a2b3c4-0000-4000-8000-000000000002'), (3, 'Broken', 'P/Broken (3)', 'Broken', '0101-01-01 00:00:00+00:00', 'f1a2b3c4-0000-4000-8000-000000000003')",
+        "INSERT INTO books_authors_link (book, author) VALUES (1, 1), (2, 1), (3, 1)",
+        "INSERT INTO publishers (id, name) VALUES (1, 'L''Atalante')",
+        "INSERT INTO books_publishers_link (book, publisher) VALUES (1, 1)",
+        "INSERT INTO languages (id, lang_code) VALUES (1, 'fra'), (2, 'eng')",
+        "INSERT INTO books_languages_link (book, lang_code, item_order) VALUES (1, 2, 1), (1, 1, 0), (2, 2, 0)",
+        "INSERT INTO identifiers (book, type, val) VALUES (1, 'isbn', '0-441-01359-7'), (1, 'goodreads', '34536'), (3, 'isbn', '0-441-01359-8')",
+        "INSERT INTO data (book, format, uncompressed_size, name) VALUES (1, 'EPUB', 1, 'Couleur'), (2, 'EPUB', 1, 'Nation'), (3, 'EPUB', 1, 'Broken')",
+    ];
+    for statement in statements {
+        sqlx::query(statement).execute(&calibre_pool).await.unwrap();
+    }
+    for (folder, file) in [
+        ("P/Couleur (1)", "Couleur"),
+        ("P/Nation (2)", "Nation"),
+        ("P/Broken (3)", "Broken"),
+    ] {
+        let book_dir = calibre_dir.path().join(folder);
+        std::fs::create_dir_all(&book_dir).unwrap();
+        std::fs::write(book_dir.join(format!("{file}.epub")), package_epub(file, 0)).unwrap();
+    }
+    let importer = SqliteCalibreImporter::new(
+        catalog.clone(),
+        book_repo.clone(),
+        Arc::new(SqliteBookFileRepository::new(app_pool.clone())),
+        Arc::new(LocalFileStorage::new(storage_dir.path())),
+    );
+
+    let report = importer.import_from_path(calibre_dir.path()).await.unwrap();
+
+    assert_eq!(report.books_imported, 2, "{:?}", report.errors);
+    assert_eq!(report.books_skipped, 1);
+    assert!(
+        report.errors[0].contains("Book ID 3"),
+        "{:?}",
+        report.errors
+    );
+    let in_french = book_repo
+        .search_with_filter(
+            &BookFilter {
+                language: Some(LanguageCode::parse("fr").unwrap()),
+                ..BookFilter::default()
+            },
+            BookSortOrder::TitleAsc,
+        )
+        .await
+        .unwrap();
+    assert_eq!(in_french.len(), 1);
+    let couleur = book_repo.get_by_id(in_french[0].id).await.unwrap().unwrap();
+    assert_eq!(couleur.title_sort, "Huitième Couleur, La");
+    let publication = &couleur.publication;
+    assert_eq!(publication.publisher.as_deref(), Some("L'Atalante"));
+    assert_eq!(
+        publication.published.as_ref().map(|date| date.as_str()),
+        Some("1983-11-24")
+    );
+    let codes: Vec<&str> = publication.languages.iter().map(|l| l.code()).collect();
+    assert_eq!(codes, ["fra", "eng"]);
+    let identifiers: Vec<(&str, &str)> = publication
+        .identifiers
+        .iter()
+        .map(|identifier| (identifier.scheme.as_str(), identifier.value.as_str()))
+        .collect();
+    assert_eq!(
+        identifiers,
+        [
+            ("calibre", "f1a2b3c4-0000-4000-8000-000000000001"),
+            ("goodreads", "34536"),
+            ("isbn", "9780441013593"),
+        ]
+    );
+    let by_publisher = book_repo
+        .search_with_filter(
+            &BookFilter {
+                publisher: Some("l'atalante".to_string()),
+                ..BookFilter::default()
+            },
+            BookSortOrder::TitleAsc,
+        )
+        .await
+        .unwrap();
+    assert_eq!(by_publisher.len(), 1);
+    let nation = book_repo
+        .search_with_filter(&BookFilter::text(Some("nation")), BookSortOrder::TitleAsc)
+        .await
+        .unwrap();
+    assert_eq!(nation[0].publication.published, None);
+    assert_eq!(nation[0].publication.publisher, None);
+
+    catalog.delete_book(couleur.id).await.unwrap();
+    let publishers_left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM publishers")
+        .fetch_one(&app_pool)
+        .await
+        .unwrap();
+    assert_eq!(publishers_left, 0);
 }

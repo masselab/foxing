@@ -1,6 +1,9 @@
-use super::{parse_uuid, repository_error};
-use domain::{Classification, DomainError, Series, SeriesEntry, SeriesIndex, SeriesPlacement, Tag};
-use sqlx::sqlite::SqliteConnection;
+use super::{parse_uuid, repository_error, write_contributors};
+use domain::{
+    Book, Classification, DomainError, Identifier, LanguageCode, PartialDate, Publication, Series,
+    SeriesEntry, SeriesIndex, SeriesPlacement, Tag,
+};
+use sqlx::sqlite::{SqliteConnection, SqliteRow};
 use sqlx::{AssertSqlSafe, Row};
 use uuid::Uuid;
 
@@ -8,9 +11,10 @@ pub(crate) struct BookLinks {
     author_ids: Vec<String>,
     series_ids: Vec<String>,
     tag_ids: Vec<String>,
+    publisher_ids: Vec<String>,
 }
 
-const UNLINKED_DELETES: [(&str, &str); 3] = [
+const UNLINKED_DELETES: [(&str, &str); 4] = [
     (
         "authors",
         "NOT EXISTS (SELECT 1 FROM book_contributors l WHERE l.author_id = authors.id)",
@@ -22,6 +26,10 @@ const UNLINKED_DELETES: [(&str, &str); 3] = [
     (
         "tags",
         "NOT EXISTS (SELECT 1 FROM book_tags l WHERE l.tag_id = tags.id)",
+    ),
+    (
+        "publishers",
+        "NOT EXISTS (SELECT 1 FROM books l WHERE l.publisher_id = publishers.id)",
     ),
 ];
 
@@ -47,10 +55,18 @@ pub(crate) async fn book_links(
         .fetch_all(&mut *connection)
         .await
         .map_err(repository_error)?;
+    let publisher_ids = sqlx::query_scalar(
+        "SELECT publisher_id FROM books WHERE id = ? AND publisher_id IS NOT NULL",
+    )
+    .bind(&id)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(repository_error)?;
     Ok(BookLinks {
         author_ids,
         series_ids,
         tag_ids,
+        publisher_ids,
     })
 }
 
@@ -58,7 +74,12 @@ pub(crate) async fn remove_unlinked(
     connection: &mut SqliteConnection,
     links: &BookLinks,
 ) -> Result<(), DomainError> {
-    let groups = [&links.author_ids, &links.series_ids, &links.tag_ids];
+    let groups = [
+        &links.author_ids,
+        &links.series_ids,
+        &links.tag_ids,
+        &links.publisher_ids,
+    ];
     for ((table, unlinked), ids) in UNLINKED_DELETES.into_iter().zip(groups) {
         for id in ids {
             sqlx::query(AssertSqlSafe(format!(
@@ -211,4 +232,138 @@ pub(crate) fn tags_from_json(raw: &str) -> Result<Vec<Tag>, DomainError> {
             })
         })
         .collect()
+}
+
+async fn publisher_in_transaction(
+    connection: &mut SqliteConnection,
+    name: &str,
+) -> Result<(String, String), DomainError> {
+    let existing = sqlx::query("SELECT id, name FROM publishers WHERE name = ?")
+        .bind(name)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(repository_error)?;
+    if let Some(row) = existing {
+        return Ok((row.get("id"), row.get("name")));
+    }
+    let id = Uuid::new_v4().to_string();
+    sqlx::query("INSERT INTO publishers (id, name) VALUES (?, ?)")
+        .bind(&id)
+        .bind(name)
+        .execute(&mut *connection)
+        .await
+        .map_err(repository_error)?;
+    Ok((id, name.to_string()))
+}
+
+async fn write_publication(
+    connection: &mut SqliteConnection,
+    book_id: Uuid,
+    publication: &Publication,
+) -> Result<Option<String>, DomainError> {
+    let id = book_id.to_string();
+    let (publisher_id, stored_publisher) = match publication.publisher.as_deref() {
+        Some(name) => {
+            let (publisher_id, stored_name) = publisher_in_transaction(connection, name).await?;
+            (Some(publisher_id), Some(stored_name))
+        }
+        None => (None, None),
+    };
+    sqlx::query("UPDATE books SET publisher_id = ?, published = ? WHERE id = ?")
+        .bind(publisher_id)
+        .bind(publication.published.as_ref().map(PartialDate::as_str))
+        .bind(&id)
+        .execute(&mut *connection)
+        .await
+        .map_err(repository_error)?;
+    for table in ["book_languages", "book_identifiers"] {
+        sqlx::query(AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE book_id = ?"
+        )))
+        .bind(&id)
+        .execute(&mut *connection)
+        .await
+        .map_err(repository_error)?;
+    }
+    for (position, language) in publication.languages.iter().enumerate() {
+        sqlx::query("INSERT INTO book_languages (book_id, lang_code, position) VALUES (?, ?, ?)")
+            .bind(&id)
+            .bind(language.code())
+            .bind(
+                i64::try_from(position)
+                    .map_err(|_| DomainError::ValidationError("Too many languages".to_string()))?,
+            )
+            .execute(&mut *connection)
+            .await
+            .map_err(repository_error)?;
+    }
+    for identifier in &publication.identifiers {
+        sqlx::query("INSERT INTO book_identifiers (book_id, scheme, value) VALUES (?, ?, ?)")
+            .bind(&id)
+            .bind(&identifier.scheme)
+            .bind(&identifier.value)
+            .execute(&mut *connection)
+            .await
+            .map_err(repository_error)?;
+    }
+    Ok(stored_publisher)
+}
+
+pub(crate) async fn write_book_details(
+    connection: &mut SqliteConnection,
+    book: &Book,
+) -> Result<Option<String>, DomainError> {
+    sqlx::query(
+        "UPDATE books SET title = ?, title_sort = ?, description = ?, cover_path = ? WHERE id = ?",
+    )
+    .bind(&book.title)
+    .bind(&book.title_sort)
+    .bind(&book.description)
+    .bind(&book.cover_path)
+    .bind(book.id.to_string())
+    .execute(&mut *connection)
+    .await
+    .map_err(repository_error)?;
+    write_contributors(connection, book.id, &book.contributors).await?;
+    write_classification(connection, book.id, &book.series, &book.tags).await?;
+    write_publication(connection, book.id, &book.publication).await
+}
+
+pub(crate) async fn insert_book(
+    connection: &mut SqliteConnection,
+    book: &Book,
+) -> Result<Option<String>, DomainError> {
+    sqlx::query("INSERT INTO books (id, title, title_sort, author_sort, created_at) VALUES (?, ?, ?, '', ?)")
+        .bind(book.id.to_string())
+        .bind(&book.title)
+        .bind(&book.title_sort)
+        .bind(book.created_at.to_rfc3339())
+        .execute(&mut *connection)
+        .await
+        .map_err(repository_error)?;
+    write_book_details(connection, book).await
+}
+
+pub(crate) fn publication_from_row(row: &SqliteRow) -> Result<Publication, DomainError> {
+    let corrupt = |what: &str, error: String| {
+        DomainError::RepositoryError(format!("Invalid {what}: {error}"))
+    };
+    let languages: Vec<String> = serde_json::from_str(row.get("languages_json"))
+        .map_err(|e| corrupt("language list", e.to_string()))?;
+    let identifiers: Vec<(String, String)> = serde_json::from_str(row.get("identifiers_json"))
+        .map_err(|e| corrupt("identifier list", e.to_string()))?;
+    let published: Option<String> = row.get("published");
+    let publisher: Option<String> = row.get("publisher_name");
+    Publication::new(
+        publisher.as_deref(),
+        published.as_deref().map(PartialDate::parse).transpose()?,
+        languages
+            .iter()
+            .map(|code| LanguageCode::parse(code))
+            .collect::<Result<_, _>>()?,
+        identifiers
+            .iter()
+            .map(|(scheme, value)| Identifier::new(scheme, value))
+            .collect::<Result<_, _>>()?,
+    )
 }
