@@ -1,7 +1,8 @@
-use crate::browser::{document, store_value, stored_value};
+use crate::browser::{document, open_modal, store_value, stored_value};
 use crate::http::get_json;
 use crate::icon::{Icon, IconName};
 use crate::lang::Lang;
+use crate::pagination::{page_at_progress, Layout, PagedChapter};
 use crate::reader_contents::{current_item, ContentsDrawer, TocItem};
 use leptos::ev;
 use leptos::prelude::*;
@@ -68,6 +69,14 @@ impl ReaderTheme {
         }
     }
 
+    fn label(self, lang: Lang) -> &'static str {
+        match self {
+            Self::Dark => lang.pick("Sombre", "Dark"),
+            Self::Sepia => lang.pick("Sépia", "Sepia"),
+            Self::Light => lang.pick("Clair", "Light"),
+        }
+    }
+
     fn next(self) -> Self {
         match self {
             Self::Dark => Self::Sepia,
@@ -86,9 +95,35 @@ struct ReaderPosition {
 struct StoredPrefs {
     theme: Option<String>,
     font: Option<u32>,
+    layout: Option<String>,
 }
 
-fn load_prefs() -> (ReaderTheme, u32) {
+#[derive(Clone, Copy, PartialEq)]
+struct Prefs {
+    theme: ReaderTheme,
+    font: u32,
+    layout: Layout,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Self {
+            theme: ReaderTheme::Dark,
+            font: DEFAULT_FONT,
+            layout: Layout::Paged,
+        }
+    }
+}
+
+#[derive(Clone)]
+enum Landing {
+    Start,
+    End,
+    Progress(f64),
+    Anchor(String),
+}
+
+fn load_prefs() -> Prefs {
     let stored: StoredPrefs = stored_value(STORAGE_KEY)
         .and_then(|raw| serde_json::from_str(&raw).ok())
         .unwrap_or_default();
@@ -101,13 +136,23 @@ fn load_prefs() -> (ReaderTheme, u32) {
         .font
         .filter(|size| (MIN_FONT..=MAX_FONT).contains(size))
         .unwrap_or(DEFAULT_FONT);
-    (theme, font)
+    let layout = stored
+        .layout
+        .as_deref()
+        .and_then(Layout::from_code)
+        .unwrap_or(Layout::Paged);
+    Prefs {
+        theme,
+        font,
+        layout,
+    }
 }
 
-fn save_prefs(theme: ReaderTheme, font: u32) {
+fn save_prefs(chosen: Prefs) {
     let prefs = StoredPrefs {
-        theme: Some(theme.code().to_string()),
-        font: Some(font),
+        theme: Some(chosen.theme.code().to_string()),
+        font: Some(chosen.font),
+        layout: Some(chosen.layout.code().to_string()),
     };
     if let Ok(raw) = serde_json::to_string(&prefs) {
         store_value(STORAGE_KEY, &raw);
@@ -127,45 +172,56 @@ pub fn EpubReader(
     contents: Vec<TocItem>,
 ) -> impl IntoView {
     let page = RwSignal::new(initial_page);
-    let theme = RwSignal::new(ReaderTheme::Dark);
-    let font = RwSignal::new(DEFAULT_FONT);
+    let prefs = RwSignal::new(Prefs::default());
+    let leaf = RwSignal::new(0_usize);
+    let leaves = RwSignal::new(1_usize);
+    let landing = StoredValue::new(Landing::Start);
     let dimmed = RwSignal::new(false);
     let swipe_origin = StoredValue::new(None::<SwipeStart>);
     let frame_listeners = StoredValue::new_local(Vec::<(&'static str, js_sys::Function)>::new());
     let frame = NodeRef::<leptos::html::Iframe>::new();
+    let display_dialog = NodeRef::<leptos::html::Dialog>::new();
     let frame_generation = StoredValue::new(0_u64);
 
     let chapter_url = StoredValue::new({
         let file_id = file_id.clone();
         let view_id = view_id.clone();
-        move |chapter: usize,
-              chosen_theme: ReaderTheme,
-              size: u32,
-              turn: u64,
-              anchor: Option<&str>| {
+        move |chapter: usize, chosen: Prefs, turn: u64, anchor: Option<&str>| {
             let fragment = anchor
                 .map(|anchor| format!("#{anchor}"))
                 .unwrap_or_default();
             format!(
-                "/api/books/{file_id}/chapter-html/{chapter}?theme={}&font={size}&view={view_id}&turn={turn}{fragment}",
-                chosen_theme.code()
+                "/api/books/{file_id}/chapter-html/{chapter}?theme={}&font={}&view={view_id}&turn={turn}{fragment}",
+                chosen.theme.code(),
+                chosen.font
             )
         }
     });
     let initial_frame_src =
-        chapter_url.with_value(|url| url(initial_page, ReaderTheme::Dark, DEFAULT_FONT, 0, None));
+        chapter_url.with_value(|url| url(initial_page, Prefs::default(), 0, None));
     let position_url = format!("/api/books/{file_id}/reader-position/{view_id}");
 
-    let show_chapter_at = move |anchor: Option<&str>| {
+    let frame_document = move || {
+        frame
+            .get_untracked()
+            .and_then(|element| element.content_document())
+    };
+    let is_paged = move || prefs.get_untracked().layout == Layout::Paged;
+
+    let load_chapter = move |arrival: Landing| {
+        let anchor = match &arrival {
+            Landing::Anchor(anchor) => Some(anchor.clone()),
+            _ => None,
+        };
+        landing.set_value(arrival);
         frame_generation.update_value(|generation| *generation += 1);
         let turn = frame_generation.get_value();
         let url = chapter_url.with_value(|url| {
             url(
                 page.get_untracked(),
-                theme.get_untracked(),
-                font.get_untracked(),
+                prefs.get_untracked(),
                 turn,
-                anchor,
+                anchor.as_deref(),
             )
         });
         dimmed.set(true);
@@ -173,22 +229,63 @@ pub fn EpubReader(
             element.set_src(&url);
         }
     };
-    let show_chapter = move || show_chapter_at(None);
+    let progress = move || {
+        let last = leaves.get_untracked().saturating_sub(1);
+        if last == 0 {
+            0.0
+        } else {
+            leaf.get_untracked() as f64 / last as f64
+        }
+    };
+    let reload_keeping_place = move || load_chapter(Landing::Progress(progress()));
+    let change_prefs = move |update: &dyn Fn(&mut Prefs)| {
+        let mut chosen = prefs.get_untracked();
+        update(&mut chosen);
+        if chosen != prefs.get_untracked() {
+            prefs.set(chosen);
+            save_prefs(chosen);
+            reload_keeping_place();
+        }
+    };
 
     Effect::new(move |_| {
-        let (saved_theme, saved_font) = load_prefs();
-        if (saved_theme, saved_font) != (theme.get_untracked(), font.get_untracked()) {
-            theme.set(saved_theme);
-            font.set(saved_font);
-            show_chapter();
+        let saved = load_prefs();
+        if saved != prefs.get_untracked() {
+            prefs.set(saved);
+            load_chapter(Landing::Start);
         }
     });
 
-    let go_to = move |target: isize| {
+    let go_to = move |target: isize, arrival: Landing| {
         if target >= 0 && (target as usize) < total_pages {
             page.set(target as usize);
-            show_chapter();
+            load_chapter(arrival);
         }
+    };
+    let show_leaf = move |chapter: &PagedChapter, target: usize| {
+        let pages = chapter.pages();
+        let target = target.min(pages.saturating_sub(1));
+        leaves.set(pages);
+        leaf.set(target);
+        chapter.show(target);
+    };
+    let step = move |direction: isize| {
+        let chapter = frame_document()
+            .filter(|_| is_paged() && !dimmed.get_untracked())
+            .map(PagedChapter::current);
+        if let Some(chapter) = chapter {
+            let target = leaf.get_untracked() as isize + direction;
+            if target >= 0 && (target as usize) < chapter.pages() {
+                show_leaf(&chapter, target as usize);
+                return;
+            }
+        }
+        let arrival = if direction < 0 && is_paged() {
+            Landing::End
+        } else {
+            Landing::Start
+        };
+        go_to(page.get_untracked() as isize + direction, arrival);
     };
     let begin_swipe = move |event: &web_sys::TouchEvent| {
         let single = event.touches().length() == 1;
@@ -216,7 +313,7 @@ pub fn EpubReader(
         };
         let end = (f64::from(touch.client_x()), f64::from(touch.client_y()));
         if let Some(direction) = swipe_direction(start, end.0, end.1, js_sys::Date::now()) {
-            go_to(page.get_untracked() as isize + direction);
+            step(direction);
         }
     };
     let follow_key = move |event: &web_sys::KeyboardEvent| {
@@ -227,15 +324,23 @@ pub fn EpubReader(
             return;
         }
         if let Some(direction) = key_direction(&event.key()) {
-            go_to(page.get_untracked() as isize + direction);
+            step(direction);
+        }
+    };
+    let follow_tap = move |event: &web_sys::MouseEvent| {
+        if !is_paged() {
+            return;
+        }
+        let direction = frame_document()
+            .map(PagedChapter::current)
+            .and_then(|chapter| chapter.tapped_direction(event));
+        if let Some(direction) = direction {
+            step(direction);
         }
     };
 
     let listen_inside_frame = move || {
-        let Some(document) = frame
-            .get_untracked()
-            .and_then(|element| element.content_document())
-        else {
+        let Some(document) = frame_document() else {
             return;
         };
         frame_listeners.with_value(|listeners| {
@@ -258,15 +363,42 @@ pub fn EpubReader(
             Closure::<dyn Fn(web_sys::KeyboardEvent)>::new(move |event: web_sys::KeyboardEvent| {
                 follow_key(&event)
             });
+        let click =
+            Closure::<dyn Fn(web_sys::MouseEvent)>::new(move |event: web_sys::MouseEvent| {
+                follow_tap(&event)
+            });
         frame_listeners.set_value(vec![
             ("touchstart", touch_start.into_js_value().unchecked_into()),
             ("touchend", touch_end.into_js_value().unchecked_into()),
             ("keydown", key_down.into_js_value().unchecked_into()),
+            ("click", click.into_js_value().unchecked_into()),
         ]);
         listen_inside_frame();
     });
 
+    let paginate = move |arrival: Landing| {
+        let Some(chapter) = frame_document().and_then(PagedChapter::lay_out) else {
+            return;
+        };
+        let pages = chapter.pages();
+        let target = match arrival {
+            Landing::Start => 0,
+            Landing::End => pages.saturating_sub(1),
+            Landing::Progress(progress) => page_at_progress(progress, pages),
+            Landing::Anchor(anchor) => chapter.page_of_anchor(&anchor).unwrap_or(0),
+        };
+        show_leaf(&chapter, target);
+    };
+
     let follow_frame = move |_| {
+        let arrival = landing.get_value();
+        landing.set_value(Landing::Start);
+        if is_paged() {
+            paginate(arrival);
+        } else {
+            leaf.set(0);
+            leaves.set(1);
+        }
         dimmed.set(false);
         listen_inside_frame();
         let generation = frame_generation.get_value();
@@ -282,41 +414,52 @@ pub fn EpubReader(
         });
     };
 
-    let previous_chapter = move |_| go_to(page.get_untracked() as isize - 1);
-    let next_chapter = move |_| go_to(page.get_untracked() as isize + 1);
+    let previous_step = move |_| step(-1);
+    let next_step = move |_| step(1);
 
-    let cycle_theme = move |_| {
-        let next = theme.get_untracked().next();
-        theme.set(next);
-        save_prefs(next, font.get_untracked());
-        show_chapter();
-    };
+    let cycle_theme = move |_| change_prefs(&|chosen| chosen.theme = chosen.theme.next());
     let zoom_in = move |_| {
-        let size = font.get_untracked();
-        if size + FONT_STEP <= MAX_FONT {
-            font.set(size + FONT_STEP);
-            save_prefs(theme.get_untracked(), size + FONT_STEP);
-            show_chapter();
-        }
+        change_prefs(&|chosen| {
+            if chosen.font + FONT_STEP <= MAX_FONT {
+                chosen.font += FONT_STEP;
+            }
+        })
     };
     let zoom_out = move |_| {
-        let size = font.get_untracked();
-        if size >= MIN_FONT + FONT_STEP {
-            font.set(size - FONT_STEP);
-            save_prefs(theme.get_untracked(), size - FONT_STEP);
-            show_chapter();
-        }
+        change_prefs(&|chosen| {
+            if chosen.font >= MIN_FONT + FONT_STEP {
+                chosen.font -= FONT_STEP;
+            }
+        })
     };
+    let choose_layout = move |layout: Layout| change_prefs(&move |chosen| chosen.layout = layout);
 
     Effect::new(move |_| {
         window_event_listener(ev::keydown, move |event| follow_key(&event));
+        window_event_listener(ev::resize, move |_| {
+            if !is_paged() || dimmed.get_untracked() {
+                return;
+            }
+            let kept = progress();
+            if let Some(chapter) = frame_document().map(PagedChapter::current) {
+                show_leaf(&chapter, page_at_progress(kept, chapter.pages()));
+            }
+        });
     });
 
     let swipe_start = move |event: ev::TouchEvent| begin_swipe(&event);
     let swipe_end = move |event: ev::TouchEvent| finish_swipe(&event);
 
     let position = move || format!("{} / {}", page.get() + 1, total_pages);
-    let viewport_class = move || format!("epub-viewport theme-{}", theme.get().code());
+    let viewport_class = move || {
+        format!(
+            "epub-viewport theme-{} layout-{}",
+            prefs.get().theme.code(),
+            prefs.get().layout.code()
+        )
+    };
+    let leaf_label = move || format!("{} / {}", leaf.get() + 1, leaves.get());
+    let show_leaf_label = move || prefs.get().layout == Layout::Paged && leaves.get() > 1;
 
     let has_contents = !contents.is_empty();
     let toc = StoredValue::new(contents.clone());
@@ -343,15 +486,38 @@ pub fn EpubReader(
         if entry.position < total_pages {
             picked.set(Some(index));
             page.set(entry.position);
-            show_chapter_at(entry.anchor.as_deref());
+            load_chapter(entry.anchor.map_or(Landing::Start, Landing::Anchor));
         }
     };
-    let paper_class = Signal::derive(move || format!("theme-{}", theme.get().code()));
+    let paper_class = Signal::derive(move || format!("theme-{}", prefs.get().theme.code()));
+
+    let open_display = move |_| {
+        if let Some(dialog) = display_dialog.get_untracked() {
+            open_modal(&dialog);
+        }
+    };
+    let close_display = move || {
+        if let Some(dialog) = display_dialog.get_untracked() {
+            dialog.close();
+        }
+    };
+    let display_backdrop = move |event: ev::MouseEvent| {
+        if event.target() == event.current_target() {
+            close_display();
+        }
+    };
+    let display_dialog_class =
+        move || format!("reader-display-dialog theme-{}", prefs.get().theme.code());
+    let layout_pressed = move |layout: Layout| move || (prefs.get().layout == layout).to_string();
 
     let back = lang.pick("Bibliothèque", "Library");
     let previous_word = lang.pick("Précédent", "Previous");
     let next_word = lang.pick("Suivant", "Next");
     let download_word = lang.pick("Télécharger", "Download");
+    let display_word = lang.pick("Affichage", "Display");
+    let theme_word = lang.pick("Thème", "Theme");
+    let size_word = lang.pick("Taille du texte", "Text size");
+    let layout_word = lang.pick("Mise en page", "Layout");
     let download_url = format!("/api/books/{file_id}/download");
 
     view! {
@@ -378,12 +544,20 @@ pub fn EpubReader(
                         open_requests=contents_requests
                     />
                 })}
-                <button type="button" id="prev-btn" class="btn btn-ghost" aria-label=previous_word title=previous_word on:click=previous_chapter>"←"</button>
+                <button type="button" id="prev-btn" class="btn btn-ghost" aria-label=previous_word title=previous_word on:click=previous_step>"←"</button>
                 <span id="chapter-label" class="chapter-indicator">{position}</span>
-                <button type="button" id="next-btn" class="btn btn-ghost" aria-label=next_word title=next_word on:click=next_chapter>"→"</button>
-                <button type="button" id="theme-btn" class="btn btn-ghost" aria-label=lang.pick("Thème", "Theme") title=lang.pick("Thème", "Theme") on:click=cycle_theme><Icon name=IconName::ThemeDark /></button>
-                <button type="button" id="zoom-out-btn" class="btn btn-ghost" aria-label="A-" on:click=zoom_out>"A-"</button>
-                <button type="button" id="zoom-in-btn" class="btn btn-ghost" aria-label="A+" on:click=zoom_in>"A+"</button>
+                <button type="button" id="next-btn" class="btn btn-ghost" aria-label=next_word title=next_word on:click=next_step>"→"</button>
+                <button
+                    type="button"
+                    id="display-btn"
+                    class="btn btn-ghost reader-display-trigger"
+                    aria-label=display_word
+                    title=display_word
+                    aria-haspopup="dialog"
+                    on:click=open_display
+                >
+                    <span aria-hidden="true">"Aa"</span>
+                </button>
                 <a
                     href=language_href
                     id="reader-language-switch"
@@ -398,6 +572,47 @@ pub fn EpubReader(
                     <span class="btn-reader-dl-text">{format!(" {download_word}")}</span>
                 </a>
             </div>
+            <dialog
+                class=display_dialog_class
+                aria-labelledby="reader-display-title"
+                node_ref=display_dialog
+                on:click=display_backdrop
+            >
+                <div class="reader-display-panel">
+                    <div class="reader-toc-header">
+                        <h2 id="reader-display-title" class="reader-toc-title">{display_word}</h2>
+                        <button type="button" class="btn-modal-close" aria-label=lang.pick("Fermer", "Close") on:click=move |_| close_display()>
+                            <Icon name=IconName::Close />
+                        </button>
+                    </div>
+                    <div class="reader-display-row">
+                        <span class="reader-display-label">{layout_word}</span>
+                        <div class="reader-segmented" role="group" aria-label=layout_word>
+                            <button type="button" id="layout-paged" aria-pressed=layout_pressed(Layout::Paged) on:click=move |_| choose_layout(Layout::Paged)>
+                                {lang.pick("Pages", "Pages")}
+                            </button>
+                            <button type="button" id="layout-scrolled" aria-pressed=layout_pressed(Layout::Scrolled) on:click=move |_| choose_layout(Layout::Scrolled)>
+                                {lang.pick("Défilement", "Scroll")}
+                            </button>
+                        </div>
+                    </div>
+                    <div class="reader-display-row">
+                        <span class="reader-display-label">{theme_word}</span>
+                        <button type="button" id="theme-btn" class="btn btn-ghost reader-display-value" aria-label=theme_word title=theme_word on:click=cycle_theme>
+                            <Icon name=IconName::ThemeDark />
+                            <span>{move || prefs.get().theme.label(lang)}</span>
+                        </button>
+                    </div>
+                    <div class="reader-display-row">
+                        <span class="reader-display-label">{size_word}</span>
+                        <div class="reader-segmented" role="group" aria-label=size_word>
+                            <button type="button" id="zoom-out-btn" aria-label=lang.pick("Texte plus petit", "Smaller text") on:click=zoom_out>"A-"</button>
+                            <span class="reader-display-size">{move || format!("{} px", prefs.get().font)}</span>
+                            <button type="button" id="zoom-in-btn" aria-label=lang.pick("Texte plus grand", "Larger text") on:click=zoom_in>"A+"</button>
+                        </div>
+                    </div>
+                </div>
+            </dialog>
         </header>
         <main class="reader-main">
             <div id="epub-viewport" class=viewport_class on:touchstart=swipe_start on:touchend=swipe_end>
@@ -412,6 +627,14 @@ pub fn EpubReader(
                     class:is-dimmed=move || dimmed.get()
                     on:load=follow_frame
                 ></iframe>
+                <span
+                    id="reader-leaf-label"
+                    class="reader-leaf-indicator"
+                    hidden=move || !show_leaf_label()
+                    aria-label=move || format!("{} {}", lang.pick("Page dans le chapitre", "Page in chapter"), leaf_label())
+                >
+                    {move || show_leaf_label().then(leaf_label)}
+                </span>
             </div>
         </main>
         <nav class="reader-bottom-bar" aria-label="Navigation">
@@ -420,7 +643,7 @@ pub fn EpubReader(
                 id="prev-bottom-btn"
                 class="btn btn-ghost reader-nav-btn"
                 aria-label=previous_word
-                on:click=previous_chapter
+                on:click=previous_step
             >
                 <span aria-hidden="true">"← "</span>
                 {previous_word}
@@ -448,7 +671,7 @@ pub fn EpubReader(
                 id="next-bottom-btn"
                 class="btn btn-primary reader-nav-btn"
                 aria-label=next_word
-                on:click=next_chapter
+                on:click=next_step
             >
                 {next_word}
                 <span aria-hidden="true">" →"</span>
