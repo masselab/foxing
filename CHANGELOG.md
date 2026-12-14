@@ -23,6 +23,7 @@
 
 ### Reader
 - **Contents** panel in the reader: EPUB books list their table of contents (EPUB 3 navigation document, or the EPUB 2 NCX) with nested sections, the current chapter highlighted, and a tap jumps to the chapter or section. PDF files with bookmarks get the same panel, which scrolls to the bookmarked page. It follows the reader theme; on phones it opens from the chapter counter in the bottom bar.
+- **Pages or scrolling.** EPUB chapters are now laid out as pages by default: turn them with the arrows, the arrow keys, a swipe or a tap near the left or right edge, and a small counter shows the page within the chapter. Going back from a chapter's first page opens the previous chapter on its last page, and a section picked in the Contents opens on the page that holds it. The new **Aa** display panel switches between pages and continuous scrolling, and holds the theme and text size; the choice is remembered with the other reader preferences.
 
 ### Accounts
 - **Settings → Users** page for admins: list accounts, create one with a role, change a role, reset a password (closes that account's sessions) and delete an account. The last admin cannot be demoted or deleted.

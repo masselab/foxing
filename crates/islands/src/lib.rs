@@ -10,6 +10,7 @@ mod http;
 mod icon;
 mod lang;
 mod opds;
+mod pagination;
 mod problem;
 mod reader_contents;
 mod rehydrate;
