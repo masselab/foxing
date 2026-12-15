@@ -579,8 +579,8 @@ pub fn EpubReader(
                 on:click=display_backdrop
             >
                 <div class="reader-display-panel">
-                    <div class="reader-toc-header">
-                        <h2 id="reader-display-title" class="reader-toc-title">{display_word}</h2>
+                    <div class="modal-header reader-toc-header">
+                        <h2 id="reader-display-title" class="modal-title">{display_word}</h2>
                         <button type="button" class="btn-modal-close" aria-label=lang.pick("Fermer", "Close") on:click=move |_| close_display()>
                             <Icon name=IconName::Close />
                         </button>
@@ -599,7 +599,13 @@ pub fn EpubReader(
                     <div class="reader-display-row">
                         <span class="reader-display-label">{theme_word}</span>
                         <button type="button" id="theme-btn" class="btn btn-ghost reader-display-value" aria-label=theme_word title=theme_word on:click=cycle_theme>
-                            <Icon name=IconName::ThemeDark />
+                            {move || {
+                                let icon = match prefs.get().theme {
+                                    ReaderTheme::Dark => IconName::ThemeDark,
+                                    _ => IconName::ThemeLight,
+                                };
+                                view! { <Icon name=icon /> }
+                            }}
                             <span>{move || prefs.get().theme.label(lang)}</span>
                         </button>
                     </div>
