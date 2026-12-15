@@ -123,8 +123,8 @@ pub fn ContentsDrawer(
             on:click=backdrop_close
         >
             <div class="reader-toc-panel">
-                <div class="reader-toc-header">
-                    <h2 id="reader-toc-title" class="reader-toc-title">{heading}</h2>
+                <div class="modal-header reader-toc-header">
+                    <h2 id="reader-toc-title" class="modal-title">{heading}</h2>
                     <button type="button" class="btn-modal-close" aria-label=close_label on:click=move |_| close()>
                         <Icon name=IconName::Close />
                     </button>
