@@ -1702,7 +1702,7 @@ a:focus-visible {
     border: 1px solid var(--rule);
     border-radius: var(--radius-xs);
 }
-@media (max-width: 600px) {
+@media (max-width: 640px) {
     .pdf-pages {
         gap: var(--space-2);
         padding: var(--space-2) 0;
@@ -1943,7 +1943,7 @@ a:focus-visible {
     align-items: center;
     gap: var(--space-2);
 }
-@media (max-width: 600px) {
+@media (max-width: 640px) {
     .reader-toc-header-trigger {
         display: none;
     }
@@ -1958,7 +1958,7 @@ a:focus-visible {
     min-height: var(--site-header-height);
     gap: var(--space-3);
 }
-@media (min-width: 601px) and (hover: hover) and (pointer: fine) {
+@media (min-width: 641px) and (hover: hover) and (pointer: fine) {
     .reader-bottom-bar {
         display: none;
     }
@@ -1968,7 +1968,7 @@ a:focus-visible {
         display: none;
     }
 }
-@media (max-width: 600px) {
+@media (max-width: 640px) {
     .reader-book-title {
         max-width: 140px;
         font-size: var(--font-size-sm);
@@ -2322,7 +2322,7 @@ a:focus-visible {
 .upload-row .btn-upload {
     flex: 0 0 auto;
 }
-@media (max-width: 600px) {
+@media (max-width: 640px) {
     .upload-row {
         flex-direction: column;
         align-items: stretch;
@@ -2464,7 +2464,7 @@ a:focus-visible {
     font-weight: 600;
     margin-left: 0.5rem;
 }
-@media (max-width: 600px) {
+@media (max-width: 640px) {
     .kindle-book-row {
         flex-direction: column;
         align-items: stretch;
@@ -2503,7 +2503,7 @@ a:focus-visible {
     line-height: 1.25;
     text-align: center;
 }
-@media (max-width: 600px) {
+@media (max-width: 640px) {
     .form-submit-row .btn {
         width: 100%;
     }
