@@ -204,6 +204,31 @@ const scenarios = [
     },
   },
   {
+    name: "book details record the reader's own reading status",
+    async run(page) {
+      await openHydrated(page, `${baseUrl}/`);
+      const card = `[...document.querySelectorAll('.book-card')].find(c => c.querySelector('.book-title').textContent.trim() === 'Quokka Tales')`;
+      const chip = (code) => `${card}.querySelector('[data-reading-status="${code}"]')`;
+      const pressed = (code) => `${chip(code)}.getAttribute('aria-pressed') === 'true'`;
+      const openCard = async () => {
+        await evaluate(page, `${card}.querySelector('.cover-wrapper').click()`);
+        await waitFor(page, `!${card}.querySelector('.reading-status').hidden`, "the reading status chips");
+      };
+      await openCard();
+      if (await evaluate(page, `!!${card}.querySelector('.reading-status [aria-pressed="true"]')`)) throw new Error("a status is selected before choosing one");
+
+      await evaluate(page, `${chip("reading")}.click()`);
+      await waitFor(page, pressed("reading"), "the reading chip to be selected");
+
+      await openHydrated(page, `${baseUrl}/`);
+      await openCard();
+      await waitFor(page, pressed("reading"), "the status to persist across a reload");
+
+      await evaluate(page, `${chip("reading")}.click()`);
+      await waitFor(page, `!(${pressed("reading")})`, "a second press to clear the status");
+    },
+  },
+  {
     name: "book card refuses to save a blank title",
     async run(page) {
       await openHydrated(page, `${baseUrl}/`);
