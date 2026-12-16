@@ -487,15 +487,40 @@ pub struct SendToDeviceRequest {
 
 pub async fn send_book_to_device(
     State(state): State<AppState>,
+    Extension(CurrentUser(viewer)): Extension<CurrentUser>,
     Checked(Path(file_id)): Checked<Path<Uuid>>,
     lang: Language,
     Checked(Json(payload)): Checked<Json<SendToDeviceRequest>>,
 ) -> Result<impl IntoResponse, AppError> {
-    let summary = state
-        .send_book_to_device_use_case
-        .execute(file_id, &payload.recipient_email, lang.message_locale())
+    let sender = viewer
+        .ok_or_else(|| DomainError::AuthenticationError("Authentication required".to_string()))?;
+    let delivery = &state.send_book_to_device_use_case;
+    let planned = delivery
+        .plan(file_id, &payload.recipient_email, &sender)
         .await?;
-    Ok(Json(summary))
+    state.delivery_gate.admit(sender.id)?;
+    let _hold = state
+        .delivery_gate
+        .hold(planned.size_bytes, &state.reader_gates.memory)
+        .await?;
+    let recipient_domain = planned
+        .recipient
+        .as_str()
+        .rsplit('@')
+        .next()
+        .unwrap_or_default()
+        .to_string();
+    let size_bytes = planned.size_bytes;
+    let sent = delivery.send(planned, lang.message_locale()).await;
+    tracing::info!(
+        account = %sender.id,
+        file = %file_id,
+        recipient_domain = %recipient_domain,
+        size_bytes,
+        delivered = sent.is_ok(),
+        "book sent by email"
+    );
+    Ok(Json(sent?))
 }
 
 async fn remove_book_and_caches(state: &AppState, book_id: Uuid) -> Result<(), DomainError> {

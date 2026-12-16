@@ -132,9 +132,12 @@ impl IntoResponse for AppError {
                 );
                 return (StatusCode::CONFLICT, Json(body)).into_response();
             }
-            throttled @ DomainError::TooManyAttempts {
+            throttled @ (DomainError::TooManyAttempts {
                 retry_after_seconds,
-            } => {
+            }
+            | DomainError::RateLimited {
+                retry_after_seconds,
+            }) => {
                 let error = throttled.to_string();
                 let mut response = (
                     StatusCode::TOO_MANY_REQUESTS,

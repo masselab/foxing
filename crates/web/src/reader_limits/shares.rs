@@ -60,6 +60,15 @@ impl MemoryBudget {
     pub fn available_bytes(&self) -> u64 {
         self.permits.available_permits() as u64 * RENDER_UNIT_BYTES
     }
+
+    pub async fn reserve_up_to(&self, bytes: u64) -> Result<OwnedSemaphorePermit, DomainError> {
+        let units = units_of(bytes).min((self.units / 2).max(1));
+        self.permits
+            .clone()
+            .acquire_many_owned(units)
+            .await
+            .map_err(closed)
+    }
 }
 
 pub struct RenderReservation {

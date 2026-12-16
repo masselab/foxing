@@ -1,3 +1,4 @@
+use crate::delivery_limits::DeliveryGate;
 use crate::reader_limits::ReaderGates;
 use crate::reader_positions::ReaderPositions;
 use crate::security::SecurityConfig;
@@ -71,5 +72,6 @@ pub struct AppState {
     pub islands_dir: Arc<PathBuf>,
     pub reader_grant_signer: Arc<dyn MessageSigner>,
     pub reader_gates: ReaderGates,
+    pub delivery_gate: DeliveryGate,
     pub reader_positions: Arc<ReaderPositions>,
 }

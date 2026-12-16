@@ -58,7 +58,7 @@ fn default_selection(devices: &[DeviceEntry], last_used: &str) -> String {
 }
 
 #[island]
-pub fn DevicePicker(lang: Lang) -> impl IntoView {
+pub fn DevicePicker(lang: Lang, can_send_anywhere: bool) -> impl IntoView {
     let dialog = NodeRef::<leptos::html::Dialog>::new();
     let state = RwSignal::new(PickerState::Loading);
     let status = RwSignal::new(None::<SendStatus>);
@@ -178,6 +178,21 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
             </div>
         }
         .into_any(),
+        PickerState::Ready(devices) if devices.is_empty() && !can_send_anywhere => view! {
+            <div class="empty-state-card picker-empty">
+                <span class="picker-empty-icon"><Icon name=IconName::Device /></span>
+                <h4>
+                    {lang.pick("Aucune liseuse enregistrée", "No e-reader registered")}
+                </h4>
+                <p id="device-picker-ask-admin">
+                    {lang.pick(
+                        "Demandez à un administrateur d'enregistrer votre liseuse pour pouvoir y envoyer des ebooks.",
+                        "Ask an administrator to register your e-reader so you can send ebooks to it.",
+                    )}
+                </p>
+            </div>
+        }
+        .into_any(),
         PickerState::Ready(devices) if devices.is_empty() => view! {
             <div class="empty-state-card picker-empty">
                 <span class="picker-empty-icon"><Icon name=IconName::Device /></span>
@@ -247,9 +262,7 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                     }
                 })
                 .collect_view();
-            view! {
-                <div class="picker-options">
-                    {options}
+            let custom_choice = can_send_anywhere.then(|| view! {
                     <label class="device-select-option">
                         <input
                             type="radio"
@@ -279,12 +292,20 @@ pub fn DevicePicker(lang: Lang) -> impl IntoView {
                             on:input=move |ev| custom_email.set(event_target_value(&ev))
                         />
                     </div>
-                </div>
-                <div class="picker-footer">
+            });
+            let manage_link = can_send_anywhere.then(|| view! {
                     <a href="/settings/devices" class="btn btn-ghost btn-compact-text">
                         <Icon name=IconName::Settings />
                         {lang.pick("Gérer les liseuses", "Manage e-readers")}
                     </a>
+            });
+            view! {
+                <div class="picker-options">
+                    {options}
+                    {custom_choice}
+                </div>
+                <div class="picker-footer">
+                    {manage_link}
                     <button
                         type="button"
                         id="btn-submit-send-device"

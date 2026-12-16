@@ -1,4 +1,5 @@
 use crate::bootstrap::{AppConfig, DeliveryBackend};
+use crate::delivery_limits::DeliveryLimits;
 use crate::reader_limits::ReaderQuotas;
 use crate::security::SecurityConfig;
 use crate::state::AppState;
@@ -10,6 +11,7 @@ use infrastructure::plugins::discover_external_plugins;
 use infrastructure::sqlite::{stored_text_above_limits, SqliteSmtpConfigRepository};
 use sqlx::SqlitePool;
 use std::env;
+use std::num::NonZeroU32;
 use std::path::PathBuf;
 
 pub struct RuntimeSettings {
@@ -43,6 +45,17 @@ fn env_flag(name: &str) -> Result<bool, DomainError> {
                 "{name} must be a boolean, got '{other}'"
             ))),
         },
+    }
+}
+
+fn env_positive(name: &str, default: NonZeroU32) -> Result<NonZeroU32, DomainError> {
+    match non_blank_env(name) {
+        None => Ok(default),
+        Some(raw) => raw.trim().parse().map_err(|_| {
+            DomainError::ValidationError(format!(
+                "{name} must be a whole number above 0, got '{raw}'"
+            ))
+        }),
     }
 }
 
@@ -96,6 +109,13 @@ pub fn settings_from_env() -> Result<RuntimeSettings, DomainError> {
             admin_users: non_blank_env("TRUSTED_PROXY_ADMIN_USERS"),
             admin_group: non_blank_env("TRUSTED_PROXY_ADMIN_GROUP"),
         })?,
+        delivery: DeliveryLimits {
+            sends_per_hour: env_positive(
+                "DELIVERY_SENDS_PER_HOUR",
+                DeliveryLimits::DEFAULT_SENDS_PER_HOUR,
+            )?,
+            ..DeliveryLimits::default()
+        },
         ..SecurityConfig::default()
     };
     Ok(RuntimeSettings {

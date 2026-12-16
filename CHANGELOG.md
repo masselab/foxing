@@ -35,6 +35,7 @@
 - The OPDS feed links covers and downloads under `/opds/covers/…` and `/opds/books/…/download`, so a proxy can leave only `/opds/*` outside its sign-in. The `/api/…` paths keep working.
 
 ### Security
+- **Sending a book by email is limited.** A member can only send to an e-reader registered under **Settings > Devices** (any other address gets `403`); admins can still send to any address. Each account may send `DELIVERY_SENDS_PER_HOUR` books per hour (20 by default), then gets `429` with `Retry-After`. At most two sends run at once, the others wait their turn, and each send is logged with the account, the recipient's domain, the size and the result. A send of a large file holds one copy less in memory.
 - HTTP Basic credentials only open read-only `GET` routes. Settings, account pages and every change (uploads, edits, deletions, sending to a device) now need a web session; a script that used Basic auth for those must sign in through `/api/auth/login` instead.
 
 ### Book import

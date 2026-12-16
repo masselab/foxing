@@ -29,7 +29,7 @@ pub trait DeviceDeliveryService: Send + Sync {
         recipient_email: &str,
         book_title: &str,
         format: BookFormat,
-        file_bytes: &[u8],
+        file_bytes: Vec<u8>,
         locale: MessageLocale,
     ) -> Result<DeviceDeliverySummary, DomainError>;
 }

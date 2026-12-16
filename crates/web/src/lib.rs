@@ -3,6 +3,7 @@
 pub mod assets;
 pub mod bootstrap;
 pub mod components;
+pub mod delivery_limits;
 pub mod error;
 pub mod extract;
 pub mod i18n;
