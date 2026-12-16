@@ -562,7 +562,7 @@ pub fn EpubReader(
                     href=language_href
                     id="reader-language-switch"
                     class="btn btn-ghost"
-                    aria-label=lang.pick("Passer en anglais", "Switch to French")
+                    aria-label=lang.pick("EN – Passer en anglais", "FR – Switch to French")
                     title=lang.pick("Passer en anglais", "Switch to French")
                 >
                     <span>{lang.pick("EN", "FR")}</span>
@@ -598,7 +598,7 @@ pub fn EpubReader(
                     </div>
                     <div class="reader-display-row">
                         <span class="reader-display-label">{theme_word}</span>
-                        <button type="button" id="theme-btn" class="btn btn-ghost reader-display-value" aria-label=theme_word title=theme_word on:click=cycle_theme>
+                        <button type="button" id="theme-btn" class="btn btn-ghost reader-display-value" aria-label=move || format!("{theme_word} – {}", prefs.get().theme.label(lang)) title=theme_word on:click=cycle_theme>
                             {move || {
                                 let icon = match prefs.get().theme {
                                     ReaderTheme::Dark => IconName::ThemeDark,
@@ -612,9 +612,9 @@ pub fn EpubReader(
                     <div class="reader-display-row">
                         <span class="reader-display-label">{size_word}</span>
                         <div class="reader-segmented" role="group" aria-label=size_word>
-                            <button type="button" id="zoom-out-btn" aria-label=lang.pick("Texte plus petit", "Smaller text") on:click=zoom_out>"A-"</button>
+                            <button type="button" id="zoom-out-btn" on:click=zoom_out><span aria-hidden="true">"A-"</span><span class="visually-hidden">{lang.pick("Texte plus petit", "Smaller text")}</span></button>
                             <span class="reader-display-size">{move || format!("{} px", prefs.get().font)}</span>
-                            <button type="button" id="zoom-in-btn" aria-label=lang.pick("Texte plus grand", "Larger text") on:click=zoom_in>"A+"</button>
+                            <button type="button" id="zoom-in-btn" on:click=zoom_in><span aria-hidden="true">"A+"</span><span class="visually-hidden">{lang.pick("Texte plus grand", "Larger text")}</span></button>
                         </div>
                     </div>
                 </div>

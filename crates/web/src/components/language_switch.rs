@@ -37,8 +37,9 @@ pub fn LanguageSwitch(
 ) -> impl IntoView {
     let href = language_switch_href(lang, &return_to);
     let label = lang.switch_language_aria();
+    let name = format!("{} – {label}", lang.toggle_label());
     view! {
-        <a href=href class=class aria-label=label title=label>
+        <a href=href class=class aria-label=name title=label>
             <span>{lang.toggle_label()}</span>
         </a>
     }

@@ -353,7 +353,10 @@ fn FileActionRow(file: BookFileData, title: RwSignal<String>, lang: Lang) -> imp
         let format = format.clone();
         move || format!("{download_word} {} ({format})", title.get())
     };
-    let send_aria = move || format!("{send_word} {}", title.get());
+    let send_aria = {
+        let send_label = send_label.clone();
+        move || format!("{} – {}", send_label(), title.get())
+    };
     let compress_label = move || match compress.get() {
         CompressState::Idle => optimize_word.to_string(),
         CompressState::Working => lang.pick("Compression…", "Compressing…").to_string(),
