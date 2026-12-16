@@ -115,7 +115,7 @@ fn shared_stylesheet_carries_every_theme_and_accessibility_rule() {
     assert!(APP_CSS.contains(":focus-visible"));
     assert!(APP_CSS.contains("@media (prefers-reduced-motion: reduce)"));
     assert!(APP_CSS.contains("min-height: 44px;"));
-    assert!(APP_CSS.contains("font-size: 1rem;"));
+    assert!(APP_CSS.contains("font-size: var(--font-size-md);"));
     assert!(!APP_CSS.contains("#38bdf8"));
     assert!(!APP_CSS.contains("#0284c7"));
 }
@@ -205,7 +205,7 @@ async fn theme_init_script_is_public_and_restores_the_saved_theme() {
 fn sort_select_stays_at_sixteen_pixels_to_avoid_ios_focus_zoom() {
     let block_start = APP_CSS.find("\n.sort-select {").expect("sort-select rule");
     let block = &APP_CSS[block_start..block_start + APP_CSS[block_start..].find('}').unwrap()];
-    assert!(block.contains("font-size: 1rem;"), "{block}");
+    assert!(block.contains("font-size: var(--font-size-md);"), "{block}");
 }
 
 const THEME_BLOCK_SELECTORS: [&str; 3] = [
