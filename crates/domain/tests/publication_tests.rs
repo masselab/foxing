@@ -34,6 +34,22 @@ fn language_codes_accept_iso_639_1_and_3_and_region_tags() {
 }
 
 #[test]
+fn language_codes_accept_iso_639_2_bibliographic_codes() {
+    for (bibliographic, terminology) in [
+        ("fre", "fra"),
+        ("ger", "deu"),
+        ("dut", "nld"),
+        ("chi", "zho"),
+    ] {
+        assert_eq!(
+            LanguageCode::parse(bibliographic).unwrap().code(),
+            terminology,
+            "{bibliographic}"
+        );
+    }
+}
+
+#[test]
 fn partial_dates_keep_their_precision_and_drop_the_time_of_day() {
     assert_eq!(PartialDate::parse("1983").unwrap().as_str(), "1983");
     assert_eq!(PartialDate::parse("1983-11").unwrap().as_str(), "1983-11");

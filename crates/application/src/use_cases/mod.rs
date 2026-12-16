@@ -19,6 +19,7 @@ pub mod manage_sessions;
 pub mod manage_shelves;
 pub mod manage_smtp;
 pub mod manage_users;
+pub mod online_metadata;
 pub mod proxy_sign_in;
 pub mod read_book_chapter;
 pub mod read_pdf_page;
@@ -57,6 +58,9 @@ pub use manage_smtp::{
     GetSmtpConfigUseCase, SaveSmtpConfigInput, SaveSmtpConfigUseCase, TestSmtpConnectionUseCase,
 };
 pub use manage_users::{ChangeOwnPasswordUseCase, ManageUsersUseCase};
+pub use online_metadata::{
+    OnlineMetadataUseCase, SourceLookup, SourceOutcome, UpstreamFailureReport,
+};
 pub use proxy_sign_in::{ProxyRole, ProxySignInUseCase};
 pub use read_book_chapter::{LocatedChapter, ReadBookChapterUseCase, ReadableBook};
 pub use read_pdf_page::{ReadPdfPageUseCase, PDF_PAGE_WIDTHS};

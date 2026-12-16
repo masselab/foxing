@@ -1,4 +1,5 @@
 use crate::invalid_input::InvalidInput;
+use crate::online_metadata::UpstreamFailure;
 use thiserror::Error;
 
 #[derive(Error, Debug)]
@@ -65,6 +66,9 @@ pub enum DomainError {
 
     #[error("The server is busy, retry in {retry_after_seconds} seconds")]
     ServiceBusy { retry_after_seconds: u64 },
+
+    #[error("Online lookup failed: {0}")]
+    Upstream(UpstreamFailure),
 
     #[error("Internal error: {0}")]
     Internal(String),

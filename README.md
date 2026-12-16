@@ -11,7 +11,7 @@ Documentation: <https://masselab.github.io/foxing/>
 <!-- ANCHOR: features -->
 ## Features
 
-- **Library**: upload EPUB and PDF by drag and drop; metadata is read from the file (EPUB OPF, PDF Info and XMP); duplicates are detected by SHA-256; several authors per book with their sort names, plus translators, illustrators and editors; series with their number, tags, publisher, publication date, languages and ISBN, read from Calibre and EPUB files, with catalog filters; edit title, authors, series, tags, publication details and description. Shared shelves (managed by admins) and private shelves per account, with an OPDS feed per shelf. Browse by author or series from the book cards and from OPDS navigation feeds.
+- **Library**: upload EPUB and PDF by drag and drop; metadata is read from the file (EPUB OPF, PDF Info and XMP); duplicates are detected by SHA-256; several authors per book with their sort names, plus translators, illustrators and editors; series with their number, tags, publisher, publication date, languages and ISBN, read from Calibre and EPUB files, with catalog filters; edit title, authors, series, tags, publication details and description, or fill the description, publication details and cover from Open Library or Google Books. Shared shelves (managed by admins) and private shelves per account, with an OPDS feed per shelf. Browse by author or series from the book cards and from OPDS navigation feeds.
 - **Catalog**: server-rendered grid with live search, sort, format filter and paging; works without JavaScript, from 320 px phones to desktop; dark, light and black themes; English and French.
 - **Reader**: in-browser EPUB reader with sandboxed book content.
 - **E-readers**: OPDS 1.2 catalog for reading apps, KOReader reading-progress sync, a browser portal with a Kindle guide, and send-to-device by email.
@@ -73,6 +73,8 @@ These apply when you run the binary or the image without our `compose.yaml`. The
 | `TRUSTED_PROXY_GROUPS_HEADER` | `Remote-Groups` | unset | Header that carries the comma-separated groups |
 | `TRUSTED_PROXY_ADMIN_USERS` | unset | unset | Comma-separated user names that get the admin role |
 | `TRUSTED_PROXY_ADMIN_GROUP` | unset | unset | Group whose members get the admin role |
+| `OPEN_LIBRARY_URL` / `OPEN_LIBRARY_COVERS_URL` | `https://openlibrary.org` / `https://covers.openlibrary.org` | unset | Open Library endpoints for the online metadata search (a mirror, or a local stand-in for tests) |
+| `GOOGLE_BOOKS_URL` / `GOOGLE_BOOKS_COVERS_URL` | `https://www.googleapis.com` / `https://books.google.com` | unset | Google Books endpoints for the same search |
 | `RUST_LOG` | `info,web=debug,tower_http=debug` | `info` | Log filter, in [`tracing` `EnvFilter`](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html) syntax |
 
 Boolean variables accept `1`, `true`, `yes` or `on`, and `0`, `false`, `no`, `off` or an empty value, in any case. Any other value stops the server at startup with an error that names the variable.
@@ -198,6 +200,7 @@ Use `latest` or `X.Y` for a stable install. `edge` and the `sha-` tags are devel
 - After 5 failed sign-ins within 15 minutes, a username is locked for 15 minutes (web form, JSON API and OPDS Basic auth with the account password alike; the server answers `429` with `Retry-After`). Sessions that are already open keep working. The counter lives in memory and is cleared by a restart, which is also how an admin who locked themselves out gets back in. The lock is keyed on the username only (behind a proxy every client shares one IP), so anyone who knows a username can keep it locked; keep an existing session open or restart the server if that happens. App passwords are not affected by the lock.
 - Never commit `.env`. Use a long random `APP_SECRET`.
 - Behind HTTPS always set `COOKIE_SECURE=true`. Without it, the `Secure` flag follows the first value of `X-Forwarded-Proto`, so the proxy must overwrite that header, not append to it (Caddy, nginx and Traefik overwrite it by default).
+- **Search online** in the book editor sends the title and authors typed there, and nothing else, from the server to Open Library and Google Books (no API key, no account). The browser never contacts them: candidate covers are fetched and checked by the server. Answers are bounded (10 s timeout, 2 MiB per answer, 5 MiB per cover, 5 results per service), and a cover is stored only after it decodes as a JPEG, PNG or WebP image. The search runs only when a member clicks the button.
 - The SMTP **Test** button (admin only) opens a connection to whatever host and port the admin enters. Admins can use it to probe hosts reachable from the server.
 <!-- ANCHOR_END: security -->
 

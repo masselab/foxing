@@ -10,6 +10,7 @@ pub mod health;
 pub mod import;
 pub mod kosync;
 pub mod language;
+pub mod online_metadata;
 pub mod opds;
 pub mod page;
 pub mod paging;
@@ -110,6 +111,18 @@ pub fn app_router(state: AppState) -> Router {
                 .layer(DefaultBodyLimit::max(METADATA_EDIT_BODY_LIMIT_BYTES)),
         )
         .route("/api/books/:id/delete", post(books::delete_book_form))
+        .route(
+            "/api/books/:id/cover",
+            put(online_metadata::apply_online_cover),
+        )
+        .route(
+            "/api/metadata/lookup",
+            get(online_metadata::look_up_metadata),
+        )
+        .route(
+            "/api/metadata/covers/:source/:reference",
+            get(online_metadata::preview_online_cover),
+        )
         .route(
             "/api/books/upload",
             post(books::upload_book).layer(DefaultBodyLimit::max(UPLOAD_BODY_LIMIT_BYTES)),

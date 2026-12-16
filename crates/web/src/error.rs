@@ -119,6 +119,7 @@ impl IntoResponse for AppError {
             DomainError::ExtractionError(msg) => (StatusCode::UNPROCESSABLE_ENTITY, msg),
             DomainError::PluginError(msg) => (StatusCode::UNPROCESSABLE_ENTITY, msg),
             DomainError::DeliveryError(msg) => (StatusCode::BAD_GATEWAY, msg),
+            upstream @ DomainError::Upstream(_) => (StatusCode::BAD_GATEWAY, upstream.to_string()),
             DomainError::Conflict(msg) => (StatusCode::CONFLICT, msg),
             DomainError::TooLarge(msg) => (StatusCode::PAYLOAD_TOO_LARGE, msg),
             DomainError::IncompleteUpload(msg) => {
