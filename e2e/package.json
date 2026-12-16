@@ -6,6 +6,8 @@
     "test": "playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.0"
+    "@playwright/test": "1.66.0",
+    "stylelint": "18.2.0",
+    "stylelint-declaration-strict-value": "1.13.0"
   }
 }

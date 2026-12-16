@@ -1,0 +1,22 @@
+{
+  "plugins": ["stylelint-declaration-strict-value"],
+  "rules": {
+    "scale-unlimited/declaration-strict-value": [
+      ["/color$/", "fill", "stroke", "font-size"],
+      {
+        "expandShorthand": true,
+        "ignoreFunctions": false,
+        "ignoreValues": [
+          "inherit",
+          "currentcolor",
+          "currentColor",
+          "transparent",
+          "none",
+          "initial",
+          "unset",
+          "/^color-mix\\(in srgb, var\\(--[a-z0-9-]+\\) [0-9]+%, transparent\\)$/"
+        ]
+      }
+    ]
+  }
+}
