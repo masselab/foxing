@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 — 2026-12-16
 
 ### Interface
 - New logo, a fox face drawn as an open book: browser tab icon (SVG, with `.ico` and Apple touch icon fallbacks), site header, sign-in page and documentation site.
