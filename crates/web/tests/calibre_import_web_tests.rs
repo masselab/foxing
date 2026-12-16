@@ -791,3 +791,212 @@ async fn library_upload_skips_epubs_whose_package_cannot_be_read_within_bounds()
         vec!["Readable Book.epub".to_string()]
     );
 }
+
+async fn library_with_malformed_rows(dir: &std::path::Path) {
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect(&format!(
+            "sqlite://{}?mode=rwc",
+            dir.join("metadata.db").display()
+        ))
+        .await
+        .unwrap();
+    for statement in [
+        "CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT, path TEXT, has_cover BOOL DEFAULT 0, series_index REAL NOT NULL DEFAULT 1.0, sort TEXT, pubdate TIMESTAMP DEFAULT '0101-01-01 00:00:00+00:00', uuid TEXT, timestamp TIMESTAMP)",
+        "CREATE TABLE publishers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort TEXT)",
+        "CREATE TABLE books_publishers_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, publisher INTEGER NOT NULL)",
+        "CREATE TABLE languages (id INTEGER PRIMARY KEY, lang_code TEXT NOT NULL)",
+        "CREATE TABLE books_languages_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, lang_code INTEGER NOT NULL, item_order INTEGER NOT NULL DEFAULT 0)",
+        "CREATE TABLE identifiers (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, type TEXT NOT NULL DEFAULT 'isbn', val TEXT NOT NULL)",
+        "CREATE TABLE series (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort TEXT)",
+        "CREATE TABLE books_series_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, series INTEGER NOT NULL)",
+        "CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT NOT NULL)",
+        "CREATE TABLE books_tags_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, tag INTEGER NOT NULL)",
+        "CREATE TABLE authors (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort TEXT)",
+        "CREATE TABLE books_authors_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, author INTEGER NOT NULL)",
+        "CREATE TABLE comments (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, text)",
+        "CREATE TABLE data (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, format TEXT, uncompressed_size INTEGER NOT NULL, name TEXT)",
+        "INSERT INTO authors (id, name) VALUES (1, 'Malformed Author')",
+        "INSERT INTO books (id, title, path) VALUES (1, 'Readable Book', 'Malformed Author/Readable Book (1)'), (2, NULL, 'Malformed Author/No Title (2)'), (3, 'No Path', NULL), (4, 'Blob Comment', 'Malformed Author/Blob Comment (4)'), (5, 'No Format', 'Malformed Author/No Format (5)')",
+        "INSERT INTO books_authors_link (book, author) VALUES (1, 1), (2, 1), (3, 1), (4, 1), (5, 1)",
+        "INSERT INTO comments (book, text) VALUES (4, X'00FF10')",
+        "INSERT INTO data (book, format, uncompressed_size, name) VALUES (1, 'EPUB', 1, 'Readable Book'), (2, 'EPUB', 1, 'No Title'), (4, 'EPUB', 1, 'Blob Comment'), (5, NULL, 1, 'No Format')",
+    ] {
+        sqlx::query(statement).execute(&pool).await.unwrap();
+    }
+    pool.close().await;
+    for (folder, title) in [
+        ("Readable Book (1)", "Readable Book"),
+        ("No Title (2)", "No Title"),
+        ("Blob Comment (4)", "Blob Comment"),
+        ("No Format (5)", "No Format"),
+    ] {
+        let book_dir = dir.join("Malformed Author").join(folder);
+        std::fs::create_dir_all(&book_dir).unwrap();
+        std::fs::write(
+            book_dir.join(format!("{title}.epub")),
+            minimal_epub(
+                title,
+                "Malformed Author",
+                "<html><body><p>fine</p></body></html>",
+            ),
+        )
+        .unwrap();
+    }
+}
+
+fn zipped_folder(dir: &std::path::Path) -> Vec<u8> {
+    let mut buffer = Vec::new();
+    let mut zip = ZipWriter::new(std::io::Cursor::new(&mut buffer));
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(current) = pending.pop() {
+        for entry in std::fs::read_dir(current).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                let name = path.strip_prefix(dir).unwrap().to_string_lossy();
+                zip.start_file(name, SimpleFileOptions::default()).unwrap();
+                zip.write_all(&std::fs::read(&path).unwrap()).unwrap();
+            }
+        }
+    }
+    zip.finish().unwrap();
+    buffer
+}
+
+fn library_folders(dir: &std::path::Path) -> Vec<String> {
+    let library = dir.join("library");
+    let mut found = Vec::new();
+    let mut pending = vec![library.clone()];
+    while let Some(current) = pending.pop() {
+        for entry in std::fs::read_dir(current).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                found.push(path.strip_prefix(&library).unwrap().display().to_string());
+                pending.push(path);
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+fn assert_malformed_rows_report(report: &Value) {
+    assert_eq!(report["books_imported"], 1, "{report}");
+    assert_eq!(report["books_skipped"], 4, "{report}");
+    let reasons = report["errors"].to_string();
+    for expected in [
+        "Book ID 2: its title is missing",
+        "Book ID 3 ('No Path'): its folder is missing",
+        "Book ID 4 ('Blob Comment'): its description",
+        "Book ID 5 ('No Format'): a format entry is missing or not text",
+    ] {
+        assert!(reasons.contains(expected), "{expected}: {reasons}");
+    }
+    assert_hides_internals(&reasons);
+}
+
+fn assert_only_the_readable_book_is_stored(app: &TestApp) {
+    assert_eq!(
+        stored_epubs(&app.dir.path().join("library")),
+        vec!["Readable Book.epub".to_string()]
+    );
+    let folders = library_folders(app.dir.path());
+    assert_eq!(folders.len(), 2, "{folders:?}");
+    assert_eq!(folders[0], "Malformed Author", "{folders:?}");
+    assert!(
+        folders[1].starts_with("Malformed Author/Readable Book"),
+        "{folders:?}"
+    );
+    assert!(
+        temp_upload_leftovers(app).is_empty(),
+        "{:?}",
+        temp_upload_leftovers(app)
+    );
+}
+
+#[tokio::test]
+async fn library_upload_skips_malformed_rows_with_a_reason_and_leaves_nothing_behind() {
+    let staging = tempdir().unwrap();
+    library_with_malformed_rows(staging.path()).await;
+    let library = zipped_folder(staging.path());
+    let app = TestApp::builder().file_database().build().await;
+
+    let response = app
+        .router
+        .clone()
+        .oneshot(calibre_upload_request("library.zip", &library, true))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let report: Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_malformed_rows_report(&report);
+    assert_only_the_readable_book_is_stored(&app);
+}
+
+#[tokio::test]
+async fn library_upload_from_a_browser_shows_the_success_page_for_malformed_rows() {
+    let staging = tempdir().unwrap();
+    library_with_malformed_rows(staging.path()).await;
+    let library = zipped_folder(staging.path());
+    let app = TestApp::builder().file_database().build().await;
+
+    let response = app
+        .router
+        .clone()
+        .oneshot(negotiated_upload_request(
+            "library.zip",
+            &library,
+            "text/html,application/xhtml+xml",
+        ))
+        .await
+        .unwrap();
+
+    assert!(
+        response.status().is_success() || response.status().is_redirection(),
+        "{}",
+        response.status()
+    );
+    let html = String::from_utf8(
+        response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
+    assert_hides_internals(&html);
+    assert_only_the_readable_book_is_stored(&app);
+}
+
+#[tokio::test]
+async fn path_import_skips_malformed_rows_with_a_reason_and_leaves_nothing_behind() {
+    let calibre_tmp = tempdir().unwrap();
+    library_with_malformed_rows(calibre_tmp.path()).await;
+    let app = TestApp::builder()
+        .file_database()
+        .security(SecurityConfig {
+            import_root: Some(calibre_tmp.path().to_path_buf()),
+            ..SecurityConfig::default()
+        })
+        .build()
+        .await;
+
+    let response = app
+        .router
+        .clone()
+        .oneshot(path_import_request(calibre_tmp.path().to_str().unwrap()))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let report: Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_malformed_rows_report(&report);
+    assert_only_the_readable_book_is_stored(&app);
+}

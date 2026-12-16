@@ -288,10 +288,52 @@ struct CalibreBookRow {
     added_at: Option<DateTime<Utc>>,
 }
 
+fn column_label(column: &str) -> String {
+    match column {
+        "path" => "folder".to_string(),
+        "comment_text" => "description".to_string(),
+        "authors_json" => "author list".to_string(),
+        "tags_json" => "tag list".to_string(),
+        "languages_json" => "language list".to_string(),
+        "identifiers_json" => "identifier list".to_string(),
+        "publisher_name" => "publisher".to_string(),
+        "timestamp" => "added date".to_string(),
+        "pubdate" => "publication date".to_string(),
+        "title_sort" => "title sort".to_string(),
+        other => other.replace('_', " "),
+    }
+}
+
+fn cell<'r, T>(row: &'r SqliteRow, column: &str) -> Result<T, String>
+where
+    T: sqlx::Decode<'r, sqlx::Sqlite> + sqlx::Type<sqlx::Sqlite>,
+{
+    row.try_get(column).map_err(|_| {
+        format!(
+            "its {} is missing or has an unexpected type",
+            column_label(column)
+        )
+    })
+}
+
+fn required_cell<'r, T>(row: &'r SqliteRow, column: &str) -> Result<T, String>
+where
+    T: sqlx::Decode<'r, sqlx::Sqlite> + sqlx::Type<sqlx::Sqlite>,
+{
+    cell::<Option<T>>(row, column)?.ok_or_else(|| {
+        format!(
+            "its {} is missing or has an unexpected type",
+            column_label(column)
+        )
+    })
+}
+
 impl CalibreBookRow {
     fn from_row(row: &SqliteRow) -> Result<Self, String> {
-        let calibre_id: i64 = row.get("id");
-        let title: String = row.get("title");
+        let calibre_id: i64 = required_cell(row, "id")
+            .map_err(|_| "A book has a missing or non-numeric ID".to_string())?;
+        let early = |reason: String| format!("Book ID {calibre_id}: {reason}");
+        let title: String = required_cell(row, "title").map_err(early)?;
         let title = title.trim().to_string();
         if title.is_empty() {
             return Err(format!("Book ID {calibre_id}: empty title"));
@@ -299,29 +341,34 @@ impl CalibreBookRow {
         validated_title(&title)
             .map_err(|error| format!("Book ID {calibre_id}: {}", readable(error)))?;
         let about = |reason: String| format!("Book ID {calibre_id} ('{title}'): {reason}");
-        let series_name: Option<String> = row.get("series_name");
-        let comment_text: Option<String> = row.get("comment_text");
+        let series_name: Option<String> = cell(row, "series_name").map_err(about)?;
+        let comment_text: Option<String> = cell(row, "comment_text").map_err(about)?;
+        let series = match series_name {
+            Some(name) => Some((name, cell(row, "series_sort").map_err(about)?)),
+            None => None,
+        };
         Ok(Self {
             calibre_id,
-            relative_dir: row.get("path"),
-            contributors: calibre_contributors(row.get("authors_json")).map_err(about)?,
+            relative_dir: required_cell(row, "path").map_err(about)?,
+            contributors: calibre_contributors(required_cell(row, "authors_json").map_err(about)?)
+                .map_err(about)?,
             classification: calibre_classification(
-                series_name.map(|name| (name, row.get("series_sort"))),
-                row.get("series_index"),
-                row.get("tags_json"),
+                series,
+                cell(row, "series_index").map_err(about)?,
+                required_cell(row, "tags_json").map_err(about)?,
             )
             .map_err(about)?,
             publication: CalibrePublication {
-                publisher: row.get("publisher_name"),
-                pubdate: row.get("pubdate"),
-                languages_json: row.get("languages_json"),
-                identifiers_json: row.get("identifiers_json"),
-                uuid: row.get("uuid"),
+                publisher: cell(row, "publisher_name").map_err(about)?,
+                pubdate: cell(row, "pubdate").map_err(about)?,
+                languages_json: required_cell(row, "languages_json").map_err(about)?,
+                identifiers_json: required_cell(row, "identifiers_json").map_err(about)?,
+                uuid: cell(row, "uuid").map_err(about)?,
             }
             .publication()
             .map_err(about)?,
-            added_at: calibre_added_at(row.get("timestamp")).map_err(about)?,
-            title_sort: row.get("title_sort"),
+            added_at: calibre_added_at(cell(row, "timestamp").map_err(about)?).map_err(about)?,
+            title_sort: cell(row, "title_sort").map_err(about)?,
             description: comment_text
                 .map(|c| spaces_for_control_characters(&html_to_plain_text(&c)))
                 .filter(|c| !c.is_empty()),
@@ -395,8 +442,14 @@ impl SqliteCalibreImporter {
 
         let mut located = Vec::new();
         for data_row in data_rows {
-            let format_name: String = data_row.get("format");
-            let data_name: String = data_row.get("name");
+            let (Ok(Some(format_name)), Ok(Some(data_name))) = (
+                data_row.try_get::<Option<String>, _>("format"),
+                data_row.try_get::<Option<String>, _>("name"),
+            ) else {
+                return Err(DomainError::ValidationError(
+                    "a format entry is missing or not text".to_string(),
+                ));
+            };
             let Ok(format) = BookFormat::from_extension(&format_name) else {
                 continue;
             };

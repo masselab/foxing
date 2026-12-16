@@ -43,6 +43,7 @@
 
 ### Fixes
 - Saving a plugin's settings form no longer wipes its stored configuration. The form shows the stored values, keeps a saved secret when its field is left empty (a box clears it), stores an unchecked box as `false`, a list as a list and refuses a number that does not parse.
+- A Calibre `metadata.db` with a missing title, folder or format, or a description that is not text, no longer breaks the import: that book is skipped with a reason in the report, the other books are imported and nothing is left behind.
 
 ### Container image
 - Every push to `main` publishes a development image tagged `edge` (and `sha-<commit>`); `latest` still moves only on stable releases.
