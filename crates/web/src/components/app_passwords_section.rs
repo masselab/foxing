@@ -101,6 +101,7 @@ pub fn AppPasswordsSection(
                 {lang.app_passwords_title()}
             </h2>
             <p class="field-desc">{lang.app_passwords_intro()}</p>
+            <p class="field-desc">{lang.app_passwords_koreader_sync()}</p>
             {issued}
             {panel.revoked.then(|| view! { <SuccessNotice message=lang.app_password_revoked().to_string() /> })}
             {panel.error.map(|message| view! { <ErrorNotice message=message id=APP_PASSWORD_ERROR_ID /> })}

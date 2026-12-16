@@ -161,6 +161,14 @@ impl AppPasswordSecret {
 pub trait AppPasswordGenerator: Send + Sync {
     fn generate(&self) -> AppPasswordSecret;
     fn digest(&self, secret: &AppPasswordSecret) -> String;
+    fn koreader_key_digests(&self, secret: &AppPasswordSecret) -> KoreaderKeyDigests;
+    fn koreader_key_digest(&self, presented_key: &str) -> String;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KoreaderKeyDigests {
+    pub grouped: String,
+    pub compact: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -169,6 +177,7 @@ pub struct AppPassword {
     pub user_id: Uuid,
     pub label: String,
     pub token_hash: String,
+    pub koreader_keys: Option<KoreaderKeyDigests>,
     pub created_at: DateTime<Utc>,
     pub last_used_at: Option<DateTime<Utc>>,
 }
@@ -178,6 +187,7 @@ impl AppPassword {
         user_id: Uuid,
         label: &str,
         token_hash: impl Into<String>,
+        koreader_keys: KoreaderKeyDigests,
     ) -> Result<Self, DomainError> {
         let label = label.trim();
         if label.is_empty() || label.chars().count() > APP_PASSWORD_LABEL_MAX_CHARS {
@@ -201,6 +211,7 @@ impl AppPassword {
             user_id,
             label: label.to_string(),
             token_hash,
+            koreader_keys: Some(koreader_keys),
             created_at: Utc::now(),
             last_used_at: None,
         })
@@ -216,6 +227,10 @@ pub trait AppPasswordRepository: Send + Sync {
     ) -> Result<bool, DomainError>;
     async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<AppPassword>, DomainError>;
     async fn find_by_hash(&self, token_hash: &str) -> Result<Option<AppPassword>, DomainError>;
+    async fn find_by_koreader_key(
+        &self,
+        key_hash: &str,
+    ) -> Result<Option<AppPassword>, DomainError>;
     async fn delete_for_user(&self, user_id: Uuid, id: Uuid) -> Result<bool, DomainError>;
     async fn delete_all_for_user(&self, user_id: Uuid) -> Result<(), DomainError>;
     async fn record_use(

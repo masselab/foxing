@@ -8,6 +8,7 @@ pub mod error_pages;
 pub mod file_response;
 pub mod health;
 pub mod import;
+pub mod kosync;
 pub mod language;
 pub mod opds;
 pub mod page;
@@ -42,6 +43,14 @@ pub fn app_router(state: AppState) -> Router {
             )
         })
         .route("/healthz", get(health::healthz))
+        .route("/kosync/healthcheck", get(kosync::healthcheck))
+        .route("/kosync/users/create", post(kosync::create_user))
+        .route("/kosync/users/auth", get(kosync::authorize))
+        .route("/kosync/syncs/progress", put(kosync::push_progress))
+        .route(
+            "/kosync/syncs/progress/:document",
+            get(kosync::pull_progress),
+        )
         .route(APP_CSS_PATH, get(assets::serve_app_css))
         .route(ISLANDS_ROUTE, get(assets::serve_islands_asset))
         .route(

@@ -1,4 +1,5 @@
 use crate::components::catalog_nav::ScopeFilter;
+use crate::routes::kosync::KOSYNC_PATH;
 use axum::extract::FromRequestParts;
 use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
 use axum::http::request::Parts;
@@ -333,6 +334,13 @@ impl Language {
         self.text_with(
             "app_password_issued",
             &[("label", label.to_string().into())],
+        )
+    }
+
+    pub fn app_passwords_koreader_sync(&self) -> String {
+        self.text_with(
+            "app_passwords_koreader_sync",
+            &[("path", KOSYNC_PATH.into())],
         )
     }
 

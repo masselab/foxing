@@ -2,9 +2,11 @@ use argon2::password_hash::{PasswordHash, PasswordHasher as _, PasswordVerifier 
 use argon2::Argon2;
 use async_trait::async_trait;
 use domain::{
-    AppPasswordGenerator, AppPasswordSecret, DomainError, PasswordHasher, PasswordVerification,
-    SessionToken, SessionTokenService, APP_PASSWORD_ALPHABET, APP_PASSWORD_CHARS,
+    AppPasswordGenerator, AppPasswordSecret, DomainError, KoreaderKeyDigests, PasswordHasher,
+    PasswordVerification, SessionToken, SessionTokenService, APP_PASSWORD_ALPHABET,
+    APP_PASSWORD_CHARS,
 };
+use md5::Md5;
 use rand::rngs::OsRng;
 use rand::{Rng, RngCore};
 use sha2::{Digest, Sha256};
@@ -210,5 +212,18 @@ impl AppPasswordGenerator for RandomAppPasswordGenerator {
 
     fn digest(&self, secret: &AppPasswordSecret) -> String {
         format!("{:x}", Sha256::digest(secret.as_str().as_bytes()))
+    }
+
+    fn koreader_key_digests(&self, secret: &AppPasswordSecret) -> KoreaderKeyDigests {
+        let koreader_key = |typed: &str| format!("{:x}", Md5::digest(typed.as_bytes()));
+        KoreaderKeyDigests {
+            grouped: self.koreader_key_digest(&koreader_key(&secret.grouped())),
+            compact: self.koreader_key_digest(&koreader_key(secret.as_str())),
+        }
+    }
+
+    fn koreader_key_digest(&self, presented_key: &str) -> String {
+        let key = presented_key.trim().to_ascii_lowercase();
+        format!("{:x}", Sha256::digest(key.as_bytes()))
     }
 }

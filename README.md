@@ -14,7 +14,7 @@ Documentation: <https://masselab.github.io/foxing/>
 - **Library**: upload EPUB and PDF by drag and drop; metadata is read from the file (EPUB OPF, PDF Info and XMP); duplicates are detected by SHA-256; several authors per book with their sort names, plus translators, illustrators and editors; series with their number, tags, publisher, publication date, languages and ISBN, read from Calibre and EPUB files, with catalog filters; edit title, authors, series, tags, publication details and description. Shared shelves (managed by admins) and private shelves per account, with an OPDS feed per shelf. Browse by author or series from the book cards and from OPDS navigation feeds.
 - **Catalog**: server-rendered grid with live search, sort, format filter and paging; works without JavaScript, from 320 px phones to desktop; dark, light and black themes; English and French.
 - **Reader**: in-browser EPUB reader with sandboxed book content.
-- **E-readers**: OPDS 1.2 catalog for reading apps, a browser portal with a Kindle guide, and send-to-device by email.
+- **E-readers**: OPDS 1.2 catalog for reading apps, KOReader reading-progress sync, a browser portal with a Kindle guide, and send-to-device by email.
 - **Calibre import**: from a `metadata.db` upload, a zipped library or a folder on the server.
 - **Accounts**: admin and member roles managed from **Settings → Users**, self-service password change under **My account**, Argon2id passwords, sign-in lockout, CSRF checks.
 - **Plugins**: external programs that can convert uploads (disabled for upload by default).
@@ -119,6 +119,10 @@ Every link in the OPDS feed (covers and downloads included) lives under `/opds/`
 Add the catalog `http(s)://<host>:<port>/opds` in your reading app (KOReader, Moon+ Reader, Thorium, Panels...). It uses HTTP Basic authentication, so only expose it over HTTPS outside your LAN.
 
 Rather than your account password, give each app its own **app password**: under **My account → App passwords (OPDS)**, name the device and create one. It is shown once (24 characters in groups of four; the app accepts it with or without the dashes, in any case); enter your username and that password in the app. An app password only reads: it opens the catalog, covers, downloads and the reader, never the settings, your account page or any change. Revoke it on the same page when you lose or give away the device. Failed app passwords do not lock the account, and an app password keeps working while the account password is locked.
+
+### KOReader progress sync
+
+Foxing also serves KOReader's progress sync protocol (the one of KOReader's own sync server), so KOReader devices signed in with the same account resume each other's position. In KOReader, open **Tools → Progress sync**, set **Custom sync server** to `http(s)://<host>:<port>/kosync`, then **Login** (not Register: accounts are created in Foxing) with your username and an app password. App passwords created before this release cannot log in to the sync: create a new one. KOReader identifies a book by a fingerprint of its file (or of its file name, depending on its setting), so a book syncs between devices that hold the same file, for example when they all downloaded it from the OPDS catalog. Foxing keeps the last position pushed for each book and account (at most 20,000 books per account); the position is KOReader's own and the web reader does not use it yet.
 <!-- ANCHOR_END: sharing -->
 
 <!-- ANCHOR: operations -->
@@ -190,7 +194,7 @@ Use `latest` or `X.Y` for a stable install. `edge` and the `sha-` tags are devel
 - Settings (SMTP, plugins, Calibre import, devices, users) are admin-only.
 - Admins create accounts, change roles, reset passwords and delete accounts under **Settings → Users**. A reset or a deletion closes that account's sessions; changing your own password under **My account** closes your other sessions. Admins cannot change their own role or delete themselves there, and the last admin can never be demoted or deleted.
 - HTTP Basic credentials (account password or app password) are accepted only on read-only `GET` routes (OPDS, covers, downloads, reader). Settings, account management and every change need a signed-in web session, so a password sent by an e-reader cannot reach the admin pages.
-- App passwords are stored as SHA-256 hashes; deleting an account, or an admin resetting its password, deletes its app passwords. Each account holds at most 20.
+- App passwords are stored as SHA-256 hashes, plus SHA-256 hashes of the MD5 key KOReader's progress sync sends (with and without the dashes); deleting an account, or an admin resetting its password, deletes its app passwords. Each account holds at most 20.
 - After 5 failed sign-ins within 15 minutes, a username is locked for 15 minutes (web form, JSON API and OPDS Basic auth with the account password alike; the server answers `429` with `Retry-After`). Sessions that are already open keep working. The counter lives in memory and is cleared by a restart, which is also how an admin who locked themselves out gets back in. The lock is keyed on the username only (behind a proxy every client shares one IP), so anyone who knows a username can keep it locked; keep an existing session open or restart the server if that happens. App passwords are not affected by the lock.
 - Never commit `.env`. Use a long random `APP_SECRET`.
 - Behind HTTPS always set `COOKIE_SECURE=true`. Without it, the `Secure` flag follows the first value of `X-Forwarded-Proto`, so the proxy must overwrite that header, not append to it (Caddy, nginx and Traefik overwrite it by default).
