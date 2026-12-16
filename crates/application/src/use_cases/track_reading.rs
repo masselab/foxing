@@ -1,20 +1,29 @@
 use crate::use_cases::ReadBookChapterUseCase;
 use chrono::Utc;
 use domain::{
-    fraction, Bookmark, ChapterLocator, DomainError, ReadingProgress, ReadingRepository, User,
-    MAX_BOOKMARKS_PER_FILE,
+    fraction, Bookmark, ChapterLocator, DomainError, ReadingProgress, ReadingRepository,
+    ReadingStatusRepository, User, MAX_BOOKMARKS_PER_FILE,
 };
 use std::sync::Arc;
 use uuid::Uuid;
 
 pub struct TrackReadingUseCase {
     reading: Arc<dyn ReadingRepository>,
+    statuses: Arc<dyn ReadingStatusRepository>,
     chapters: Arc<ReadBookChapterUseCase>,
 }
 
 impl TrackReadingUseCase {
-    pub fn new(reading: Arc<dyn ReadingRepository>, chapters: Arc<ReadBookChapterUseCase>) -> Self {
-        Self { reading, chapters }
+    pub fn new(
+        reading: Arc<dyn ReadingRepository>,
+        statuses: Arc<dyn ReadingStatusRepository>,
+        chapters: Arc<ReadBookChapterUseCase>,
+    ) -> Self {
+        Self {
+            reading,
+            statuses,
+            chapters,
+        }
     }
 
     async fn chapter_count(&self, file_id: Uuid) -> Result<u32, DomainError> {
@@ -85,6 +94,9 @@ impl TrackReadingUseCase {
             updated_at: Utc::now(),
         };
         self.reading.save_progress(&progress).await?;
+        self.statuses
+            .start_reading_file(reader.id, file_id, progress.updated_at)
+            .await?;
         Ok(progress)
     }
 

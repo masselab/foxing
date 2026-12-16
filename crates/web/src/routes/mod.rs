@@ -18,6 +18,7 @@ pub mod plugins;
 pub mod reader_content;
 pub mod reader_frame;
 pub mod reading;
+pub mod reading_status;
 pub mod security_headers;
 pub mod shelves;
 pub mod smtp;
@@ -95,6 +96,12 @@ pub fn app_router(state: AppState) -> Router {
         .route(
             "/api/shelves/:id",
             patch(shelves::rename_shelf).delete(shelves::delete_shelf),
+        )
+        .route(
+            "/api/books/:id/reading-status",
+            get(reading_status::reading_status)
+                .put(reading_status::set_reading_status)
+                .delete(reading_status::clear_reading_status),
         )
         .route(
             "/api/shelves/:id/books/:book_id",

@@ -11,6 +11,7 @@
 ### Reader
 - **Reading position.** Each account's place in an EPUB book is saved as it reads (chapter and position in the chapter, plus the share of the book read), and the reader reopens there on any device, in pages or scrolling mode. `GET/PUT /api/books/{file_id}/progress`; a save may carry only a `percentage`, which the reader maps back to a chapter.
 - **Bookmarks.** The bookmark button in the reader header marks the open page (or removes its bookmark); bookmarks are named after the first words of the page and listed in a Bookmarks tab of the Contents panel, in reading order with their section and share of the book. They are private to each account, at most 500 per book, and go away with the account or the book file. `GET/POST /api/books/{file_id}/bookmarks`, `DELETE /api/bookmarks/{id}`.
+- **Reading status.** Each account marks a book as Want to read, Reading, Read or Abandoned from the chips in the book details; pressing the selected chip clears it. Saving a reading position marks an unmarked or wanted book as Reading, and leaves Read and Abandoned as they are. `GET/PUT/DELETE /api/books/{id}/reading-status`.
 - Fixed in the paged layout: the page count shrank as pages were turned, so the reader could skip a chapter's last pages; taps on links inside a chapter no longer turn the page.
 
 ### E-readers

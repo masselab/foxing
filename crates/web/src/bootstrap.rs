@@ -17,12 +17,14 @@ use application::{
     ManageUsersUseCase, OnlineMetadataUseCase, PluginRegistry, ProxySignInUseCase,
     ReadBookChapterUseCase, ReadPdfPageUseCase, SavePluginConfigUseCase, SaveSmtpConfigUseCase,
     SearchBooksUseCase, SendBookToDeviceUseCase, SyncKoreaderProgressUseCase,
-    TestSmtpConnectionUseCase, TrackReadingUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
+    TestSmtpConnectionUseCase, TrackReadingStatusUseCase, TrackReadingUseCase,
+    UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
     AppPasswordRepository, BookFileRepository, BookRepository, DeviceDeliveryService,
-    DeviceRepository, FileStorage, LibraryUnitOfWork, PluginConfigRepository, SessionRepository,
-    SessionTokenService, SmtpConfigRepository, SmtpTester, UserRepository,
+    DeviceRepository, FileStorage, LibraryUnitOfWork, PluginConfigRepository,
+    ReadingStatusRepository, SessionRepository, SessionTokenService, SmtpConfigRepository,
+    SmtpTester, UserRepository,
 };
 use infrastructure::auth::{
     Argon2PasswordHasher, RandomAppPasswordGenerator, RandomSessionTokenService,
@@ -40,8 +42,8 @@ use infrastructure::sqlite::{
     SqliteAppPasswordRepository, SqliteBookFileRepository, SqliteBookRepository,
     SqliteCatalogIndexRepository, SqliteDeviceRepository, SqliteKoreaderProgressRepository,
     SqliteLibraryUnitOfWork, SqlitePluginConfigRepository, SqliteReadingRepository,
-    SqliteSessionRepository, SqliteShelfRepository, SqliteSmtpConfigRepository,
-    SqliteUserRepository,
+    SqliteReadingStatusRepository, SqliteSessionRepository, SqliteShelfRepository,
+    SqliteSmtpConfigRepository, SqliteUserRepository,
 };
 use infrastructure::storage::LocalFileStorage;
 use sqlx::SqlitePool;
@@ -73,6 +75,8 @@ pub fn build_app_state(
 ) -> AppState {
     let file_storage = Arc::new(LocalFileStorage::new(&config.library_dir)) as Arc<dyn FileStorage>;
     let book_repo = Arc::new(SqliteBookRepository::new(pool.clone())) as Arc<dyn BookRepository>;
+    let reading_status_repo = Arc::new(SqliteReadingStatusRepository::new(pool.clone()))
+        as Arc<dyn ReadingStatusRepository>;
     let file_repo =
         Arc::new(SqliteBookFileRepository::new(pool.clone())) as Arc<dyn BookFileRepository>;
     let plugin_config_repo = Arc::new(SqlitePluginConfigRepository::new(pool.clone()))
@@ -192,6 +196,7 @@ pub fn build_app_state(
         )),
         track_reading_use_case: Arc::new(TrackReadingUseCase::new(
             Arc::new(SqliteReadingRepository::new(pool.clone())),
+            reading_status_repo.clone(),
             read_book_chapter.clone(),
         )),
         read_book_chapter_use_case: read_book_chapter,
@@ -235,6 +240,10 @@ pub fn build_app_state(
         ))),
         manage_shelves_use_case: Arc::new(ManageShelvesUseCase::new(
             Arc::new(SqliteShelfRepository::new(pool.clone())),
+            book_repo.clone(),
+        )),
+        track_reading_status_use_case: Arc::new(TrackReadingStatusUseCase::new(
+            reading_status_repo,
             book_repo.clone(),
         )),
         manage_users_use_case: Arc::new(ManageUsersUseCase::new(
