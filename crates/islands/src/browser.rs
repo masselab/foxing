@@ -45,6 +45,22 @@ pub fn open_modal(dialog: &HtmlDialogElement) {
     }
 }
 
+pub fn current_path_and_query() -> Option<String> {
+    let location = window()?.location();
+    Some(format!(
+        "{}{}",
+        location.pathname().ok()?,
+        location.search().ok()?
+    ))
+}
+
+pub fn reload_current_page() {
+    let (Some(window), Some(target)) = (window(), current_path_and_query()) else {
+        return;
+    };
+    let _ = window.location().assign(&target);
+}
+
 pub fn origin() -> Option<String> {
     window()?.location().origin().ok()
 }

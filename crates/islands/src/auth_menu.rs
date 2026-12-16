@@ -1,4 +1,4 @@
-use crate::browser::{focus_element, open_modal};
+use crate::browser::{focus_element, open_modal, reload_current_page};
 use crate::http::{get_json, post_empty_ignoring_response, post_json_reporting_failure, Failure};
 use crate::icon::{Icon, IconName};
 use crate::lang::Lang;
@@ -252,26 +252,24 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
             match post_json_reporting_failure(endpoint, &credentials, request_failed).await {
                 Ok(()) => {
                     password.set(String::new());
-                    match refresh_status(status, status_failure).await {
-                        Ok(()) => close_dialog(),
-                        Err(message) => error.set(Some(message)),
-                    }
+                    reload_current_page();
                 }
-                Err(failure) => refuse(failure, request, &credentials.password),
+                Err(failure) => {
+                    refuse(failure, request, &credentials.password);
+                    busy.set(false);
+                }
             }
-            busy.set(false);
         });
     };
 
+    let sign_out_error = RwSignal::new(None::<String>);
     let sign_out = move |_| {
+        sign_out_error.set(None);
         spawn_local(async move {
             let failure = lang.pick("Déconnexion impossible", "Sign out failed");
             match post_empty_ignoring_response("/api/auth/logout", failure).await {
-                Ok(()) => match refresh_status(status, status_failure).await {
-                    Ok(()) => close_dialog(),
-                    Err(message) => error.set(Some(message)),
-                },
-                Err(message) => error.set(Some(message)),
+                Ok(()) => reload_current_page(),
+                Err(message) => sign_out_error.set(Some(message)),
             }
         });
     };
@@ -438,6 +436,14 @@ pub fn AuthMenu(lang: Lang, signed_in: Option<SignedInUser>) -> impl IntoView {
                         <a href="/account" class="btn btn-ghost btn-block">
                             <span>{lang.pick("Mon compte", "My account")}</span>
                         </a>
+                        <div
+                            id="auth-signout-error"
+                            role="alert"
+                            class="form-error-banner"
+                            hidden=move || sign_out_error.with(Option::is_none)
+                        >
+                            {move || sign_out_error.get().unwrap_or_default()}
+                        </div>
                         <button
                             type="button"
                             class="btn btn-secondary btn-block"

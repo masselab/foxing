@@ -1,4 +1,4 @@
-use crate::browser::{document, window};
+use crate::browser::{current_path_and_query, document, window};
 use crate::http::{get_html_fragment, FragmentFailure};
 use crate::icon::{Icon, IconName};
 use crate::lang::Lang;
@@ -116,13 +116,13 @@ fn sync_address_bar_and_links(query: &str) {
 }
 
 fn redirect_to_login() {
-    let Some(window) = window() else { return };
-    let location = window.location();
-    let (Ok(path), Ok(search)) = (location.pathname(), location.search()) else {
+    let (Some(window), Some(current)) = (window(), current_path_and_query()) else {
         return;
     };
-    let next: String = js_sys::encode_uri_component(&format!("{path}{search}")).into();
-    let _ = location.assign(&format!("{LOGIN_PATH}?next={next}"));
+    let next: String = js_sys::encode_uri_component(&current).into();
+    let _ = window
+        .location()
+        .assign(&format!("{LOGIN_PATH}?next={next}"));
 }
 
 fn swap_catalog_section(html: &str) -> Option<()> {
