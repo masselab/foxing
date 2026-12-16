@@ -1,5 +1,8 @@
+use super::get_plugin_config::mask_secrets;
 use crate::plugins::PluginRegistry;
-use domain::{DomainError, PluginConfigRepository, PluginConfigSchema, PluginMetadata};
+use domain::{
+    DomainError, PluginConfig, PluginConfigRepository, PluginConfigSchema, PluginMetadata,
+};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -9,6 +12,7 @@ pub struct PluginSummary {
     pub enabled: bool,
     pub schema: PluginConfigSchema,
     pub is_configured: bool,
+    pub config: PluginConfig,
 }
 
 pub struct ListPluginsUseCase {
@@ -26,16 +30,16 @@ impl ListPluginsUseCase {
         for plugin in self.registry.list()? {
             let id = plugin.id();
             let stored = self.repo.get_config(id).await?;
-            let (enabled, is_configured) = match stored {
-                Some((en, cfg)) => (en, !cfg.values.is_empty()),
-                None => (true, false),
-            };
+            let (enabled, mut config) = stored.unwrap_or_else(|| (true, PluginConfig::default()));
+            let schema = plugin.config_schema();
+            mask_secrets(&schema, &mut config);
 
             summaries.push(PluginSummary {
                 metadata: plugin.metadata(),
                 enabled,
-                schema: plugin.config_schema(),
-                is_configured,
+                is_configured: !config.values.is_empty(),
+                schema,
+                config,
             });
         }
         Ok(summaries)

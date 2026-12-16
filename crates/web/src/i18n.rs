@@ -579,6 +579,8 @@ texts! {
     plugins_success_installed,
     plugins_success_deleted,
     plugins_empty_notice,
+    plugins_secret_stored,
+    plugins_secret_clear,
     import_title,
     import_desc,
     import_tab_path,

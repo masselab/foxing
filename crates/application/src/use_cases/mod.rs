@@ -40,7 +40,7 @@ pub use generate_opds_feed::{
 };
 pub use get_book_cover::GetBookCoverUseCase;
 pub use get_book_resource::GetBookResourceUseCase;
-pub use get_plugin_config::{GetPluginConfigUseCase, PluginConfigDetail};
+pub use get_plugin_config::{GetPluginConfigUseCase, PluginConfigDetail, MASKED_SECRET};
 pub use import_calibre::ImportCalibreUseCase;
 pub use install_plugin::InstallPluginUseCase;
 pub use list_plugins::{ListPluginsUseCase, PluginSummary};
@@ -53,14 +53,13 @@ pub use manage_sessions::{
 };
 pub use manage_shelves::{ManageShelvesUseCase, ShelvesForBook};
 pub use manage_smtp::{
-    GetSmtpConfigUseCase, SaveSmtpConfigInput, SaveSmtpConfigUseCase, SmtpPasswordInput,
-    TestSmtpConnectionUseCase,
+    GetSmtpConfigUseCase, SaveSmtpConfigInput, SaveSmtpConfigUseCase, TestSmtpConnectionUseCase,
 };
 pub use manage_users::{ChangeOwnPasswordUseCase, ManageUsersUseCase};
 pub use proxy_sign_in::{ProxyRole, ProxySignInUseCase};
 pub use read_book_chapter::{LocatedChapter, ReadBookChapterUseCase, ReadableBook};
 pub use read_pdf_page::{ReadPdfPageUseCase, PDF_PAGE_WIDTHS};
-pub use save_plugin_config::SavePluginConfigUseCase;
+pub use save_plugin_config::{clear_secret_field_name, SavePluginConfigUseCase};
 pub use search_books::SearchBooksUseCase;
 pub use send_book_to_device::SendBookToDeviceUseCase;
 pub use update_book_metadata::{BookMetadataEdit, UpdateBookMetadataUseCase};

@@ -1,7 +1,7 @@
 use crate::components::page_shell::PageShell;
 use crate::components::settings_header::{SettingsFrame, SettingsTab};
 use crate::i18n::Language;
-use application::use_cases::PluginSummary;
+use application::use_cases::{clear_secret_field_name, PluginSummary};
 use domain::PluginConfigFieldType;
 use islands::{DeleteButton, FilePicker, Icon, IconName};
 use leptos::prelude::*;
@@ -80,6 +80,7 @@ pub fn SettingsPage(
             let action_url = format!("/api/plugins/{id}/config");
             let enabled = plugin.enabled;
             let fields = plugin.schema.fields;
+            let stored = plugin.config;
 
             let rendered_fields = fields
                 .into_iter()
@@ -87,12 +88,14 @@ pub fn SettingsPage(
                     let field_name = field.name.clone();
                     let field_label = field.label.clone();
                     let field_desc = field.description.clone();
+                    let stored_value = stored.values.get(&field_name);
+                    let stored_text = stored.get_string(&field_name).unwrap_or_default();
 
                     let input_element = match field.field_type {
                         PluginConfigFieldType::Boolean => {
-                            let default_checked = field
-                                .default_value
-                                .and_then(|v| v.as_bool())
+                            let checked = stored
+                                .get_bool(&field_name)
+                                .or_else(|| field.default_value.and_then(|v| v.as_bool()))
                                 .unwrap_or(false);
                             view! {
                                 <div class="checkbox-wrapper">
@@ -100,7 +103,7 @@ pub fn SettingsPage(
                                         type="checkbox"
                                         id={format!("{}_{}", id, field_name)}
                                         name={field_name.clone()}
-                                        checked=default_checked
+                                        checked=checked
                                     />
                                     <label for={format!("{}_{}", id, field_name)}>{field_label}</label>
                                 </div>
@@ -108,18 +111,34 @@ pub fn SettingsPage(
                             .into_any()
                         }
                         PluginConfigFieldType::Secret => {
+                            let input_id = format!("{}_{}", id, field_name);
+                            let clear_id = format!("{input_id}_clear");
+                            let secret_set = stored_value.is_some_and(|value| {
+                                value.as_str().is_some_and(|secret| !secret.is_empty())
+                            });
                             view! {
-                                <div class="form-group">
-                                    <label for={format!("{}_{}", id, field_name)}>{field_label}</label>
+                                <div class="form-group" data-secret-set={secret_set.to_string()}>
+                                    <label for={input_id.clone()}>{field_label}</label>
                                     <input
                                         type="password"
-                                        id={format!("{}_{}", id, field_name)}
+                                        id={input_id}
                                         name={field_name.clone()}
                                         class="form-control"
                                         placeholder="••••••••••••••••"
                                         autocomplete="off"
                                     />
                                     <span class="field-desc">{field_desc}</span>
+                                    {secret_set.then(|| view! {
+                                        <span class="field-desc secret-stored">{lang.plugins_secret_stored()}</span>
+                                        <div class="checkbox-wrapper">
+                                            <input
+                                                type="checkbox"
+                                                id={clear_id.clone()}
+                                                name={clear_secret_field_name(&field_name)}
+                                            />
+                                            <label for={clear_id}>{lang.plugins_secret_clear()}</label>
+                                        </div>
+                                    })}
                                 </div>
                             }
                             .into_any()
@@ -134,7 +153,7 @@ pub fn SettingsPage(
                                         class="form-control textarea"
                                         rows="3"
                                         placeholder="Une valeur par ligne / One value per line"
-                                    ></textarea>
+                                    >{stored.get_string_list(&field_name).unwrap_or_default().join("\n")}</textarea>
                                     <span class="field-desc">{field_desc}</span>
                                 </div>
                             }
@@ -150,7 +169,7 @@ pub fn SettingsPage(
                                         class="form-control textarea"
                                         rows="4"
                                         placeholder="Contenu du fichier / File content..."
-                                    ></textarea>
+                                    >{stored_text.clone()}</textarea>
                                     <span class="field-desc">{field_desc}</span>
                                 </div>
                             }
@@ -162,16 +181,18 @@ pub fn SettingsPage(
                                     <label for={format!("{}_{}", id, field_name)}>{field_label}</label>
                                     <input
                                         type="number"
+                                        step="any"
                                         id={format!("{}_{}", id, field_name)}
                                         name={field_name.clone()}
                                         class="form-control"
+                                        value={stored.get_number(&field_name).map(|number| number.to_string()).unwrap_or_default()}
                                     />
                                     <span class="field-desc">{field_desc}</span>
                                 </div>
                             }
                             .into_any()
                         }
-                        _ => {
+                        PluginConfigFieldType::Text => {
                             view! {
                                 <div class="form-group">
                                     <label for={format!("{}_{}", id, field_name)}>{field_label}</label>
@@ -180,6 +201,7 @@ pub fn SettingsPage(
                                         id={format!("{}_{}", id, field_name)}
                                         name={field_name.clone()}
                                         class="form-control"
+                                        value={stored_text.clone()}
                                     />
                                     <span class="field-desc">{field_desc}</span>
                                 </div>

@@ -1,7 +1,11 @@
 use crate::plugins::PluginRegistry;
-use domain::{DomainError, PluginConfig, PluginConfigFieldType, PluginConfigRepository};
+use domain::{
+    DomainError, PluginConfig, PluginConfigFieldType, PluginConfigRepository, PluginConfigSchema,
+};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+
+pub const MASKED_SECRET: &str = "******";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PluginConfigDetail {
@@ -14,6 +18,19 @@ pub struct GetPluginConfigUseCase {
     repo: Arc<dyn PluginConfigRepository>,
 }
 
+pub(crate) fn mask_secrets(schema: &PluginConfigSchema, config: &mut PluginConfig) {
+    for field in &schema.fields {
+        if field.field_type != PluginConfigFieldType::Secret {
+            continue;
+        }
+        if let Some(val) = config.values.get_mut(&field.name) {
+            if val.as_str().is_some_and(|secret| !secret.is_empty()) {
+                *val = serde_json::json!(MASKED_SECRET);
+            }
+        }
+    }
+}
+
 impl GetPluginConfigUseCase {
     pub fn new(registry: Arc<PluginRegistry>, repo: Arc<dyn PluginConfigRepository>) -> Self {
         Self { registry, repo }
@@ -22,7 +39,7 @@ impl GetPluginConfigUseCase {
     pub async fn execute(
         &self,
         plugin_id: &str,
-        mask_secrets: bool,
+        mask: bool,
     ) -> Result<PluginConfigDetail, DomainError> {
         let plugin = self
             .registry
@@ -35,17 +52,8 @@ impl GetPluginConfigUseCase {
             .await?
             .unwrap_or_else(|| (true, PluginConfig::default()));
 
-        if mask_secrets {
-            let schema = plugin.config_schema();
-            for field in schema.fields {
-                if field.field_type == PluginConfigFieldType::Secret {
-                    if let Some(val) = config.values.get_mut(&field.name) {
-                        if val.is_string() && !val.as_str().unwrap_or_default().is_empty() {
-                            *val = serde_json::json!("******");
-                        }
-                    }
-                }
-            }
+        if mask {
+            mask_secrets(&plugin.config_schema(), &mut config);
         }
 
         Ok(PluginConfigDetail { enabled, config })

@@ -1,3 +1,4 @@
+use crate::SecretInput;
 use domain::{
     DomainError, EmailAddress, InputField, InputProblem, InvalidInput, MessageLocale, SmtpConfig,
     SmtpConfigRepository, SmtpEncryption, SmtpTester,
@@ -18,28 +19,12 @@ impl GetSmtpConfigUseCase {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SmtpPasswordInput {
-    KeepStored,
-    Replace(String),
-}
-
-impl SmtpPasswordInput {
-    pub fn from_submitted(raw: String) -> Self {
-        if raw.is_empty() {
-            Self::KeepStored
-        } else {
-            Self::Replace(raw)
-        }
-    }
-}
-
 #[derive(Debug, Clone)]
 pub struct SaveSmtpConfigInput {
     pub host: String,
     pub port: u16,
     pub username: String,
-    pub password: SmtpPasswordInput,
+    pub password: SecretInput,
     pub encryption: SmtpEncryption,
     pub sender_email: String,
     pub sender_name: Option<String>,
@@ -63,8 +48,8 @@ impl SaveSmtpConfigUseCase {
     pub async fn resolve(&self, input: SaveSmtpConfigInput) -> Result<SmtpConfig, DomainError> {
         let stored = self.smtp_repo.get_config().await?;
         let password = match input.password {
-            SmtpPasswordInput::Replace(password) => password,
-            SmtpPasswordInput::KeepStored => stored
+            SecretInput::Replace(password) => password,
+            SecretInput::KeepStored => stored
                 .as_ref()
                 .map(|existing| existing.password.clone())
                 .ok_or(DomainError::InvalidInput(InvalidInput::new(
