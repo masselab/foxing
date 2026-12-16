@@ -9,7 +9,14 @@ function packageXml(title, author, chapterCount) {
   const chapters = Array.from({ length: chapterCount }, (_, index) => index + 1);
   const manifest = chapters.map((n) => `<item id="ch${n}" href="ch${n}.xhtml" media-type="application/xhtml+xml"/>`).join("");
   const spine = chapters.map((n) => `<itemref idref="ch${n}"/>`).join("");
-  return `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${title}</dc:title><dc:creator>${author}</dc:creator><dc:identifier id="id">${title}-${author}</dc:identifier><dc:language>en</dc:language></metadata><manifest>${manifest}</manifest><spine>${spine}</spine></package>`;
+  return `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${title}</dc:title><dc:creator>${author}</dc:creator><dc:identifier id="id">${title}-${author}</dc:identifier><dc:language>en</dc:language></metadata><manifest>${manifest}<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/></manifest><spine toc="ncx">${spine}</spine></package>`;
+}
+
+function ncxXml(title, chapterCount) {
+  const points = Array.from({ length: chapterCount }, (_, index) => index + 1)
+    .map((n) => `<navPoint id="p${n}" playOrder="${n}"><navLabel><text>Chapter ${n}</text></navLabel><content src="ch${n}.xhtml"/></navPoint>`)
+    .join("");
+  return `<?xml version="1.0"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><head/><docTitle><text>${title}</text></docTitle><navMap>${points}</navMap></ncx>`;
 }
 
 export function buildEpub(title, author, chapterCount = 1, firstChapter = undefined) {
@@ -19,6 +26,7 @@ export function buildEpub(title, author, chapterCount = 1, firstChapter = undefi
       "mimetype": "application/epub+zip",
       "META-INF/container.xml": containerXml,
       "OEBPS/content.opf": packageXml(title, author, chapterCount),
+      "OEBPS/toc.ncx": ncxXml(title, chapterCount),
     };
     for (let n = 1; n <= chapterCount; n += 1) {
       files[`OEBPS/ch${n}.xhtml`] = `<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>${title} chapter ${n}</h1><p>Fixture chapter ${n} for ${title}.</p></body></html>`;

@@ -1,5 +1,6 @@
 import { join } from "node:path";
-import { expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { expect, test } from "@playwright/test";
 
 export const baseUrl = process.env.ISLANDS_E2E_BASE_URL ?? `http://127.0.0.1:${process.env.ISLANDS_E2E_PORT ?? "3111"}`;
 export const username = process.env.ISLANDS_E2E_USERNAME ?? process.env.ADMIN_USERNAME;
@@ -48,3 +49,21 @@ export function browserOptions(chromePath) {
     },
   };
 }
+
+export const signedInTest = test.extend({
+  page: async ({ page }, use) => {
+    const sessionCookie = await sessionCookieFor(username, password);
+    await page.context().addCookies([{ name: "foxing_session", value: sessionCookie, url: baseUrl }]);
+    const uncaught = [];
+    page.on("pageerror", (error) => uncaught.push(error.message));
+    await use(page);
+    expect(uncaught, "uncaught page exceptions").toEqual([]);
+  },
+});
+
+export async function openHydrated(page, url) {
+  await page.goto(url);
+  await waitFor(page, "document.documentElement.dataset.islands === 'ready'", "islands to hydrate");
+}
+
+export const readSeededFiles = () => new Map(Object.entries(JSON.parse(readFileSync(seededFilesPath, "utf8"))));

@@ -1,20 +1,8 @@
-import { readFileSync } from "node:fs";
-import { expect, test as base } from "@playwright/test";
 import { buildEpub, uploadEpub } from "../scripts/lib/epub.mjs";
-import { baseUrl, evaluate, password, seededBooks, seededFilesPath, sessionCookieFor, username, waitFor } from "./fixtures.mjs";
+import { baseUrl, evaluate, openHydrated, password, readSeededFiles, seededBooks, sessionCookieFor, signedInTest as test, username, waitFor } from "./fixtures.mjs";
 
 const DIALOG_TIMEOUT = 5000;
-
-const test = base.extend({
-  page: async ({ page }, use) => {
-    const sessionCookie = await sessionCookieFor(username, password);
-    await page.context().addCookies([{ name: "foxing_session", value: sessionCookie, url: baseUrl }]);
-    const uncaught = [];
-    page.on("pageerror", (error) => uncaught.push(error.message));
-    await use(page);
-    expect(uncaught, "uncaught page exceptions").toEqual([]);
-  },
-});
+const seededFiles = readSeededFiles();
 
 const nextDialogMessage = (page, timeout) =>
   page.waitForEvent("dialog", { timeout }).then(
@@ -25,13 +13,6 @@ const nextDialogMessage = (page, timeout) =>
     },
     () => null,
   );
-
-async function openHydrated(page, url) {
-  await page.goto(url);
-  await waitFor(page, "document.documentElement.dataset.islands === 'ready'", "islands to hydrate");
-}
-
-const seededFiles = new Map(Object.entries(JSON.parse(readFileSync(seededFilesPath, "utf8"))));
 
 const bookTitles = "[...document.querySelectorAll('.book-card .book-title')].map(el => el.textContent.trim()).sort()";
 const typeInto = (id, value) => `(() => { const el = document.getElementById(${JSON.stringify(id)}); el.focus(); el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('input', { bubbles: true })); })()`;
