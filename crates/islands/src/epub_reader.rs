@@ -1,9 +1,12 @@
 use crate::browser::{document, open_modal, store_value, stored_value};
-use crate::http::get_json;
+use crate::http::{
+    delete_ignoring_response, get_json, post_json_explaining_failure, put_json_ignoring_response,
+};
 use crate::icon::{Icon, IconName};
 use crate::lang::Lang;
-use crate::pagination::{page_at_progress, Layout, PagedChapter};
-use crate::reader_contents::{current_item, ContentsDrawer, TocItem};
+use crate::pagination::{page_at_progress, visible_excerpt, Layout, PagedChapter, ScrolledChapter};
+use crate::reader_bookmarks::{default_label, sorted_in_book, BookmarkItem, ReadingPlace};
+use crate::reader_contents::{current_item, BookmarkList, ContentsDrawer, TocItem};
 use crate::reader_input::{turn_for_key, turn_for_swipe, KeyPress, SwipeStart};
 use leptos::ev;
 use leptos::prelude::*;
@@ -17,6 +20,21 @@ const MIN_FONT: u32 = 12;
 const MAX_FONT: u32 = 32;
 const FONT_STEP: u32 = 2;
 const DEFAULT_FONT: u32 = 18;
+const SAVE_PLACE_DELAY: std::time::Duration = std::time::Duration::from_millis(1000);
+
+#[derive(Serialize)]
+struct PlaceBody {
+    chapter: usize,
+    chapter_progress: f64,
+}
+
+#[derive(Serialize)]
+struct NewBookmark {
+    chapter: usize,
+    chapter_progress: f64,
+    label: String,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum ReaderTheme {
     Dark,
@@ -143,12 +161,26 @@ pub fn EpubReader(
     language_href: String,
     view_id: String,
     contents: Vec<TocItem>,
+    track_reading: bool,
+    resume: Option<ReadingPlace>,
+    bookmarks: Vec<BookmarkItem>,
 ) -> impl IntoView {
+    let resume = resume.filter(|place| place.chapter < total_pages);
+    let initial_page = resume.map_or(initial_page, |place| place.chapter);
     let page = RwSignal::new(initial_page);
     let prefs = RwSignal::new(Prefs::default());
     let leaf = RwSignal::new(0_usize);
     let leaves = RwSignal::new(1_usize);
-    let landing = StoredValue::new(Landing::Start);
+    let landing =
+        StoredValue::new(resume.map_or(Landing::Start, |place| Landing::Progress(place.progress)));
+    let settled = StoredValue::new(false);
+    let scrolled = RwSignal::new(0_u64);
+    let save_generation = StoredValue::new(0_u64);
+    let marks = RwSignal::new({
+        let mut items = bookmarks;
+        sorted_in_book(&mut items);
+        items
+    });
     let dimmed = RwSignal::new(false);
     let swipe_origin = StoredValue::new(None::<SwipeStart>);
     let frame_listeners = StoredValue::new_local(Vec::<(&'static str, js_sys::Function)>::new());
@@ -172,7 +204,9 @@ pub fn EpubReader(
     });
     let initial_frame_src =
         chapter_url.with_value(|url| url(initial_page, Prefs::default(), 0, None));
-    let position_url = format!("/api/books/{file_id}/reader-position/{view_id}");
+    let position_url = StoredValue::new(format!("/api/books/{file_id}/reader-position/{view_id}"));
+    let progress_url = StoredValue::new(format!("/api/books/{file_id}/progress"));
+    let bookmarks_url = StoredValue::new(format!("/api/books/{file_id}/bookmarks"));
 
     let frame_document = move || {
         frame
@@ -202,7 +236,15 @@ pub fn EpubReader(
             element.set_src(&url);
         }
     };
+    let scrolled_chapter = move || {
+        frame_document()
+            .filter(|_| !is_paged())
+            .and_then(|document| ScrolledChapter::current(&document))
+    };
     let progress = move || {
+        if let Some(chapter) = scrolled_chapter() {
+            return chapter.progress();
+        }
         let last = leaves.get_untracked().saturating_sub(1);
         if last == 0 {
             0.0
@@ -210,7 +252,44 @@ pub fn EpubReader(
             leaf.get_untracked() as f64 / last as f64
         }
     };
-    let reload_keeping_place = move || load_chapter(Landing::Progress(progress()));
+    let current_view = move || match scrolled_chapter() {
+        Some(chapter) => {
+            let screens = chapter.screens();
+            (page_at_progress(chapter.progress(), screens), screens)
+        }
+        None => (leaf.get_untracked(), leaves.get_untracked()),
+    };
+    let remember_place = move || {
+        if !track_reading {
+            return;
+        }
+        save_generation.update_value(|generation| *generation += 1);
+        let generation = save_generation.get_value();
+        set_timeout(
+            move || {
+                if save_generation.try_get_value() != Some(generation) || dimmed.get_untracked() {
+                    return;
+                }
+                let body = PlaceBody {
+                    chapter: page.get_untracked(),
+                    chapter_progress: progress(),
+                };
+                let url = progress_url.get_value();
+                spawn_local(async move {
+                    let _ = put_json_ignoring_response(&url, &body, "").await;
+                });
+            },
+            SAVE_PLACE_DELAY,
+        );
+    };
+    let reload_keeping_place = move || {
+        let arrival = if settled.get_value() {
+            Landing::Progress(progress())
+        } else {
+            landing.get_value()
+        };
+        load_chapter(arrival);
+    };
     let change_prefs = move |update: &dyn Fn(&mut Prefs)| {
         let mut chosen = prefs.get_untracked();
         update(&mut chosen);
@@ -220,14 +299,6 @@ pub fn EpubReader(
             reload_keeping_place();
         }
     };
-
-    Effect::new(move |_| {
-        let saved = load_prefs();
-        if saved != prefs.get_untracked() {
-            prefs.set(saved);
-            load_chapter(Landing::Start);
-        }
-    });
 
     let go_to = move |target: isize, arrival: Landing| {
         if target >= 0 && (target as usize) < total_pages {
@@ -241,6 +312,7 @@ pub fn EpubReader(
         leaves.set(pages);
         leaf.set(target);
         chapter.show(target);
+        remember_place();
     };
     let step = move |direction: isize| {
         let chapter = frame_document()
@@ -344,11 +416,18 @@ pub fn EpubReader(
             Closure::<dyn Fn(web_sys::MouseEvent)>::new(move |event: web_sys::MouseEvent| {
                 follow_tap(&event)
             });
+        let scroll = Closure::<dyn Fn(web_sys::Event)>::new(move |_: web_sys::Event| {
+            if !is_paged() && !dimmed.get_untracked() {
+                scrolled.update(|count| *count += 1);
+                remember_place();
+            }
+        });
         frame_listeners.set_value(vec![
             ("touchstart", touch_start.into_js_value().unchecked_into()),
             ("touchend", touch_end.into_js_value().unchecked_into()),
             ("keydown", key_down.into_js_value().unchecked_into()),
             ("click", click.into_js_value().unchecked_into()),
+            ("scroll", scroll.into_js_value().unchecked_into()),
         ]);
         listen_inside_frame();
     });
@@ -367,7 +446,7 @@ pub fn EpubReader(
         show_leaf(&chapter, target);
     };
 
-    let follow_frame = move |_| {
+    let settle_frame = move || {
         let arrival = landing.get_value();
         landing.set_value(Landing::Start);
         if is_paged() {
@@ -375,11 +454,23 @@ pub fn EpubReader(
         } else {
             leaf.set(0);
             leaves.set(1);
+            if let Some(chapter) = scrolled_chapter() {
+                match arrival {
+                    Landing::Progress(progress) => chapter.scroll_to(progress),
+                    Landing::End => chapter.scroll_to(1.0),
+                    Landing::Start | Landing::Anchor(_) => {}
+                }
+            }
         }
+        settled.set_value(true);
         dimmed.set(false);
+        if !is_paged() {
+            scrolled.update(|count| *count += 1);
+            remember_place();
+        }
         listen_inside_frame();
         let generation = frame_generation.get_value();
-        let position_url = position_url.clone();
+        let position_url = position_url.get_value();
         spawn_local(async move {
             let Ok(position) = get_json::<ReaderPosition>(&position_url, "").await else {
                 return;
@@ -387,9 +478,28 @@ pub fn EpubReader(
             let current = frame_generation.try_get_value() == Some(generation);
             if current && position.page < total_pages && position.page != page.get_untracked() {
                 page.set(position.page);
+                remember_place();
             }
         });
     };
+
+    let follow_frame = move |_: ev::Event| settle_frame();
+    let frame_loaded_before_hydration = move || {
+        frame_document().is_some_and(|document| {
+            document.ready_state() == "complete"
+                && document.url().is_ok_and(|url| url != "about:blank")
+        })
+    };
+
+    Effect::new(move |_| {
+        let saved = load_prefs();
+        if saved != prefs.get_untracked() {
+            prefs.set(saved);
+            reload_keeping_place();
+        } else if !settled.get_value() && frame_loaded_before_hydration() {
+            settle_frame();
+        }
+    });
 
     let previous_step = move |_| step(-1);
     let next_step = move |_| step(1);
@@ -468,6 +578,74 @@ pub fn EpubReader(
     };
     let paper_class = Signal::derive(move || format!("theme-{}", prefs.get().theme.code()));
 
+    let mark_here = Signal::derive(move || {
+        let chapter = page.get();
+        leaf.get();
+        leaves.get();
+        scrolled.get();
+        dimmed.get();
+        let (view, views) = current_view();
+        marks.with(|items| {
+            items
+                .iter()
+                .find(|item| item.shows_on(chapter, view, views))
+                .map(|item| item.id.clone())
+        })
+    });
+    let remove_mark = move |id: String| {
+        let url = format!("/api/bookmarks/{id}");
+        spawn_local(async move {
+            if delete_ignoring_response(&url, "").await.is_ok() {
+                marks.update(|items| items.retain(|item| item.id != id));
+            }
+        });
+    };
+    let add_mark = move || {
+        let chapter = page.get_untracked();
+        let section = current_entry.get_untracked().and_then(|index| {
+            toc.with_value(|items| items.get(index).map(|item| item.title.clone()))
+        });
+        let label = frame_document()
+            .and_then(|document| visible_excerpt(&document))
+            .unwrap_or_else(|| default_label(section.as_deref(), chapter, lang));
+        let body = NewBookmark {
+            chapter,
+            chapter_progress: progress(),
+            label,
+        };
+        let url = bookmarks_url.get_value();
+        spawn_local(async move {
+            if let Ok(created) =
+                post_json_explaining_failure::<_, BookmarkItem>(&url, &body, "").await
+            {
+                marks.update(|items| {
+                    items.push(created);
+                    sorted_in_book(items);
+                });
+            }
+        });
+    };
+    let toggle_mark = move |_| match mark_here.get_untracked() {
+        Some(id) => remove_mark(id),
+        None => add_mark(),
+    };
+    let open_mark = move |item: BookmarkItem| {
+        if item.chapter < total_pages {
+            picked.set(None);
+            page.set(item.chapter);
+            load_chapter(Landing::Progress(item.progress));
+        }
+    };
+    let has_drawer = has_contents || track_reading;
+    let bookmark_list = track_reading.then(|| BookmarkList {
+        items: marks,
+        chapters: total_pages,
+        on_pick: Callback::new(open_mark),
+        on_remove: Callback::new(remove_mark),
+    });
+    let mark_word = lang.pick("Marquer cette page", "Bookmark this page");
+    let unmark_word = lang.pick("Retirer le marque-page", "Remove bookmark");
+
     let open_display = move |_| {
         if let Some(dialog) = display_dialog.get_untracked() {
             open_modal(&dialog);
@@ -510,7 +688,7 @@ pub fn EpubReader(
                 </div>
             </div>
             <div class="reader-controls">
-                {has_contents.then(|| view! {
+                {has_drawer.then(|| view! {
                     <ContentsDrawer
                         items=contents.clone()
                         lang=lang
@@ -519,7 +697,28 @@ pub fn EpubReader(
                         on_pick=open_entry
                         paper_class=paper_class
                         open_requests=contents_requests
+                        bookmarks=bookmark_list
                     />
+                })}
+                {track_reading.then(|| view! {
+                    <button
+                        type="button"
+                        id="bookmark-btn"
+                        class="btn btn-ghost"
+                        aria-pressed=move || mark_here.get().is_some().to_string()
+                        aria-label=move || if mark_here.get().is_some() { unmark_word } else { mark_word }
+                        title=move || if mark_here.get().is_some() { unmark_word } else { mark_word }
+                        on:click=toggle_mark
+                    >
+                        {move || {
+                            let icon = if mark_here.get().is_some() {
+                                IconName::BookmarkFilled
+                            } else {
+                                IconName::Bookmark
+                            };
+                            view! { <Icon name=icon /> }
+                        }}
+                    </button>
                 })}
                 <button type="button" id="prev-btn" class="btn btn-ghost" aria-label=previous_word title=previous_word on:click=previous_step>"←"</button>
                 <span id="chapter-label" class="chapter-indicator">{position}</span>
@@ -631,7 +830,7 @@ pub fn EpubReader(
                 <span aria-hidden="true">"← "</span>
                 {previous_word}
             </button>
-            {if has_contents {
+            {if has_drawer {
                 view! {
                     <button
                         type="button"

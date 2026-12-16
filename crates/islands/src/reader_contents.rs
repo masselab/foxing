@@ -1,6 +1,7 @@
 use crate::browser::{document, open_modal};
 use crate::icon::{Icon, IconName};
 use crate::lang::Lang;
+use crate::reader_bookmarks::{book_percent, BookmarkItem};
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::JsCast;
@@ -20,6 +21,14 @@ pub fn current_item(items: &[TocItem], position: usize) -> Option<usize> {
         .or_else(|| items.iter().rposition(|item| item.position < position))
 }
 
+#[derive(Clone, Copy)]
+pub struct BookmarkList {
+    pub items: RwSignal<Vec<BookmarkItem>>,
+    pub chapters: usize,
+    pub on_pick: Callback<BookmarkItem>,
+    pub on_remove: Callback<String>,
+}
+
 #[component]
 pub fn ContentsDrawer(
     items: Vec<TocItem>,
@@ -29,10 +38,21 @@ pub fn ContentsDrawer(
     #[prop(into)] on_pick: Callback<usize>,
     #[prop(optional, into)] paper_class: Option<Signal<String>>,
     #[prop(optional)] open_requests: Option<RwSignal<u64>>,
+    #[prop(default = None)] bookmarks: Option<BookmarkList>,
 ) -> impl IntoView {
     let dialog = NodeRef::<leptos::html::Dialog>::new();
     let heading = lang.pick("Sommaire", "Contents");
+    let bookmarks_heading = lang.pick("Marque-pages", "Bookmarks");
     let close_label = lang.pick("Fermer le sommaire", "Close contents");
+    let has_toc = !items.is_empty();
+    let showing_bookmarks = RwSignal::new(!has_toc && bookmarks.is_some());
+    let title = move || {
+        if showing_bookmarks.get() {
+            bookmarks_heading
+        } else {
+            heading
+        }
+    };
 
     let close = move || {
         if let Some(dialog) = dialog.get_untracked() {
@@ -80,29 +100,118 @@ pub fn ContentsDrawer(
         format!("reader-toc-dialog {paper}")
     };
 
-    let entries = items
-        .into_iter()
-        .enumerate()
-        .map(|(index, item)| {
-            let class = format!("reader-toc-entry toc-depth-{}", item.depth);
-            let is_current = move || current.get() == Some(index);
-            view! {
-                <li>
-                    <button
-                        type="button"
-                        class=class
-                        aria-current=move || is_current().then_some("true")
-                        on:click=move |_| {
-                            close();
-                            on_pick.run(index);
-                        }
-                    >
-                        {item.title}
-                    </button>
-                </li>
+    let toc_items = StoredValue::new(items);
+    let entries = move || {
+        toc_items
+            .get_value()
+            .into_iter()
+            .enumerate()
+            .map(|(index, item)| {
+                let class = format!("reader-toc-entry toc-depth-{}", item.depth);
+                let is_current = move || current.get() == Some(index);
+                view! {
+                    <li>
+                        <button
+                            type="button"
+                            class=class
+                            aria-current=move || is_current().then_some("true")
+                            on:click=move |_| {
+                                close();
+                                on_pick.run(index);
+                            }
+                        >
+                            {item.title}
+                        </button>
+                    </li>
+                }
+            })
+            .collect_view()
+    };
+
+    let tabs = bookmarks.map(|_| {
+        let pressed = move |bookmarks_tab: bool| move || (showing_bookmarks.get() == bookmarks_tab).to_string();
+        view! {
+            <div class="reader-segmented reader-toc-tabs" role="group" aria-label=heading>
+                <button type="button" id="toc-tab" aria-pressed=pressed(false) on:click=move |_| showing_bookmarks.set(false)>
+                    {heading}
+                </button>
+                <button type="button" id="bookmarks-tab" aria-pressed=pressed(true) on:click=move |_| showing_bookmarks.set(true)>
+                    {bookmarks_heading}
+                </button>
+            </div>
+        }
+    });
+    let empty_contents = lang.pick(
+        "Ce livre n'a pas de sommaire.",
+        "This book has no table of contents.",
+    );
+    let toc_section = move || {
+        if has_toc {
+            view! { <ol class="reader-toc-list">{entries()}</ol> }.into_any()
+        } else {
+            view! { <p class="reader-toc-empty">{empty_contents}</p> }.into_any()
+        }
+    };
+    let bookmark_section = bookmarks.map(|list| {
+        let remove_label = lang.pick("Retirer le marque-page", "Remove bookmark");
+        let empty = lang.pick(
+            "Aucun marque-page. Le signet en haut de l'écran marque la page ouverte.",
+            "No bookmarks yet. The bookmark button at the top marks the open page.",
+        );
+        move || {
+            let items = list.items.get();
+            if items.is_empty() {
+                return view! { <p class="reader-toc-empty">{empty}</p> }.into_any();
             }
-        })
-        .collect_view();
+            items
+                .into_iter()
+                .map(|item| {
+                    let percent = format!("{} %", book_percent(item.place(), list.chapters));
+                    let section = toc_items.with_value(|entries| {
+                        current_item(entries, item.chapter)
+                            .map(|index| entries[index].title.clone())
+                    });
+                    let meta = match section {
+                        Some(title) => format!("{title} · {percent}"),
+                        None => percent,
+                    };
+                    let id = item.id.clone();
+                    let label = item.label.clone();
+                    view! {
+                        <li class="reader-bookmark-row">
+                            <button
+                                type="button"
+                                class="reader-toc-entry reader-bookmark-entry"
+                                on:click=move |_| {
+                                    close();
+                                    list.on_pick.run(item.clone());
+                                }
+                            >
+                                <span>{label}</span>
+                                <span class="reader-bookmark-meta">{meta}</span>
+                            </button>
+                            <button
+                                type="button"
+                                class="btn-modal-close reader-bookmark-remove"
+                                aria-label=remove_label
+                                title=remove_label
+                                on:click=move |_| list.on_remove.run(id.clone())
+                            >
+                                <Icon name=IconName::Trash />
+                            </button>
+                        </li>
+                    }
+                })
+                .collect_view()
+                .into_any()
+        }
+    });
+    let body = move || match (&bookmark_section, showing_bookmarks.get()) {
+        (Some(section), true) => {
+            view! { <ol class="reader-toc-list reader-bookmark-list">{*section}</ol> }.into_any()
+        }
+        _ => toc_section().into_any(),
+    };
 
     view! {
         <button
@@ -124,14 +233,13 @@ pub fn ContentsDrawer(
         >
             <div class="reader-toc-panel">
                 <div class="modal-header reader-toc-header">
-                    <h2 id="reader-toc-title" class="modal-title">{heading}</h2>
+                    <h2 id="reader-toc-title" class="modal-title">{title}</h2>
                     <button type="button" class="btn-modal-close" aria-label=close_label on:click=move |_| close()>
                         <Icon name=IconName::Close />
                     </button>
                 </div>
-                <nav aria-labelledby="reader-toc-title">
-                    <ol class="reader-toc-list">{entries}</ol>
-                </nav>
+                {tabs}
+                <nav aria-labelledby="reader-toc-title">{body}</nav>
             </div>
         </dialog>
     }

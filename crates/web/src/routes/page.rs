@@ -148,8 +148,40 @@ pub async fn render_settings_page(
     Ok(Html(rendered_html))
 }
 
+async fn reader_memory(
+    state: &AppState,
+    viewer: Option<&domain::User>,
+    file_id: uuid::Uuid,
+    epub_chapters: Option<usize>,
+) -> Result<Option<crate::components::ReaderMemory>, AppError> {
+    let (Some(reader), Some(chapters)) = (viewer, epub_chapters) else {
+        return Ok(None);
+    };
+    let tracking = &state.track_reading_use_case;
+    let resume = tracking
+        .resume_point(reader, file_id, chapters)
+        .await?
+        .map(|locator| islands::ReadingPlace {
+            chapter: locator.chapter as usize,
+            progress: locator.progress,
+        });
+    let bookmarks = tracking
+        .bookmarks(reader, file_id)
+        .await?
+        .into_iter()
+        .map(|bookmark| islands::BookmarkItem {
+            id: bookmark.id.to_string(),
+            chapter: bookmark.locator.chapter as usize,
+            progress: bookmark.locator.progress,
+            label: bookmark.label,
+        })
+        .collect();
+    Ok(Some(crate::components::ReaderMemory { resume, bookmarks }))
+}
+
 pub async fn render_reader_page(
     State(state): State<AppState>,
+    Extension(CurrentUser(viewer)): Extension<CurrentUser>,
     uri: Uri,
     Checked(axum::extract::Path(file_id)): Checked<axum::extract::Path<uuid::Uuid>>,
     lang: Language,
@@ -177,6 +209,7 @@ pub async fn render_reader_page(
         _ => readable.contents,
     };
 
+    let memory = reader_memory(&state, viewer.as_ref(), file_id, readable.epub_chapters).await?;
     let rendered_html = view! {
         <crate::components::ReaderPage
             book=summary
@@ -186,6 +219,7 @@ pub async fn render_reader_page(
             contents=contents
             lang=lang
             return_to=return_target(&uri)
+            memory=memory
         />
     }
     .to_html();

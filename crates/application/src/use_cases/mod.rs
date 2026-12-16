@@ -27,6 +27,7 @@ pub mod save_plugin_config;
 pub mod search_books;
 pub mod send_book_to_device;
 pub mod sync_koreader_progress;
+pub mod track_reading;
 pub mod update_book_metadata;
 pub mod upload_book;
 
@@ -68,5 +69,6 @@ pub use save_plugin_config::{clear_secret_field_name, SavePluginConfigUseCase};
 pub use search_books::SearchBooksUseCase;
 pub use send_book_to_device::{PlannedDelivery, SendBookToDeviceUseCase};
 pub use sync_koreader_progress::{KoreaderProgressUpdate, SyncKoreaderProgressUseCase};
+pub use track_reading::TrackReadingUseCase;
 pub use update_book_metadata::{BookMetadataEdit, UpdateBookMetadataUseCase};
 pub use upload_book::UploadBookUseCase;

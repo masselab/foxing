@@ -1,47 +1,11 @@
 mod support;
 
-use axum::body::Body;
-use axum::http::{header, Request, StatusCode};
+use axum::http::StatusCode;
 use domain::UserRole;
-use http_body_util::BodyExt;
-use support::{minimal_epub, session_cookie, upload_epub, TestApp};
-use tower::ServiceExt;
+use support::{minimal_epub, upload_epub, Client, TestApp};
 use uuid::Uuid;
 
-struct Client<'a> {
-    app: &'a TestApp,
-    session: String,
-}
-
 impl Client<'_> {
-    async fn send(
-        &self,
-        method: &str,
-        uri: &str,
-        body: Option<serde_json::Value>,
-    ) -> (StatusCode, String) {
-        let mut request = Request::builder()
-            .method(method)
-            .uri(uri)
-            .header(header::COOKIE, session_cookie(&self.session));
-        if body.is_some() {
-            request = request.header(header::CONTENT_TYPE, "application/json");
-        }
-        let request = request
-            .body(body.map_or_else(Body::empty, |json| Body::from(json.to_string())))
-            .unwrap();
-        let response = self
-            .app
-            .anonymous_router
-            .clone()
-            .oneshot(request)
-            .await
-            .unwrap();
-        let status = response.status();
-        let bytes = response.into_body().collect().await.unwrap().to_bytes();
-        (status, String::from_utf8_lossy(&bytes).into_owned())
-    }
-
     async fn create_shelf(&self, name: &str, shared: bool) -> (StatusCode, serde_json::Value) {
         let (status, body) = self
             .send(

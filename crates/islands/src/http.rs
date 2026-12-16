@@ -155,6 +155,21 @@ pub async fn post_empty_ignoring_response(url: &str, fallback: &str) -> Result<(
     send(request, fallback).await.map(|_| ())
 }
 
+pub async fn put_json_ignoring_response<B: Serialize>(
+    url: &str,
+    body: &B,
+    fallback: &str,
+) -> Result<(), String> {
+    send(json_request(Request::put(url), body)?, fallback)
+        .await
+        .map(|_| ())
+}
+
+pub async fn delete_ignoring_response(url: &str, fallback: &str) -> Result<(), String> {
+    let request = Request::delete(url).build().map_err(|e| e.to_string())?;
+    send(request, fallback).await.map(|_| ())
+}
+
 pub async fn patch_json<B: Serialize, R: DeserializeOwned>(
     url: &str,
     body: &B,
