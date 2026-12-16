@@ -109,7 +109,7 @@ jobs:
       - run: cargo fmt --all --check
       - run: ./scripts/lint_no_comments.sh
       - run: ./scripts/lint_ui_structure.sh
-      - run: ./scripts/lint_css_spacing.sh
+      - run: ./scripts/lint_css.sh
       - run: ./scripts/lint_docs.sh
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace

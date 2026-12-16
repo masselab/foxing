@@ -38,7 +38,8 @@ The documentation site (<https://masselab.github.io/foxing/>) is an [mdBook](htt
 - **No comments** in Rust or SQL (`//`, `/* */`, `///`). Names and types carry the meaning; `./scripts/lint_no_comments.sh` enforces it.
 - **Fail fast**: constructors return `Result` and refuse empty or invalid values. No silent fallbacks such as "Unknown Author".
 - **One shared page chrome**: the header comes from the `SiteHeader` component only (`./scripts/lint_ui_structure.sh`).
-- **Spacing scale**: CSS `padding`, `margin` and `gap` use `--space-1` to `--space-8` (`./scripts/lint_css_spacing.sh`).
+- **Spacing scale**: CSS `padding`, `margin` and `gap` use `--space-1` to `--space-8` (`./scripts/lint_css.sh`).
+- **Design tokens**: colours and font sizes in `app.css` come from the tokens in its theme blocks (`--paper`, `--ink`, `--muted`, `--rule`, `--teal`, the status tokens, `--font-size-xs` to `--font-size-3xl`); hex values live only in those blocks. [Stylelint](https://stylelint.io) checks it (`./scripts/lint_css.sh`, config in `.stylelintrc.json`).
 - **Tests on the real path**: file-backed SQLite, the real local storage and HTTP requests through the app. A fix comes with a test that fails without it.
 - **Texts in French and English**: server-rendered texts live in `crates/web/locales/fr/foxing.ftl` and `crates/web/locales/en/foxing.ftl` ([Fluent](https://projectfluent.org) syntax). Add the message to both files and its id to `texts!` in `crates/web/src/i18n.rs` (or a method calling `text_with` when it takes arguments); `translation_files_tests` checks that both files hold the same messages. Islands keep their texts in Rust with `Lang::pick`, so the WASM bundle carries no Fluent runtime.
 - UI changes must work from 320 px to 1280 px in the dark, light and black themes, with 44 px touch targets and WCAG AA contrast.
@@ -51,7 +52,7 @@ CI runs all of these on every push and pull request from a branch of this reposi
 cargo fmt --all --check
 ./scripts/lint_no_comments.sh
 ./scripts/lint_ui_structure.sh
-./scripts/lint_css_spacing.sh
+./scripts/lint_css.sh
 ./scripts/lint_docs.sh
 actionlint                   # workflow files, with shellcheck on their run scripts
 cargo clippy --workspace --all-targets -- -D warnings
