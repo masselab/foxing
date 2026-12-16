@@ -1,4 +1,5 @@
 use crate::delivery_limits::DeliveryGate;
+use crate::hardcover_links::HardcoverLinks;
 use crate::reader_limits::{ReaderGates, ReaderQuotas};
 use crate::reader_positions::ReaderPositions;
 use crate::security::SecurityConfig;
@@ -15,7 +16,7 @@ use application::{
     ListDevicesUseCase, ListPluginsUseCase, ManageAppPasswordsUseCase, ManageShelvesUseCase,
     ManageUsersUseCase, OnlineMetadataUseCase, PluginRegistry, ProxySignInUseCase,
     ReadBookChapterUseCase, ReadPdfPageUseCase, SavePluginConfigUseCase, SaveSmtpConfigUseCase,
-    SearchBooksUseCase, SendBookToDeviceUseCase, SyncKoreaderProgressUseCase,
+    SearchBooksUseCase, SendBookToDeviceUseCase, SyncHardcoverUseCase, SyncKoreaderProgressUseCase,
     TestSmtpConnectionUseCase, TrackReadingStatusUseCase, TrackReadingUseCase,
     UpdateBookMetadataUseCase, UploadBookUseCase,
 };
@@ -32,6 +33,7 @@ use infrastructure::compressor::EpubCompressor;
 use infrastructure::crypto::{AppSecret, HmacSigner, SecretCipher};
 use infrastructure::delivery::{LocalDeviceDeliveryService, SmtpDeviceDeliveryService};
 use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry, PdfExtractor};
+use infrastructure::hardcover::{HardcoverConfig, HttpHardcoverGateway};
 use infrastructure::import::{ConfinedImportRoot, SqliteCalibreImporter};
 use infrastructure::online_metadata::OnlineMetadataConfig;
 use infrastructure::pdf_pages::{HayroPdfRenderer, PdfPageLimits};
@@ -39,10 +41,10 @@ use infrastructure::plugins::FsPluginInstaller;
 use infrastructure::reader::EpubContentReader;
 use infrastructure::sqlite::{
     SqliteAppPasswordRepository, SqliteBookFileRepository, SqliteBookRepository,
-    SqliteCatalogIndexRepository, SqliteDeviceRepository, SqliteKoreaderProgressRepository,
-    SqliteLibraryUnitOfWork, SqlitePluginConfigRepository, SqliteReadingRepository,
-    SqliteReadingStatusRepository, SqliteSessionRepository, SqliteShelfRepository,
-    SqliteSmtpConfigRepository, SqliteUserRepository,
+    SqliteCatalogIndexRepository, SqliteDeviceRepository, SqliteHardcoverAccountRepository,
+    SqliteKoreaderProgressRepository, SqliteLibraryUnitOfWork, SqlitePluginConfigRepository,
+    SqliteReadingRepository, SqliteReadingStatusRepository, SqliteSessionRepository,
+    SqliteShelfRepository, SqliteSmtpConfigRepository, SqliteUserRepository,
 };
 use infrastructure::storage::LocalFileStorage;
 use sqlx::SqlitePool;
@@ -65,6 +67,7 @@ pub struct AppConfig {
     pub app_secret: AppSecret,
     pub reader_quotas: ReaderQuotas,
     pub online_metadata: OnlineMetadataConfig,
+    pub hardcover: Option<HardcoverConfig>,
 }
 
 pub fn build_app_state(
@@ -241,6 +244,22 @@ pub fn build_app_state(
             Arc::new(SqliteShelfRepository::new(pool.clone())),
             book_repo.clone(),
         )),
+        hardcover_sync_use_case: config.hardcover.as_ref().and_then(|hardcover| {
+            match HttpHardcoverGateway::new(hardcover) {
+                Ok(gateway) => Some(Arc::new(SyncHardcoverUseCase::new(
+                    Arc::new(gateway),
+                    Arc::new(SqliteHardcoverAccountRepository::new(
+                        pool.clone(),
+                        SecretCipher::new(&config.app_secret, "hardcover-tokens"),
+                    )),
+                ))),
+                Err(error) => {
+                    tracing::error!("Hardcover sync disabled: {error}");
+                    None
+                }
+            }
+        }),
+        hardcover_links: Arc::new(HardcoverLinks::default()),
         track_reading_status_use_case: Arc::new(TrackReadingStatusUseCase::new(
             reading_status_repo,
             book_repo.clone(),

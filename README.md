@@ -48,6 +48,7 @@ Foxing reads its settings from environment variables. With Docker Compose you se
 | `ALLOW_PLUGIN_UPLOAD` | `false` | Allow admins to upload plugin archives |
 | `COOKIE_SECURE` | `false` | Mark session cookies `Secure` and make OPDS links use `https`; must be `true` behind HTTPS |
 | `TRUSTED_PROXY_AUTH`, `TRUSTED_PROXY_CIDRS`, `TRUSTED_PROXY_USER_HEADER`, `TRUSTED_PROXY_GROUPS_HEADER`, `TRUSTED_PROXY_ADMIN_USERS`, `TRUSTED_PROXY_ADMIN_GROUP` | `false` / unset | Single sign-on through a reverse proxy, passed to the server as is; see the table below. |
+| `HARDCOVER_CLIENT_ID` | unset | Turns on [syncing with Hardcover](#syncing-with-hardcover), passed to the server as is. |
 | `FOXING_IMAGE` | `foxing:latest` | Image to run; set `ghcr.io/masselab/foxing:<version>` to use a published image instead of building. Read by Compose only. |
 
 **Read by the server**
@@ -64,6 +65,8 @@ These apply when you run the binary or the image without our `compose.yaml`. The
 | `PLUGINS_PATH` | `./plugins` | `/data/plugins` | Installed plugins |
 | `ISLANDS_PATH` | `./islands-pkg` | `/opt/foxing/islands` | WebAssembly bundle of the interactive parts |
 | `IMPORT_ROOT` | unset: server-side Calibre import is refused | `/import` | Directory that server-side Calibre import paths must stay inside |
+| `HARDCOVER_CLIENT_ID` | unset: no Hardcover sync | unset | Client ID of a public Hardcover app with the Device Authorization Grant turned on (see [Syncing with Hardcover](#syncing-with-hardcover)) |
+| `HARDCOVER_API_URL` | `https://api.hardcover.app` | unset | Hardcover API address, for tests against a stand-in |
 | `ALLOW_PLUGIN_UPLOAD` | `false` | `false` | Same as above |
 | `COOKIE_SECURE` | `false` | `false` | Same as above |
 | `DELIVERY_SENDS_PER_HOUR` | `20` | `20` | Books each account may send by email per hour. Past it, a send is refused with `429` and `Retry-After`. Members can only send to the e-readers registered under **Settings > Devices**; admins can send to any address. |
@@ -84,6 +87,14 @@ Boolean variables accept `1`, `true`, `yes` or `on`, and `0`, `false`, `no`, `of
 Put (or symlink) your Calibre library under `./calibre-import/` next to `compose.yaml`. It is mounted read-only at `/import` and server-side import paths must stay inside that directory (for example `/import/Foxing Library`).
 
 Importing the same library again is safe. A book whose files are already in Foxing (same SHA-256) is updated from Calibre instead of added twice: its title, authors, series, tags, publication details, description and Calibre added date are replaced by Calibre's, so edits made in Foxing to those fields are lost. This also repairs books imported by Foxing 0.3 or earlier, which stored several authors as one ("A, B"). A book whose files carry another Calibre book's identity is skipped with a reason.
+
+### Syncing with Hardcover
+
+Each account can send its reading statuses (want to read, reading, read, abandoned) to its own [Hardcover](https://hardcover.app) library. Foxing only sends: it never reads your Hardcover library back.
+
+1. On hardcover.app, under **Developer Apps**, register a **public** app with **Device Authorization Grant** turned on and the scopes `read:me:content`, `read:catalog`, `read:library` and `write:library`. Set `HARDCOVER_CLIENT_ID` to its client ID.
+2. Each person opens **My account → Hardcover → Connect Hardcover**, then enters the code shown at hardcover.app/link. No Hardcover password or token goes through Foxing; the sign-in it receives is stored encrypted with `APP_SECRET`.
+3. Statuses go out every 5 minutes, at most 20 books per account at a time, or at once with **Sync now**. Books are found on Hardcover by ISBN; a book without one, or one Hardcover doesn't know, stays local and is counted as such on the account page. Clearing a status in Foxing leaves the book in your Hardcover library.
 <!-- ANCHOR_END: install -->
 
 <!-- ANCHOR: sharing -->
