@@ -4,6 +4,7 @@ use crate::components::users_page::ACCOUNT_PATH;
 use crate::error::AppError;
 use crate::extract::Checked;
 use crate::i18n::Language;
+use crate::routes::hardcover;
 use crate::security::CurrentUser;
 use crate::state::AppState;
 use axum::extract::rejection::FormRejection;
@@ -36,7 +37,10 @@ async fn account_with_panel(
         error,
         revoked: false,
     };
-    let html = view! { <AccountPage user=user lang=lang app_passwords=panel /> }.to_html();
+    let hardcover = hardcover::hardcover_view(state, &user, None).await?;
+    let html =
+        view! { <AccountPage user=user lang=lang app_passwords=panel hardcover=hardcover /> }
+            .to_html();
     let mut response = (status, Html(html)).into_response();
     response
         .headers_mut()

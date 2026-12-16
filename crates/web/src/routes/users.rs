@@ -8,6 +8,7 @@ use crate::components::users_page::{
 use crate::error::AppError;
 use crate::extract::Checked;
 use crate::i18n::Language;
+use crate::routes::hardcover;
 use crate::security::{session_token_from, CurrentUser};
 use crate::state::AppState;
 use application::validate_password;
@@ -262,6 +263,7 @@ pub async fn render_account_page(
         AppPasswordsPanel::listing(state.manage_app_passwords_use_case.list(&user).await?);
     app_passwords.revoked = status == Some("app-password-revoked");
     let return_to = return_target(&uri);
+    let hardcover = hardcover::hardcover_view(&state, &user, status).await?;
     Ok(Html(
         view! {
             <AccountPage
@@ -270,6 +272,7 @@ pub async fn render_account_page(
                 return_to=return_to
                 password_changed=password_changed
                 app_passwords=app_passwords
+                hardcover=hardcover
             />
         }
         .to_html(),
@@ -287,8 +290,9 @@ async fn account_refusal(
     let refusal = FormRefusal::new(message, fields);
     let app_passwords =
         AppPasswordsPanel::listing(state.manage_app_passwords_use_case.list(&user).await?);
+    let hardcover = hardcover::hardcover_view(state, &user, None).await?;
     let html = view! {
-        <AccountPage user=user lang=lang error=Some(refusal) app_passwords=app_passwords />
+        <AccountPage user=user lang=lang error=Some(refusal) app_passwords=app_passwords hardcover=hardcover />
     }
     .to_html();
     Ok((status, Html(html)).into_response())

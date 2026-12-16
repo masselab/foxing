@@ -175,6 +175,20 @@ app_password_revoked = App password revoked.
 app_password_label_rules = Use a name of 1 to 50 characters.
 app_password_limit_reached = Limit reached: revoke an app password before creating another one.
 app_password_gone = This app password no longer exists.
+hardcover_title = Hardcover
+hardcover_intro = Send your reading statuses (want to read, reading, read, abandoned) to your Hardcover account. Only books with an ISBN can be found there.
+hardcover_connect_btn = Connect Hardcover
+hardcover_code_intro = Open this address on any device signed in to your Hardcover account and enter this code:
+hardcover_code_wait = This page updates by itself once you have accepted.
+hardcover_cancel_btn = Cancel
+hardcover_never_synced = Nothing has been sent yet.
+hardcover_sync_interrupted = Hardcover did not accept everything: the rest will be sent next time.
+hardcover_sync_btn = Sync now
+hardcover_disconnect_btn = Disconnect
+hardcover_link_failed = Connecting to Hardcover did not succeed. Try again.
+hardcover_synced = Sync finished.
+hardcover_sync_error = Hardcover did not answer. Try again later.
+hardcover_disconnected = Hardcover account disconnected.
 account_change_password_title = Change password
 account_current_password = Current password
 account_new_password = New password
@@ -263,6 +277,11 @@ users_delete_confirm = Delete the account { $username }? Its sessions will be cl
 app_password_issued = Password created for “{ $label }”. Copy it now: it will not be shown again.
 app_password_issued_hint = In the app, enter the username “{ $username }” and this password (with or without the dashes).
 app_password_revoke_confirm = Revoke “{ $label }”? The device will lose access to the catalog.
+hardcover_connected_as = Connected as @{ $username }.
+hardcover_last_sync = Last sent on { $date }: { $sent } { $sent ->
+    [one] book
+   *[other] books
+} sent, { $without_isbn } without an ISBN, { $not_found } not found on Hardcover.
 filter_author = Author
 filter_series = Series
 filter_tag = Tag

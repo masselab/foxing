@@ -351,6 +351,29 @@ impl Language {
         )
     }
 
+    pub fn hardcover_connected_as(&self, username: &str) -> String {
+        self.text_with(
+            "hardcover_connected_as",
+            &[("username", username.to_string().into())],
+        )
+    }
+
+    pub fn hardcover_last_sync(&self, report: &domain::HardcoverSyncReport) -> String {
+        let date = report
+            .at
+            .map(|at| at.format("%d/%m/%Y %H:%M").to_string())
+            .unwrap_or_default();
+        self.text_with(
+            "hardcover_last_sync",
+            &[
+                ("date", date.into()),
+                ("sent", report.sent.into()),
+                ("without_isbn", report.without_isbn.into()),
+                ("not_found", report.not_found.into()),
+            ],
+        )
+    }
+
     pub fn app_password_revoke_confirm(&self, label: &str) -> String {
         self.text_with(
             "app_password_revoke_confirm",
@@ -695,6 +718,20 @@ texts! {
     app_password_label_rules,
     app_password_limit_reached,
     app_password_gone,
+    hardcover_title,
+    hardcover_intro,
+    hardcover_connect_btn,
+    hardcover_code_intro,
+    hardcover_code_wait,
+    hardcover_cancel_btn,
+    hardcover_never_synced,
+    hardcover_sync_interrupted,
+    hardcover_sync_btn,
+    hardcover_disconnect_btn,
+    hardcover_link_failed,
+    hardcover_synced,
+    hardcover_sync_error,
+    hardcover_disconnected,
     account_change_password_title,
     account_current_password,
     account_new_password,

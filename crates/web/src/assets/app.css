@@ -3058,6 +3058,18 @@ leptos-children {
 .app-password-form {
     margin-top: var(--space-5);
 }
+.hardcover-waiting {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
+}
+.hardcover-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-4);
+}
 .app-password-issued-body {
     display: flex;
     flex-direction: column;

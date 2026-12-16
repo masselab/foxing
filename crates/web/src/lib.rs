@@ -8,6 +8,7 @@ pub mod delivery_limits;
 pub mod delivery_tracker;
 pub mod error;
 pub mod extract;
+pub mod hardcover_links;
 pub mod i18n;
 pub mod public_origin;
 pub mod reader_limits;

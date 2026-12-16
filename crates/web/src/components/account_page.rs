@@ -1,5 +1,6 @@
 use crate::components::app_passwords_section::{AppPasswordsPanel, AppPasswordsSection};
 use crate::components::form_notice::{ErrorNotice, FormRefusal, SuccessNotice, FORM_ERROR_ID};
+use crate::components::hardcover_section::{HardcoverSection, HardcoverView};
 use crate::components::page_shell::PageShell;
 use crate::components::site_frame::{FrameWidth, SiteFrame};
 use crate::components::users_page::{
@@ -27,6 +28,7 @@ pub fn AccountPage(
     #[prop(default = false)] password_changed: bool,
     #[prop(default = None)] error: Option<FormRefusal<AccountField>>,
     #[prop(default = AppPasswordsPanel::default())] app_passwords: AppPasswordsPanel,
+    #[prop(default = None)] hardcover: Option<HardcoverView>,
 ) -> impl IntoView {
     let marks = |field| FormRefusal::marks(error.as_ref(), field, FORM_ERROR_ID);
     let (current_marks, new_marks, confirm_marks) = (
@@ -51,6 +53,8 @@ pub fn AccountPage(
                     </section>
 
                     <AppPasswordsSection panel=app_passwords username=user.username.clone() lang=lang />
+
+                    {hardcover.map(|view| view! { <HardcoverSection view=view lang=lang /> })}
 
                     <section class="section-card">
                         <h2 class="section-title">{lang.account_change_password_title()}</h2>
