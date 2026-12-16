@@ -164,7 +164,7 @@ fn test_leptos_catalog_controls_and_modal_rendering() {
     assert!(html.contains("id=\"sort-select\""));
     assert!(!html.contains("btn-card-info"));
     assert!(html.contains("class=\"cover-wrapper\""));
-    assert!(html.contains("Voir les détails de Dune"));
+    assert!(html.contains("tabindex=\"-1\" aria-hidden=\"true\""));
     assert!(html.contains(&format!("id=\"modal-{book_id}\"")));
     assert!(html.contains("class=\"book-modal-dialog\""));
     assert!(html.contains("Une épopée spatiale sur Arrakis"));

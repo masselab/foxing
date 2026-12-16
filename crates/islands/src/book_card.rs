@@ -562,14 +562,6 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
         });
     };
 
-    let details_aria = move || {
-        format!(
-            "{} {}",
-            lang.pick("Voir les détails de", "View details of"),
-            title.get()
-        )
-    };
-
     let has_cover = book.has_cover;
     let cover_broken = RwSignal::new(false);
     let cover_image = NodeRef::<leptos::html::Img>::new();
@@ -782,7 +774,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
 
     view! {
         <article class="book-card" data-book-id=book.id.clone()>
-            <button type="button" class="cover-wrapper" on:click=open_details aria-label=details_aria>
+            <button type="button" class="cover-wrapper" on:click=open_details tabindex="-1" aria-hidden="true">
                 {cover}
             </button>
             <div class="book-details">
