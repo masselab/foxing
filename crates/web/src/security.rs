@@ -1,3 +1,4 @@
+use crate::delivery_limits::DeliveryLimits;
 use crate::error::AppError;
 use crate::trusted_proxy::TrustedProxyConfig;
 use axum::http::header::{ACCEPT, AUTHORIZATION, COOKIE};
@@ -17,6 +18,7 @@ pub struct SecurityConfig {
     pub secure_cookies: bool,
     pub session_ttl: Duration,
     pub trusted_proxy: Option<TrustedProxyConfig>,
+    pub delivery: DeliveryLimits,
 }
 
 impl Default for SecurityConfig {
@@ -27,6 +29,7 @@ impl Default for SecurityConfig {
             secure_cookies: false,
             session_ttl: Duration::days(30),
             trusted_proxy: None,
+            delivery: DeliveryLimits::default(),
         }
     }
 }

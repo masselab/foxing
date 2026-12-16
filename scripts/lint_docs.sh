@@ -45,7 +45,7 @@ for number, line in enumerate(readme.read_text().splitlines(), 1):
 
 readme_text = readme.read_text()
 SERVER_SOURCES = [p for p in pathlib.Path("crates").rglob("*.rs") if "/tests/" not in p.as_posix() and "crates/islands/" not in p.as_posix()]
-READ_ENV = re.compile(r'\b(?:env::var|env::var_os|env_or|env_flag|non_blank_env)\(\s*"([A-Z][A-Z0-9_]+)"')
+READ_ENV = re.compile(r'\b(?:env::var|env::var_os|env_or|env_flag|env_positive|non_blank_env)\(\s*"([A-Z][A-Z0-9_]+)"')
 PASSED_ENV = re.compile(r'\.env\(\s*"([A-Z][A-Z0-9_]+)"')
 documented_env = set()
 for source in SERVER_SOURCES:

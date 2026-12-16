@@ -60,6 +60,9 @@ pub enum DomainError {
     #[error("Too many failed attempts, retry in {retry_after_seconds} seconds")]
     TooManyAttempts { retry_after_seconds: u64 },
 
+    #[error("Too many requests, retry in {retry_after_seconds} seconds")]
+    RateLimited { retry_after_seconds: u64 },
+
     #[error("The server is busy, retry in {retry_after_seconds} seconds")]
     ServiceBusy { retry_after_seconds: u64 },
 

@@ -1,34 +1,57 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 
+#[derive(Default)]
+struct SinkRecord {
+    messages: Mutex<Vec<String>>,
+    open_sessions: AtomicUsize,
+    most_open_sessions: AtomicUsize,
+}
+
 pub struct SmtpSink {
     pub port: u16,
-    messages: Arc<Mutex<Vec<String>>>,
+    record: Arc<SinkRecord>,
 }
 
 impl SmtpSink {
     pub async fn start() -> Self {
+        Self::start_answering_data_after(Duration::ZERO).await
+    }
+
+    pub async fn start_answering_data_after(delay: Duration) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
             .expect("bind smtp sink");
         let port = listener.local_addr().expect("sink address").port();
-        let messages = Arc::new(Mutex::new(Vec::new()));
-        let recorded = messages.clone();
+        let record = Arc::new(SinkRecord::default());
+        let shared = record.clone();
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
-                tokio::spawn(serve_session(stream, recorded.clone()));
+                let session = shared.clone();
+                tokio::spawn(async move {
+                    let open = session.open_sessions.fetch_add(1, Ordering::SeqCst) + 1;
+                    session.most_open_sessions.fetch_max(open, Ordering::SeqCst);
+                    serve_session(stream, &session.messages, delay).await;
+                    session.open_sessions.fetch_sub(1, Ordering::SeqCst);
+                });
             }
         });
-        Self { port, messages }
+        Self { port, record }
     }
 
     pub fn messages(&self) -> Vec<String> {
-        self.messages.lock().expect("sink lock").clone()
+        self.record.messages.lock().expect("sink lock").clone()
+    }
+
+    pub fn most_open_sessions(&self) -> usize {
+        self.record.most_open_sessions.load(Ordering::SeqCst)
     }
 }
 
-async fn serve_session(stream: TcpStream, messages: Arc<Mutex<Vec<String>>>) {
+async fn serve_session(stream: TcpStream, messages: &Mutex<Vec<String>>, delay: Duration) {
     let (reader, mut writer) = stream.into_split();
     let mut lines = BufReader::new(reader).lines();
     if writer.write_all(b"220 sink ESMTP\r\n").await.is_err() {
@@ -56,6 +79,7 @@ async fn serve_session(stream: TcpStream, messages: Arc<Mutex<Vec<String>>>) {
                     data.push('\n');
                 }
                 messages.lock().expect("sink lock").push(data);
+                tokio::time::sleep(delay).await;
                 b"250 queued\r\n"
             }
             "QUIT" => {

@@ -61,6 +61,6 @@ pub use read_book_chapter::{LocatedChapter, ReadBookChapterUseCase, ReadableBook
 pub use read_pdf_page::{ReadPdfPageUseCase, PDF_PAGE_WIDTHS};
 pub use save_plugin_config::{clear_secret_field_name, SavePluginConfigUseCase};
 pub use search_books::SearchBooksUseCase;
-pub use send_book_to_device::SendBookToDeviceUseCase;
+pub use send_book_to_device::{PlannedDelivery, SendBookToDeviceUseCase};
 pub use update_book_metadata::{BookMetadataEdit, UpdateBookMetadataUseCase};
 pub use upload_book::UploadBookUseCase;

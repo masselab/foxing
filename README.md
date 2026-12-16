@@ -66,6 +66,7 @@ These apply when you run the binary or the image without our `compose.yaml`. The
 | `IMPORT_ROOT` | unset: server-side Calibre import is refused | `/import` | Directory that server-side Calibre import paths must stay inside |
 | `ALLOW_PLUGIN_UPLOAD` | `false` | `false` | Same as above |
 | `COOKIE_SECURE` | `false` | `false` | Same as above |
+| `DELIVERY_SENDS_PER_HOUR` | `20` | `20` | Books each account may send by email per hour. Past it, a send is refused with `429` and `Retry-After`. Members can only send to the e-readers registered under **Settings > Devices**; admins can send to any address. |
 | `TRUSTED_PROXY_AUTH` | `false` | `false` | Trust the user named by a reverse proxy (see [Single sign-on through a reverse proxy](#single-sign-on-through-a-reverse-proxy)). The other `TRUSTED_PROXY_*` variables are refused unless this is `true`. |
 | `TRUSTED_PROXY_CIDRS` | unset | unset | Required with `TRUSTED_PROXY_AUTH=true`: comma-separated addresses or CIDR blocks of the proxy, matched against the TCP peer (never `X-Forwarded-For`). `0.0.0.0/0` and `::/0` are refused. |
 | `TRUSTED_PROXY_USER_HEADER` | `Remote-User` | unset | Header that carries the user name |

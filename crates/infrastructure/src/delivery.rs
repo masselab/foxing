@@ -33,7 +33,7 @@ impl DeviceDeliveryService for LocalDeviceDeliveryService {
         recipient_email: &str,
         book_title: &str,
         format: BookFormat,
-        file_bytes: &[u8],
+        file_bytes: Vec<u8>,
         _locale: MessageLocale,
     ) -> Result<DeviceDeliverySummary, DomainError> {
         if file_bytes.is_empty() {
@@ -60,7 +60,7 @@ impl DeviceDeliveryService for LocalDeviceDeliveryService {
         );
         let delivery_file_path = self.spool_dir.join(&safe_filename);
 
-        fs::write(&delivery_file_path, file_bytes)
+        fs::write(&delivery_file_path, &file_bytes)
             .await
             .map_err(|e| {
                 DomainError::StorageError(format!("Failed to write outgoing ebook: {e}"))
@@ -176,7 +176,7 @@ pub struct OutgoingBook<'a> {
     pub recipient_email: &'a str,
     pub book_title: &'a str,
     pub format: BookFormat,
-    pub file_bytes: &'a [u8],
+    pub file_bytes: Vec<u8>,
     pub locale: MessageLocale,
 }
 
@@ -225,7 +225,7 @@ pub fn build_email_message(
     let content_type = ContentType::parse(mime_str)
         .map_err(|e| DomainError::DeliveryError(format!("Invalid MIME type: {e}")))?;
 
-    let attachment = Attachment::new(filename).body(file_bytes.to_vec(), content_type);
+    let attachment = Attachment::new(filename).body(file_bytes, content_type);
 
     let message = Message::builder()
         .from(from_mailbox)
@@ -298,9 +298,10 @@ impl DeviceDeliveryService for SmtpDeviceDeliveryService {
         recipient_email: &str,
         book_title: &str,
         format: BookFormat,
-        file_bytes: &[u8],
+        file_bytes: Vec<u8>,
         locale: MessageLocale,
     ) -> Result<DeviceDeliverySummary, DomainError> {
+        let bytes_sent = file_bytes.len() as u64;
         if file_bytes.is_empty() {
             return Err(DomainError::ValidationError(
                 "Cannot deliver empty book file".to_string(),
@@ -341,7 +342,7 @@ impl DeviceDeliveryService for SmtpDeviceDeliveryService {
             recipient_email: recipient_email.to_string(),
             book_title: book_title.to_string(),
             format,
-            bytes_sent: file_bytes.len() as u64,
+            bytes_sent,
         })
     }
 }

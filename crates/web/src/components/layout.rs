@@ -138,7 +138,7 @@ pub fn AppLayout(
     view! {
         <PageShell lang=lang title=page_title.to_string()>
                 <UploadDropzone lang=lang.island_lang() />
-                <DevicePicker lang=lang.island_lang() />
+                <DevicePicker lang=lang.island_lang() can_send_anywhere=can_delete />
                 <SiteFrame lang=lang return_to=return_to width=FrameWidth::Wide active=NavSection::Library signed_in=signed_in>
                     <h1 class="page-title catalog-title">{lang.brand()}</h1>
                     <div class="catalog-toolbar">

@@ -361,6 +361,40 @@ const scenarios = [
     },
   },
   {
+    name: "members are only offered registered e-readers in the send dialog",
+    async run(page) {
+      const adminCookie = await sessionCookieFor(username, password);
+      const member = { username: "picker-member", password: "picker-member-pass" };
+      const register = await fetch(`${baseUrl}/api/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: `foxing_session=${adminCookie}` },
+        body: JSON.stringify({ ...member, role: "member" }),
+      });
+      if (!register.ok && register.status !== 409) throw new Error(`member creation failed: ${register.status} ${await register.text()}`);
+      const device = await fetch(`${baseUrl}/api/devices`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: `foxing_session=${adminCookie}` },
+        body: JSON.stringify({ name: "Member Kobo", email: "member@kobo.com", kind: "kobo" }),
+      });
+      if (!device.ok) throw new Error(`device creation failed: ${device.status}`);
+      await page.context().addCookies([{ name: "foxing_session", value: await sessionCookieFor(member.username, member.password), url: baseUrl }]);
+      for (const [width, height] of [[375, 812], [1280, 800]]) {
+        await page.setViewportSize({ width, height });
+        await openHydrated(page, `${baseUrl}/`);
+        const card = `[...document.querySelectorAll('.book-card')].find(c => c.querySelector('.book-title').textContent.trim() === 'Quokka Tales')`;
+        await evaluate(page, `${card}.querySelector('.cover-wrapper').click()`);
+        await evaluate(page, `${card}.querySelector('.btn-send-modal').click()`);
+        await waitFor(page, "document.getElementById('device-picker-dialog').open", `${width}px: the device picker to open`);
+        await waitFor(page, "document.querySelectorAll('input[name=target_device_email]').length > 0", `${width}px: the registered e-readers`);
+        for (const offered of ["input[value=__custom__]", "#custom-device-email-input", "#one-off-device-email", "#device-picker-dialog a[href='/settings/devices']"]) {
+          if (await evaluate(page, `!!document.querySelector(${JSON.stringify(offered)})`)) throw new Error(`${width}px: a member is offered ${offered}`);
+        }
+        await waitFor(page, isDisplayed("#btn-submit-send-device"), `${width}px: the send button`);
+        await evaluate(page, "document.querySelector('#device-picker-dialog .btn-modal-close').click()");
+      }
+    },
+  },
+  {
     name: "add book button opens the native file chooser",
     async run(page) {
       await openHydrated(page, `${baseUrl}/`);

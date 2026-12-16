@@ -2792,6 +2792,9 @@ a:focus-visible {
     margin-top: 0.5rem;
     flex-wrap: wrap;
 }
+.picker-footer > :only-child {
+    margin-left: auto;
+}
 .picker-loading {
     text-align: center;
     padding: 1.5rem;
