@@ -18,6 +18,13 @@
     --space-6: 2rem;
     --space-7: 3rem;
     --space-8: 4rem;
+    --font-size-xs: 0.75rem;
+    --font-size-sm: 0.875rem;
+    --font-size-md: 1rem;
+    --font-size-lg: 1.25rem;
+    --font-size-xl: 1.5rem;
+    --font-size-2xl: 2rem;
+    --font-size-3xl: 2.5rem;
     --touch-target: 44px;
     --site-header-height: 4rem;
     --paper: #0f0f0f;
@@ -190,7 +197,7 @@ a:focus-visible {
     align-items: center;
     gap: var(--space-2);
     min-height: var(--touch-target);
-    font-size: 1.25rem;
+    font-size: var(--font-size-lg);
     font-weight: 700;
     letter-spacing: -0.02em;
     color: var(--ink);
@@ -219,7 +226,7 @@ a:focus-visible {
     justify-content: center;
     min-height: var(--touch-target);
     padding: 0 var(--space-3);
-    font-size: 1rem;
+    font-size: var(--font-size-md);
     font-weight: 600;
     color: var(--muted);
     text-decoration: none;
@@ -248,7 +255,7 @@ a:focus-visible {
     min-height: var(--touch-target);
     padding: 0;
     flex-direction: row;
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     border-radius: var(--radius-md);
     background: var(--paper-2);
     border: 1px solid var(--rule);
@@ -274,7 +281,7 @@ a:focus-visible {
     min-width: min(25rem, 100%);
 }
 .page-title {
-    font-size: 2.5rem;
+    font-size: var(--font-size-3xl);
     font-weight: 700;
     line-height: 1.05;
     letter-spacing: -0.03em;
@@ -290,7 +297,7 @@ a:focus-visible {
     justify-content: center;
     gap: var(--space-2);
     font-family: inherit;
-    font-size: 1rem;
+    font-size: var(--font-size-md);
     font-weight: 600;
     line-height: 1;
     border-radius: var(--radius-md);
@@ -331,7 +338,7 @@ a:focus-visible {
 .btn-sm {
     min-height: 44px;
     padding: 0 var(--space-3);
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
 }
 .btn-danger {
     background: var(--danger-solid);
@@ -352,7 +359,7 @@ a:focus-visible {
     gap: 0.35rem;
 }
 .form-group label {
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     font-weight: 600;
     color: var(--ink);
 }
@@ -363,7 +370,7 @@ a:focus-visible {
     border: 1px solid var(--rule);
     border-radius: var(--radius-md);
     color: var(--ink);
-    font-size: 1rem;
+    font-size: var(--font-size-md);
     font-family: inherit;
     min-height: 44px;
     transition: border-color 120ms ease;
@@ -379,7 +386,7 @@ a:focus-visible {
 }
 .field-desc {
     display: block;
-    font-size: 0.775rem;
+    font-size: var(--font-size-xs);
     color: var(--muted);
     margin-top: 0.2rem;
 }
@@ -387,7 +394,7 @@ a:focus-visible {
     display: flex;
     align-items: center;
     gap: 0.6rem;
-    font-size: 0.95rem;
+    font-size: var(--font-size-md);
 }
 .checkbox-wrapper input[type="checkbox"] {
     width: 20px;
@@ -407,7 +414,7 @@ a:focus-visible {
     align-items: center;
     gap: var(--space-2);
     padding: 0 var(--space-3);
-    font-size: 1rem;
+    font-size: var(--font-size-md);
     font-weight: 600;
     text-decoration: none;
     color: var(--muted);
@@ -430,7 +437,7 @@ a:focus-visible {
     padding: var(--space-5);
 }
 .section-title {
-    font-size: 1.25rem;
+    font-size: var(--font-size-lg);
     font-weight: 700;
     letter-spacing: -0.01em;
     margin-bottom: var(--space-4);
@@ -446,7 +453,7 @@ a:focus-visible {
     align-items: center;
     gap: var(--space-2);
     margin-bottom: var(--space-5);
-    font-size: 1rem;
+    font-size: var(--font-size-md);
 }
 .alert-success {
     background: var(--success-subtle);
@@ -469,7 +476,7 @@ a:focus-visible {
     padding-bottom: 0.75rem;
 }
 .guide-summary {
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     font-weight: 600;
     cursor: pointer;
     color: var(--ink);
@@ -485,7 +492,7 @@ a:focus-visible {
 }
 .guide-summary-arrow {
     margin-left: auto;
-    font-size: 0.75rem;
+    font-size: var(--font-size-xs);
     transition: transform 0.2s;
 }
 .guide-details[open] .guide-summary-arrow {
@@ -524,17 +531,17 @@ a:focus-visible {
     width: 100%;
 }
 .dropzone-icon {
-    font-size: 3.5rem;
+    font-size: var(--font-size-3xl);
     line-height: 1;
 }
 .dropzone-title {
-    font-size: 1.45rem;
+    font-size: var(--font-size-xl);
     font-weight: 700;
     color: var(--ink);
     letter-spacing: -0.015em;
 }
 .dropzone-desc {
-    font-size: 0.95rem;
+    font-size: var(--font-size-md);
     color: var(--ink-2);
     max-width: 45ch;
 }
@@ -544,7 +551,7 @@ a:focus-visible {
     background: var(--paper-3);
     border: 1px solid var(--teal);
     color: var(--ink);
-    font-size: 0.825rem;
+    font-size: var(--font-size-sm);
     font-weight: 600;
     border-radius: var(--radius-full);
 }
@@ -577,7 +584,7 @@ a:focus-visible {
     border: none;
     padding: var(--space-3);
     color: var(--ink);
-    font-size: 1rem;
+    font-size: var(--font-size-md);
     font-family: inherit;
     min-height: 46px;
     min-width: 0;
@@ -619,7 +626,7 @@ a:focus-visible {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.75rem;
+    font-size: var(--font-size-xs);
     font-family: inherit;
     font-weight: 600;
     color: var(--muted);
@@ -653,7 +660,7 @@ a:focus-visible {
     flex-wrap: wrap;
 }
 .filter-label, .sort-label {
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     color: var(--muted);
     font-weight: 400;
 }
@@ -669,7 +676,7 @@ a:focus-visible {
     min-width: 44px;
     padding: 0 var(--space-4);
     border-radius: var(--radius-full);
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     font-weight: 600;
     text-decoration: none;
     color: var(--ink-2);
@@ -704,7 +711,7 @@ a:focus-visible {
     border: 1px solid var(--rule);
     border-radius: var(--radius-md);
     padding: 0 var(--space-3);
-    font-size: 1rem;
+    font-size: var(--font-size-md);
     font-family: inherit;
     font-weight: 600;
     min-height: 44px;
@@ -783,7 +790,7 @@ a:focus-visible {
     color: var(--ink);
 }
 .placeholder-title {
-    font-size: 1rem;
+    font-size: var(--font-size-md);
     font-weight: 700;
     line-height: 1.15;
     letter-spacing: -0.01em;
@@ -794,7 +801,7 @@ a:focus-visible {
     overflow: hidden;
 }
 .placeholder-author {
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     color: var(--muted);
     overflow-wrap: anywhere;
 }
@@ -805,7 +812,7 @@ a:focus-visible {
     min-width: 0;
 }
 .book-title {
-    font-size: 1rem;
+    font-size: var(--font-size-md);
     font-weight: 600;
     line-height: 1.3;
     color: var(--ink);
@@ -840,7 +847,7 @@ a:focus-visible {
 }
 .book-author {
     color: var(--muted);
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     overflow-wrap: anywhere;
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -849,7 +856,7 @@ a:focus-visible {
 }
 .book-formats {
     color: var(--muted);
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
 }
 .catalog-pager {
     display: flex;
@@ -870,7 +877,7 @@ a:focus-visible {
 }
 .pager-position {
     color: var(--muted);
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     font-variant-numeric: tabular-nums;
 }
 .book-modal-dialog,
@@ -928,12 +935,12 @@ a:focus-visible {
     min-width: 0;
     overflow-wrap: anywhere;
     font-weight: 700;
-    font-size: 0.95rem;
+    font-size: var(--font-size-md);
     color: var(--ink);
 }
 .device-select-email {
     overflow-wrap: anywhere;
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     color: var(--ink);
     font-family: monospace;
 }
@@ -941,7 +948,7 @@ a:focus-visible {
     background: var(--badge-kindle-bg);
     color: var(--badge-kindle-text);
     border: 1px solid var(--badge-kindle-border);
-    font-size: 0.75rem;
+    font-size: var(--font-size-xs);
     padding: 0.15rem 0.5rem;
     border-radius: var(--radius-full);
     font-weight: 700;
@@ -950,7 +957,7 @@ a:focus-visible {
     background: var(--badge-kobo-bg);
     color: var(--badge-kobo-text);
     border: 1px solid var(--badge-kobo-border);
-    font-size: 0.75rem;
+    font-size: var(--font-size-xs);
     padding: 0.15rem 0.5rem;
     border-radius: var(--radius-full);
     font-weight: 700;
@@ -959,7 +966,7 @@ a:focus-visible {
     background: var(--paper-3);
     color: var(--ink-2);
     border: 1px solid var(--rule);
-    font-size: 0.75rem;
+    font-size: var(--font-size-xs);
     padding: 0.15rem 0.5rem;
     border-radius: var(--radius-full);
     font-weight: 700;
@@ -992,7 +999,7 @@ a:focus-visible {
     gap: var(--space-2);
 }
 .modal-title {
-    font-size: 1.25rem;
+    font-size: var(--font-size-lg);
     font-weight: 700;
     color: var(--ink);
     margin: 0;
@@ -1058,7 +1065,7 @@ a:focus-visible {
     min-width: 0;
 }
 .modal-meta {
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     line-height: 1.5;
     margin-bottom: var(--space-1);
 }
@@ -1083,13 +1090,13 @@ a:focus-visible {
     scrollbar-color: var(--rule-strong) transparent;
 }
 .modal-synopsis h4 {
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     color: var(--muted);
     margin-bottom: var(--space-1);
     font-weight: 600;
 }
 .synopsis-text {
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     line-height: 1.6;
     color: var(--ink-2);
     white-space: pre-line;
@@ -1097,7 +1104,7 @@ a:focus-visible {
     overflow-wrap: anywhere;
 }
 .modal-synopsis-empty p {
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     color: var(--muted);
     font-style: italic;
 }
@@ -1115,7 +1122,7 @@ a:focus-visible {
 .modal-file-action-row .btn {
     width: 100%;
     padding: var(--space-2) var(--space-3);
-    font-size: 0.9375rem;
+    font-size: var(--font-size-md);
     line-height: 1.2;
     white-space: normal;
     text-align: center;
@@ -1152,7 +1159,7 @@ a:focus-visible {
 }
 .modal-delete-message {
     margin: 0;
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     line-height: 1.5;
     color: var(--ink);
     overflow-wrap: anywhere;
@@ -1165,7 +1172,7 @@ a:focus-visible {
     align-items: center;
 }
 .btn-edit-toggle {
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
 }
 .modal-edit-pane input, .modal-edit-pane .form-row {
     display: flex;
@@ -1207,7 +1214,7 @@ a:focus-visible {
 }
 .chip.chip-sm {
     padding: var(--space-1) var(--space-3);
-    font-size: 0.8125rem;
+    font-size: var(--font-size-sm);
     font-weight: 500;
 }
 .tag-list li {
@@ -1233,7 +1240,7 @@ a:focus-visible {
 }
 .book-series {
     color: var(--muted);
-    font-size: 0.8125rem;
+    font-size: var(--font-size-sm);
     font-style: italic;
     overflow-wrap: anywhere;
     display: -webkit-box;
@@ -1248,7 +1255,7 @@ a:focus-visible {
     background: var(--paper-2);
     color: var(--ink);
     padding: var(--space-3);
-    font-size: 1rem;
+    font-size: var(--font-size-md);
     font-family: inherit;
     transition: border-color 120ms ease;
 }
@@ -1258,13 +1265,13 @@ a:focus-visible {
     gap: 0.85rem;
 }
 .modal-edit-pane .form-label {
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     font-weight: 600;
     color: var(--ink-2);
 }
 .modal-edit-pane .form-hint {
     margin: var(--space-1) 0 0;
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     color: var(--ink-2);
 }
 .modal-edit-pane textarea {
@@ -1299,13 +1306,13 @@ a:focus-visible {
     height: 32px;
 }
 .empty-state h2 {
-    font-size: 1.25rem;
+    font-size: var(--font-size-lg);
     font-weight: 700;
     color: var(--ink);
 }
 .empty-state p {
     color: var(--ink-2);
-    font-size: 0.95rem;
+    font-size: var(--font-size-md);
     max-width: 50ch;
 }
 .empty-actions {
@@ -1377,7 +1384,7 @@ a:focus-visible {
         white-space: nowrap;
     }
     .page-title {
-        font-size: 2rem;
+        font-size: var(--font-size-2xl);
     }
     .catalog-controls {
         flex-wrap: nowrap;
@@ -1449,7 +1456,7 @@ a:focus-visible {
         margin-top: var(--space-4);
     }
     .modal-file-action-row .btn {
-        font-size: 0.875rem;
+        font-size: var(--font-size-sm);
         padding: var(--space-2);
     }
     .btn-edit-toggle {
@@ -1478,7 +1485,7 @@ a:focus-visible {
     align-items: center;
     gap: 0 var(--space-4);
     color: var(--muted);
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     margin-top: auto;
     padding-top: var(--space-4);
     border-top: 1px solid var(--rule);
@@ -1529,13 +1536,13 @@ a:focus-visible {
     height: var(--space-7);
     margin-bottom: var(--space-4);
 }
-.login-page h1 { font-size: 24px; line-height: 1.2; margin: 0 0 8px; }
-.login-page p.login-hint { color: var(--ink-2); font-size: 15px; margin: 0 0 24px; }
-.login-page label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; color: var(--ink-2); }
+.login-page h1 { font-size: var(--font-size-xl); line-height: 1.2; margin: 0 0 8px; }
+.login-page p.login-hint { color: var(--ink-2); font-size: var(--font-size-md); margin: 0 0 24px; }
+.login-page label { display: block; font-size: var(--font-size-sm); font-weight: 500; margin-bottom: 6px; color: var(--ink-2); }
 .login-page input {
     width: 100%;
     min-height: 44px;
-    font-size: 16px;
+    font-size: var(--font-size-md);
     padding: 10px 14px;
     margin-bottom: 16px;
     border-radius: var(--radius-md);
@@ -1546,7 +1553,7 @@ a:focus-visible {
 .login-page button {
     width: 100%;
     min-height: 44px;
-    font-size: 15px;
+    font-size: var(--font-size-md);
     font-weight: 700;
     border: none;
     border-radius: var(--radius-full);
@@ -1557,7 +1564,7 @@ a:focus-visible {
 .login-card > .btn {
     margin-top: var(--space-3);
 }
-.login-error { color: var(--danger); font-size: 15px; margin: 0 0 16px; }
+.login-error { color: var(--danger); font-size: var(--font-size-md); margin: 0 0 16px; }
 .form-control[aria-invalid="true"],
 .sort-select[aria-invalid="true"],
 .login-page input[aria-invalid="true"] {
@@ -1576,15 +1583,15 @@ a:focus-visible {
     border-radius: var(--radius-lg);
     padding: 32px 24px;
 }
-.error-card h1 { font-size: 24px; line-height: 1.2; margin: 0 0 12px; overflow-wrap: anywhere; }
+.error-card h1 { font-size: var(--font-size-xl); line-height: 1.2; margin: 0 0 12px; overflow-wrap: anywhere; }
 .error-status {
     color: var(--ink-2);
-    font-size: 14px;
+    font-size: var(--font-size-sm);
     font-weight: 600;
     letter-spacing: 0.02em;
     margin: 0 0 8px;
 }
-.error-detail { color: var(--ink-2); font-size: 15px; line-height: 1.5; margin: 0 0 24px; }
+.error-detail { color: var(--ink-2); font-size: var(--font-size-md); line-height: 1.5; margin: 0 0 24px; }
 .error-card .btn { white-space: normal; text-align: center; min-width: 0; width: 100%; }
 .reader-page {
     height: 100vh;
@@ -1621,7 +1628,7 @@ a:focus-visible {
 }
 .reader-book-title {
     margin: 0;
-    font-size: 1rem;
+    font-size: var(--font-size-md);
     font-weight: 700;
     line-height: 1.2;
     white-space: nowrap;
@@ -1631,7 +1638,7 @@ a:focus-visible {
 }
 .reader-book-author {
     margin: 0;
-    font-size: 0.8rem;
+    font-size: var(--font-size-xs);
     line-height: 1.2;
     color: var(--ink-2);
     white-space: nowrap;
@@ -1646,7 +1653,7 @@ a:focus-visible {
     flex: 0 0 auto;
 }
 .chapter-indicator {
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     font-weight: 600;
     padding: 0 0.5rem;
     color: var(--ink-2);
@@ -1798,7 +1805,7 @@ a:focus-visible {
     background: transparent;
     color: inherit;
     font: inherit;
-    font-size: 0.95rem;
+    font-size: var(--font-size-md);
     line-height: 1.4;
     text-align: start;
     overflow-wrap: anywhere;
@@ -1819,9 +1826,9 @@ a:focus-visible {
 }
 .toc-depth-0 { font-weight: 600; }
 .toc-depth-1 { padding-inline-start: calc(var(--space-4) + var(--space-4)); }
-.toc-depth-2 { padding-inline-start: calc(var(--space-4) + 2 * var(--space-4)); font-size: 0.9rem; }
-.toc-depth-3 { padding-inline-start: calc(var(--space-4) + 3 * var(--space-4)); font-size: 0.9rem; }
-.toc-depth-4, .toc-depth-5, .toc-depth-6 { padding-inline-start: calc(var(--space-4) + 4 * var(--space-4)); font-size: 0.9rem; }
+.toc-depth-2 { padding-inline-start: calc(var(--space-4) + 2 * var(--space-4)); font-size: var(--font-size-sm); }
+.toc-depth-3 { padding-inline-start: calc(var(--space-4) + 3 * var(--space-4)); font-size: var(--font-size-sm); }
+.toc-depth-4, .toc-depth-5, .toc-depth-6 { padding-inline-start: calc(var(--space-4) + 4 * var(--space-4)); font-size: var(--font-size-sm); }
 .pdf-page {
     scroll-margin-top: var(--space-4);
 }
@@ -1861,7 +1868,7 @@ a:focus-visible {
     padding: var(--space-3) var(--space-5);
 }
 .reader-display-label {
-    font-size: 0.9rem;
+    font-size: var(--font-size-sm);
     font-weight: 600;
 }
 .reader-display-dialog .btn-ghost,
@@ -1906,7 +1913,7 @@ a:focus-visible {
 .reader-display-size {
     min-width: 3.5rem;
     text-align: center;
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     font-variant-numeric: tabular-nums;
 }
 .reader-display-trigger span {
@@ -1920,7 +1927,7 @@ a:focus-visible {
     transform: translateX(-50%);
     padding: var(--space-1) var(--space-3);
     border-radius: var(--radius-full);
-    font-size: 0.75rem;
+    font-size: var(--font-size-xs);
     font-variant-numeric: tabular-nums;
     opacity: 0.7;
     pointer-events: none;
@@ -1964,7 +1971,7 @@ a:focus-visible {
 @media (max-width: 600px) {
     .reader-book-title {
         max-width: 140px;
-        font-size: 0.9rem;
+        font-size: var(--font-size-sm);
     }
     .reader-book-author {
         display: none;
@@ -1992,12 +1999,12 @@ a:focus-visible {
     border: 1px dashed var(--rule);
 }
 .empty-state-card h3 {
-    font-size: 1.05rem;
+    font-size: var(--font-size-md);
     margin-bottom: 0.25rem;
     color: var(--ink);
 }
 .empty-state-card p {
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     color: var(--ink-2);
 }
 .devices-grid {
@@ -2026,26 +2033,26 @@ a:focus-visible {
 .device-name {
     min-width: 0;
     overflow-wrap: anywhere;
-    font-size: 1rem;
+    font-size: var(--font-size-md);
     font-weight: 700;
     color: var(--ink);
 }
 .device-kind-badge {
-    font-size: 0.725rem;
+    font-size: var(--font-size-xs);
     font-weight: 700;
     padding: 0.2rem 0.5rem;
     border-radius: var(--radius-full);
 }
 .device-email {
     display: block;
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     color: var(--ink);
     font-family: monospace;
     word-break: break-all;
 }
 .device-date {
     display: block;
-    font-size: 0.75rem;
+    font-size: var(--font-size-xs);
     color: var(--muted);
     margin-top: 0.25rem;
 }
@@ -2061,7 +2068,7 @@ a:focus-visible {
 .alert-banner {
     padding: 0.75rem 1rem;
     border-radius: var(--radius-md);
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     display: flex;
     align-items: center;
     gap: 0.5rem;
@@ -2073,7 +2080,7 @@ a:focus-visible {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     gap: 0.75rem;
-    font-size: 0.8rem;
+    font-size: var(--font-size-xs);
 }
 .guide-col {
     display: flex;
@@ -2092,7 +2099,7 @@ a:focus-visible {
     min-height: 44px;
     color: var(--ink);
     text-decoration: underline;
-    font-size: 0.8rem;
+    font-size: var(--font-size-xs);
 }
 .smtp-page .form-grid {
     display: grid;
@@ -2122,13 +2129,13 @@ a:focus-visible {
     display: none;
     padding: 0.75rem 1rem;
     border-radius: var(--radius-sm);
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
 }
 .test-status.is-visible {
     display: block;
 }
 .test-subtitle {
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     color: var(--ink-2);
 }
 @media (max-width: 640px) {
@@ -2152,12 +2159,12 @@ a:focus-visible {
     margin-bottom: 0;
 }
 .import-page .section-desc {
-    font-size: 0.9rem;
+    font-size: var(--font-size-sm);
     color: var(--ink-2);
     margin-top: -0.5rem;
 }
 .help-text {
-    font-size: 0.8rem;
+    font-size: var(--font-size-xs);
     color: var(--muted);
 }
 .stats-grid {
@@ -2177,18 +2184,18 @@ a:focus-visible {
     gap: 0.25rem;
 }
 .stat-number {
-    font-size: 1.6rem;
+    font-size: var(--font-size-xl);
     font-weight: 700;
     color: var(--ink);
 }
 .stat-label {
-    font-size: 0.8rem;
+    font-size: var(--font-size-xs);
     color: var(--ink-2);
 }
 .notice-box {
     border-radius: var(--radius-md);
     padding: 1rem;
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
 }
 .notice-success {
     background-color: var(--success-subtle);
@@ -2213,7 +2220,7 @@ a:focus-visible {
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
-    font-size: 0.825rem;
+    font-size: var(--font-size-sm);
     color: var(--ink-2);
     max-height: 200px;
     overflow-y: auto;
@@ -2256,12 +2263,12 @@ a:focus-visible {
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
-    font-size: 1.15rem;
+    font-size: var(--font-size-lg);
     font-weight: 700;
     color: var(--ink);
 }
 .plugin-version {
-    font-size: 0.75rem;
+    font-size: var(--font-size-xs);
     background: var(--paper-3);
     color: var(--ink);
     border: 1px solid var(--teal);
@@ -2270,12 +2277,12 @@ a:focus-visible {
     font-weight: 700;
 }
 .plugin-author {
-    font-size: 0.8rem;
+    font-size: var(--font-size-xs);
     color: var(--muted);
     margin-bottom: 0.35rem;
 }
 .plugin-desc {
-    font-size: 0.9rem;
+    font-size: var(--font-size-sm);
     color: var(--ink-2);
     line-height: 1.45;
     max-width: 65ch;
@@ -2293,7 +2300,7 @@ a:focus-visible {
 }
 .btn-delete {
     padding: 0.4rem 0.9rem;
-    font-size: 0.8rem;
+    font-size: var(--font-size-xs);
 }
 .plugins-page .btn-upload {
     white-space: nowrap;
@@ -2328,7 +2335,7 @@ a:focus-visible {
     margin-bottom: 0.85rem;
 }
 .portal-page .section-desc {
-    font-size: 0.95rem;
+    font-size: var(--font-size-md);
     color: var(--ink-2);
     margin-bottom: 1.25rem;
 }
@@ -2343,7 +2350,7 @@ a:focus-visible {
     display: flex;
     gap: 0.75rem;
     align-items: flex-start;
-    font-size: 0.95rem;
+    font-size: var(--font-size-md);
 }
 .step-num {
     display: flex;
@@ -2355,7 +2362,7 @@ a:focus-visible {
     box-shadow: inset 0 0 0 1px var(--rule-strong);
     color: var(--ink);
     font-weight: 700;
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     font-variant-numeric: tabular-nums;
     flex-shrink: 0;
 }
@@ -2365,7 +2372,7 @@ a:focus-visible {
     padding: 2px var(--space-2);
     border-radius: var(--radius-xs);
     font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     color: var(--ink);
     overflow-wrap: anywhere;
 }
@@ -2386,7 +2393,7 @@ a:focus-visible {
     background: var(--paper-3);
     color: var(--ink);
     font-family: monospace;
-    font-size: 1rem;
+    font-size: var(--font-size-md);
 }
 .portal-page .section-desc-flush {
     margin-bottom: 0;
@@ -2395,7 +2402,7 @@ a:focus-visible {
     margin-bottom: 1.5rem;
 }
 .portal-method-title {
-    font-size: 1rem;
+    font-size: var(--font-size-md);
     font-weight: 700;
     margin-bottom: 0.5rem;
     color: var(--ink);
@@ -2436,11 +2443,11 @@ a:focus-visible {
 }
 .kindle-book-title {
     font-weight: 700;
-    font-size: 1rem;
+    font-size: var(--font-size-md);
     color: var(--ink);
 }
 .kindle-book-author {
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     color: var(--ink-2);
 }
 .kindle-book-actions {
@@ -2453,7 +2460,7 @@ a:focus-visible {
 }
 .copy-toast {
     color: var(--success);
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     font-weight: 600;
     margin-left: 0.5rem;
 }
@@ -2482,7 +2489,7 @@ a:focus-visible {
     margin-top: 1rem;
 }
 .guide-note {
-    font-size: 0.8rem;
+    font-size: var(--font-size-xs);
     color: var(--ink-2);
     margin-top: 0.5rem;
 }
@@ -2559,7 +2566,7 @@ a:focus-visible {
     justify-content: center;
 }
 .btn-compact-text {
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
 }
 .modal-card-narrow {
     max-width: 440px;
@@ -2576,7 +2583,7 @@ a:focus-visible {
 }
 .modal-subtitle {
     display: block;
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     color: var(--ink-2);
     margin-top: 0.2rem;
     overflow-wrap: anywhere;
@@ -2594,7 +2601,7 @@ a:focus-visible {
     border-radius: var(--radius-sm);
     background: var(--danger-subtle);
     color: var(--danger);
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     border: 1px solid var(--danger-border);
 }
 .status-info {
@@ -2614,7 +2621,7 @@ a:focus-visible {
 }
 .auth-mode-indicator {
     margin-bottom: 1rem;
-    font-size: 0.9rem;
+    font-size: var(--font-size-sm);
     color: var(--ink-2);
 }
 .auth-field {
@@ -2631,7 +2638,7 @@ a:focus-visible {
 .auth-field input {
     width: 100%;
     min-height: 44px;
-    font-size: 1rem;
+    font-size: var(--font-size-md);
 }
 .auth-profile {
     display: flex;
@@ -2656,7 +2663,7 @@ a:focus-visible {
     height: 28px;
 }
 .auth-username {
-    font-size: 1.25rem;
+    font-size: var(--font-size-lg);
     font-weight: 700;
     margin: 0 0 var(--space-2);
     color: var(--ink);
@@ -2666,7 +2673,7 @@ a:focus-visible {
     margin-bottom: var(--space-4);
 }
 .auth-note {
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     line-height: 1.5;
     max-width: 40ch;
     color: var(--ink-2);
@@ -2674,13 +2681,13 @@ a:focus-visible {
 }
 .picker-error {
     color: var(--danger);
-    font-size: 0.9rem;
+    font-size: var(--font-size-sm);
 }
 .empty-state-card.picker-empty {
     padding: 1.5rem;
 }
 .picker-empty-icon {
-    font-size: 2.2rem;
+    font-size: var(--font-size-2xl);
     display: block;
     margin-bottom: 0.5rem;
 }
@@ -2701,7 +2708,7 @@ a:focus-visible {
 }
 .picker-one-off label {
     display: block;
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     font-weight: 600;
     margin-bottom: 0.35rem;
 }
@@ -2736,7 +2743,7 @@ a:focus-visible {
     color: var(--muted);
 }
 .picker-loading-icon {
-    font-size: 1.5rem;
+    font-size: var(--font-size-xl);
     display: block;
     margin-bottom: 0.5rem;
 }
@@ -2748,7 +2755,7 @@ a:focus-visible {
 .send-status {
     padding: 0.75rem 1rem;
     border-radius: var(--radius-sm);
-    font-size: 0.9rem;
+    font-size: var(--font-size-sm);
     font-weight: 500;
 }
 .reader-bottom-bar .reader-nav-btn {
@@ -2813,7 +2820,7 @@ leptos-children {
     background: var(--paper-3);
     color: var(--ink);
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 1.1rem;
+    font-size: var(--font-size-md);
     letter-spacing: 0.05em;
     overflow-wrap: break-word;
     user-select: all;
