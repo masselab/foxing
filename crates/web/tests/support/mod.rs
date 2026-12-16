@@ -234,6 +234,25 @@ impl TestApp {
         issued.token.as_str().to_string()
     }
 
+    pub async fn get_text_as(&self, uri: &str, session: &str) -> (axum::http::StatusCode, String) {
+        use http_body_util::BodyExt;
+        use tower::ServiceExt;
+        let request = Request::builder()
+            .uri(uri)
+            .header(COOKIE, session_cookie(session))
+            .body(Body::empty())
+            .unwrap();
+        let response = self
+            .anonymous_router
+            .clone()
+            .oneshot(request)
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
     pub async fn get_text(&self, uri: &str) -> (axum::http::StatusCode, String) {
         use http_body_util::BodyExt;
         use tower::ServiceExt;
@@ -250,6 +269,10 @@ impl TestApp {
 }
 
 pub fn minimal_epub(title: &str, author: &str, chapter_xhtml: &str) -> Vec<u8> {
+    epub_with_chapters(title, author, &[chapter_xhtml])
+}
+
+pub fn epub_with_chapters(title: &str, author: &str, chapters: &[&str]) -> Vec<u8> {
     use std::io::Write;
     use zip::write::SimpleFileOptions;
     use zip::{CompressionMethod, ZipWriter};
@@ -265,12 +288,24 @@ pub fn minimal_epub(title: &str, author: &str, chapter_xhtml: &str) -> Vec<u8> {
     writer
         .write_all(br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#)
         .unwrap();
+    let manifest: String = (1..=chapters.len())
+        .map(|n| {
+            format!(r#"<item id="ch{n}" href="ch{n}.xhtml" media-type="application/xhtml+xml"/>"#)
+        })
+        .collect();
+    let spine: String = (1..=chapters.len())
+        .map(|n| format!(r#"<itemref idref="ch{n}"/>"#))
+        .collect();
     writer.start_file("OEBPS/content.opf", deflated).unwrap();
     writer
-        .write_all(format!(r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>{title}</dc:title><dc:creator>{author}</dc:creator><dc:identifier id="id">fixture</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch1"/></spine></package>"#).as_bytes())
+        .write_all(format!(r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>{title}</dc:title><dc:creator>{author}</dc:creator><dc:identifier id="id">fixture</dc:identifier><dc:language>en</dc:language></metadata><manifest>{manifest}</manifest><spine>{spine}</spine></package>"#).as_bytes())
         .unwrap();
-    writer.start_file("OEBPS/ch1.xhtml", deflated).unwrap();
-    writer.write_all(chapter_xhtml.as_bytes()).unwrap();
+    for (index, chapter) in chapters.iter().enumerate() {
+        writer
+            .start_file(format!("OEBPS/ch{}.xhtml", index + 1), deflated)
+            .unwrap();
+        writer.write_all(chapter.as_bytes()).unwrap();
+    }
     writer.finish().unwrap().into_inner()
 }
 
@@ -316,4 +351,41 @@ pub async fn store_book_file(app: &TestApp, file: &domain::BookFile) {
         .execute(&app.pool)
         .await
         .unwrap();
+}
+
+pub struct Client<'a> {
+    pub app: &'a TestApp,
+    pub session: String,
+}
+
+impl Client<'_> {
+    pub async fn send(
+        &self,
+        method: &str,
+        uri: &str,
+        body: Option<serde_json::Value>,
+    ) -> (axum::http::StatusCode, String) {
+        use http_body_util::BodyExt;
+        use tower::ServiceExt;
+        let mut request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(COOKIE, session_cookie(&self.session));
+        if body.is_some() {
+            request = request.header(axum::http::header::CONTENT_TYPE, "application/json");
+        }
+        let request = request
+            .body(body.map_or_else(Body::empty, |json| Body::from(json.to_string())))
+            .unwrap();
+        let response = self
+            .app
+            .anonymous_router
+            .clone()
+            .oneshot(request)
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, String::from_utf8_lossy(&bytes).into_owned())
+    }
 }

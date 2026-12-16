@@ -27,6 +27,8 @@ pub enum IconName {
     Read,
     External,
     Contents,
+    Bookmark,
+    BookmarkFilled,
 }
 
 impl IconName {
@@ -57,6 +59,8 @@ impl IconName {
             Self::Read => "<path d=\"M3 5.5c3-1 6-1 9 1 3-2 6-2 9-1V19c-3-1-6-1-9 1-3-2-6-2-9-1z\"/><path d=\"M12 6.5V20\"/>",
             Self::External => "<path d=\"M14 4h6v6M20 4l-9 9\"/><path d=\"M18 14v6H4V6h6\"/>",
             Self::Contents => "<path d=\"M9 6h11M9 12h11M12 18h8\"/><circle cx=\"4.5\" cy=\"6\" r=\"0.6\" fill=\"currentColor\"/><circle cx=\"4.5\" cy=\"12\" r=\"0.6\" fill=\"currentColor\"/><circle cx=\"7.5\" cy=\"18\" r=\"0.6\" fill=\"currentColor\"/>",
+            Self::Bookmark => "<path d=\"M6.5 3.5h11v17L12 16.5l-5.5 4z\"/>",
+            Self::BookmarkFilled => "<path d=\"M6.5 3.5h11v17L12 16.5l-5.5 4z\" fill=\"currentColor\"/>",
         }
     }
 }

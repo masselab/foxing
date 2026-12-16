@@ -32,7 +32,7 @@ pub use layout::AppLayout;
 pub use login_page::LoginPage;
 pub use opds_portal::OpdsPortalPage;
 pub use page_shell::PageShell;
-pub use reader::ReaderPage;
+pub use reader::{ReaderMemory, ReaderPage};
 pub use settings::SettingsPage;
 pub use settings_header::{SettingsFrame, SettingsTab};
 pub use smtp_page::SmtpPage;

@@ -76,6 +76,10 @@ fn page_width(document: &Document) -> f64 {
         .map_or(0.0, |root| f64::from(root.client_width()))
 }
 
+fn frame_element(node: web_sys::Node) -> Option<Element> {
+    (node.node_type() == web_sys::Node::ELEMENT_NODE).then(|| node.unchecked_into())
+}
+
 pub struct PagedChapter {
     document: Document,
 }
@@ -100,7 +104,7 @@ impl PagedChapter {
             .document
             .document_element()
             .map_or(0.0, |root| f64::from(root.scroll_width()));
-        page_count(scroll_width, width)
+        page_count(scroll_width + self.current_offset(), width)
     }
 
     pub fn page_of_anchor(&self, anchor: &str) -> Option<usize> {
@@ -136,7 +140,7 @@ impl PagedChapter {
     pub fn tapped_turn(&self, event: &web_sys::MouseEvent) -> Option<PageTurn> {
         let on_link = event
             .target()
-            .and_then(|target| target.dyn_into::<Element>().ok())
+            .and_then(|target| frame_element(target.unchecked_into()))
             .and_then(|element| element.closest("a[href]").ok().flatten())
             .is_some();
         let selecting = self
@@ -149,6 +153,97 @@ impl PagedChapter {
             return None;
         }
         turn_for_tap(f64::from(event.client_x()), page_width(&self.document))
+    }
+}
+
+const EXCERPT_BLOCKS: &str = "p, h1, h2, h3, h4, h5, h6, li, blockquote, dd, dt, figcaption";
+const EXCERPT_CHARS: usize = 80;
+
+pub fn excerpt(text: &str) -> Option<String> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    if words.is_empty() {
+        return None;
+    }
+    let joined = words.join(" ");
+    Some(match joined.char_indices().nth(EXCERPT_CHARS) {
+        Some((cut, _)) => format!("{}…", joined[..cut].trim_end()),
+        None => joined,
+    })
+}
+
+pub fn visible_excerpt(document: &Document) -> Option<String> {
+    let view = document.document_element()?;
+    let (width, height) = (
+        f64::from(view.client_width()),
+        f64::from(view.client_height()),
+    );
+    let blocks = document.query_selector_all(EXCERPT_BLOCKS).ok()?;
+    (0..blocks.length())
+        .filter_map(|index| blocks.item(index))
+        .filter_map(frame_element)
+        .find_map(|block| {
+            let rect = block.get_bounding_client_rect();
+            let on_screen = rect.right() > 0.0
+                && rect.left() < width
+                && rect.bottom() > 0.0
+                && rect.top() < height;
+            on_screen
+                .then(|| block.text_content())
+                .flatten()
+                .and_then(|text| excerpt(&text))
+        })
+}
+
+pub fn scroll_progress(top: f64, height: f64, viewport: f64) -> f64 {
+    let range = height - viewport;
+    if range <= 0.0 {
+        0.0
+    } else {
+        (top / range).clamp(0.0, 1.0)
+    }
+}
+
+pub fn screen_count(height: f64, viewport: f64) -> usize {
+    if viewport <= 0.0 {
+        return 1;
+    }
+    ((height / viewport).ceil() as usize).max(1)
+}
+
+pub struct ScrolledChapter {
+    root: Element,
+}
+
+impl ScrolledChapter {
+    pub fn current(document: &Document) -> Option<Self> {
+        let root = document
+            .scrolling_element()
+            .or_else(|| document.document_element())?;
+        Some(Self { root })
+    }
+
+    fn extent(&self) -> (f64, f64, f64) {
+        (
+            f64::from(self.root.scroll_top()),
+            f64::from(self.root.scroll_height()),
+            f64::from(self.root.client_height()),
+        )
+    }
+
+    pub fn progress(&self) -> f64 {
+        let (top, height, viewport) = self.extent();
+        scroll_progress(top, height, viewport)
+    }
+
+    pub fn screens(&self) -> usize {
+        let (_, height, viewport) = self.extent();
+        screen_count(height, viewport)
+    }
+
+    pub fn scroll_to(&self, progress: f64) {
+        let (_, height, viewport) = self.extent();
+        let top = (progress.clamp(0.0, 1.0) * (height - viewport).max(0.0)).round();
+        self.root.set_scroll_top(top as i32);
     }
 }
 
@@ -176,5 +271,27 @@ mod tests {
         assert_eq!(page_at_progress(0.5, 11), 5);
         assert_eq!(page_at_progress(1.0, 3), 2);
         assert_eq!(page_at_progress(0.0, 1), 0);
+    }
+
+    #[test]
+    fn a_scrolled_chapter_measures_progress_between_its_top_and_its_last_screen() {
+        assert_eq!(scroll_progress(0.0, 3000.0, 1000.0), 0.0);
+        assert_eq!(scroll_progress(1000.0, 3000.0, 1000.0), 0.5);
+        assert_eq!(scroll_progress(5000.0, 3000.0, 1000.0), 1.0);
+        assert_eq!(scroll_progress(0.0, 800.0, 1000.0), 0.0);
+        assert_eq!(screen_count(2500.0, 1000.0), 3);
+        assert_eq!(screen_count(800.0, 1000.0), 1);
+    }
+
+    #[test]
+    fn an_excerpt_keeps_the_first_words_of_a_block() {
+        assert_eq!(
+            excerpt("  Le  renard\n traversa "),
+            Some("Le renard traversa".to_string())
+        );
+        assert_eq!(excerpt(" \n "), None);
+        let long = "mot ".repeat(40);
+        let cut = excerpt(&long).unwrap();
+        assert!(cut.ends_with('…') && cut.chars().count() <= 81);
     }
 }

@@ -7,6 +7,7 @@ mod catalog_links;
 pub mod device_repo;
 pub mod koreader_progress_repo;
 pub mod plugin_config_repo;
+pub mod reading_repo;
 pub mod session_repo;
 pub mod shelf_repo;
 pub mod smtp_repo;
@@ -22,6 +23,7 @@ pub use catalog_index_repo::SqliteCatalogIndexRepository;
 pub use device_repo::SqliteDeviceRepository;
 pub use koreader_progress_repo::SqliteKoreaderProgressRepository;
 pub use plugin_config_repo::SqlitePluginConfigRepository;
+pub use reading_repo::SqliteReadingRepository;
 pub use session_repo::SqliteSessionRepository;
 pub use shelf_repo::SqliteShelfRepository;
 pub use smtp_repo::SqliteSmtpConfigRepository;
@@ -81,6 +83,16 @@ pub(crate) fn contributors_from_json(raw: &str) -> Result<Vec<Contributor>, Doma
             })
         })
         .collect()
+}
+
+pub(crate) fn timestamp(
+    row: &sqlx::sqlite::SqliteRow,
+    column: &str,
+) -> Result<chrono::DateTime<chrono::Utc>, DomainError> {
+    let raw: String = row.get(column);
+    chrono::DateTime::parse_from_rfc3339(&raw)
+        .map(|parsed| parsed.with_timezone(&chrono::Utc))
+        .map_err(|e| DomainError::RepositoryError(format!("Invalid {column}: {e}")))
 }
 
 pub(crate) fn parse_uuid(raw: &str) -> Result<Uuid, DomainError> {

@@ -16,7 +16,7 @@ use application::{
     ManageUsersUseCase, OnlineMetadataUseCase, PluginRegistry, ProxySignInUseCase,
     ReadBookChapterUseCase, ReadPdfPageUseCase, SavePluginConfigUseCase, SaveSmtpConfigUseCase,
     SearchBooksUseCase, SendBookToDeviceUseCase, SyncKoreaderProgressUseCase,
-    TestSmtpConnectionUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
+    TestSmtpConnectionUseCase, TrackReadingUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
     AppPasswordRepository, BookFileRepository, BookRepository, DeviceDeliveryService,
@@ -38,8 +38,9 @@ use infrastructure::reader::EpubContentReader;
 use infrastructure::sqlite::{
     SqliteAppPasswordRepository, SqliteBookFileRepository, SqliteBookRepository,
     SqliteCatalogIndexRepository, SqliteDeviceRepository, SqliteKoreaderProgressRepository,
-    SqliteLibraryUnitOfWork, SqlitePluginConfigRepository, SqliteSessionRepository,
-    SqliteShelfRepository, SqliteSmtpConfigRepository, SqliteUserRepository,
+    SqliteLibraryUnitOfWork, SqlitePluginConfigRepository, SqliteReadingRepository,
+    SqliteSessionRepository, SqliteShelfRepository, SqliteSmtpConfigRepository,
+    SqliteUserRepository,
 };
 use infrastructure::storage::LocalFileStorage;
 use sqlx::SqlitePool;
@@ -150,6 +151,11 @@ pub fn build_app_state(
         file_storage.clone(),
     ));
 
+    let read_book_chapter = Arc::new(ReadBookChapterUseCase::new(
+        file_repo.clone(),
+        file_storage.clone(),
+        reader.clone(),
+    ));
     AppState {
         upload_use_case,
         online_metadata_use_case,
@@ -183,11 +189,11 @@ pub fn build_app_state(
             plugin_config_repo,
             plugin_installer,
         )),
-        read_book_chapter_use_case: Arc::new(ReadBookChapterUseCase::new(
-            file_repo.clone(),
-            file_storage.clone(),
-            reader.clone(),
+        track_reading_use_case: Arc::new(TrackReadingUseCase::new(
+            Arc::new(SqliteReadingRepository::new(pool.clone())),
+            read_book_chapter.clone(),
         )),
+        read_book_chapter_use_case: read_book_chapter,
         read_pdf_page_use_case: Arc::new(ReadPdfPageUseCase::new(
             file_repo.clone(),
             file_storage.clone(),

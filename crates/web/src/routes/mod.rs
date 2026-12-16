@@ -17,6 +17,7 @@ pub mod paging;
 pub mod plugins;
 pub mod reader_content;
 pub mod reader_frame;
+pub mod reading;
 pub mod security_headers;
 pub mod shelves;
 pub mod smtp;
@@ -149,6 +150,15 @@ pub fn app_router(state: AppState) -> Router {
             "/api/books/:file_id/reader-position/:view_id",
             get(reader_content::current_reader_position),
         )
+        .route(
+            "/api/books/:file_id/progress",
+            get(reading::reading_progress).put(reading::save_reading_progress),
+        )
+        .route(
+            "/api/books/:file_id/bookmarks",
+            get(reading::list_bookmarks).post(reading::add_bookmark),
+        )
+        .route("/api/bookmarks/:id", delete(reading::delete_bookmark))
         .route("/api/books/:file_id/compress", post(books::compress_book))
         .route(
             "/api/books/:file_id/send-to-device",

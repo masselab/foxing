@@ -6,6 +6,11 @@
 - **Search online** for a book's details from the book editor: Open Library and Google Books are queried with the title and authors in the form, and each answer is listed with its cover, publisher, date, ISBN and summary. **Use** fills the summary, publisher, date, languages and ISBN in the form and proposes the cover; nothing changes until **Save**, and the current cover can be kept. A service that is unreachable, too slow, answers an error or too much is named in the list. Covers are downloaded by the server and refused unless they decode as an image. `GET /api/metadata/lookup?title=&author=`, `GET /api/metadata/covers/{source}/{reference}` and `PUT /api/books/{id}/cover` (members).
 - ISO 639-2 bibliographic language codes (`fre`, `ger`, …) are accepted as languages.
 
+### Reader
+- **Reading position.** Each account's place in an EPUB book is saved as it reads (chapter and position in the chapter, plus the share of the book read), and the reader reopens there on any device, in pages or scrolling mode. `GET/PUT /api/books/{file_id}/progress`; a save may carry only a `percentage`, which the reader maps back to a chapter.
+- **Bookmarks.** The bookmark button in the reader header marks the open page (or removes its bookmark); bookmarks are named after the first words of the page and listed in a Bookmarks tab of the Contents panel, in reading order with their section and share of the book. They are private to each account, at most 500 per book, and go away with the account or the book file. `GET/POST /api/books/{file_id}/bookmarks`, `DELETE /api/bookmarks/{id}`.
+- Fixed in the paged layout: the page count shrank as pages were turned, so the reader could skip a chapter's last pages; taps on links inside a chapter no longer turn the page.
+
 ### E-readers
 - **KOReader progress sync.** Foxing serves KOReader's progress sync protocol under `/kosync`: set it as the custom sync server in KOReader's Progress sync menu and log in with your username and an app password, and your KOReader devices resume each other's position. Registration from KOReader is refused (accounts are made in Foxing), and app passwords created before this release must be created again to log in to the sync.
 

@@ -1,4 +1,4 @@
-use super::{parse_uuid, repository_error};
+use super::{parse_uuid, repository_error, timestamp};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use domain::{DomainError, Shelf, ShelfOwner, ShelfRepository, ShelfSummary};
@@ -18,13 +18,6 @@ impl SqliteShelfRepository {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
     }
-}
-
-fn timestamp(row: &SqliteRow, column: &str) -> Result<DateTime<Utc>, DomainError> {
-    let raw: String = row.get(column);
-    DateTime::parse_from_rfc3339(&raw)
-        .map(|parsed| parsed.with_timezone(&Utc))
-        .map_err(|e| DomainError::RepositoryError(format!("Invalid shelf {column}: {e}")))
 }
 
 fn shelf_from(row: &SqliteRow) -> Result<Shelf, DomainError> {

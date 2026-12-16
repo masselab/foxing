@@ -1949,6 +1949,45 @@ main:focus-visible {
     color: var(--toc-accent);
     font-weight: 700;
 }
+.reader-toc-tabs {
+    display: flex;
+    margin: var(--space-3) var(--space-4) 0;
+}
+.reader-toc-tabs button {
+    flex: 1 1 0;
+}
+.reader-toc-empty {
+    margin: 0;
+    padding: var(--space-4);
+    font-size: var(--font-size-md);
+    line-height: 1.5;
+    opacity: 0.8;
+}
+.reader-bookmark-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding-inline-end: var(--space-4);
+}
+.reader-bookmark-entry {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.reader-bookmark-meta {
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+    opacity: 0.7;
+}
+.reader-bookmark-remove {
+    color: inherit;
+    border-color: color-mix(in srgb, var(--toc-ink) 20%, transparent);
+}
+#bookmark-btn[aria-pressed="true"] {
+    color: var(--focus-ring);
+}
 .toc-depth-0 { font-weight: 600; }
 .toc-depth-1 { padding-inline-start: calc(var(--space-4) + var(--space-4)); }
 .toc-depth-2 { padding-inline-start: calc(var(--space-4) + 2 * var(--space-4)); font-size: var(--font-size-sm); }
