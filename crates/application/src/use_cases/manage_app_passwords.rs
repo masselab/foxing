@@ -42,7 +42,12 @@ impl ManageAppPasswordsUseCase {
         label: &str,
     ) -> Result<IssuedAppPassword, DomainError> {
         let secret = self.generator.generate();
-        let app_password = AppPassword::new(owner.id, label, self.generator.digest(&secret))?;
+        let app_password = AppPassword::new(
+            owner.id,
+            label,
+            self.generator.digest(&secret),
+            self.generator.koreader_key_digests(&secret),
+        )?;
         if !self
             .app_passwords
             .insert_within_limit(&app_password, APP_PASSWORDS_PER_USER)
@@ -75,7 +80,26 @@ impl ManageAppPasswordsUseCase {
             return Ok(None);
         };
         let digest = self.generator.digest(&secret);
-        let Some(app_password) = self.app_passwords.find_by_hash(&digest).await? else {
+        let app_password = self.app_passwords.find_by_hash(&digest).await?;
+        self.owner_of(app_password, username).await
+    }
+
+    pub async fn authenticate_koreader(
+        &self,
+        username: &str,
+        koreader_key: &str,
+    ) -> Result<Option<User>, DomainError> {
+        let digest = self.generator.koreader_key_digest(koreader_key);
+        let app_password = self.app_passwords.find_by_koreader_key(&digest).await?;
+        self.owner_of(app_password, username).await
+    }
+
+    async fn owner_of(
+        &self,
+        app_password: Option<AppPassword>,
+        username: &str,
+    ) -> Result<Option<User>, DomainError> {
+        let Some(app_password) = app_password else {
             return Ok(None);
         };
         let Some(user) = self.users.get_by_id(app_password.user_id).await? else {

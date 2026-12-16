@@ -15,8 +15,8 @@ use application::{
     ListDevicesUseCase, ListPluginsUseCase, ManageAppPasswordsUseCase, ManageShelvesUseCase,
     ManageUsersUseCase, PluginRegistry, ProxySignInUseCase, ReadBookChapterUseCase,
     ReadPdfPageUseCase, SavePluginConfigUseCase, SaveSmtpConfigUseCase, SearchBooksUseCase,
-    SendBookToDeviceUseCase, TestSmtpConnectionUseCase, UpdateBookMetadataUseCase,
-    UploadBookUseCase,
+    SendBookToDeviceUseCase, SyncKoreaderProgressUseCase, TestSmtpConnectionUseCase,
+    UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
     AppPasswordRepository, BookFileRepository, BookRepository, DeviceDeliveryService,
@@ -36,9 +36,9 @@ use infrastructure::plugins::FsPluginInstaller;
 use infrastructure::reader::EpubContentReader;
 use infrastructure::sqlite::{
     SqliteAppPasswordRepository, SqliteBookFileRepository, SqliteBookRepository,
-    SqliteCatalogIndexRepository, SqliteDeviceRepository, SqliteLibraryUnitOfWork,
-    SqlitePluginConfigRepository, SqliteSessionRepository, SqliteShelfRepository,
-    SqliteSmtpConfigRepository, SqliteUserRepository,
+    SqliteCatalogIndexRepository, SqliteDeviceRepository, SqliteKoreaderProgressRepository,
+    SqliteLibraryUnitOfWork, SqlitePluginConfigRepository, SqliteSessionRepository,
+    SqliteShelfRepository, SqliteSmtpConfigRepository, SqliteUserRepository,
 };
 use infrastructure::storage::LocalFileStorage;
 use sqlx::SqlitePool;
@@ -213,6 +213,9 @@ pub fn build_app_state(
             user_repo.clone(),
             Arc::new(RandomAppPasswordGenerator::new()),
         )),
+        sync_koreader_progress_use_case: Arc::new(SyncKoreaderProgressUseCase::new(Arc::new(
+            SqliteKoreaderProgressRepository::new(pool.clone()),
+        ))),
         manage_shelves_use_case: Arc::new(ManageShelvesUseCase::new(
             Arc::new(SqliteShelfRepository::new(pool.clone())),
             book_repo.clone(),

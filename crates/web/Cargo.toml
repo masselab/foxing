@@ -47,3 +47,4 @@ xml-rs = "1.0"
 sha2 = { workspace = true }
 zip = { version = "9.0", default-features = false, features = ["deflate"] }
 sqlx = { workspace = true }
+md-5 = "0.10"
