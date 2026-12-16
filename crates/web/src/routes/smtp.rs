@@ -53,7 +53,7 @@ pub struct SmtpFormPayload {
     pub sender_name: Option<String>,
 }
 
-use application::{SaveSmtpConfigInput, SmtpPasswordInput};
+use application::{SaveSmtpConfigInput, SecretInput};
 
 pub async fn handle_save_smtp_form(
     State(state): State<AppState>,
@@ -104,7 +104,7 @@ async fn save_smtp_form(state: &AppState, payload: SmtpFormPayload) -> Result<()
             host: payload.host,
             port: payload.port,
             username: payload.username,
-            password: SmtpPasswordInput::from_submitted(payload.password),
+            password: SecretInput::from_submitted(payload.password),
             encryption,
             sender_email: payload.sender_email,
             sender_name: payload.sender_name,
@@ -217,7 +217,7 @@ pub async fn test_smtp_api(
                     host: raw.host,
                     port: raw.port,
                     username: raw.username,
-                    password: SmtpPasswordInput::from_submitted(raw.password),
+                    password: SecretInput::from_submitted(raw.password),
                     sender_email: raw.sender_email,
                     sender_name: raw.sender_name,
                 })

@@ -52,33 +52,9 @@ pub async fn save_plugin_config_form(
         .get("enabled")
         .map(|v| v == "on" || v == "true" || v == "1")
         .unwrap_or(false);
-    let mut config_values = HashMap::new();
-
-    for (k, v) in raw_form {
-        if k == "enabled" {
-            continue;
-        }
-        let trimmed = v.trim();
-        if trimmed == "true" || trimmed == "false" {
-            config_values.insert(k, serde_json::json!(trimmed == "true"));
-        } else if let Ok(num) = trimmed.parse::<f64>() {
-            config_values.insert(k, serde_json::json!(num));
-        } else if trimmed.contains('\n') {
-            let lines: Vec<String> = trimmed
-                .lines()
-                .map(|l| l.trim().to_string())
-                .filter(|l| !l.is_empty())
-                .collect();
-            config_values.insert(k, serde_json::json!(lines));
-        } else {
-            config_values.insert(k, serde_json::json!(trimmed));
-        }
-    }
-
-    let config = PluginConfig::new(config_values);
     state
         .save_plugin_config_use_case
-        .execute(&id, enabled, config)
+        .execute_form(&id, enabled, &raw_form)
         .await?;
 
     let is_browser = prefers_html(&headers);
