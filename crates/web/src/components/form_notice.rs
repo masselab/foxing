@@ -11,9 +11,23 @@ pub enum UploadProblem {
     Unsupported,
     Invalid,
     UnusableMetadata,
+    Failed,
 }
 
 impl UploadProblem {
+    pub const ALL: [Self; 6] = [
+        Self::Duplicate,
+        Self::Unreadable,
+        Self::Unsupported,
+        Self::Invalid,
+        Self::UnusableMetadata,
+        Self::Failed,
+    ];
+
+    pub fn of_file(error: &DomainError) -> Self {
+        Self::from_error(error).unwrap_or(Self::Failed)
+    }
+
     pub fn from_error(error: &DomainError) -> Option<Self> {
         match error {
             DomainError::Conflict(_) => Some(Self::Duplicate),
@@ -32,19 +46,60 @@ impl UploadProblem {
             Self::Unsupported => "unsupported",
             Self::Invalid => "invalid",
             Self::UnusableMetadata => "unusable_metadata",
+            Self::Failed => "failed",
         }
     }
 
     pub fn from_code(code: &str) -> Option<Self> {
-        [
-            Self::Duplicate,
-            Self::Unreadable,
-            Self::Unsupported,
-            Self::Invalid,
-            Self::UnusableMetadata,
-        ]
-        .into_iter()
-        .find(|problem| problem.code() == code)
+        Self::ALL.into_iter().find(|problem| problem.code() == code)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UploadReport {
+    pub added: Option<usize>,
+    pub refused: Vec<UploadProblem>,
+}
+
+impl UploadReport {
+    pub fn from_query(added: Option<usize>, refused: Option<&str>) -> Option<Self> {
+        let refused: Vec<UploadProblem> = refused
+            .unwrap_or_default()
+            .split(',')
+            .filter_map(UploadProblem::from_code)
+            .collect();
+        (added.is_some() || !refused.is_empty()).then_some(Self { added, refused })
+    }
+
+    pub fn query(&self) -> String {
+        let added = self.added.map(|count| format!("uploaded={count}"));
+        let refused = (!self.refused.is_empty()).then(|| {
+            let codes: Vec<&str> = self.refused.iter().map(|problem| problem.code()).collect();
+            format!("upload_error={}", codes.join(","))
+        });
+        added
+            .into_iter()
+            .chain(refused)
+            .collect::<Vec<_>>()
+            .join("&")
+    }
+
+    pub fn single_failure(&self) -> Option<UploadProblem> {
+        match (self.added, self.refused.as_slice()) {
+            (None, [problem]) => Some(*problem),
+            _ => None,
+        }
+    }
+
+    pub fn refused_counts(&self) -> Vec<(UploadProblem, usize)> {
+        UploadProblem::ALL
+            .into_iter()
+            .map(|problem| {
+                let count = self.refused.iter().filter(|&&p| p == problem).count();
+                (problem, count)
+            })
+            .filter(|(_, count)| *count > 0)
+            .collect()
     }
 }
 

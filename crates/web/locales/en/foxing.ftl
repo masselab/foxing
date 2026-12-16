@@ -212,6 +212,21 @@ upload_duplicate = This file is already in the library: nothing was added.
 upload_unreadable = This file could not be read: it is damaged or protected. Nothing was added.
 upload_unsupported = Unsupported format: only EPUB and PDF files are accepted.
 upload_invalid = The uploaded file is invalid: nothing was added.
+upload_failed = The server could not store this file: nothing was added.
+upload_reason_duplicate = already in the library
+upload_reason_unreadable = unreadable, damaged or protected
+upload_reason_unsupported = unsupported format (EPUB or PDF only)
+upload_reason_invalid = invalid file
+upload_reason_unusable_metadata = title, author or summary too long or holding control characters
+upload_reason_failed = the server could not store it
+upload_books_added = { $count ->
+    [one] { $count } book added to the library.
+   *[other] { $count } books added to the library.
+}
+upload_files_refused = { $count ->
+    [one] { $count } file refused: { $reason }.
+   *[other] { $count } files refused: { $reason }.
+}
 reader_frame_not_found = This chapter cannot be found in the book.
 reader_frame_unreadable = This chapter cannot be read from the book.
 reader_frame_too_large = This chapter is too large for the reader.

@@ -1,6 +1,6 @@
 use crate::components::book_grid::BookGrid;
 use crate::components::catalog_nav::{CatalogScope, PagerState, ScopeFilter, ShelfScope};
-use crate::components::form_notice::{CatalogNotice, ErrorNotice, SuccessNotice, UploadProblem};
+use crate::components::form_notice::{CatalogNotice, ErrorNotice, SuccessNotice, UploadReport};
 use crate::components::page_shell::PageShell;
 use crate::components::site_frame::{FrameWidth, SiteFrame};
 use crate::components::site_header::NavSection;
@@ -19,7 +19,7 @@ pub fn AppLayout(
     #[prop(default = None)] pager: Option<PagerState>,
     #[prop(default = "/".to_string())] return_to: String,
     #[prop(default = None)] signed_in: Option<SignedInUser>,
-    #[prop(default = None)] upload_problem: Option<UploadProblem>,
+    #[prop(default = None)] upload_report: Option<UploadReport>,
     #[prop(default = None)] catalog_notice: Option<CatalogNotice>,
     #[prop(default = false)] can_delete: bool,
     #[prop(default = Vec::new())] shelves: Vec<ShelfSummary>,
@@ -152,7 +152,7 @@ pub fn AppLayout(
                         />
                     </div>
                     <main>
-                        {upload_problem.map(|problem| view! { <ErrorNotice message=lang.upload_problem(problem) /> })}
+                        {upload_report.map(|report| upload_report_notices(lang, report))}
                         {catalog_notice.map(|notice| view! { <SuccessNotice message=lang.catalog_notice(notice).to_string() /> })}
                         {filters_view}
                         {shelf_picker}
@@ -176,4 +176,22 @@ pub fn AppLayout(
                 </SiteFrame>
         </PageShell>
     }
+}
+
+fn upload_report_notices(lang: Language, report: UploadReport) -> impl IntoView {
+    if let Some(problem) = report.single_failure() {
+        return view! { <ErrorNotice message=lang.upload_problem(problem) /> }.into_any();
+    }
+    let added = report
+        .added
+        .filter(|count| *count > 0)
+        .map(|count| view! { <SuccessNotice message=lang.books_added(count) /> });
+    let refused = report
+        .refused_counts()
+        .into_iter()
+        .map(
+            |(problem, count)| view! { <ErrorNotice message=lang.files_refused(count, problem) /> },
+        )
+        .collect::<Vec<_>>();
+    view! { {added} {refused} }.into_any()
 }

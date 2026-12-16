@@ -41,7 +41,7 @@ fn test_leptos_app_layout_ssr_rendering() {
     assert_eq!(html.matches("<header").count(), 1);
     assert!(html.contains("class=\"book-card\""));
     assert!(html.contains(&format!("data-book-id=\"{book_id}\"")));
-    assert!(html.contains("aria-label=\"Sélectionner un fichier ebook (EPUB ou PDF)\""));
+    assert!(html.contains("aria-label=\"Sélectionner des ebooks (EPUB ou PDF)\""));
     assert!(html.contains("aria-label=\"Rechercher des ebooks par titre ou auteur\""));
     assert!(html.contains("aria-label=\"Lancer la recherche\""));
     assert!(html.contains("aria-label=\"Télécharger Le Comte de Monte-Cristo (EPUB)\""));

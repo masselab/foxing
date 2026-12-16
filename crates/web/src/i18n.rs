@@ -54,6 +54,7 @@ impl Language {
             UploadProblem::Unreadable => self.upload_unreadable().to_string(),
             UploadProblem::Unsupported => self.upload_unsupported().to_string(),
             UploadProblem::Invalid => self.upload_invalid().to_string(),
+            UploadProblem::Failed => self.upload_failed().to_string(),
             UploadProblem::UnusableMetadata => self.text_with(
                 "upload_unusable_metadata",
                 &[
@@ -63,6 +64,22 @@ impl Language {
                 ],
             ),
         }
+    }
+
+    pub fn books_added(&self, count: usize) -> String {
+        self.text_with("upload_books_added", &[("count", count.into())])
+    }
+
+    pub fn files_refused(
+        &self,
+        count: usize,
+        problem: crate::components::form_notice::UploadProblem,
+    ) -> String {
+        let reason = self.text(&format!("upload_reason_{}", problem.code()));
+        self.text_with(
+            "upload_files_refused",
+            &[("count", count.into()), ("reason", reason.into())],
+        )
     }
 
     pub fn catalog_notice(
@@ -579,6 +596,13 @@ texts! {
     plugins_success_installed,
     plugins_success_deleted,
     plugins_empty_notice,
+    upload_failed,
+    upload_reason_duplicate,
+    upload_reason_unreadable,
+    upload_reason_unsupported,
+    upload_reason_invalid,
+    upload_reason_unusable_metadata,
+    upload_reason_failed,
     plugins_secret_stored,
     plugins_secret_clear,
     import_title,

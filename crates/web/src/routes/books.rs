@@ -1,6 +1,6 @@
 use crate::components::catalog_nav::{CatalogScope, ShelfScope};
-use crate::components::form_notice::UploadProblem;
-use crate::error::AppError;
+use crate::components::form_notice::{UploadProblem, UploadReport};
+use crate::error::{client_error_status, AppError};
 use crate::extract::Checked;
 use crate::i18n::Language;
 use crate::reader_limits::{deadline_body, detached_chunks, ReaderClient};
@@ -149,48 +149,138 @@ pub async fn list_or_search_books(
     Ok((headers, Json(result.items)).into_response())
 }
 
+struct FileUpload {
+    file_name: String,
+    outcome: Result<BookSummary, DomainError>,
+}
+
+#[derive(serde::Serialize)]
+struct FileUploadResult {
+    file_name: String,
+    status: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    book: Option<BookSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+}
+
+impl From<FileUpload> for FileUploadResult {
+    fn from(upload: FileUpload) -> Self {
+        let file_name = upload.file_name;
+        match upload.outcome {
+            Ok(book) => Self {
+                file_name,
+                status: "added",
+                book: Some(book),
+                error: None,
+            },
+            Err(error) => Self {
+                status: UploadProblem::of_file(&error).code(),
+                error: Some(match client_error_status(&error) {
+                    Some(_) => error.to_string(),
+                    None => {
+                        tracing::warn!("Upload of '{file_name}' failed: {error}");
+                        "The file could not be stored".to_string()
+                    }
+                }),
+                file_name,
+                book: None,
+            },
+        }
+    }
+}
+
+fn browser_upload_report(uploads: &[FileUpload]) -> UploadReport {
+    UploadReport {
+        added: Some(
+            uploads
+                .iter()
+                .filter(|upload| upload.outcome.is_ok())
+                .count(),
+        ),
+        refused: uploads
+            .iter()
+            .filter_map(|upload| upload.outcome.as_ref().err())
+            .map(UploadProblem::of_file)
+            .collect(),
+    }
+}
+
 pub async fn upload_book(
     State(state): State<AppState>,
     headers: HeaderMap,
     Checked(multipart): Checked<Multipart>,
 ) -> Result<Response, AppError> {
     let is_browser_form = prefers_html(&headers);
-    match store_upload(&state, multipart).await {
-        Ok(_) if is_browser_form => Ok(Redirect::to("/").into_response()),
-        Ok(summary) => Ok((StatusCode::CREATED, Json(summary)).into_response()),
-        Err(error) if is_browser_form => match UploadProblem::from_error(&error) {
+    let mut uploads = store_uploads(&state, multipart).await?;
+    if uploads.len() > 1 {
+        if is_browser_form {
+            let report = browser_upload_report(&uploads);
+            return Ok(Redirect::to(&format!("/?{}", report.query())).into_response());
+        }
+        let results: Vec<FileUploadResult> = uploads.into_iter().map(Into::into).collect();
+        return Ok(Json(results).into_response());
+    }
+    let single = uploads.pop().ok_or_else(no_file_uploaded)?;
+    match single.outcome {
+        Ok(summary) if !is_browser_form => Ok((StatusCode::CREATED, Json(summary)).into_response()),
+        Ok(_) => {
+            let report = UploadReport {
+                added: Some(1),
+                refused: Vec::new(),
+            };
+            Ok(Redirect::to(&format!("/?{}", report.query())).into_response())
+        }
+        Err(error) => match UploadProblem::from_error(&error).filter(|_| is_browser_form) {
             Some(problem) => {
-                Ok(Redirect::to(&format!("/?upload_error={}", problem.code())).into_response())
+                let report = UploadReport {
+                    added: None,
+                    refused: vec![problem],
+                };
+                Ok(Redirect::to(&format!("/?{}", report.query())).into_response())
             }
             None => Err(error.into()),
         },
-        Err(error) => Err(error.into()),
     }
 }
 
-async fn store_upload(
+fn no_file_uploaded() -> DomainError {
+    DomainError::ValidationError("No file was uploaded in the request".to_string())
+}
+
+async fn store_uploads(
     state: &AppState,
     mut multipart: Multipart,
-) -> Result<BookSummary, DomainError> {
-    let field =
-        loop {
-            match multipart.next_field().await.map_err(|e| {
-                DomainError::ValidationError(format!("Invalid multipart payload: {e}"))
-            })? {
-                Some(field) => {
-                    let name = field.name().unwrap_or_default().to_string();
-                    if name == "file" || field.file_name().is_some() {
-                        break field;
-                    }
-                }
-                None => {
-                    return Err(DomainError::ValidationError(
-                        "No file was uploaded in the request".to_string(),
-                    ));
-                }
+) -> Result<Vec<FileUpload>, DomainError> {
+    let mut uploads = Vec::new();
+    loop {
+        let field = match multipart.next_field().await {
+            Ok(Some(field)) => field,
+            Ok(None) => break,
+            Err(_) if !uploads.is_empty() => break,
+            Err(e) => {
+                return Err(DomainError::ValidationError(format!(
+                    "Invalid multipart payload: {e}"
+                )))
             }
         };
+        if field.name() != Some("file") && field.file_name().is_none() {
+            continue;
+        }
+        let file_name = field.file_name().unwrap_or_default().to_string();
+        let outcome = store_file(state, field).await;
+        uploads.push(FileUpload { file_name, outcome });
+    }
+    if uploads.is_empty() {
+        return Err(no_file_uploaded());
+    }
+    Ok(uploads)
+}
 
+async fn store_file(
+    state: &AppState,
+    field: axum::extract::multipart::Field<'_>,
+) -> Result<BookSummary, DomainError> {
     let filename = field
         .file_name()
         .map(|s| s.to_string())

@@ -321,6 +321,46 @@ const scenarios = [
     },
   },
   {
+    name: "dropping two ebooks adds both, shows an upload status and a summary",
+    async run(page) {
+      await openHydrated(page, `${baseUrl}/`);
+      if (!(await evaluate(page, "document.getElementById('hidden-file-input').multiple"))) throw new Error("the file picker does not accept several files");
+      const before = await evaluate(page, `${bookTitles}.length`);
+      await page.route("**/api/books/upload", async (route) => {
+        await new Promise((r) => setTimeout(r, 1500));
+        await route.continue();
+      });
+      await evaluate(page, `(() => {
+        sessionStorage.removeItem('seenUploadStatus');
+        new MutationObserver(() => {
+          const status = document.getElementById('upload-status');
+          if (status && !status.hidden && status.textContent.trim()) sessionStorage.setItem('seenUploadStatus', status.textContent.trim());
+        }).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+      })()`);
+      try {
+        const first = buildEpub("Twin Drop One", "Ida Pair").toString("base64");
+        const second = buildEpub("Twin Drop Two", "Ida Pair").toString("base64");
+        await evaluate(page, `(() => {
+          const file = (data, name) => new File([Uint8Array.from(atob(data), c => c.charCodeAt(0))], name, { type: 'application/epub+zip' });
+          const transfer = new DataTransfer();
+          transfer.items.add(file(${JSON.stringify(first)}, 'one.epub'));
+          transfer.items.add(file(${JSON.stringify(second)}, 'two.epub'));
+          window.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+          window.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+        })()`);
+        await waitFor(page, "new URLSearchParams(location.search).get('uploaded') === '2' && document.documentElement.dataset.islands === 'ready'", "the catalog after the upload", 15000);
+      } finally {
+        await page.unroute("**/api/books/upload");
+      }
+      const status = await evaluate(page, "sessionStorage.getItem('seenUploadStatus')");
+      if (!/Uploading 2 files|Envoi de 2 fichiers/.test(status ?? "")) throw new Error(`no upload status while the files were sent: ${status}`);
+      const after = await evaluate(page, `${bookTitles}.length`);
+      if (after !== before + 2) throw new Error(`expected ${before + 2} books after dropping two, got ${after}`);
+      const notice = await evaluate(page, textOf(".alert-success"));
+      if (!/2 books added|2 livres ajoutés/.test(notice)) throw new Error(`unexpected upload summary: ${notice}`);
+    },
+  },
+  {
     name: "add book button opens the native file chooser",
     async run(page) {
       await openHydrated(page, `${baseUrl}/`);

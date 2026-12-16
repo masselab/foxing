@@ -1,5 +1,5 @@
 use crate::components::catalog_nav::{PagerState, CATALOG_PAGE_SIZE};
-use crate::components::form_notice::{CatalogNotice, UploadProblem};
+use crate::components::form_notice::{CatalogNotice, UploadReport};
 use crate::components::language_switch::return_target;
 use crate::components::{AppLayout, BookGrid, SettingsPage};
 use crate::error::AppError;
@@ -58,6 +58,7 @@ async fn catalog_page(
 #[derive(serde::Deserialize, Default)]
 pub struct CatalogNoticeQuery {
     pub upload_error: Option<String>,
+    pub uploaded: Option<usize>,
     pub status: Option<String>,
 }
 
@@ -88,7 +89,7 @@ pub async fn render_index_page(
             lang=lang
             pager=Some(pager)
             return_to=return_target(&uri)
-            upload_problem=notice.upload_error.as_deref().and_then(UploadProblem::from_code)
+            upload_report=UploadReport::from_query(notice.uploaded, notice.upload_error.as_deref())
             catalog_notice=notice.status.as_deref().and_then(CatalogNotice::from_code)
             can_delete=can_delete
             signed_in=viewer.map(|user| SignedInUser {
