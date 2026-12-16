@@ -325,6 +325,30 @@ async function auditDevicePicker(page, scope, results, failures) {
   await evaluate(page, "document.getElementById('device-picker-dialog').close()");
 }
 
+const lookupReady = `(() => {
+  const dialog = document.querySelector(".book-card dialog.book-modal-dialog[open]");
+  return !!dialog?.querySelector(".lookup-candidate") && !!dialog.querySelector(".lookup-problem");
+})()`;
+
+async function auditOnlineLookup(page, scope, results, failures) {
+  const where = `${scope.lang} ${scope.viewport.name} online lookup`;
+  await waitFor(page, "document.documentElement.dataset.islands === 'ready'", `${where}: islands hydration`);
+  await evaluate(
+    page,
+    "(() => { const d = document.querySelector('.book-card dialog.book-modal-dialog'); d.showModal(); d.querySelector('.btn-edit-toggle').click(); d.querySelector('.btn-online-lookup').click(); })()",
+  );
+  try {
+    await waitFor(page, lookupReady, `${where}: candidates and the failed service`, 5000);
+  } catch {
+    failures.push(`${where}: the candidates and the failed service never appear`);
+    return;
+  }
+  await auditThemes(page, scope, "/ (online lookup)", results, failures);
+  await evaluate(page, "document.querySelector('.book-card dialog.book-modal-dialog[open] .lookup-use').click()");
+  await auditThemes(page, scope, "/ (online lookup picked)", results, failures);
+  await evaluate(page, "document.querySelector('.book-card dialog.book-modal-dialog[open]').close()");
+}
+
 async function auditDevicesFixture(page, scope, failures) {
   if (longDeviceName && !(await evaluate(page, longDeviceProbe))) {
     failures.push(`${scope.lang} ${scope.viewport.name} /settings/devices: long device name fixture is missing`);
@@ -639,6 +663,8 @@ async function auditLanguage(browser, lang, readerPath, results, failures, reade
           await auditPagerKeyboardThemes(page, scope, failures);
           await navigate(page, baseUrl + "/");
           await auditDevicePicker(page, scope, results, failures);
+          await navigate(page, baseUrl + "/");
+          await auditOnlineLookup(page, scope, results, failures);
         }
         if (path === "/settings/devices") {
           await auditDevicesFixture(page, scope, failures);

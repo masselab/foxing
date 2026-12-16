@@ -3,11 +3,17 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PORT="${UI_CHECK_PORT:-3911}"
+METADATA_PORT="${UI_CHECK_METADATA_PORT:-3912}"
+METADATA_URL="http://127.0.0.1:${METADATA_PORT}"
 BASE_URL="http://127.0.0.1:${PORT}"
 WORK_DIR="$(mktemp -d)"
 SERVER_PID=""
+STAND_IN_PID=""
 
 cleanup() {
+  if [ -n "${STAND_IN_PID}" ]; then
+    kill "${STAND_IN_PID}" 2>/dev/null || true
+  fi
   if [ -n "${SERVER_PID}" ] && kill -0 "${SERVER_PID}" 2>/dev/null; then
     kill -TERM "${SERVER_PID}"
     wait "${SERVER_PID}" 2>/dev/null || true
@@ -21,6 +27,9 @@ echo "=== UI check (headless Chrome, EN and FR, 320/375/1280px with dark/light/b
 "${REPO_ROOT}/scripts/build_islands.sh" "${WORK_DIR}/islands-pkg"
 cargo build --quiet -p web --manifest-path "${REPO_ROOT}/Cargo.toml"
 
+node "${REPO_ROOT}/scripts/lib/metadata_stand_in.mjs" "${METADATA_PORT}" &
+STAND_IN_PID=$!
+
 mkdir -p "${WORK_DIR}/library" "${WORK_DIR}/plugins"
 ADMIN_PASSWORD="$(openssl rand -hex 12)"
 (
@@ -33,6 +42,10 @@ ADMIN_PASSWORD="$(openssl rand -hex 12)"
   APP_SECRET="$(openssl rand -hex 32)" \
   ADMIN_USERNAME="ui_check" \
   ADMIN_PASSWORD="${ADMIN_PASSWORD}" \
+  OPEN_LIBRARY_URL="${METADATA_URL}" \
+  OPEN_LIBRARY_COVERS_URL="${METADATA_URL}" \
+  GOOGLE_BOOKS_URL="${METADATA_URL}" \
+  GOOGLE_BOOKS_COVERS_URL="${METADATA_URL}" \
   RUST_LOG=warn \
   exec "${CARGO_TARGET_DIR:-${REPO_ROOT}/target}/debug/web"
 ) > "${WORK_DIR}/server.log" 2>&1 &

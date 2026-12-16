@@ -124,17 +124,25 @@ pub async fn post_json_reporting_failure<B: Serialize>(
     send_reporting_failure(request, fallback).await.map(|_| ())
 }
 
-pub async fn post_json_explaining_failure<B: Serialize, R: DeserializeOwned>(
-    url: &str,
+async fn send_json_explaining_failure<B: Serialize, R: DeserializeOwned>(
+    builder: RequestBuilder,
     body: &B,
     fallback: &str,
 ) -> Result<R, Failure> {
-    let request = json_request(Request::post(url), body).map_err(Failure::unsent)?;
+    let request = json_request(builder, body).map_err(Failure::unsent)?;
     let response = send_reporting_failure(request, fallback).await?;
     response
         .json::<R>()
         .await
         .map_err(|error| Failure::unsent(error.to_string()))
+}
+
+pub async fn post_json_explaining_failure<B: Serialize, R: DeserializeOwned>(
+    url: &str,
+    body: &B,
+    fallback: &str,
+) -> Result<R, Failure> {
+    send_json_explaining_failure(Request::post(url), body, fallback).await
 }
 
 pub async fn post_empty<R: DeserializeOwned>(url: &str, fallback: &str) -> Result<R, String> {
@@ -152,12 +160,15 @@ pub async fn patch_json<B: Serialize, R: DeserializeOwned>(
     body: &B,
     fallback: &str,
 ) -> Result<R, Failure> {
-    let request = json_request(Request::patch(url), body).map_err(Failure::unsent)?;
-    let response = send_reporting_failure(request, fallback).await?;
-    response
-        .json::<R>()
-        .await
-        .map_err(|error| Failure::unsent(error.to_string()))
+    send_json_explaining_failure(Request::patch(url), body, fallback).await
+}
+
+pub async fn put_json<B: Serialize, R: DeserializeOwned>(
+    url: &str,
+    body: &B,
+    fallback: &str,
+) -> Result<R, Failure> {
+    send_json_explaining_failure(Request::put(url), body, fallback).await
 }
 
 pub enum FragmentFailure {

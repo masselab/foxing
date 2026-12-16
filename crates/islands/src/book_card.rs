@@ -1,8 +1,9 @@
 use crate::browser::{alert, open_modal};
 use crate::bus;
-use crate::http::{patch_json, post_empty};
+use crate::http::{patch_json, post_empty, put_json};
 use crate::icon::{Icon, IconName};
 use crate::lang::Lang;
+use crate::online_lookup::{cover_preview_url, Candidate, OnlineLookup};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::{Deserialize, Serialize};
@@ -262,6 +263,15 @@ impl UpdatedPublication {
     }
 }
 
+#[derive(Serialize)]
+struct ChosenCover {
+    source: String,
+    reference: String,
+}
+
+#[derive(Deserialize)]
+struct CoverApplied {}
+
 #[derive(Deserialize)]
 struct CompressionSummary {
     bytes_saved: u64,
@@ -419,6 +429,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
     let edit_published = RwSignal::new(String::new());
     let edit_languages = RwSignal::new(String::new());
     let edit_isbn = RwSignal::new(String::new());
+    let pending_cover = RwSignal::new(None::<(String, String)>);
     let reset_classification_fields = move || {
         let current = series.get_untracked();
         edit_series.set(current.as_ref().map(|s| s.name.clone()).unwrap_or_default());
@@ -493,8 +504,35 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
         edit_author.set(author.get_untracked());
         edit_description.set(description.get_untracked().unwrap_or_default());
         reset_classification_fields();
+        pending_cover.set(None);
         editing.set(false);
     };
+
+    let fill_from_candidate = Callback::new(move |candidate: Candidate| {
+        let fill = |field: RwSignal<String>, value: Option<String>| {
+            if let Some(value) = value.filter(|value| !value.trim().is_empty()) {
+                field.set(value);
+            }
+        };
+        fill(edit_description, candidate.description.clone());
+        fill(edit_publisher, candidate.publisher.clone());
+        fill(edit_published, candidate.published.clone());
+        fill(edit_isbn, candidate.isbn.clone());
+        fill(
+            edit_languages,
+            (!candidate.languages.is_empty()).then(|| candidate.languages.join(", ")),
+        );
+        pending_cover.set(
+            candidate
+                .cover
+                .clone()
+                .map(|cover| (candidate.source.clone(), cover)),
+        );
+    });
+
+    let has_cover = RwSignal::new(book.has_cover);
+    let cover_broken = RwSignal::new(false);
+    let cover_version = RwSignal::new(0_u32);
 
     let book_id = book.id.clone();
     let save = move |_| {
@@ -522,6 +560,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
         }
         saving.set(true);
         let url = format!("/api/books/{book_id}");
+        let cover_url = format!("/api/books/{book_id}/cover");
         let payload = MetadataUpdate {
             title: new_title,
             authors: new_author.clone(),
@@ -557,6 +596,23 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                     let known_languages = publication.get_untracked().languages;
                     publication.set(updated.publication.shown(&known_languages));
                     reset_classification_fields();
+                    if let Some((source, reference)) = pending_cover.get_untracked() {
+                        let cover_failure = lang.pick(
+                            "La couverture n'a pas pu être enregistrée",
+                            "The cover could not be saved",
+                        );
+                        let chosen = ChosenCover { source, reference };
+                        match put_json::<_, CoverApplied>(&cover_url, &chosen, cover_failure).await
+                        {
+                            Ok(CoverApplied {}) => {
+                                has_cover.set(true);
+                                cover_broken.set(false);
+                                cover_version.update(|version| *version += 1);
+                            }
+                            Err(refused) => alert(&refused.explained(lang, cover_failure)),
+                        }
+                        pending_cover.set(None);
+                    }
                     editing.set(false);
                 }
                 Err(refused) => alert(&refused.explained(lang, failure)),
@@ -565,8 +621,6 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
         });
     };
 
-    let has_cover = book.has_cover;
-    let cover_broken = RwSignal::new(false);
     let cover_image = NodeRef::<leptos::html::Img>::new();
     Effect::new(move |_| {
         if let Some(image) = cover_image.get() {
@@ -575,9 +629,12 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
             }
         }
     });
-    let show_cover = move || has_cover && !cover_broken.get();
-    let cover_url = format!("/api/covers/{}", book.id);
-
+    let show_cover = move || has_cover.get() && !cover_broken.get();
+    let cover_base = format!("/api/covers/{}", book.id);
+    let cover_url = move || match cover_version.get() {
+        0 => cover_base.clone(),
+        version => format!("{cover_base}?v={version}"),
+    };
     let card_cover_url = cover_url.clone();
     let cover = view! {
         <Show
@@ -601,6 +658,26 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
     };
     let modal_cover_alt =
         move || format!("{} {}", lang.pick("Couverture de", "Cover of"), title.get());
+    let keep_current_cover = move |_| pending_cover.set(None);
+    let pending_cover_view = move || {
+        pending_cover.get().map(|(source, reference)| {
+            view! {
+                <figure class="modal-pending-cover">
+                    <img
+                        src=cover_preview_url(&source, &reference)
+                        alt=lang.pick("Nouvelle couverture proposée", "Proposed new cover")
+                        class="modal-cover"
+                    />
+                    <figcaption class="form-hint">
+                        {lang.pick("Nouvelle couverture, appliquée à l'enregistrement.", "New cover, applied on save.")}
+                    </figcaption>
+                    <button type="button" class="btn btn-ghost btn-sm" on:click=keep_current_cover>
+                        {lang.pick("Garder l'actuelle", "Keep the current one")}
+                    </button>
+                </figure>
+            }
+        })
+    };
     let modal_cover = view! {
         <Show
             when=show_cover
@@ -817,7 +894,10 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                         </div>
                     </div>
                     <div class="modal-body">
-                        <div class="modal-media">{modal_cover}</div>
+                        <div class="modal-media">
+                            <div hidden=move || pending_cover.with(Option::is_some)>{modal_cover}</div>
+                            {pending_cover_view}
+                        </div>
                         <div class="modal-info">
                             <div id=view_id class="modal-view-pane" hidden=move || editing.get()>
                                 <p class="modal-meta">
@@ -870,6 +950,13 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                                         "Séparez plusieurs auteurs par « & ».",
                                         "Separate several authors with \"&\".",
                                     )
+                                />
+                                <OnlineLookup
+                                    lang=lang
+                                    title=edit_title
+                                    author=edit_author
+                                    on_pick=fill_from_candidate
+                                    reset=Signal::derive(move || !editing.get())
                                 />
                                 <div class="form-row">
                                     <TextField

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Library
+- **Search online** for a book's details from the book editor: Open Library and Google Books are queried with the title and authors in the form, and each answer is listed with its cover, publisher, date, ISBN and summary. **Use** fills the summary, publisher, date, languages and ISBN in the form and proposes the cover; nothing changes until **Save**, and the current cover can be kept. A service that is unreachable, too slow, answers an error or too much is named in the list. Covers are downloaded by the server and refused unless they decode as an image. `GET /api/metadata/lookup?title=&author=`, `GET /api/metadata/covers/{source}/{reference}` and `PUT /api/books/{id}/cover` (members).
+- ISO 639-2 bibliographic language codes (`fre`, `ger`, …) are accepted as languages.
+
 ### E-readers
 - **KOReader progress sync.** Foxing serves KOReader's progress sync protocol under `/kosync`: set it as the custom sync server in KOReader's Progress sync menu and log in with your username and an app password, and your KOReader devices resume each other's position. Registration from KOReader is refused (accounts are made in Foxing), and app passwords created before this release must be created again to log in to the sync.
 
