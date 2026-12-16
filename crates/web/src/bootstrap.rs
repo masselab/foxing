@@ -13,10 +13,10 @@ use application::{
     DownloadBookUseCase, GenerateOpdsFeedUseCase, GetBookCoverUseCase, GetBookResourceUseCase,
     GetPluginConfigUseCase, GetSmtpConfigUseCase, ImportCalibreUseCase, InstallPluginUseCase,
     ListDevicesUseCase, ListPluginsUseCase, ManageAppPasswordsUseCase, ManageShelvesUseCase,
-    ManageUsersUseCase, PluginRegistry, ProxySignInUseCase, ReadBookChapterUseCase,
-    ReadPdfPageUseCase, SavePluginConfigUseCase, SaveSmtpConfigUseCase, SearchBooksUseCase,
-    SendBookToDeviceUseCase, SyncKoreaderProgressUseCase, TestSmtpConnectionUseCase,
-    UpdateBookMetadataUseCase, UploadBookUseCase,
+    ManageUsersUseCase, OnlineMetadataUseCase, PluginRegistry, ProxySignInUseCase,
+    ReadBookChapterUseCase, ReadPdfPageUseCase, SavePluginConfigUseCase, SaveSmtpConfigUseCase,
+    SearchBooksUseCase, SendBookToDeviceUseCase, SyncKoreaderProgressUseCase,
+    TestSmtpConnectionUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
     AppPasswordRepository, BookFileRepository, BookRepository, DeviceDeliveryService,
@@ -31,6 +31,7 @@ use infrastructure::crypto::{AppSecret, HmacSigner, SecretCipher};
 use infrastructure::delivery::{LocalDeviceDeliveryService, SmtpDeviceDeliveryService};
 use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry, PdfExtractor};
 use infrastructure::import::{ConfinedImportRoot, SqliteCalibreImporter};
+use infrastructure::online_metadata::OnlineMetadataConfig;
 use infrastructure::pdf_pages::{HayroPdfRenderer, PdfPageLimits};
 use infrastructure::plugins::FsPluginInstaller;
 use infrastructure::reader::EpubContentReader;
@@ -60,6 +61,7 @@ pub struct AppConfig {
     pub security: SecurityConfig,
     pub app_secret: AppSecret,
     pub reader_quotas: ReaderQuotas,
+    pub online_metadata: OnlineMetadataConfig,
 }
 
 pub fn build_app_state(
@@ -141,8 +143,16 @@ pub fn build_app_state(
         file_storage.clone(),
     ));
 
+    let online_metadata_use_case = Arc::new(OnlineMetadataUseCase::new(
+        config.online_metadata.providers(),
+        book_repo.clone(),
+        file_repo.clone(),
+        file_storage.clone(),
+    ));
+
     AppState {
         upload_use_case,
+        online_metadata_use_case,
         download_use_case: Arc::new(DownloadBookUseCase::new(
             file_repo.clone(),
             file_storage.clone(),

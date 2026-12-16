@@ -7,6 +7,9 @@ use crate::trusted_proxy::{TrustedProxyConfig, TrustedProxySettings};
 use application::{AdminBootstrapOutcome, BackfillContentDigestsUseCase, PluginRegistry};
 use domain::DomainError;
 use infrastructure::crypto::{AppSecret, SecretCipher};
+use infrastructure::online_metadata::{
+    service_url, OnlineLookupLimits, OnlineMetadataConfig, OnlineMetadataServices, Url,
+};
 use infrastructure::plugins::discover_external_plugins;
 use infrastructure::sqlite::{stored_text_above_limits, SqliteSmtpConfigRepository};
 use sqlx::SqlitePool;
@@ -86,6 +89,23 @@ fn admin_credentials() -> AdminCredentials {
     }
 }
 
+fn online_metadata_from_env() -> Result<OnlineMetadataConfig, DomainError> {
+    let defaults = OnlineMetadataServices::default();
+    let url = |name: &str, default: &Url| match non_blank_env(name) {
+        Some(raw) => service_url(name, &raw),
+        None => Ok(default.clone()),
+    };
+    OnlineMetadataConfig::new(
+        OnlineMetadataServices {
+            open_library: url("OPEN_LIBRARY_URL", &defaults.open_library)?,
+            open_library_covers: url("OPEN_LIBRARY_COVERS_URL", &defaults.open_library_covers)?,
+            google_books: url("GOOGLE_BOOKS_URL", &defaults.google_books)?,
+            google_books_covers: url("GOOGLE_BOOKS_COVERS_URL", &defaults.google_books_covers)?,
+        },
+        OnlineLookupLimits::default(),
+    )
+}
+
 pub fn settings_from_env() -> Result<RuntimeSettings, DomainError> {
     let library_dir = env_or("LIBRARY_PATH", "./library");
     let port = match env::var("PORT") {
@@ -130,6 +150,7 @@ pub fn settings_from_env() -> Result<RuntimeSettings, DomainError> {
             delivery: DeliveryBackend::Smtp,
             security,
             reader_quotas: ReaderQuotas::DEFAULT,
+            online_metadata: online_metadata_from_env()?,
         },
     })
 }

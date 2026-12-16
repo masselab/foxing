@@ -22,6 +22,36 @@ pub fn validated_publisher(raw: &str) -> Result<String, DomainError> {
 #[serde(try_from = "String", into = "String")]
 pub struct LanguageCode(Language);
 
+const BIBLIOGRAPHIC_CODES: [(&str, &str); 20] = [
+    ("alb", "sqi"),
+    ("arm", "hye"),
+    ("baq", "eus"),
+    ("bur", "mya"),
+    ("chi", "zho"),
+    ("cze", "ces"),
+    ("dut", "nld"),
+    ("fre", "fra"),
+    ("geo", "kat"),
+    ("ger", "deu"),
+    ("gre", "ell"),
+    ("ice", "isl"),
+    ("mac", "mkd"),
+    ("mao", "mri"),
+    ("may", "msa"),
+    ("per", "fas"),
+    ("rum", "ron"),
+    ("slo", "slk"),
+    ("tib", "bod"),
+    ("wel", "cym"),
+];
+
+fn bibliographic_to_terminology(code: &str) -> Option<&'static str> {
+    BIBLIOGRAPHIC_CODES
+        .iter()
+        .find(|(bibliographic, _)| *bibliographic == code)
+        .map(|(_, terminology)| *terminology)
+}
+
 impl LanguageCode {
     pub fn parse(raw: &str) -> Result<Self, DomainError> {
         let primary = raw
@@ -33,7 +63,8 @@ impl LanguageCode {
         if primary.is_empty() {
             return Err(refused(InputField::Language, InputProblem::Empty));
         }
-        Language::from_str(&primary).map(Self).map_err(|_| {
+        let primary = bibliographic_to_terminology(&primary).unwrap_or(&primary);
+        Language::from_str(primary).map(Self).map_err(|_| {
             refused(
                 InputField::Language,
                 InputProblem::Malformed {

@@ -5,7 +5,7 @@ use crate::security::SecurityConfig;
 use application::{
     AccountDirectoryUseCase, BootstrapAdminUseCase, ChangeOwnPasswordUseCase, LoginUseCase,
     LogoutUseCase, ManageAppPasswordsUseCase, ManageShelvesUseCase, ManageUsersUseCase,
-    ProxySignInUseCase, ResolveSessionUseCase, SyncKoreaderProgressUseCase,
+    OnlineMetadataUseCase, ProxySignInUseCase, ResolveSessionUseCase, SyncKoreaderProgressUseCase,
 };
 use application::{
     AuthenticateUserUseCase, CompressBookUseCase, CreateDeviceUseCase, CreateUserUseCase,
@@ -26,6 +26,7 @@ use std::sync::Arc;
 #[derive(Clone)]
 pub struct AppState {
     pub upload_use_case: Arc<UploadBookUseCase>,
+    pub online_metadata_use_case: Arc<OnlineMetadataUseCase>,
     pub download_use_case: Arc<DownloadBookUseCase>,
     pub search_books_use_case: Arc<SearchBooksUseCase>,
     pub get_book_cover_use_case: Arc<GetBookCoverUseCase>,

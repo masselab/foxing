@@ -16,6 +16,7 @@ pub mod storage;
 pub mod text;
 
 pub mod import;
+pub mod online_metadata;
 
 pub use auth::*;
 pub use compressor::*;

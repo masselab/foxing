@@ -2,6 +2,7 @@
 
 pub mod calibre_library;
 pub mod hostile_packages;
+pub mod metadata_services;
 pub mod reader_fixtures;
 pub mod smtp_sink;
 
@@ -13,6 +14,9 @@ use axum::middleware::map_request;
 use axum::Router;
 use domain::{AuthorRepository, UserRole};
 use infrastructure::crypto::AppSecret;
+use infrastructure::online_metadata::{
+    OnlineLookupLimits, OnlineMetadataConfig, OnlineMetadataServices,
+};
 use infrastructure::sqlite::init_sqlite_pool;
 use infrastructure::sqlite::SqliteAuthorRepository;
 use sqlx::SqlitePool;
@@ -87,6 +91,8 @@ pub struct TestAppBuilder {
     security: Option<SecurityConfig>,
     smtp_delivery: bool,
     reader_quotas: Option<ReaderQuotas>,
+    online_metadata: Option<OnlineMetadataServices>,
+    online_lookup_limits: Option<OnlineLookupLimits>,
 }
 
 impl TestAppBuilder {
@@ -112,6 +118,16 @@ impl TestAppBuilder {
 
     pub fn reader_quotas(mut self, quotas: ReaderQuotas) -> Self {
         self.reader_quotas = Some(quotas);
+        self
+    }
+
+    pub fn online_metadata(mut self, services: OnlineMetadataServices) -> Self {
+        self.online_metadata = Some(services);
+        self
+    }
+
+    pub fn online_lookup_limits(mut self, limits: OnlineLookupLimits) -> Self {
+        self.online_lookup_limits = Some(limits);
         self
     }
 
@@ -141,6 +157,11 @@ impl TestAppBuilder {
             app_secret: AppSecret::from_passphrase("integration-test-secret-0123456789abcdef")
                 .expect("valid test secret"),
             reader_quotas: self.reader_quotas.unwrap_or_default(),
+            online_metadata: OnlineMetadataConfig::new(
+                self.online_metadata.unwrap_or_default(),
+                self.online_lookup_limits.unwrap_or_default(),
+            )
+            .expect("online metadata client"),
         };
         let state = build_app_state(
             pool.clone(),
