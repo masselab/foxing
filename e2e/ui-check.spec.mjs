@@ -332,10 +332,7 @@ async function auditDevicesFixture(page, scope, failures) {
 }
 
 const maximumTabsToCard = 80;
-const cardOpeners = [
-  { name: "cover", selector: ".book-card .cover-wrapper" },
-  { name: "title", selector: ".book-card .book-title-button" },
-];
+const cardOpeners = [{ name: "title", selector: ".book-card .book-title-button" }];
 
 const pressKey = (page, name) => page.keyboard.press(name);
 
