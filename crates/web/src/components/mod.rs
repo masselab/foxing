@@ -6,6 +6,7 @@ pub mod catalog_nav;
 pub mod devices_page;
 pub mod error_page;
 pub mod form_notice;
+pub mod hardcover_section;
 pub mod import_page;
 pub mod language_switch;
 pub mod layout;

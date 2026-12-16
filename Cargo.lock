@@ -1393,6 +1393,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "graphql_client"
+version = "0.16.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "64a0c5a84e2e0649b41c9c874915dcb57ae2d6caea718cd5fef64329fd0680b4"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "guardian"
 version = "1.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1935,6 +1945,7 @@ dependencies = [
  "flate2",
  "foxing-domain",
  "futures-util",
+ "graphql_client",
  "hayro",
  "hmac 0.12.1",
  "html-escape",
@@ -1942,6 +1953,7 @@ dependencies = [
  "lettre",
  "md-5 0.10.6",
  "memchr",
+ "oauth2",
  "percent-encoding",
  "png",
  "quick-xml",
@@ -2648,6 +2660,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
 dependencies = [
  "autocfg",
+]
+
+[[package]]
+name = "oauth2"
+version = "5.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "51e219e79014df21a225b1860a479e2dcd7cbd9130f4defd4bd0e191ea31d67d"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "getrandom 0.2.17",
+ "http",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "serde_path_to_error",
+ "sha2 0.10.9",
+ "thiserror 1.0.69",
+ "url",
 ]
 
 [[package]]
@@ -3418,6 +3449,9 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "rustls-platform-verifier",
+ "serde",
+ "serde_json",
+ "serde_urlencoded",
  "sync_wrapper",
  "tokio",
  "tokio-rustls",
@@ -4740,6 +4774,7 @@ dependencies = [
  "idna",
  "percent-encoding",
  "serde",
+ "serde_derive",
 ]
 
 [[package]]

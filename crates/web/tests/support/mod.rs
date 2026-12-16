@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 pub mod calibre_library;
+pub mod hardcover_service;
 pub mod hostile_packages;
 pub mod metadata_services;
 pub mod reader_fixtures;
@@ -14,6 +15,7 @@ use axum::middleware::map_request;
 use axum::Router;
 use domain::{AuthorRepository, UserRole};
 use infrastructure::crypto::AppSecret;
+use infrastructure::hardcover::HardcoverConfig;
 use infrastructure::online_metadata::{
     OnlineLookupLimits, OnlineMetadataConfig, OnlineMetadataServices,
 };
@@ -93,9 +95,15 @@ pub struct TestAppBuilder {
     reader_quotas: Option<ReaderQuotas>,
     online_metadata: Option<OnlineMetadataServices>,
     online_lookup_limits: Option<OnlineLookupLimits>,
+    hardcover: Option<HardcoverConfig>,
 }
 
 impl TestAppBuilder {
+    pub fn hardcover(mut self, config: HardcoverConfig) -> Self {
+        self.hardcover = Some(config);
+        self
+    }
+
     pub fn plugin_registry(mut self, registry: PluginRegistry) -> Self {
         self.plugin_registry = Some(registry);
         self
@@ -162,6 +170,7 @@ impl TestAppBuilder {
                 self.online_lookup_limits.unwrap_or_default(),
             )
             .expect("online metadata client"),
+            hardcover: self.hardcover,
         };
         let state = build_app_state(
             pool.clone(),
