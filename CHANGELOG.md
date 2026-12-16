@@ -43,6 +43,7 @@
 
 ### Fixes
 - Saving a plugin's settings form no longer wipes its stored configuration. The form shows the stored values, keeps a saved secret when its field is left empty (a box clears it), stores an unchecked box as `false`, a list as a list and refuses a number that does not parse.
+- Dropping several ebooks on the catalog imports all of them instead of only the first. The page shows "Uploading N files" while they are sent, then how many books were added and how many files were refused and why; one refused file does not undo the others. The **Add book** picker accepts several files. With more than one file, `POST /api/books/upload` answers a list with one result per file; one file still gets `201` with the book.
 - A Calibre `metadata.db` with a missing title, folder or format, or a description that is not text, no longer breaks the import: that book is skipped with a reason in the report, the other books are imported and nothing is left behind.
 
 ### Container image
