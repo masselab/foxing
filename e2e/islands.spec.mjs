@@ -673,22 +673,51 @@ const scenarios = [
     },
   },
   {
-    name: "auth menu shows the signed-in user, signs out and signs back in",
+    name: "signing out from the header dialog reloads the page to the login page",
+    async run(page) {
+      for (const [path, leftover] of [["/", ".btn-delete-book"], ["/settings/smtp", "form[action='/settings/smtp']"]]) {
+        await openHydrated(page, `${baseUrl}${path}`);
+        await waitFor(page, `${textOf("#auth-btn-label")} === ${JSON.stringify(username)}`, `${path}: signed-in username on the auth button`);
+        if (path === "/") {
+          await waitFor(page, `!!document.querySelector(${JSON.stringify(leftover)})`, "the admin delete section before sign out");
+        }
+        await evaluate(page, "window.__beforeSignOut = true");
+        await evaluate(page, "document.getElementById('global-auth-btn').click()");
+        await waitFor(page, isDisplayed("#auth-logged-in-view"), `${path}: logged-in view`);
+        const role = await evaluate(page, textOf("#auth-display-role"));
+        if (!/^(Administrator|Administrateur)$/.test(role)) throw new Error(`unexpected role label: ${role}`);
+        await evaluate(page, "document.querySelector('#auth-logged-in-view button').click()");
+        await waitFor(page, `location.pathname === '/login' && new URLSearchParams(location.search).get('next') === ${JSON.stringify(path)}`, `${path}: the login page with the page to return to`, 10000);
+        if (await evaluate(page, "window.__beforeSignOut === true")) throw new Error(`${path}: signing out did not reload the page`);
+        if (await evaluate(page, `!!document.querySelector(${JSON.stringify(leftover)})`)) throw new Error(`${path}: ${leftover} is still on screen after sign out`);
+        await page.context().addCookies([{ name: "foxing_session", value: await sessionCookieFor(username, password), url: baseUrl }]);
+      }
+    },
+  },
+  {
+    name: "a failed sign out keeps the page and shows the error",
     async run(page) {
       await openHydrated(page, `${baseUrl}/`);
-      await waitFor(page, `${textOf("#auth-btn-label")} === ${JSON.stringify(username)}`, "signed-in username on the auth button");
-      await waitFor(page, `[${JSON.stringify("Account: " + username)}, ${JSON.stringify("Compte : " + username)}].includes(document.getElementById('global-auth-btn').getAttribute('aria-label'))`, "the signed-in user as the auth button name");
+      await evaluate(page, "window.__beforeSignOut = true");
       await evaluate(page, "document.getElementById('global-auth-btn').click()");
-      await waitFor(page, "document.getElementById('auth-modal-dialog').open", "auth dialog to open");
       await waitFor(page, isDisplayed("#auth-logged-in-view"), "logged-in view");
-      const role = await evaluate(page, textOf("#auth-display-role"));
-      if (!/^(Administrator|Administrateur)$/.test(role)) throw new Error(`unexpected role label: ${role}`);
-
-      await evaluate(page, "document.querySelector('#auth-logged-in-view button').click()");
-      await waitFor(page, "!document.getElementById('auth-modal-dialog').open", "dialog to close after sign out");
-      await waitFor(page, `/^(Sign in|Connexion)$/.test(${textOf("#auth-btn-label")})`, "signed-out button label");
-      await waitFor(page, `/^(Sign in|Connexion)$/.test(document.getElementById('global-auth-btn').getAttribute('aria-label'))`, "signed-out auth button name");
-
+      await page.context().setOffline(true);
+      try {
+        await evaluate(page, "document.querySelector('#auth-logged-in-view button').click()");
+        await waitFor(page, `${isDisplayed("#auth-signout-error")} && ${textOf("#auth-signout-error")}.length > 0`, "the sign-out error");
+      } finally {
+        await page.context().setOffline(false);
+      }
+      if (!(await evaluate(page, "window.__beforeSignOut === true"))) throw new Error("a failed sign out navigated away");
+    },
+  },
+  {
+    name: "signing in from the header dialog reloads the same page, and a refusal does not",
+    async run(page) {
+      await page.context().clearCookies({ name: "foxing_session" });
+      const missing = `${baseUrl}/no-such-page`;
+      await openHydrated(page, missing);
+      await evaluate(page, "window.__beforeSignIn = true");
       await evaluate(page, "document.getElementById('global-auth-btn').click()");
       await waitFor(page, isDisplayed("#auth-logged-out-view"), "login form");
       const beforeToggle = await evaluate(page, textOf("#auth-modal-title"));
@@ -705,6 +734,7 @@ const scenarios = [
       })()`);
       await waitFor(page, isDisplayed("#auth-error-banner"), "error banner after bad credentials");
       if (await evaluate(page, "document.getElementById('auth-modal-dialog').open") !== true) throw new Error("dialog closed despite failed login");
+      if (!(await evaluate(page, "window.__beforeSignIn === true"))) throw new Error("a refused sign in navigated away");
 
       await evaluate(page, `(() => {
         const el = document.getElementById('auth-password-input');
@@ -712,7 +742,8 @@ const scenarios = [
         el.dispatchEvent(new Event('input', { bubbles: true }));
         document.getElementById('auth-login-form').requestSubmit();
       })()`);
-      await waitFor(page, "!document.getElementById('auth-modal-dialog').open", "dialog to close after login");
+      await waitFor(page, "window.__beforeSignIn !== true && document.documentElement.dataset.islands === 'ready'", "the page to reload after sign in", 10000);
+      if (page.url() !== missing) throw new Error(`signing in moved to ${page.url()}`);
       await waitFor(page, `${textOf("#auth-btn-label")} === ${JSON.stringify(username)}`, "username after login");
       await waitFor(page, `[${JSON.stringify("Account: " + username)}, ${JSON.stringify("Compte : " + username)}].includes(document.getElementById('global-auth-btn').getAttribute('aria-label'))`, "the user as the auth button name after login");
     },
@@ -730,15 +761,11 @@ const scenarios = [
       })()`;
       try {
         for (const lang of ["en", "fr"]) {
+          await page.context().clearCookies({ name: "foxing_session" });
           await page.context().addCookies([{ name: "foxing_lang", value: lang, url: baseUrl }]);
-          await openHydrated(page, `${baseUrl}/`);
+          await openHydrated(page, `${baseUrl}/no-such-page`);
           await evaluate(page, "document.getElementById('global-auth-btn').click()");
           await waitFor(page, "document.getElementById('auth-modal-dialog').open", `${lang}: auth dialog to open`);
-          if (await evaluate(page, isDisplayed("#auth-logged-in-view"))) {
-            await evaluate(page, "document.querySelector('#auth-logged-in-view button').click()");
-            await waitFor(page, "!document.getElementById('auth-modal-dialog').open", `${lang}: dialog to close after sign out`);
-            await evaluate(page, "document.getElementById('global-auth-btn').click()");
-          }
           await waitFor(page, isDisplayed("#auth-logged-out-view"), `${lang}: login form`);
           for (const id of ["auth-username-input", "auth-password-input"]) {
             const before = await evaluate(page, fieldState(id));
@@ -755,12 +782,10 @@ const scenarios = [
           const banner = await evaluate(page, "({ role: document.getElementById('auth-error-banner').getAttribute('role'), text: document.getElementById('auth-error-banner').textContent.trim() })");
           if (banner.role !== "alert" || !banner.text) throw new Error(`${lang}: refusal message not announced: ${JSON.stringify(banner)}`);
 
+          await evaluate(page, "window.__beforeSignIn = true");
           await evaluate(page, submitCredentials(password));
-          await waitFor(page, "!document.getElementById('auth-modal-dialog').open", `${lang}: dialog to close after login`);
-          for (const id of ["auth-username-input", "auth-password-input"]) {
-            const cleared = await evaluate(page, fieldState(id));
-            if (cleared.invalid !== null || cleared.describedBy !== null) throw new Error(`${lang}: ${id} still marked after a successful login: ${JSON.stringify(cleared)}`);
-          }
+          await waitFor(page, "window.__beforeSignIn !== true && document.documentElement.dataset.islands === 'ready'", `${lang}: the page to reload after login`, 10000);
+          await waitFor(page, `${textOf("#auth-btn-label")} === ${JSON.stringify(username)}`, `${lang}: username after login`);
         }
       } finally {
         await page.context().clearCookies({ name: "foxing_lang" });
