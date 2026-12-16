@@ -6,7 +6,7 @@ use application::{
     AccountDirectoryUseCase, BootstrapAdminUseCase, ChangeOwnPasswordUseCase, LoginUseCase,
     LogoutUseCase, ManageAppPasswordsUseCase, ManageShelvesUseCase, ManageUsersUseCase,
     OnlineMetadataUseCase, ProxySignInUseCase, ResolveSessionUseCase, SyncKoreaderProgressUseCase,
-    TrackReadingUseCase,
+    TrackReadingStatusUseCase, TrackReadingUseCase,
 };
 use application::{
     AuthenticateUserUseCase, CompressBookUseCase, CreateDeviceUseCase, CreateUserUseCase,
@@ -49,6 +49,7 @@ pub struct AppState {
     pub manage_shelves_use_case: Arc<ManageShelvesUseCase>,
     pub sync_koreader_progress_use_case: Arc<SyncKoreaderProgressUseCase>,
     pub track_reading_use_case: Arc<TrackReadingUseCase>,
+    pub track_reading_status_use_case: Arc<TrackReadingStatusUseCase>,
     pub proxy_sign_in_use_case: Arc<ProxySignInUseCase>,
     pub change_own_password_use_case: Arc<ChangeOwnPasswordUseCase>,
     pub send_book_to_device_use_case: Arc<SendBookToDeviceUseCase>,
