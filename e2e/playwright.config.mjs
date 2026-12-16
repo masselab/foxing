@@ -5,7 +5,7 @@ const server = process.env.ISLANDS_E2E_SERVER;
 
 export default defineConfig({
   testDir: ".",
-  testMatch: "islands.spec.mjs",
+  testMatch: ["islands.spec.mjs", "keyboard.spec.mjs"],
   outputDir: "test-results/artifacts",
   workers: 1,
   fullyParallel: false,
