@@ -9,6 +9,7 @@ mod file_picker;
 mod http;
 mod icon;
 mod lang;
+mod online_lookup;
 mod opds;
 mod pagination;
 mod problem;
