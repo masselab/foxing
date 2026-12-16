@@ -49,8 +49,7 @@ fn test_leptos_app_layout_ssr_rendering() {
     assert!(!html.contains("📥"));
     assert!(html.contains("<link rel=\"stylesheet\" href=\"/assets/app.css?v="));
     assert!(!html.contains("color: #000;"));
-    assert!(APP_CSS.contains("--elevation-1"));
-    assert!(APP_CSS.contains("--elevation-2"));
+    assert!(APP_CSS.contains("--shadow-float"));
     assert!(APP_CSS.contains("--radius-sm"));
     assert!(APP_CSS.contains("--radius-md"));
     assert!(APP_CSS.contains("--radius-lg"));

@@ -12,7 +12,7 @@ use web::assets::APP_CSS;
 const FAVICON_LINK: &str = "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\"";
 const STYLESHEET_HREF_PREFIX: &str = "<link rel=\"stylesheet\" href=\"";
 const STYLESHEET_LINK: &str = "<link rel=\"stylesheet\" href=\"/assets/app.css?v=";
-const TOKEN_DECLARATION: &str = "--md-sys-color-surface-container-highest:";
+const TOKEN_DECLARATION: &str = "--paper-sunk:";
 const DESKTOP_GRID_COLUMNS: &str = "grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));";
 const MOBILE_GRID_COLUMNS: &str = "grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));";
 
@@ -40,7 +40,7 @@ async fn shared_stylesheet_is_served_publicly_as_cacheable_css() {
         "text/css; charset=utf-8"
     );
     assert_eq!(headers.get(CACHE_CONTROL).unwrap(), "no-cache");
-    assert!(body.contains("--md-sys-color-primary"));
+    assert!(body.contains("--paper:"));
     assert!(body.contains(TOKEN_DECLARATION));
     assert_eq!(body, APP_CSS);
 }
@@ -111,7 +111,7 @@ async fn pages_link_a_stylesheet_url_that_changes_with_its_content_and_is_cached
 fn shared_stylesheet_carries_every_theme_and_accessibility_rule() {
     assert!(APP_CSS.contains("[data-theme=\"light\"]"));
     assert!(APP_CSS.contains("[data-theme=\"black\"]"));
-    assert!(APP_CSS.contains("--md-sys-color-surface: #060606;"));
+    assert!(APP_CSS.contains("--paper: #060606;"));
     assert!(APP_CSS.contains(":focus-visible"));
     assert!(APP_CSS.contains("@media (prefers-reduced-motion: reduce)"));
     assert!(APP_CSS.contains("min-height: 44px;"));
@@ -316,7 +316,7 @@ fn outline_token_is_reserved_for_borders() {
     let text_rules: Vec<&str> = APP_CSS
         .lines()
         .map(str::trim)
-        .filter(|line| line.starts_with("color: var(--md-sys-color-outline)"))
+        .filter(|line| line.starts_with("color: var(--rule-strong)"))
         .collect();
     assert!(text_rules.is_empty(), "{text_rules:?}");
 }
@@ -324,19 +324,13 @@ fn outline_token_is_reserved_for_borders() {
 #[test]
 fn text_tokens_reach_wcag_aa_on_every_theme_surface() {
     let text_tokens = [
-        "--text-muted",
+        "--muted",
         "--success",
         "--danger",
-        "--md-sys-color-error",
         "--badge-kindle-text",
         "--badge-kobo-text",
     ];
-    let surfaces = [
-        "--md-sys-color-surface",
-        "--md-sys-color-surface-container-low",
-        "--md-sys-color-surface-container",
-        "--md-sys-color-surface-container-high",
-    ];
+    let surfaces = ["--paper", "--paper-2", "--paper-3"];
     for theme in THEME_BLOCK_SELECTORS {
         for text in text_tokens {
             let foreground = themed_token(theme, text);
