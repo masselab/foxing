@@ -263,7 +263,7 @@ fn test_opds_portal_renders_fully_in_english() {
         "Raw XML feed",
         "URL copied to the clipboard!",
         "Available Books (Direct Download)",
-        "Download Portal Fixture in EPUB format",
+        "Download EPUB: Portal Fixture",
         "Download EPUB",
     ] {
         assert!(html.contains(english), "missing English text: {english}");
