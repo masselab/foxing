@@ -26,6 +26,12 @@
     --font-size-2xl: 2rem;
     --font-size-3xl: 2.5rem;
     --touch-target: 44px;
+    --focus-ring-width: 2px;
+    --focus-ring-color: var(--teal);
+    --focus-ring: var(--focus-ring-width) solid var(--focus-ring-color);
+    --focus-ring-offset: 2px;
+    --focus-ring-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring-color);
+    --focus-ring-hidden: var(--focus-ring-width) solid transparent;
     --site-header-height: 4rem;
     --paper: #0f0f0f;
     --paper-2: #181818;
@@ -148,13 +154,28 @@ body {
     display: flex;
     flex-direction: column;
 }
-button:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible,
-a:focus-visible {
-    outline: 2px solid var(--teal);
-    outline-offset: 2px;
+:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-ring-offset);
+}
+main:focus-visible {
+    outline: none;
+}
+.skip-link {
+    position: fixed;
+    top: var(--space-2);
+    left: var(--space-2);
+    z-index: 100;
+}
+.skip-link,
+.skip-to-pager {
+    opacity: 0;
+    pointer-events: none;
+}
+.skip-link:focus,
+.skip-to-pager:focus {
+    opacity: 1;
+    pointer-events: auto;
 }
 .container {
     max-width: 1240px;
@@ -377,8 +398,8 @@ a:focus-visible {
 }
 .form-control:focus {
     border-color: var(--ink);
-    outline: none;
-    box-shadow: 0 0 0 2px var(--teal);
+    outline: var(--focus-ring-hidden);
+    box-shadow: var(--focus-ring-shadow);
 }
 .form-control.textarea {
     resize: vertical;
@@ -572,7 +593,7 @@ a:focus-visible {
 }
 .search-form:focus-within {
     border-color: var(--ink);
-    box-shadow: 0 0 0 2px var(--teal);
+    box-shadow: var(--focus-ring-shadow);
 }
 .search-icon {
     display: inline-flex;
@@ -590,7 +611,7 @@ a:focus-visible {
     min-width: 0;
 }
 .search-input:focus {
-    outline: none;
+    outline: var(--focus-ring-hidden);
 }
 .btn-search-clear {
     display: inline-flex;
@@ -722,8 +743,8 @@ a:focus-visible {
 }
 .sort-select:focus {
     border-color: var(--ink);
-    outline: none;
-    box-shadow: 0 0 0 2px var(--teal);
+    outline: var(--focus-ring-hidden);
+    box-shadow: var(--focus-ring-shadow);
 }
 .catalog-section {
     position: relative;
@@ -734,12 +755,6 @@ a:focus-visible {
     top: 0;
     left: 0;
     z-index: 5;
-    opacity: 0;
-    pointer-events: none;
-}
-.skip-to-pager:focus {
-    opacity: 1;
-    pointer-events: auto;
 }
 .catalog-section.is-searching {
     opacity: 0.5;
@@ -867,8 +882,8 @@ a:focus-visible {
     margin: 2rem 0 1rem;
 }
 .catalog-pager:focus-visible {
-    outline: 2px solid var(--teal);
-    outline-offset: 4px;
+    outline: var(--focus-ring);
+    outline-offset: calc(var(--focus-ring-offset) * 2);
     border-radius: var(--radius-full);
 }
 .pager-link {
@@ -1285,7 +1300,8 @@ a:focus-visible {
 }
 .modal-edit-pane input:focus, .modal-edit-pane textarea:focus {
     border-color: var(--ink);
-    outline: none;
+    outline: var(--focus-ring-hidden);
+    box-shadow: var(--focus-ring-shadow);
 }
 .empty-state {
     text-align: center;
@@ -1815,8 +1831,8 @@ a:focus-visible {
     background: color-mix(in srgb, var(--toc-ink) 8%, transparent);
 }
 .reader-toc-entry:focus-visible {
-    outline: 2px solid var(--toc-accent);
-    outline-offset: -2px;
+    outline: var(--focus-ring-width) solid var(--toc-accent);
+    outline-offset: calc(var(--focus-ring-width) * -1);
 }
 .reader-toc-entry[aria-current] {
     border-inline-start-color: var(--toc-accent);
@@ -1903,8 +1919,8 @@ a:focus-visible {
     background: color-mix(in srgb, var(--toc-ink) 8%, transparent);
 }
 .reader-segmented button:focus-visible {
-    outline: 2px solid var(--toc-accent);
-    outline-offset: -2px;
+    outline: var(--focus-ring-width) solid var(--toc-accent);
+    outline-offset: calc(var(--focus-ring-width) * -1);
 }
 .reader-segmented button[aria-pressed="true"] {
     background: color-mix(in srgb, var(--toc-accent) 18%, transparent);
@@ -2543,7 +2559,7 @@ a:focus-visible {
 }
 .file-picker:focus-within {
     border-color: var(--ink);
-    box-shadow: 0 0 0 2px var(--teal);
+    box-shadow: var(--focus-ring-shadow);
 }
 .file-picker .file-picker-button {
     flex: 0 0 auto;

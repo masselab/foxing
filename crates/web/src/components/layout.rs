@@ -151,7 +151,7 @@ pub fn AppLayout(
                             hint=Some(if lang == Language::Fr { "Formats acceptés : EPUB, PDF" } else { "Accepted formats: EPUB, PDF" }.to_string())
                         />
                     </div>
-                    <main>
+                    <main id="main" tabindex="-1">
                         {upload_report.map(|report| upload_report_notices(lang, report))}
                         {catalog_notice.map(|notice| view! { <SuccessNotice message=lang.catalog_notice(notice).to_string() /> })}
                         {filters_view}

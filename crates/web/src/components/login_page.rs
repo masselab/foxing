@@ -44,7 +44,7 @@ pub fn LoginPage(
 
     view! {
         <PageShell lang=lang title=title.to_string() body_class="login-page">
-                <main class="login-card">
+                <main id="main" tabindex="-1" class="login-card">
                     <img class="login-logo" src=FAVICON_SVG_PATH alt="" width="48" height="48" />
                     <h1>{title}</h1>
                     <p class="login-hint">{hint}</p>

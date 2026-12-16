@@ -30,6 +30,7 @@ empty_library_title = Votre bibliothèque est vide
 empty_library_desc = Téléversez votre premier ebook (EPUB ou PDF) ci-dessus pour démarrer.
 page_out_of_range_title = Aucun livre sur cette page
 skip_to_pager = Aller à la pagination
+skip_to_content = Aller au contenu
 page_out_of_range_back = ← Aller à la dernière page
 empty_search_title = Aucun résultat trouvé
 empty_search_desc_prefix = Aucun ebook ne correspond à votre recherche «{" "}

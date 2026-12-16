@@ -150,7 +150,7 @@ pub fn UsersPage(
     view! {
         <PageShell lang=lang title=format!("{} • {}", lang.users_page_title(), lang.settings())>
             <SettingsFrame lang=lang active=SettingsTab::Users return_to=return_to>
-                <main class="page-main">
+                <main id="main" tabindex="-1" class="page-main">
                     {notice.map(|message| view! { <SuccessNotice message=message.to_string() /> })}
                     {error.as_ref().map(|refusal| view! { <ErrorNotice message=refusal.message.clone() id=FORM_ERROR_ID /> })}
                     <section class="section-card">

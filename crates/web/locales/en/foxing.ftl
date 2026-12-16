@@ -30,6 +30,7 @@ empty_library_title = Your library is empty
 empty_library_desc = Upload your first ebook (EPUB or PDF) above to get started.
 page_out_of_range_title = No books on this page
 skip_to_pager = Skip to pagination
+skip_to_content = Skip to content
 page_out_of_range_back = ← Go to the last page
 empty_search_title = No results found
 empty_search_desc_prefix = No ebooks match your search '

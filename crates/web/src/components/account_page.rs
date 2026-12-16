@@ -39,7 +39,7 @@ pub fn AccountPage(
         <PageShell lang=lang title=lang.account_page_title().to_string()>
             <SiteFrame lang=lang return_to=return_to width=FrameWidth::Narrow>
                 <h1 class="page-title">{lang.account_page_title()}</h1>
-                <main class="page-main">
+                <main id="main" tabindex="-1" class="page-main">
                     {password_changed.then(|| view! { <SuccessNotice message=lang.account_password_changed().to_string() /> })}
                     <section class="section-card">
                         <h2 class="section-title">

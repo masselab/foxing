@@ -133,7 +133,7 @@ pub fn DevicesPage(
         <PageShell lang=lang title=format!("{} • {}", lang.devices_page_title(), lang.settings())>
                 <SettingsFrame lang=lang active=SettingsTab::Devices return_to=return_to device_count=device_count >
 
-                    <main class="page-main">
+                    <main id="main" tabindex="-1" class="page-main">
                         <section class="section-card">
                             <h2 class="section-title">
                                 <Icon name=IconName::Device />

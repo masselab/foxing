@@ -26,7 +26,10 @@ pub fn PageShell(
                 <link rel="apple-touch-icon" href=APPLE_TOUCH_ICON_PATH />
                 <script type="module" src=ISLANDS_BOOT_PATH></script>
             </head>
-            <body class=body_class>{children()}</body>
+            <body class=body_class>
+                <a href="#main" class="btn btn-primary skip-link">{lang.skip_to_content()}</a>
+                {children()}
+            </body>
         </html>
     }
 }

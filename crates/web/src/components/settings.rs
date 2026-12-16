@@ -278,7 +278,7 @@ pub fn SettingsPage(
         <PageShell lang=lang title=page_title.to_string() body_class="plugins-page">
                 <SettingsFrame lang=lang active=SettingsTab::Plugins return_to=return_to >
 
-                    <main>
+                    <main id="main" tabindex="-1">
                         {notification_view}
                         {upload_card}
                         {plugin_cards}
