@@ -42,7 +42,7 @@ pub fn ErrorPage(
     view! {
         <PageShell lang=lang title=format!("{heading} • Foxing") body_class="error-page">
             <SiteFrame lang=lang return_to=return_to width=FrameWidth::Narrow>
-                <main class="error-main">
+                <main id="main" tabindex="-1" class="error-main">
                     <section class="error-card" aria-labelledby="error-heading">
                         <p class="error-status">{lang.error_page_status(status.as_u16())}</p>
                         <h1 id="error-heading">{heading}</h1>

@@ -57,7 +57,7 @@ pub fn ReaderPage(
                             {match pdf_pages.clone() {
                                 Some(pages) => view! { <PdfPages file_id=file_id.to_string() pages=pages lang=lang /> }.into_any(),
                                 None => view! {
-                                    <main class="reader-main">
+                                    <main id="main" tabindex="-1" class="reader-main">
                                         <iframe src={stream_url.clone()} class="reader-viewer-frame" title="PDF Viewer"></iframe>
                                     </main>
                                 }.into_any(),
@@ -126,7 +126,7 @@ fn PdfPages(file_id: String, pages: Vec<PdfPageSize>, lang: Language) -> impl In
         })
         .collect_view();
     view! {
-        <main class="reader-main pdf-scroller">
+        <main id="main" tabindex="-1" class="reader-main pdf-scroller">
             <div class="pdf-pages">{page_views}</div>
         </main>
     }

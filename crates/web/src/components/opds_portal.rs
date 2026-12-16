@@ -54,7 +54,7 @@ pub fn OpdsPortalPage(
     view! {
         <PageShell lang=lang title=lang.opds_portal_page_title().to_string() body_class="portal-page">
                 <SiteFrame lang=lang return_to=return_to width=FrameWidth::Narrow active=NavSection::Ereader>
-                    <main class="page-main">
+                    <main id="main" tabindex="-1" class="page-main">
                         <section class="section-card section-card-accent">
                             <h2 class="section-title">
                                 <Icon name=IconName::Device />

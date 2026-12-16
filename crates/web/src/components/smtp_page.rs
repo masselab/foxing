@@ -172,7 +172,7 @@ pub fn SmtpPage(
                         </div>
                     </details>
 
-                    <main class="page-main">
+                    <main id="main" tabindex="-1" class="page-main">
                         <section class="section-card">
                             <h2 class="section-title">
                                 <Icon name=IconName::Settings />

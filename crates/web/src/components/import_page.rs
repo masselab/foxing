@@ -120,7 +120,7 @@ pub fn ImportPage(
         <PageShell lang=lang title=format!("{brand_title} • {}", lang.settings()) body_class="import-page">
                 <SettingsFrame lang=lang active=SettingsTab::Import return_to=return_to >
 
-                    <main class="page-main">
+                    <main id="main" tabindex="-1" class="page-main">
                         {notification_view}
                         {report_view}
 

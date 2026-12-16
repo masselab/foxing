@@ -620,7 +620,7 @@ pub fn EpubReader(
                 </div>
             </dialog>
         </header>
-        <main class="reader-main">
+        <main id="main" tabindex="-1" class="reader-main">
             <div id="epub-viewport" class=viewport_class on:touchstart=swipe_start on:touchend=swipe_end>
                 <iframe
                     id="epub-frame"

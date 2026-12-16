@@ -536,6 +536,7 @@ texts! {
     empty_library_desc,
     page_out_of_range_title,
     skip_to_pager,
+    skip_to_content,
     page_out_of_range_back,
     empty_search_title,
     empty_search_desc_prefix,
