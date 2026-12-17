@@ -13,6 +13,7 @@ mod opds;
 mod pagination;
 mod problem;
 mod reader_contents;
+mod reader_input;
 mod rehydrate;
 mod search_bar;
 mod smtp_test;
