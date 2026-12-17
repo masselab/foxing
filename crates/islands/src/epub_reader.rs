@@ -4,6 +4,7 @@ use crate::icon::{Icon, IconName};
 use crate::lang::Lang;
 use crate::pagination::{page_at_progress, Layout, PagedChapter};
 use crate::reader_contents::{current_item, ContentsDrawer, TocItem};
+use crate::reader_input::{turn_for_key, turn_for_swipe, KeyPress, SwipeStart};
 use leptos::ev;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -16,34 +17,6 @@ const MIN_FONT: u32 = 12;
 const MAX_FONT: u32 = 32;
 const FONT_STEP: u32 = 2;
 const DEFAULT_FONT: u32 = 18;
-const SWIPE_MIN_DISTANCE: f64 = 50.0;
-const SWIPE_HORIZONTAL_BIAS: f64 = 1.5;
-const SWIPE_MAX_MILLIS: f64 = 800.0;
-
-#[derive(Clone, Copy)]
-struct SwipeStart {
-    x: f64,
-    y: f64,
-    at: f64,
-}
-
-fn swipe_direction(start: SwipeStart, end_x: f64, end_y: f64, now: f64) -> Option<isize> {
-    let delta_x = end_x - start.x;
-    let delta_y = end_y - start.y;
-    let quick = now - start.at <= SWIPE_MAX_MILLIS;
-    let horizontal =
-        delta_x.abs() > SWIPE_MIN_DISTANCE && delta_x.abs() > delta_y.abs() * SWIPE_HORIZONTAL_BIAS;
-    (quick && horizontal).then_some(if delta_x < 0.0 { 1 } else { -1 })
-}
-
-fn key_direction(key: &str) -> Option<isize> {
-    match key {
-        "ArrowLeft" => Some(-1),
-        "ArrowRight" => Some(1),
-        _ => None,
-    }
-}
-
 #[derive(Clone, Copy, PartialEq)]
 enum ReaderTheme {
     Dark,
@@ -312,8 +285,8 @@ pub fn EpubReader(
             return;
         };
         let end = (f64::from(touch.client_x()), f64::from(touch.client_y()));
-        if let Some(direction) = swipe_direction(start, end.0, end.1, js_sys::Date::now()) {
-            step(direction);
+        if let Some(turn) = turn_for_swipe(start, end.0, end.1, js_sys::Date::now()) {
+            step(turn.offset());
         }
     };
     let follow_key = move |event: &web_sys::KeyboardEvent| {
@@ -323,19 +296,23 @@ pub fn EpubReader(
         if dialog_open {
             return;
         }
-        if let Some(direction) = key_direction(&event.key()) {
-            step(direction);
+        let press = KeyPress {
+            key: &event.key(),
+            modified: event.alt_key() || event.ctrl_key() || event.meta_key() || event.shift_key(),
+        };
+        if let Some(turn) = turn_for_key(&press) {
+            step(turn.offset());
         }
     };
     let follow_tap = move |event: &web_sys::MouseEvent| {
         if !is_paged() {
             return;
         }
-        let direction = frame_document()
+        let turn = frame_document()
             .map(PagedChapter::current)
-            .and_then(|chapter| chapter.tapped_direction(event));
-        if let Some(direction) = direction {
-            step(direction);
+            .and_then(|chapter| chapter.tapped_turn(event));
+        if let Some(turn) = turn {
+            step(turn.offset());
         }
     };
 

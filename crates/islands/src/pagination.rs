@@ -1,9 +1,9 @@
+use crate::reader_input::{turn_for_tap, PageTurn};
 use wasm_bindgen::JsCast;
 use web_sys::{Document, Element};
 
 const LAYOUT_STYLE_ID: &str = "foxing-paged-layout";
 const OFFSET_STYLE_ID: &str = "foxing-paged-offset";
-const TAP_EDGE_SHARE: f64 = 0.3;
 
 const PAGED_LAYOUT: &str = "\
 :root { --foxing-gutter: max(2.5rem, 100vw - 46rem); }
@@ -54,20 +54,6 @@ pub fn page_holding(offset: f64, page_width: f64, pages: usize) -> usize {
 pub fn page_at_progress(progress: f64, pages: usize) -> usize {
     let last = pages.saturating_sub(1);
     ((progress.clamp(0.0, 1.0) * last as f64).round() as usize).min(last)
-}
-
-pub fn tap_direction(x: f64, width: f64) -> Option<isize> {
-    if width <= 0.0 {
-        return None;
-    }
-    let share = x / width;
-    if share < TAP_EDGE_SHARE {
-        Some(-1)
-    } else if share > 1.0 - TAP_EDGE_SHARE {
-        Some(1)
-    } else {
-        None
-    }
 }
 
 fn style_element(document: &Document, id: &str) -> Option<Element> {
@@ -147,7 +133,7 @@ impl PagedChapter {
         }
     }
 
-    pub fn tapped_direction(&self, event: &web_sys::MouseEvent) -> Option<isize> {
+    pub fn tapped_turn(&self, event: &web_sys::MouseEvent) -> Option<PageTurn> {
         let on_link = event
             .target()
             .and_then(|target| target.dyn_into::<Element>().ok())
@@ -162,7 +148,7 @@ impl PagedChapter {
         if on_link || selecting {
             return None;
         }
-        tap_direction(f64::from(event.client_x()), page_width(&self.document))
+        turn_for_tap(f64::from(event.client_x()), page_width(&self.document))
     }
 }
 
@@ -190,12 +176,5 @@ mod tests {
         assert_eq!(page_at_progress(0.5, 11), 5);
         assert_eq!(page_at_progress(1.0, 3), 2);
         assert_eq!(page_at_progress(0.0, 1), 0);
-    }
-
-    #[test]
-    fn taps_near_the_edges_turn_pages_and_the_middle_does_not() {
-        assert_eq!(tap_direction(50.0, 1000.0), Some(-1));
-        assert_eq!(tap_direction(950.0, 1000.0), Some(1));
-        assert_eq!(tap_direction(500.0, 1000.0), None);
     }
 }
