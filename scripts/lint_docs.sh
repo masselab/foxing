@@ -46,11 +46,13 @@ for number, line in enumerate(readme.read_text().splitlines(), 1):
 readme_text = readme.read_text()
 SERVER_SOURCES = [p for p in pathlib.Path("crates").rglob("*.rs") if "/tests/" not in p.as_posix() and "crates/islands/" not in p.as_posix()]
 READ_ENV = re.compile(r'\b(?:env::var|env::var_os|env_or|env_flag|env_positive|non_blank_env)\(\s*"([A-Z][A-Z0-9_]+)"')
+CONFIG_ENV = re.compile(r'\b\w+\(\s*"([A-Z][A-Z0-9_]*_[A-Z0-9_]+|PORT)"')
 PASSED_ENV = re.compile(r'\.env\(\s*"([A-Z][A-Z0-9_]+)"')
 documented_env = set()
 for source in SERVER_SOURCES:
     text = source.read_text()
-    for name in READ_ENV.findall(text) + PASSED_ENV.findall(text):
+    read = CONFIG_ENV if source.name == "startup.rs" else READ_ENV
+    for name in read.findall(text) + PASSED_ENV.findall(text):
         documented_env.add((name, source.as_posix()))
     if "EnvFilter::try_from_default_env" in text or "EnvFilter::from_default_env" in text:
         documented_env.add(("RUST_LOG", source.as_posix()))

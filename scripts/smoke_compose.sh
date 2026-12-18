@@ -17,6 +17,7 @@ SMOKE_PASSWORD="$(openssl rand -hex 12)"
 
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-foxing-smoke}"
 export PORT="${SMOKE_PORT}"
+export FOXING_ENV_FILE="${ENV_FILE}"
 
 compose() {
     docker compose --env-file "$ENV_FILE" "$@"

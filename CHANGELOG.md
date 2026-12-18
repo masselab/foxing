@@ -14,6 +14,9 @@
 ### E-readers
 - **KOReader progress sync.** Foxing serves KOReader's progress sync protocol under `/kosync`: set it as the custom sync server in KOReader's Progress sync menu and log in with your username and an app password, and your KOReader devices resume each other's position. Registration from KOReader is refused (accounts are made in Foxing), and app passwords created before this release must be created again to log in to the sync.
 
+### Deployment
+- `compose.yaml` passes every variable of `.env` to the server. Before, only the ones it listed got through, so `DELIVERY_SENDS_PER_HOUR`, `RUST_LOG` and the online metadata URLs set in `.env` were ignored.
+
 ## 0.3.1 — 2026-12-16
 
 ### Interface
