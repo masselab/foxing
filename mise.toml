@@ -1,3 +1,34 @@
 [tools]
 node = "22"
 "cargo:wasm-bindgen-cli" = "0.2.127"
+
+[tasks.node-deps]
+dir = "e2e"
+env = { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1" }
+run = "test -d node_modules || npm ci --no-audit --no-fund"
+
+[tasks.lint]
+depends = ["node-deps"]
+run = [
+  "cargo fmt --all --check",
+  "e2e/node_modules/.bin/ast-grep scan --rule scripts/no-comments.yml crates",
+  "! git grep -nE -- '--|/\\*' migrations",
+  "scripts/lint_ui_structure.sh",
+  "e2e/node_modules/.bin/stylelint --config-basedir e2e crates/web/src/assets/app.css",
+  "node scripts/css-spacing-lint.mjs --baseline scripts/css_spacing_baseline.json crates/web/src/assets/app.css",
+  "scripts/lint_docs.sh",
+  "cargo clippy --workspace --all-targets -- -D warnings",
+]
+
+[tasks.test]
+run = ["cargo test --workspace", "rust-analyzer diagnostics ."]
+
+[tasks.browser]
+depends = ["node-deps"]
+run = ["scripts/build_islands.sh --clippy", "scripts/islands_e2e.sh", "scripts/eval_ui_harmony.sh"]
+
+[tasks.smoke]
+run = "scripts/smoke_compose.sh"
+
+[tasks.check]
+depends = ["lint", "test", "browser"]

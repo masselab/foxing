@@ -1,0 +1,12 @@
+id: no-comments
+language: rust
+severity: error
+message: No comments, names and types carry the meaning
+rule:
+  any:
+    - kind: line_comment
+    - kind: block_comment
+    - kind: attribute_item
+      has: { kind: attribute, regex: '^doc\b' }
+    - kind: inner_attribute_item
+      has: { kind: attribute, regex: '^doc\b' }

@@ -106,14 +106,8 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-key: gates
-      - run: cargo fmt --all --check
-      - run: ./scripts/lint_no_comments.sh
-      - run: ./scripts/lint_ui_structure.sh
-      - run: ./scripts/lint_css.sh
-      - run: ./scripts/lint_docs.sh
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
-      - run: rust-analyzer diagnostics .
+      - run: mise run lint
+      - run: mise run test
 
   browser:
     name: Islands and browser checks
@@ -129,9 +123,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-key: browser
-      - run: ./scripts/build_islands.sh --clippy
-      - run: ./scripts/islands_e2e.sh
-      - run: ./scripts/eval_ui_harmony.sh
+      - run: mise run browser
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
