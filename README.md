@@ -65,6 +65,7 @@ These apply when you run the binary or the image without our `compose.yaml`. The
 | `PLUGINS_PATH` | `./plugins` | `/data/plugins` | Installed plugins |
 | `ISLANDS_PATH` | `./islands-pkg` | `/opt/foxing/islands` | WebAssembly bundle of the interactive parts |
 | `IMPORT_ROOT` | unset: server-side Calibre import is refused | `/import` | Directory that server-side Calibre import paths must stay inside |
+| `AUTO_IMPORT_PATH` | unset: nothing is imported automatically | unset | Folder watched for new books: see [Importing books dropped into a folder](#importing-books-dropped-into-a-folder). Startup stops if it is not an existing directory. |
 | `ALLOW_PLUGIN_UPLOAD` | `false` | `false` | Same as above |
 | `COOKIE_SECURE` | `false` | `false` | Same as above |
 | `DELIVERY_SENDS_PER_HOUR` | `20` | `20` | Books each account may send by email per hour. Past it, a send is refused with `429` and `Retry-After`. Members can only send to the e-readers registered under **Settings > Devices**; admins can send to any address. |
@@ -85,6 +86,26 @@ Boolean variables accept `1`, `true`, `yes` or `on`, and `0`, `false`, `no`, `of
 Put (or symlink) your Calibre library under `./calibre-import/` next to `compose.yaml`. It is mounted read-only at `/import` and server-side import paths must stay inside that directory (for example `/import/Foxing Library`).
 
 Importing the same library again is safe. A book whose files are already in Foxing (same SHA-256) is updated from Calibre instead of added twice: its title, authors, series, tags, publication details, description and Calibre added date are replaced by Calibre's, so edits made in Foxing to those fields are lost. This also repairs books imported by Foxing 0.3 or earlier, which stored several authors as one ("A, B"). A book whose files carry another Calibre book's identity is skipped with a reason.
+
+### Importing books dropped into a folder
+
+Set `AUTO_IMPORT_PATH` to a folder and Foxing imports every EPUB or PDF file put in it, as if it had been uploaded: same metadata reading, same plugins, same refusal of a file already in the library. With Compose, add a `compose.override.yaml` next to `compose.yaml`:
+
+```yaml
+services:
+  foxing:
+    environment:
+      AUTO_IMPORT_PATH: /auto-import
+    volumes:
+      - ./auto-import:/auto-import
+```
+
+Create `./auto-import` before starting and make it writable by the container user (uid `10001`), for example with `mkdir auto-import && sudo chown 10001:10001 auto-import`, or Docker creates it owned by root and Foxing cannot clear it.
+
+- A file is imported once its size and modification time have stayed the same for a few seconds, so a copy still in progress is left alone. Files whose name starts with `.` and files with another extension (`book.epub.part`, `notes.txt`) are ignored.
+- An imported file is deleted from the folder; the library keeps its own copy.
+- A file that cannot be imported (already in the library, unreadable, unsupported content) is moved to `failed/` inside the folder, with the reason in a `<name>.error.txt` file next to it. Foxing never looks inside `failed/`: fix the file and move it back to import it again.
+- Only the top level of the folder is watched. Files already there when Foxing starts are imported too. The folder is also checked every minute, for network shares that do not report new files.
 <!-- ANCHOR_END: install -->
 
 <!-- ANCHOR: sharing -->

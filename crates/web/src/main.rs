@@ -3,6 +3,7 @@ use std::net::SocketAddr;
 use std::process::ExitCode;
 use tokio::net::TcpListener;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+use web::auto_import::AutoImport;
 use web::bootstrap::build_app_state;
 use web::routes::app_router;
 use web::startup::{
@@ -108,6 +109,9 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         "🚀 Ebook server listening on http://{} (all interfaces)",
         listener.local_addr()?
     );
+    if let Some(dir) = settings.auto_import_dir {
+        AutoImport::new(dir, state.upload_use_case.clone()).spawn();
+    }
     let backfill_state = state.clone();
     tokio::spawn(async move { backfill_content_digests(&backfill_state).await });
     axum::serve(

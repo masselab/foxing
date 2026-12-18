@@ -22,6 +22,7 @@ pub struct RuntimeSettings {
     pub port: u16,
     pub app: AppConfig,
     pub admin_credentials: AdminCredentials,
+    pub auto_import_dir: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -89,6 +90,21 @@ fn admin_credentials() -> AdminCredentials {
     }
 }
 
+fn auto_import_dir() -> Result<Option<PathBuf>, DomainError> {
+    let Some(raw) = non_blank_env("AUTO_IMPORT_PATH") else {
+        return Ok(None);
+    };
+    let dir = PathBuf::from(raw);
+    if dir.is_dir() {
+        Ok(Some(dir))
+    } else {
+        Err(DomainError::ValidationError(format!(
+            "AUTO_IMPORT_PATH must be an existing directory, got '{}'",
+            dir.display()
+        )))
+    }
+}
+
 fn online_metadata_from_env() -> Result<OnlineMetadataConfig, DomainError> {
     let defaults = OnlineMetadataServices::default();
     let url = |name: &str, default: &Url| match non_blank_env(name) {
@@ -142,6 +158,7 @@ pub fn settings_from_env() -> Result<RuntimeSettings, DomainError> {
         database_url: env_or("DATABASE_URL", "sqlite://library.db?mode=rwc"),
         port,
         admin_credentials: admin_credentials(),
+        auto_import_dir: auto_import_dir()?,
         app: AppConfig {
             app_secret: load_app_secret(&library_dir)?,
             library_dir: PathBuf::from(library_dir),
