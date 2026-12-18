@@ -8,7 +8,7 @@ use application::{AdminBootstrapOutcome, BackfillContentDigestsUseCase, PluginRe
 use domain::DomainError;
 use infrastructure::crypto::{AppSecret, SecretCipher};
 use infrastructure::online_metadata::{
-    service_url, OnlineLookupLimits, OnlineMetadataConfig, OnlineMetadataServices, Url,
+    service_url, ApiKey, OnlineLookupLimits, OnlineMetadataConfig, OnlineMetadataServices, Url,
 };
 use infrastructure::plugins::discover_external_plugins;
 use infrastructure::sqlite::{stored_text_above_limits, SqliteSmtpConfigRepository};
@@ -117,6 +117,9 @@ fn online_metadata_from_env() -> Result<OnlineMetadataConfig, DomainError> {
             open_library_covers: url("OPEN_LIBRARY_COVERS_URL", &defaults.open_library_covers)?,
             google_books: url("GOOGLE_BOOKS_URL", &defaults.google_books)?,
             google_books_covers: url("GOOGLE_BOOKS_COVERS_URL", &defaults.google_books_covers)?,
+            google_books_api_key: non_blank_env("GOOGLE_BOOKS_API_KEY")
+                .as_deref()
+                .and_then(ApiKey::new),
         },
         OnlineLookupLimits::default(),
     )

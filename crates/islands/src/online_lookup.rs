@@ -55,6 +55,17 @@ pub fn source_name(source: &str) -> &'static str {
 #[derive(Clone, PartialEq, Deserialize)]
 struct FailureReport {
     problem: String,
+    status: Option<u16>,
+}
+
+impl FailureReport {
+    fn text(&self, lang: Lang) -> String {
+        let problem = problem_text(lang, &self.problem);
+        match self.status {
+            Some(status) => format!("{problem} (HTTP {status})."),
+            None => format!("{problem}."),
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Deserialize)]
@@ -86,6 +97,10 @@ fn problem_text(lang: Lang, problem: &str) -> &'static str {
         ),
         "too_large" => lang.pick("réponse trop volumineuse", "answer too large"),
         "invalid_response" => lang.pick("réponse illisible", "unreadable answer"),
+        "not_configured" => lang.pick(
+            "clé d'API absente (GOOGLE_BOOKS_API_KEY)",
+            "no API key (GOOGLE_BOOKS_API_KEY)",
+        ),
         _ => lang.pick("service injoignable", "service unreachable"),
     }
 }
@@ -219,7 +234,7 @@ pub fn OnlineLookup(
                         (_, Some(failed)) => view! {
                             <p class="lookup-problem" role="alert">
                                 <Icon name=IconName::Warning />
-                                {format!("{}.", problem_text(lang, &failed.problem))}
+                                {failed.text(lang)}
                             </p>
                         }
                         .into_any(),

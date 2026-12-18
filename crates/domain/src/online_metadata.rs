@@ -1,3 +1,4 @@
+use crate::contributors::BYLINE_SEPARATOR;
 use crate::errors::DomainError;
 use crate::metadata::ExtractedCover;
 use crate::publication::LanguageCode;
@@ -52,7 +53,8 @@ impl MetadataQuery {
         let title = query_term(title, "title")?.ok_or_else(|| {
             DomainError::ValidationError("A title is needed to look a book up".to_string())
         })?;
-        let author = author
+        let first_author = author.and_then(|byline| byline.split(BYLINE_SEPARATOR.trim()).next());
+        let author = first_author
             .map(|author| query_term(author, "author"))
             .transpose()?;
         Ok(Self {
@@ -140,12 +142,14 @@ pub enum UpstreamProblem {
     ErrorStatus,
     TooLarge,
     InvalidResponse,
+    NotConfigured,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpstreamFailure {
     pub source: MetadataSource,
     pub problem: UpstreamProblem,
+    pub status: Option<u16>,
     pub detail: String,
 }
 

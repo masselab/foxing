@@ -18,6 +18,8 @@ pub enum SourceOutcome {
 #[derive(Debug, Serialize)]
 pub struct UpstreamFailureReport {
     pub problem: domain::UpstreamProblem,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<u16>,
     pub detail: String,
 }
 
@@ -61,10 +63,17 @@ impl OnlineMetadataUseCase {
             let outcome = match provider.search(query).await {
                 Ok(candidates) => SourceOutcome::Candidates(candidates),
                 Err(DomainError::Upstream(UpstreamFailure {
-                    problem, detail, ..
+                    problem,
+                    status,
+                    detail,
+                    ..
                 })) => {
                     tracing::warn!("{} lookup failed: {detail}", provider.source().name());
-                    SourceOutcome::Failed(UpstreamFailureReport { problem, detail })
+                    SourceOutcome::Failed(UpstreamFailureReport {
+                        problem,
+                        status,
+                        detail,
+                    })
                 }
                 Err(other) => return Err(other),
             };

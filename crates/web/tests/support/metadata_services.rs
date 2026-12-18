@@ -4,7 +4,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
 use base64::Engine;
-use infrastructure::online_metadata::{OnlineMetadataServices, Url};
+use infrastructure::online_metadata::{ApiKey, OnlineMetadataServices, Url};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -13,6 +13,7 @@ use tokio::net::TcpListener;
 pub const ONE_PIXEL_PNG: &str =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 pub const NOT_AN_IMAGE_COVER: &str = "666";
+pub const GOOGLE_BOOKS_KEY: &str = "test-key";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Behaviour {
@@ -68,6 +69,7 @@ impl MetadataStandIns {
             open_library_covers: self.base.clone(),
             google_books: self.base.clone(),
             google_books_covers: self.base.clone(),
+            google_books_api_key: ApiKey::new(GOOGLE_BOOKS_KEY),
         }
     }
 

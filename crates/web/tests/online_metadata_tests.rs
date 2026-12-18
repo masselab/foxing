@@ -3,10 +3,12 @@ mod support;
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use http_body_util::BodyExt;
-use infrastructure::online_metadata::OnlineLookupLimits;
+use infrastructure::online_metadata::{OnlineLookupLimits, OnlineMetadataServices};
 use serde_json::{json, Value};
 use std::time::Duration;
-use support::metadata_services::{Behaviour, MetadataStandIns, NOT_AN_IMAGE_COVER};
+use support::metadata_services::{
+    Behaviour, MetadataStandIns, GOOGLE_BOOKS_KEY, NOT_AN_IMAGE_COVER,
+};
 use support::{minimal_epub, upload_epub, TestApp};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -139,15 +141,66 @@ async fn only_the_title_and_author_leave_the_server() {
         .collect();
     assert_eq!(searches.len(), 2, "{searches:?}");
     assert!(
-        searches[0].starts_with("/search.json?author=Frank Herbert&fields=")
-            && searches[0].ends_with("&lang=fr&limit=5&title=Dune"),
+        searches
+            .iter()
+            .any(|request| request.starts_with("/search.json?fields=")
+                && request.ends_with("&lang=fr&limit=5&q=Dune Frank Herbert")),
         "{searches:?}"
     );
     assert!(
-        searches
-            .iter()
-            .any(|request| request.contains("q=intitle:\"Dune\" inauthor:\"Frank Herbert\"")),
+        searches.iter().any(|request| request
+            .contains("q=intitle:\"Dune\" inauthor:\"Frank Herbert\"")
+            && request.contains(&format!("key={GOOGLE_BOOKS_KEY}"))),
         "{searches:?}"
+    );
+}
+
+#[tokio::test]
+async fn only_the_first_author_of_a_byline_is_searched() {
+    let stand_ins = MetadataStandIns::start(Behaviour::Answers, Behaviour::Answers).await;
+    let app = app_with(&stand_ins).await;
+
+    let (status, _) = look_up(&app, "De bons présages", "Terry Pratchett & Neil Gaiman").await;
+
+    assert_eq!(status, StatusCode::OK);
+    let requests = stand_ins.requests();
+    assert!(
+        requests
+            .iter()
+            .any(|request| request.ends_with("&q=De bons présages Terry Pratchett")),
+        "{requests:?}"
+    );
+    assert!(
+        requests
+            .iter()
+            .any(|request| request.contains("inauthor:\"Terry Pratchett\"")),
+        "{requests:?}"
+    );
+}
+
+#[tokio::test]
+async fn google_books_without_an_api_key_is_reported_and_not_called() {
+    let stand_ins = MetadataStandIns::start(Behaviour::Answers, Behaviour::Answers).await;
+    let services = OnlineMetadataServices {
+        google_books_api_key: None,
+        ..stand_ins.services()
+    };
+    let app = TestApp::builder().online_metadata(services).build().await;
+
+    let (status, answer) = look_up(&app, "Dune", "Frank Herbert").await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        source(&answer, "google_books")["failed"]["problem"],
+        "not_configured"
+    );
+    assert!(
+        !stand_ins
+            .requests()
+            .iter()
+            .any(|request| request.starts_with("/books/v1")),
+        "{:?}",
+        stand_ins.requests()
     );
 }
 
@@ -171,8 +224,12 @@ async fn a_failing_service_is_reported_next_to_the_other_one() {
 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
-        source(&answer, "open_library")["failed"]["problem"],
-        "error_status"
+        source(&answer, "open_library")["failed"],
+        json!({
+            "problem": "error_status",
+            "status": 500,
+            "detail": "answered HTTP 500 Internal Server Error"
+        })
     );
     assert_eq!(
         source(&answer, "google_books")["candidates"]
