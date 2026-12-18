@@ -60,7 +60,7 @@ RUN for crate in domain application infrastructure islands web; do \
     && cargo fetch --locked \
     && cargo build --release --locked -p web \
     && rm -rf crates/*/src \
-    && rm -rf target/release/.fingerprint/domain-* \
+    && rm -rf target/release/.fingerprint/foxing-domain-* \
               target/release/.fingerprint/application-* \
               target/release/.fingerprint/infrastructure-* \
               target/release/.fingerprint/islands-* \
