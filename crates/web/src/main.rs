@@ -4,6 +4,7 @@ use std::process::ExitCode;
 use tokio::net::TcpListener;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 use web::bootstrap::build_app_state;
+use web::hardcover_links::run_periodic_sync;
 use web::routes::app_router;
 use web::startup::{
     backfill_content_digests, bootstrap_admin, discover_plugins, encrypt_legacy_secrets,
@@ -110,6 +111,9 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     );
     let backfill_state = state.clone();
     tokio::spawn(async move { backfill_content_digests(&backfill_state).await });
+    if let Some(sync) = state.hardcover_sync_use_case.clone() {
+        tokio::spawn(run_periodic_sync(sync));
+    }
     axum::serve(
         listener,
         app_router(state).into_make_service_with_connect_info::<SocketAddr>(),

@@ -696,10 +696,13 @@ main:focus-visible {
     min-height: 44px;
     min-width: 44px;
     padding: 0 var(--space-4);
+    border: 0;
     border-radius: var(--radius-full);
+    font-family: inherit;
     font-size: var(--font-size-sm);
     font-weight: 600;
     text-decoration: none;
+    cursor: pointer;
     color: var(--ink-2);
     background: transparent;
     box-shadow: inset 0 0 0 1px var(--rule);
@@ -2970,6 +2973,18 @@ leptos-children {
 }
 .app-password-form {
     margin-top: var(--space-5);
+}
+.hardcover-waiting {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
+}
+.hardcover-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-4);
 }
 .app-password-issued-body {
     display: flex;

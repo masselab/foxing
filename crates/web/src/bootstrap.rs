@@ -1,4 +1,5 @@
 use crate::delivery_limits::DeliveryGate;
+use crate::hardcover_links::HardcoverLinks;
 use crate::reader_limits::{ReaderGates, ReaderQuotas};
 use crate::reader_positions::ReaderPositions;
 use crate::security::SecurityConfig;
@@ -15,13 +16,15 @@ use application::{
     ListDevicesUseCase, ListPluginsUseCase, ManageAppPasswordsUseCase, ManageShelvesUseCase,
     ManageUsersUseCase, OnlineMetadataUseCase, PluginRegistry, ProxySignInUseCase,
     ReadBookChapterUseCase, ReadPdfPageUseCase, SavePluginConfigUseCase, SaveSmtpConfigUseCase,
-    SearchBooksUseCase, SendBookToDeviceUseCase, SyncKoreaderProgressUseCase,
-    TestSmtpConnectionUseCase, TrackReadingUseCase, UpdateBookMetadataUseCase, UploadBookUseCase,
+    SearchBooksUseCase, SendBookToDeviceUseCase, SyncHardcoverUseCase, SyncKoreaderProgressUseCase,
+    TestSmtpConnectionUseCase, TrackReadingStatusUseCase, TrackReadingUseCase,
+    UpdateBookMetadataUseCase, UploadBookUseCase,
 };
 use domain::{
     AppPasswordRepository, BookFileRepository, BookRepository, DeviceDeliveryService,
-    DeviceRepository, FileStorage, LibraryUnitOfWork, PluginConfigRepository, SessionRepository,
-    SessionTokenService, SmtpConfigRepository, SmtpTester, UserRepository,
+    DeviceRepository, FileStorage, LibraryUnitOfWork, PluginConfigRepository,
+    ReadingStatusRepository, SessionRepository, SessionTokenService, SmtpConfigRepository,
+    SmtpTester, UserRepository,
 };
 use infrastructure::auth::{
     Argon2PasswordHasher, RandomAppPasswordGenerator, RandomSessionTokenService,
@@ -30,6 +33,7 @@ use infrastructure::compressor::EpubCompressor;
 use infrastructure::crypto::{AppSecret, HmacSigner, SecretCipher};
 use infrastructure::delivery::{LocalDeviceDeliveryService, SmtpDeviceDeliveryService};
 use infrastructure::extractors::{EpubExtractor, MetadataExtractorRegistry, PdfExtractor};
+use infrastructure::hardcover::{HardcoverConfig, HttpHardcoverGateway};
 use infrastructure::import::{ConfinedImportRoot, SqliteCalibreImporter};
 use infrastructure::online_metadata::OnlineMetadataConfig;
 use infrastructure::pdf_pages::{HayroPdfRenderer, PdfPageLimits};
@@ -37,10 +41,10 @@ use infrastructure::plugins::FsPluginInstaller;
 use infrastructure::reader::EpubContentReader;
 use infrastructure::sqlite::{
     SqliteAppPasswordRepository, SqliteBookFileRepository, SqliteBookRepository,
-    SqliteCatalogIndexRepository, SqliteDeviceRepository, SqliteKoreaderProgressRepository,
-    SqliteLibraryUnitOfWork, SqlitePluginConfigRepository, SqliteReadingRepository,
-    SqliteSessionRepository, SqliteShelfRepository, SqliteSmtpConfigRepository,
-    SqliteUserRepository,
+    SqliteCatalogIndexRepository, SqliteDeviceRepository, SqliteHardcoverAccountRepository,
+    SqliteKoreaderProgressRepository, SqliteLibraryUnitOfWork, SqlitePluginConfigRepository,
+    SqliteReadingRepository, SqliteReadingStatusRepository, SqliteSessionRepository,
+    SqliteShelfRepository, SqliteSmtpConfigRepository, SqliteUserRepository,
 };
 use infrastructure::storage::LocalFileStorage;
 use sqlx::SqlitePool;
@@ -63,6 +67,7 @@ pub struct AppConfig {
     pub app_secret: AppSecret,
     pub reader_quotas: ReaderQuotas,
     pub online_metadata: OnlineMetadataConfig,
+    pub hardcover: Option<HardcoverConfig>,
 }
 
 pub fn build_app_state(
@@ -72,6 +77,8 @@ pub fn build_app_state(
 ) -> AppState {
     let file_storage = Arc::new(LocalFileStorage::new(&config.library_dir)) as Arc<dyn FileStorage>;
     let book_repo = Arc::new(SqliteBookRepository::new(pool.clone())) as Arc<dyn BookRepository>;
+    let reading_status_repo = Arc::new(SqliteReadingStatusRepository::new(pool.clone()))
+        as Arc<dyn ReadingStatusRepository>;
     let file_repo =
         Arc::new(SqliteBookFileRepository::new(pool.clone())) as Arc<dyn BookFileRepository>;
     let plugin_config_repo = Arc::new(SqlitePluginConfigRepository::new(pool.clone()))
@@ -191,6 +198,7 @@ pub fn build_app_state(
         )),
         track_reading_use_case: Arc::new(TrackReadingUseCase::new(
             Arc::new(SqliteReadingRepository::new(pool.clone())),
+            reading_status_repo.clone(),
             read_book_chapter.clone(),
         )),
         read_book_chapter_use_case: read_book_chapter,
@@ -234,6 +242,26 @@ pub fn build_app_state(
         ))),
         manage_shelves_use_case: Arc::new(ManageShelvesUseCase::new(
             Arc::new(SqliteShelfRepository::new(pool.clone())),
+            book_repo.clone(),
+        )),
+        hardcover_sync_use_case: config.hardcover.as_ref().and_then(|hardcover| {
+            match HttpHardcoverGateway::new(hardcover) {
+                Ok(gateway) => Some(Arc::new(SyncHardcoverUseCase::new(
+                    Arc::new(gateway),
+                    Arc::new(SqliteHardcoverAccountRepository::new(
+                        pool.clone(),
+                        SecretCipher::new(&config.app_secret, "hardcover-tokens"),
+                    )),
+                ))),
+                Err(error) => {
+                    tracing::error!("Hardcover sync disabled: {error}");
+                    None
+                }
+            }
+        }),
+        hardcover_links: Arc::new(HardcoverLinks::default()),
+        track_reading_status_use_case: Arc::new(TrackReadingStatusUseCase::new(
+            reading_status_repo,
             book_repo.clone(),
         )),
         manage_users_use_case: Arc::new(ManageUsersUseCase::new(

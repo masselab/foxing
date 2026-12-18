@@ -7,6 +7,7 @@ use crate::trusted_proxy::{TrustedProxyConfig, TrustedProxySettings};
 use application::{AdminBootstrapOutcome, BackfillContentDigestsUseCase, PluginRegistry};
 use domain::DomainError;
 use infrastructure::crypto::{AppSecret, SecretCipher};
+use infrastructure::hardcover::{HardcoverConfig, DEFAULT_HARDCOVER_API_URL};
 use infrastructure::online_metadata::{
     service_url, OnlineLookupLimits, OnlineMetadataConfig, OnlineMetadataServices, Url,
 };
@@ -106,6 +107,13 @@ fn online_metadata_from_env() -> Result<OnlineMetadataConfig, DomainError> {
     )
 }
 
+fn hardcover_config() -> Option<HardcoverConfig> {
+    non_blank_env("HARDCOVER_CLIENT_ID").map(|client_id| HardcoverConfig {
+        client_id,
+        api_url: env_or("HARDCOVER_API_URL", DEFAULT_HARDCOVER_API_URL),
+    })
+}
+
 pub fn settings_from_env() -> Result<RuntimeSettings, DomainError> {
     let library_dir = env_or("LIBRARY_PATH", "./library");
     let port = match env::var("PORT") {
@@ -151,6 +159,7 @@ pub fn settings_from_env() -> Result<RuntimeSettings, DomainError> {
             security,
             reader_quotas: ReaderQuotas::DEFAULT,
             online_metadata: online_metadata_from_env()?,
+            hardcover: hardcover_config(),
         },
     })
 }

@@ -1,12 +1,13 @@
 use crate::delivery_limits::DeliveryGate;
+use crate::hardcover_links::HardcoverLinks;
 use crate::reader_limits::ReaderGates;
 use crate::reader_positions::ReaderPositions;
 use crate::security::SecurityConfig;
 use application::{
     AccountDirectoryUseCase, BootstrapAdminUseCase, ChangeOwnPasswordUseCase, LoginUseCase,
     LogoutUseCase, ManageAppPasswordsUseCase, ManageShelvesUseCase, ManageUsersUseCase,
-    OnlineMetadataUseCase, ProxySignInUseCase, ResolveSessionUseCase, SyncKoreaderProgressUseCase,
-    TrackReadingUseCase,
+    OnlineMetadataUseCase, ProxySignInUseCase, ResolveSessionUseCase, SyncHardcoverUseCase,
+    SyncKoreaderProgressUseCase, TrackReadingStatusUseCase, TrackReadingUseCase,
 };
 use application::{
     AuthenticateUserUseCase, CompressBookUseCase, CreateDeviceUseCase, CreateUserUseCase,
@@ -49,6 +50,9 @@ pub struct AppState {
     pub manage_shelves_use_case: Arc<ManageShelvesUseCase>,
     pub sync_koreader_progress_use_case: Arc<SyncKoreaderProgressUseCase>,
     pub track_reading_use_case: Arc<TrackReadingUseCase>,
+    pub track_reading_status_use_case: Arc<TrackReadingStatusUseCase>,
+    pub hardcover_sync_use_case: Option<Arc<SyncHardcoverUseCase>>,
+    pub hardcover_links: Arc<HardcoverLinks>,
     pub proxy_sign_in_use_case: Arc<ProxySignInUseCase>,
     pub change_own_password_use_case: Arc<ChangeOwnPasswordUseCase>,
     pub send_book_to_device_use_case: Arc<SendBookToDeviceUseCase>,

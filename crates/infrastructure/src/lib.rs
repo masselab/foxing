@@ -6,6 +6,7 @@ pub mod delivery;
 pub mod epub_package;
 mod epub_toc;
 pub mod extractors;
+pub mod hardcover;
 mod pdf_outline;
 pub mod pdf_pages;
 pub mod plugins;

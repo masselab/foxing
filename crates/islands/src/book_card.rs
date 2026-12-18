@@ -4,6 +4,7 @@ use crate::http::{patch_json, post_empty, put_json};
 use crate::icon::{Icon, IconName};
 use crate::lang::Lang;
 use crate::online_lookup::{cover_preview_url, Candidate, OnlineLookup};
+use crate::reading_status::{load_reading_status, ReadingStatusChips, StatusLoad};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::{Deserialize, Serialize};
@@ -463,8 +464,17 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
             details.set_open(false);
         }
     };
+    let reading_load = RwSignal::new(StatusLoad::NotLoaded);
+    let reading_status = RwSignal::new(None::<String>);
+    let status_book_id = StoredValue::new(book.id.clone());
     let open_details = move |_: leptos::ev::MouseEvent| {
         close_delete_confirm();
+        load_reading_status(
+            status_book_id.get_value(),
+            reading_load,
+            reading_status,
+            lang,
+        );
         if let Some(dialog) = dialog.get_untracked() {
             open_modal(&dialog);
         }
@@ -917,6 +927,12 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                                 <MetaRow
                                     label=lang.pick("Ajouté le : ", "Added: ")
                                     value=book.added_on.clone()
+                                />
+                                <ReadingStatusChips
+                                    book_id=book.id.clone()
+                                    load=reading_load
+                                    status=reading_status
+                                    lang=lang
                                 />
                                 {synopsis}
                                 <div class="modal-actions">{file_rows}</div>

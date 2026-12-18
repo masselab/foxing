@@ -6,6 +6,7 @@ pub mod books;
 pub mod devices;
 pub mod error_pages;
 pub mod file_response;
+pub mod hardcover;
 pub mod health;
 pub mod import;
 pub mod kosync;
@@ -18,6 +19,7 @@ pub mod plugins;
 pub mod reader_content;
 pub mod reader_frame;
 pub mod reading;
+pub mod reading_status;
 pub mod security_headers;
 pub mod shelves;
 pub mod smtp;
@@ -95,6 +97,12 @@ pub fn app_router(state: AppState) -> Router {
         .route(
             "/api/shelves/:id",
             patch(shelves::rename_shelf).delete(shelves::delete_shelf),
+        )
+        .route(
+            "/api/books/:id/reading-status",
+            get(reading_status::reading_status)
+                .put(reading_status::set_reading_status)
+                .delete(reading_status::clear_reading_status),
         )
         .route(
             "/api/shelves/:id/books/:book_id",
@@ -228,6 +236,20 @@ fn page_router(state: AppState) -> Router<AppState> {
             "/account/app-passwords/:id/delete",
             post(app_passwords::revoke_app_password_form),
         )
+        .route(
+            "/account/hardcover/connect",
+            post(hardcover::connect_hardcover),
+        )
+        .route(
+            "/account/hardcover/cancel",
+            post(hardcover::cancel_hardcover_link),
+        )
+        .route("/account/hardcover/sync", post(hardcover::sync_hardcover))
+        .route(
+            "/account/hardcover/disconnect",
+            post(hardcover::disconnect_hardcover),
+        )
+        .route("/api/hardcover/link", get(hardcover::hardcover_link_state))
         .route("/opds/portal", get(opds::kindle_portal))
         .route("/kindle", get(opds::kindle_portal))
         .route_layer(from_fn_with_state(state, access::access_guard))
