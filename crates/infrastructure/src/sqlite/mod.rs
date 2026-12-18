@@ -89,7 +89,7 @@ pub(crate) fn timestamp(
     row: &sqlx::sqlite::SqliteRow,
     column: &str,
 ) -> Result<chrono::DateTime<chrono::Utc>, DomainError> {
-    let raw: String = row.get(column);
+    let raw: String = row.try_get(column).map_err(repository_error)?;
     chrono::DateTime::parse_from_rfc3339(&raw)
         .map(|parsed| parsed.with_timezone(&chrono::Utc))
         .map_err(|e| DomainError::RepositoryError(format!("Invalid {column}: {e}")))
@@ -139,9 +139,9 @@ pub(crate) async fn find_or_insert_named(
         .map_err(repository_error)?;
     if let Some(row) = existing {
         return Ok(NamedRow {
-            id: parse_uuid(&row.get::<String, _>("id"))?,
-            name: row.get("name"),
-            sort_name: row.get("sort_name"),
+            id: parse_uuid(&row.try_get::<String, _>("id").map_err(repository_error)?)?,
+            name: row.try_get("name").map_err(repository_error)?,
+            sort_name: row.try_get("sort_name").map_err(repository_error)?,
         });
     }
     let insert = sqlx::query(table.insert)

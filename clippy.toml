@@ -1,0 +1,3 @@
+disallowed-methods = [
+    { path = "sqlx::Row::get", reason = "panics on a missing column or an unexpected type: use try_get" },
+]

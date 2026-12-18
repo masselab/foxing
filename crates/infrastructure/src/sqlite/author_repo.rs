@@ -20,9 +20,9 @@ impl SqliteAuthorRepository {
 
 fn author_from_row(row: SqliteRow) -> Result<Author, DomainError> {
     Ok(Author {
-        id: parse_uuid(&row.get::<String, _>("id"))?,
-        name: row.get("name"),
-        sort_name: row.get("sort_name"),
+        id: parse_uuid(&row.try_get::<String, _>("id").map_err(repository_error)?)?,
+        name: row.try_get("name").map_err(repository_error)?,
+        sort_name: row.try_get("sort_name").map_err(repository_error)?,
     })
 }
 

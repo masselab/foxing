@@ -39,10 +39,10 @@ fn queries(kind: IndexKind) -> IndexQueries {
 }
 
 fn entry_from(row: &SqliteRow) -> Result<IndexEntry, DomainError> {
-    let book_count: i64 = row.get("book_count");
+    let book_count: i64 = row.try_get("book_count").map_err(repository_error)?;
     Ok(IndexEntry {
-        id: parse_uuid(row.get("id"))?,
-        name: row.get("name"),
+        id: parse_uuid(row.try_get("id").map_err(repository_error)?)?,
+        name: row.try_get("name").map_err(repository_error)?,
         book_count: u64::try_from(book_count)
             .map_err(|e| DomainError::RepositoryError(format!("Invalid book count: {e}")))?,
     })

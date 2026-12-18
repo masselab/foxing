@@ -171,21 +171,21 @@ async fn test_sqlite_foreign_keys_and_connection_options() {
         .fetch_one(&pool)
         .await
         .expect("Query foreign keys");
-    let fk_enabled: i64 = row.get(0);
+    let fk_enabled: i64 = row.try_get(0).unwrap();
     assert_eq!(fk_enabled, 1);
 
     let row = sqlx::query("PRAGMA journal_mode")
         .fetch_one(&pool)
         .await
         .expect("Query journal mode");
-    let journal_mode: String = row.get(0);
+    let journal_mode: String = row.try_get(0).unwrap();
     assert_eq!(journal_mode.to_lowercase(), "wal");
 
     let row = sqlx::query("PRAGMA busy_timeout")
         .fetch_one(&pool)
         .await
         .expect("Query busy timeout");
-    let busy_timeout: i64 = row.get(0);
+    let busy_timeout: i64 = row.try_get(0).unwrap();
     assert_eq!(busy_timeout, 5000);
 
     let book_repo = SqliteBookRepository::new(pool.clone());

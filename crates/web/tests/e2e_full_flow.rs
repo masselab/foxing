@@ -211,8 +211,8 @@ async fn test_ebook_full_lifecycle_e2e() {
         .fetch_one(&test_app.pool)
         .await
         .expect("Query author from database");
-    let author_db_id: String = author_row.get("id");
-    let author_db_name: String = author_row.get("name");
+    let author_db_id: String = author_row.try_get("id").unwrap();
+    let author_db_name: String = author_row.try_get("name").unwrap();
     assert_eq!(author_db_name, fixture.author);
 
     let book_row =
@@ -221,10 +221,10 @@ async fn test_ebook_full_lifecycle_e2e() {
             .fetch_one(&test_app.pool)
             .await
             .expect("Query book from database");
-    let book_db_title: String = book_row.get("title");
-    let book_db_author_id: String = book_row.get("author_id");
-    let book_db_description: Option<String> = book_row.get("description");
-    let book_db_cover_path: Option<String> = book_row.get("cover_path");
+    let book_db_title: String = book_row.try_get("title").unwrap();
+    let book_db_author_id: String = book_row.try_get("author_id").unwrap();
+    let book_db_description: Option<String> = book_row.try_get("description").unwrap();
+    let book_db_cover_path: Option<String> = book_row.try_get("cover_path").unwrap();
 
     assert_eq!(book_db_title, fixture.title);
     assert_eq!(book_db_author_id, author_db_id);
@@ -238,9 +238,9 @@ async fn test_ebook_full_lifecycle_e2e() {
     .fetch_one(&test_app.pool)
     .await
     .expect("Query book file from database");
-    let file_db_book_id: String = file_row.get("book_id");
-    let file_db_format: String = file_row.get("format");
-    let file_db_size: i64 = file_row.get("size_bytes");
+    let file_db_book_id: String = file_row.try_get("book_id").unwrap();
+    let file_db_format: String = file_row.try_get("format").unwrap();
+    let file_db_size: i64 = file_row.try_get("size_bytes").unwrap();
 
     assert_eq!(file_db_book_id, book_id.to_string());
     assert_eq!(file_db_format, "epub");

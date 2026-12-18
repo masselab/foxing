@@ -1,3 +1,4 @@
+use super::repository_error;
 use async_trait::async_trait;
 use chrono::DateTime;
 use domain::{DomainError, KoreaderDocument, KoreaderProgress, KoreaderProgressRepository};
@@ -16,23 +17,19 @@ impl SqliteKoreaderProgressRepository {
     }
 }
 
-fn database_error(error: sqlx::Error) -> DomainError {
-    DomainError::RepositoryError(error.to_string())
-}
-
 fn progress_from(
     row: &SqliteRow,
     user_id: Uuid,
     document: &KoreaderDocument,
 ) -> Result<KoreaderProgress, DomainError> {
-    let seconds: i64 = row.get("updated_at");
+    let seconds: i64 = row.try_get("updated_at").map_err(repository_error)?;
     Ok(KoreaderProgress {
         user_id,
         document: document.clone(),
-        progress: row.get("progress"),
-        percentage: row.get("percentage"),
-        device: row.get("device"),
-        device_id: row.get("device_id"),
+        progress: row.try_get("progress").map_err(repository_error)?,
+        percentage: row.try_get("percentage").map_err(repository_error)?,
+        device: row.try_get("device").map_err(repository_error)?,
+        device_id: row.try_get("device_id").map_err(repository_error)?,
         updated_at: DateTime::from_timestamp(seconds, 0)
             .ok_or_else(|| DomainError::RepositoryError(format!("Invalid timestamp: {seconds}")))?,
     })
@@ -70,7 +67,7 @@ impl KoreaderProgressRepository for SqliteKoreaderProgressRepository {
         .bind(i64::from(documents_per_user))
         .execute(&self.pool)
         .await
-        .map_err(database_error)?;
+        .map_err(repository_error)?;
         Ok(result.rows_affected() == 1)
     }
 
@@ -87,7 +84,7 @@ impl KoreaderProgressRepository for SqliteKoreaderProgressRepository {
         .bind(document.as_str())
         .fetch_optional(&self.pool)
         .await
-        .map_err(database_error)?;
+        .map_err(repository_error)?;
         row.map(|row| progress_from(&row, user_id, document))
             .transpose()
     }

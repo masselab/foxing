@@ -85,7 +85,7 @@ impl BookRepository for SqliteBookRepository {
             .bind_all(sqlx::query(AssertSqlSafe(sql)))
             .fetch_all(&self.pool)
             .await
-            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+            .map_err(repository_error)?;
         map_summary_rows(rows)
     }
 
@@ -105,7 +105,8 @@ impl BookRepository for SqliteBookRepository {
             .fetch_one(&self.pool)
             .await
             .map_err(repository_error)?
-            .get("total");
+            .try_get("total")
+            .map_err(repository_error)?;
         let total = u64::try_from(total)
             .map_err(|_| DomainError::RepositoryError("Negative book count".to_string()))?;
 
@@ -137,7 +138,7 @@ impl BookRepository for SqliteBookRepository {
             .bind(file_id.to_string())
             .fetch_all(&self.pool)
             .await
-            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+            .map_err(repository_error)?;
         Ok(map_summary_rows(rows)?.into_iter().next())
     }
 
@@ -274,7 +275,8 @@ impl SqliteBookRepository {
             .fetch_one(&self.pool)
             .await
             .map_err(repository_error)?
-            .get(0);
+            .try_get(0)
+            .map_err(repository_error)?;
         u64::try_from(count)
             .map_err(|_| DomainError::RepositoryError("Negative book count".to_string()))
     }
@@ -298,9 +300,9 @@ impl SqliteBookRepository {
                     "The page anchor book '{anchor_id}' no longer exists"
                 ))
             })?;
-        Ok((0..key.stored_columns.len())
-            .map(|index| row.get(index))
-            .collect())
+        (0..key.stored_columns.len())
+            .map(|index| row.try_get(index).map_err(repository_error))
+            .collect()
     }
 }
 
@@ -542,17 +544,19 @@ const BOOK_SELECT: &str = concat!(
 );
 
 fn book_from_row(row: sqlx::sqlite::SqliteRow) -> Result<Book, DomainError> {
-    let created_at: String = row.get("created_at");
+    let created_at: String = row.try_get("created_at").map_err(repository_error)?;
     Ok(Book {
-        id: parse_uuid(&row.get::<String, _>("id"))?,
-        title: row.get("title"),
-        title_sort: row.get("title_sort"),
-        contributors: contributors_from_json(row.get("contributors_json"))?,
-        series: series_from_json(row.get("series_json"))?,
-        tags: tags_from_json(row.get("tags_json"))?,
+        id: parse_uuid(&row.try_get::<String, _>("id").map_err(repository_error)?)?,
+        title: row.try_get("title").map_err(repository_error)?,
+        title_sort: row.try_get("title_sort").map_err(repository_error)?,
+        contributors: contributors_from_json(
+            row.try_get("contributors_json").map_err(repository_error)?,
+        )?,
+        series: series_from_json(row.try_get("series_json").map_err(repository_error)?)?,
+        tags: tags_from_json(row.try_get("tags_json").map_err(repository_error)?)?,
         publication: publication_from_row(&row)?,
-        description: row.get("description"),
-        cover_path: row.get("cover_path"),
+        description: row.try_get("description").map_err(repository_error)?,
+        cover_path: row.try_get("cover_path").map_err(repository_error)?,
         created_at: DateTime::parse_from_rfc3339(&created_at)
             .map_err(|e| DomainError::RepositoryError(format!("Invalid date: {e}")))?
             .with_timezone(&Utc),
@@ -649,23 +653,25 @@ fn map_summary_rows(rows: Vec<sqlx::sqlite::SqliteRow>) -> Result<Vec<BookSummar
     let mut summaries = Vec::with_capacity(rows.len());
 
     for r in rows {
-        let book_id_str: String = r.get("book_id");
+        let book_id_str: String = r.try_get("book_id").map_err(repository_error)?;
         let id = Uuid::parse_str(&book_id_str)
             .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID: {e}")))?;
-        let title: String = r.get("book_title");
-        let contributors = contributors_from_json(r.get("contributors_json"))?;
-        let series = series_from_json(r.get("series_json"))?;
-        let tags = tags_from_json(r.get("tags_json"))?;
+        let title: String = r.try_get("book_title").map_err(repository_error)?;
+        let contributors =
+            contributors_from_json(r.try_get("contributors_json").map_err(repository_error)?)?;
+        let series = series_from_json(r.try_get("series_json").map_err(repository_error)?)?;
+        let tags = tags_from_json(r.try_get("tags_json").map_err(repository_error)?)?;
         let publication = publication_from_row(&r)?;
-        let description: Option<String> = r.get("book_description");
-        let cover_path: Option<String> = r.get("book_cover_path");
-        let created_at_str: String = r.get("book_created_at");
+        let description: Option<String> =
+            r.try_get("book_description").map_err(repository_error)?;
+        let cover_path: Option<String> = r.try_get("book_cover_path").map_err(repository_error)?;
+        let created_at_str: String = r.try_get("book_created_at").map_err(repository_error)?;
         let created_at = DateTime::parse_from_rfc3339(&created_at_str)
             .map_err(|e| DomainError::RepositoryError(format!("Invalid date: {e}")))?
             .with_timezone(&Utc);
 
-        let formats_concat: String = r.get("formats_concat");
-        let file_ids_concat: String = r.get("file_ids_concat");
+        let formats_concat: String = r.try_get("formats_concat").map_err(repository_error)?;
+        let file_ids_concat: String = r.try_get("file_ids_concat").map_err(repository_error)?;
 
         let mut formats = Vec::new();
         for fmt_str in formats_concat.split(',').filter(|s| !s.is_empty()) {

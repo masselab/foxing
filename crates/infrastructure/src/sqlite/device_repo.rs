@@ -24,19 +24,19 @@ impl DeviceRepository for SqliteDeviceRepository {
             sqlx::query("SELECT id, name, email, kind, created_at FROM devices ORDER BY name ASC")
                 .fetch_all(&self.pool)
                 .await
-                .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+                .map_err(repository_error)?;
 
         let mut devices = Vec::with_capacity(rows.len());
         for r in rows {
-            let id_str: String = r.get("id");
+            let id_str: String = r.try_get("id").map_err(repository_error)?;
             let id = Uuid::parse_str(&id_str)
                 .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID: {e}")))?;
-            let name: String = r.get("name");
-            let email: String = r.get("email");
-            let kind_str: String = r.get("kind");
+            let name: String = r.try_get("name").map_err(repository_error)?;
+            let email: String = r.try_get("email").map_err(repository_error)?;
+            let kind_str: String = r.try_get("kind").map_err(repository_error)?;
             let kind = DeviceKind::parse(&kind_str)
                 .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
-            let created_at_str: String = r.get("created_at");
+            let created_at_str: String = r.try_get("created_at").map_err(repository_error)?;
             let created_at = DateTime::from_str(&created_at_str)
                 .map_err(|e| DomainError::RepositoryError(format!("Invalid timestamp: {e}")))?;
 
@@ -57,18 +57,18 @@ impl DeviceRepository for SqliteDeviceRepository {
             .bind(id.to_string())
             .fetch_optional(&self.pool)
             .await
-            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+            .map_err(repository_error)?;
 
         if let Some(r) = row {
-            let id_str: String = r.get("id");
+            let id_str: String = r.try_get("id").map_err(repository_error)?;
             let id = Uuid::parse_str(&id_str)
                 .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID: {e}")))?;
-            let name: String = r.get("name");
-            let email: String = r.get("email");
-            let kind_str: String = r.get("kind");
+            let name: String = r.try_get("name").map_err(repository_error)?;
+            let email: String = r.try_get("email").map_err(repository_error)?;
+            let kind_str: String = r.try_get("kind").map_err(repository_error)?;
             let kind = DeviceKind::parse(&kind_str)
                 .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
-            let created_at_str: String = r.get("created_at");
+            let created_at_str: String = r.try_get("created_at").map_err(repository_error)?;
             let created_at = DateTime::from_str(&created_at_str)
                 .map_err(|e| DomainError::RepositoryError(format!("Invalid timestamp: {e}")))?;
 
@@ -109,7 +109,7 @@ impl DeviceRepository for SqliteDeviceRepository {
             .bind(id.to_string())
             .execute(&self.pool)
             .await
-            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+            .map_err(repository_error)?;
 
         Ok(result.rows_affected() > 0)
     }

@@ -21,10 +21,10 @@ impl SqliteShelfRepository {
 }
 
 fn shelf_from(row: &SqliteRow) -> Result<Shelf, DomainError> {
-    let owner_id: Option<String> = row.get("owner_id");
+    let owner_id: Option<String> = row.try_get("owner_id").map_err(repository_error)?;
     Ok(Shelf {
-        id: parse_uuid(row.get("id"))?,
-        name: row.get("name"),
+        id: parse_uuid(row.try_get("id").map_err(repository_error)?)?,
+        name: row.try_get("name").map_err(repository_error)?,
         owner: match owner_id {
             Some(owner_id) => ShelfOwner::Private(parse_uuid(&owner_id)?),
             None => ShelfOwner::Shared,
@@ -89,7 +89,7 @@ impl ShelfRepository for SqliteShelfRepository {
         .map_err(repository_error)?;
         rows.iter()
             .map(|row| {
-                let book_count: i64 = row.get("book_count");
+                let book_count: i64 = row.try_get("book_count").map_err(repository_error)?;
                 Ok(ShelfSummary {
                     shelf: shelf_from(row)?,
                     book_count: u64::try_from(book_count).map_err(|e| {

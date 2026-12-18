@@ -126,7 +126,8 @@ impl LibraryUnitOfWork for SqliteLibraryUnitOfWork {
             .await
             .map_err(repository_error)?
             .ok_or_else(|| DomainError::NotFound(format!("Book '{book_id}' not found")))?;
-        let cover_path: Option<String> = book_row.get("cover_path");
+        let cover_path: Option<String> =
+            book_row.try_get("cover_path").map_err(repository_error)?;
 
         let file_rows = sqlx::query("SELECT id, file_path FROM book_files WHERE book_id = ?")
             .bind(&book_id_text)
@@ -136,11 +137,11 @@ impl LibraryUnitOfWork for SqliteLibraryUnitOfWork {
         let mut file_ids = Vec::with_capacity(file_rows.len());
         let mut file_paths = Vec::with_capacity(file_rows.len());
         for row in file_rows {
-            let id_str: String = row.get("id");
+            let id_str: String = row.try_get("id").map_err(repository_error)?;
             let file_id = Uuid::parse_str(&id_str)
                 .map_err(|e| DomainError::RepositoryError(format!("Invalid file UUID: {e}")))?;
             file_ids.push(file_id);
-            file_paths.push(row.get("file_path"));
+            file_paths.push(row.try_get("file_path").map_err(repository_error)?);
         }
 
         let deleted = sqlx::query("DELETE FROM books WHERE id = ?")
