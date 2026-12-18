@@ -22,11 +22,18 @@ env:
 
 jobs:
   audit:
-    name: Dependency audit
+    name: Release checks
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - name: Check the tag against the version and the changelog
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          version="${VERSION#v}"
+          grep -qx "version = \"$version\"" Cargo.toml || { echo "::error::Cargo.toml [workspace.package] version is not $version"; exit 1; }
+          grep -q "^## ${version%%-*} " CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## ${version%%-*}' section"; exit 1; }
       - uses: actions-rust-lang/audit@v1
         with:
           denyWarnings: "true"
