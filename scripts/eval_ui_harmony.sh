@@ -46,6 +46,7 @@ ADMIN_PASSWORD="$(openssl rand -hex 12)"
   OPEN_LIBRARY_COVERS_URL="${METADATA_URL}" \
   GOOGLE_BOOKS_URL="${METADATA_URL}" \
   GOOGLE_BOOKS_COVERS_URL="${METADATA_URL}" \
+  GOOGLE_BOOKS_API_KEY="ui-check" \
   RUST_LOG=warn \
   exec "${CARGO_TARGET_DIR:-${REPO_ROOT}/target}/debug/web"
 ) > "${WORK_DIR}/server.log" 2>&1 &

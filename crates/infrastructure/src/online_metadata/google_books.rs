@@ -1,9 +1,12 @@
-use super::{endpoint, isbn_13_first, language_tags, non_blank, validated_cover, BoundedHttp};
+use super::bounded_http::failure;
+use super::{
+    endpoint, isbn_13_first, language_tags, non_blank, validated_cover, ApiKey, BoundedHttp,
+};
 use crate::text::html_to_plain_text;
 use async_trait::async_trait;
 use domain::{
     CoverReference, DomainError, ExtractedCover, MetadataCandidate, MetadataProvider,
-    MetadataQuery, MetadataSource, MAX_CANDIDATES_PER_SOURCE,
+    MetadataQuery, MetadataSource, UpstreamProblem, MAX_CANDIDATES_PER_SOURCE,
 };
 use reqwest::Url;
 use serde::Deserialize;
@@ -15,6 +18,7 @@ pub struct GoogleBooks {
     http: BoundedHttp,
     api: Url,
     covers: Url,
+    api_key: Option<ApiKey>,
 }
 
 #[derive(Deserialize)]
@@ -100,11 +104,16 @@ fn candidate(volume: Volume) -> Option<MetadataCandidate> {
 }
 
 impl GoogleBooks {
-    pub fn new(http: BoundedHttp, api: Url, covers: Url) -> Self {
-        Self { http, api, covers }
+    pub fn new(http: BoundedHttp, api: Url, covers: Url, api_key: Option<ApiKey>) -> Self {
+        Self {
+            http,
+            api,
+            covers,
+            api_key,
+        }
     }
 
-    fn search_url(&self, query: &MetadataQuery) -> Url {
+    fn search_url(&self, query: &MetadataQuery, key: &ApiKey) -> Url {
         let mut terms = format!("intitle:{}", quoted(query.title()));
         if let Some(author) = query.author() {
             terms.push_str(&format!(" inauthor:{}", quoted(author)));
@@ -114,7 +123,8 @@ impl GoogleBooks {
             .append_pair("q", &terms)
             .append_pair("maxResults", &MAX_CANDIDATES_PER_SOURCE.to_string())
             .append_pair("printType", "books")
-            .append_pair("fields", VOLUME_FIELDS);
+            .append_pair("fields", VOLUME_FIELDS)
+            .append_pair("key", key.expose());
         url
     }
 }
@@ -126,7 +136,17 @@ impl MetadataProvider for GoogleBooks {
     }
 
     async fn search(&self, query: &MetadataQuery) -> Result<Vec<MetadataCandidate>, DomainError> {
-        let answer: VolumesAnswer = self.http.get_json(SOURCE, self.search_url(query)).await?;
+        let key = self.api_key.as_ref().ok_or_else(|| {
+            failure(
+                SOURCE,
+                UpstreamProblem::NotConfigured,
+                "GOOGLE_BOOKS_API_KEY is not set".to_string(),
+            )
+        })?;
+        let answer: VolumesAnswer = self
+            .http
+            .get_json(SOURCE, self.search_url(query, key))
+            .await?;
         Ok(answer
             .items
             .into_iter()

@@ -17,12 +17,33 @@ pub const OPEN_LIBRARY_COVERS_URL: &str = "https://covers.openlibrary.org";
 pub const GOOGLE_BOOKS_URL: &str = "https://www.googleapis.com";
 pub const GOOGLE_BOOKS_COVERS_URL: &str = "https://books.google.com";
 
+#[derive(Clone)]
+pub struct ApiKey(String);
+
+impl ApiKey {
+    pub fn new(raw: &str) -> Option<Self> {
+        let key = raw.trim();
+        (!key.is_empty()).then(|| Self(key.to_string()))
+    }
+
+    fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for ApiKey {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("ApiKey(..)")
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct OnlineMetadataServices {
     pub open_library: Url,
     pub open_library_covers: Url,
     pub google_books: Url,
     pub google_books_covers: Url,
+    pub google_books_api_key: Option<ApiKey>,
 }
 
 impl Default for OnlineMetadataServices {
@@ -33,6 +54,7 @@ impl Default for OnlineMetadataServices {
             open_library_covers: parse(OPEN_LIBRARY_COVERS_URL),
             google_books: parse(GOOGLE_BOOKS_URL),
             google_books_covers: parse(GOOGLE_BOOKS_COVERS_URL),
+            google_books_api_key: None,
         }
     }
 }
@@ -66,6 +88,7 @@ impl OnlineMetadataConfig {
                 self.http.clone(),
                 services.google_books.clone(),
                 services.google_books_covers.clone(),
+                services.google_books_api_key.clone(),
             )),
         ]
     }
