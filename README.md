@@ -36,7 +36,7 @@ All state (SQLite database and book files) lives in the `foxing-data` named volu
 
 ### Configuration
 
-Foxing reads its settings from environment variables. With Docker Compose you set the first group in `.env`; `compose.yaml` and the image fill in the rest.
+Foxing reads its settings from environment variables. With Docker Compose, every variable in `.env` reaches the server (any of the second table too); `compose.yaml` fixes the paths and the container port.
 
 **In `.env` (Docker Compose)**
 
@@ -49,6 +49,7 @@ Foxing reads its settings from environment variables. With Docker Compose you se
 | `COOKIE_SECURE` | `false` | Mark session cookies `Secure` and make OPDS links use `https`; must be `true` behind HTTPS |
 | `TRUSTED_PROXY_AUTH`, `TRUSTED_PROXY_CIDRS`, `TRUSTED_PROXY_USER_HEADER`, `TRUSTED_PROXY_GROUPS_HEADER`, `TRUSTED_PROXY_ADMIN_USERS`, `TRUSTED_PROXY_ADMIN_GROUP` | `false` / unset | Single sign-on through a reverse proxy, passed to the server as is; see the table below. |
 | `FOXING_IMAGE` | `foxing:latest` | Image to run; set `ghcr.io/masselab/foxing:<version>` to use a published image instead of building. Read by Compose only. |
+| `FOXING_ENV_FILE` | `.env` | File whose variables Compose passes to the server. Read by Compose only. |
 
 **Read by the server**
 

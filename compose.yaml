@@ -6,22 +6,13 @@ services:
     image: ${FOXING_IMAGE:-foxing:latest}
     ports:
       - "${PORT:-3000}:3000"
+    env_file: ${FOXING_ENV_FILE:-.env}
     environment:
       DATABASE_URL: sqlite:///data/library.db?mode=rwc
       LIBRARY_PATH: /data/library
       PLUGINS_PATH: /data/plugins
       PORT: "3000"
       APP_SECRET: ${APP_SECRET:?set APP_SECRET in .env (at least 32 characters, e.g. openssl rand -hex 32)}
-      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
-      ALLOW_PLUGIN_UPLOAD: ${ALLOW_PLUGIN_UPLOAD:-false}
-      COOKIE_SECURE: ${COOKIE_SECURE:-false}
-      TRUSTED_PROXY_AUTH: ${TRUSTED_PROXY_AUTH:-false}
-      TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}
-      TRUSTED_PROXY_USER_HEADER: ${TRUSTED_PROXY_USER_HEADER:-}
-      TRUSTED_PROXY_GROUPS_HEADER: ${TRUSTED_PROXY_GROUPS_HEADER:-}
-      TRUSTED_PROXY_ADMIN_USERS: ${TRUSTED_PROXY_ADMIN_USERS:-}
-      TRUSTED_PROXY_ADMIN_GROUP: ${TRUSTED_PROXY_ADMIN_GROUP:-}
       IMPORT_ROOT: /import
     volumes:
       - foxing-data:/data
