@@ -19,6 +19,7 @@ run = [
   "e2e/node_modules/.bin/stylelint --config-basedir e2e crates/web/src/assets/app.css",
   "node scripts/css-spacing-lint.mjs --baseline scripts/css_spacing_baseline.json crates/web/src/assets/app.css",
   "scripts/lint_docs.sh",
+  '''! grep "^FROM rust:" Dockerfile | grep -v "rust:$(awk -F'"' '/^channel/ {print $2}' rust-toolchain.toml)-"''',
   "cargo clippy --workspace --all-targets -- -D warnings",
 ]
 
