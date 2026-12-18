@@ -116,10 +116,11 @@ impl OpenLibrary {
         let mut url = endpoint(&self.api, "search.json");
         {
             let mut pairs = url.query_pairs_mut();
-            pairs.append_pair("title", query.title());
-            if let Some(author) = query.author() {
-                pairs.append_pair("author", author);
-            }
+            let terms = match query.author() {
+                Some(author) => format!("{} {author}", query.title()),
+                None => query.title().to_string(),
+            };
+            pairs.append_pair("q", &terms);
             if let Some(language) = query.preferred_language() {
                 pairs.append_pair("lang", language.tag());
             }

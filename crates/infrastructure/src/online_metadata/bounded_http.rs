@@ -25,7 +25,7 @@ impl Default for OnlineLookupLimits {
             connect_timeout: Duration::from_secs(5),
             max_json_bytes: 2 * 1024 * 1024,
             max_cover_bytes: 5 * 1024 * 1024,
-            max_redirects: 3,
+            max_redirects: 5,
         }
     }
 }
@@ -36,20 +36,26 @@ pub struct BoundedHttp {
     limits: OnlineLookupLimits,
 }
 
-fn failure(source: MetadataSource, problem: UpstreamProblem, detail: String) -> DomainError {
+pub(super) fn failure(
+    source: MetadataSource,
+    problem: UpstreamProblem,
+    detail: String,
+) -> DomainError {
     DomainError::Upstream(UpstreamFailure {
         source,
         problem,
+        status: None,
         detail,
     })
 }
 
-fn request_failure(source: MetadataSource, error: &reqwest::Error) -> DomainError {
+fn request_failure(source: MetadataSource, error: reqwest::Error) -> DomainError {
     let problem = if error.is_timeout() {
         UpstreamProblem::TimedOut
     } else {
         UpstreamProblem::Unreachable
     };
+    let error = error.without_url();
     failure(source, problem, format!("request failed: {error}"))
 }
 
@@ -82,14 +88,15 @@ impl BoundedHttp {
             .get(url)
             .send()
             .await
-            .map_err(|error| request_failure(source, &error))?;
+            .map_err(|error| request_failure(source, error))?;
         let status = response.status();
         if status != StatusCode::OK {
-            return Err(failure(
+            return Err(DomainError::Upstream(UpstreamFailure {
                 source,
-                UpstreamProblem::ErrorStatus,
-                format!("answered HTTP {status}"),
-            ));
+                problem: UpstreamProblem::ErrorStatus,
+                status: Some(status.as_u16()),
+                detail: format!("answered HTTP {status}"),
+            }));
         }
         let too_large = || {
             failure(
@@ -108,7 +115,7 @@ impl BoundedHttp {
         while let Some(chunk) = response
             .chunk()
             .await
-            .map_err(|error| request_failure(source, &error))?
+            .map_err(|error| request_failure(source, error))?
         {
             if body.len() as u64 + chunk.len() as u64 > max_bytes {
                 return Err(too_large());

@@ -9,6 +9,7 @@ fn invalid(source: MetadataSource, detail: String) -> DomainError {
     DomainError::Upstream(UpstreamFailure {
         source,
         problem: UpstreamProblem::InvalidResponse,
+        status: None,
         detail,
     })
 }
