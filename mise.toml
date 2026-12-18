@@ -1,6 +1,7 @@
 [tools]
 node = "22"
 "cargo:wasm-bindgen-cli" = "0.2.127"
+"cargo:cargo-shear" = "1.14.1"
 
 [tasks.node-deps]
 dir = "e2e"
@@ -13,6 +14,7 @@ run = [
   "cargo fmt --all --check",
   "e2e/node_modules/.bin/ast-grep scan --rule scripts/no-comments.yml crates",
   "! git grep -nE -- '--|/\\*' migrations",
+  "cargo shear",
   "scripts/lint_ui_structure.sh",
   "e2e/node_modules/.bin/stylelint --config-basedir e2e crates/web/src/assets/app.css",
   "node scripts/css-spacing-lint.mjs --baseline scripts/css_spacing_baseline.json crates/web/src/assets/app.css",
