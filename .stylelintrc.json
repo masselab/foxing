@@ -17,6 +17,10 @@
           "/^color-mix\\(in srgb, var\\(--[a-z0-9-]+\\) [0-9]+%, transparent\\)$/"
         ]
       }
+    ],
+    "declaration-property-value-disallowed-list": [
+      { "object-fit": ["cover"] },
+      { "message": "object-fit: cover crops book covers, whose ratios vary: use contain" }
     ]
   }
 }
