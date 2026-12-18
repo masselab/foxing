@@ -1,3 +1,4 @@
+use super::repository_error;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use domain::{DomainError, Session, SessionRepository, User, UserRole};
@@ -28,7 +29,7 @@ impl SessionRepository for SqliteSessionRepository {
         .bind(session.expires_at.timestamp())
         .execute(&self.pool)
         .await
-        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        .map_err(repository_error)?;
         Ok(())
     }
 
@@ -46,17 +47,17 @@ impl SessionRepository for SqliteSessionRepository {
         .bind(now.timestamp())
         .fetch_optional(&self.pool)
         .await
-        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        .map_err(repository_error)?;
 
         row.map(|r| {
-            let id_str: String = r.get("id");
-            let role_str: String = r.get("role");
-            let created_at_str: String = r.get("created_at");
+            let id_str: String = r.try_get("id").map_err(repository_error)?;
+            let role_str: String = r.try_get("role").map_err(repository_error)?;
+            let created_at_str: String = r.try_get("created_at").map_err(repository_error)?;
             Ok(User {
                 id: Uuid::parse_str(&id_str)
                     .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID: {e}")))?,
-                username: r.get("username"),
-                password_hash: r.get("password_hash"),
+                username: r.try_get("username").map_err(repository_error)?,
+                password_hash: r.try_get("password_hash").map_err(repository_error)?,
                 role: UserRole::from_str(&role_str)?,
                 created_at: DateTime::parse_from_rfc3339(&created_at_str)
                     .map_err(|e| DomainError::RepositoryError(format!("Invalid timestamp: {e}")))?
@@ -71,7 +72,7 @@ impl SessionRepository for SqliteSessionRepository {
             .bind(token_hash)
             .execute(&self.pool)
             .await
-            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+            .map_err(repository_error)?;
         Ok(())
     }
 
@@ -80,7 +81,7 @@ impl SessionRepository for SqliteSessionRepository {
             .bind(now.timestamp())
             .execute(&self.pool)
             .await
-            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+            .map_err(repository_error)?;
         Ok(result.rows_affected())
     }
 
@@ -96,7 +97,7 @@ impl SessionRepository for SqliteSessionRepository {
         .bind(keep_token_hash)
         .execute(&self.pool)
         .await
-        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        .map_err(repository_error)?;
         Ok(result.rows_affected())
     }
 }

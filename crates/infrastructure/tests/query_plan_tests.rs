@@ -23,7 +23,10 @@ async fn format_filter_looks_up_files_by_book_and_format_together() {
     .fetch_all(&pool)
     .await
     .unwrap();
-    let details: Vec<String> = plan.iter().map(|row| row.get("detail")).collect();
+    let details: Vec<String> = plan
+        .iter()
+        .map(|row| row.try_get("detail").unwrap())
+        .collect();
 
     let file_lookup = details
         .iter()
@@ -83,7 +86,10 @@ async fn files_of_a_book_are_found_through_the_composite_index_alone() {
     .fetch_all(&pool)
     .await
     .unwrap();
-    let details: Vec<String> = plan.iter().map(|row| row.get("detail")).collect();
+    let details: Vec<String> = plan
+        .iter()
+        .map(|row| row.try_get("detail").unwrap())
+        .collect();
     assert!(
         details
             .iter()
@@ -121,7 +127,13 @@ async fn page_plan(pool: &sqlx::SqlitePool, sql: &str) -> PagePlan {
         .unwrap();
     let steps: Vec<(i64, i64, String)> = rows
         .iter()
-        .map(|row| (row.get("id"), row.get("parent"), row.get("detail")))
+        .map(|row| {
+            (
+                row.try_get("id").unwrap(),
+                row.try_get("parent").unwrap(),
+                row.try_get("detail").unwrap(),
+            )
+        })
         .collect();
     let mut selection: Vec<i64> = steps
         .iter()
@@ -265,7 +277,7 @@ async fn counting_the_books_past_an_anchor_seeks_into_its_sort_key_index() {
                     .await
                     .unwrap()
                     .iter()
-                    .map(|row| row.get("detail"))
+                    .map(|row| row.try_get("detail").unwrap())
                     .collect();
             let index = sort_key_index(sort);
             assert!(
@@ -315,7 +327,10 @@ async fn sort_key_indexes_replace_the_case_sensitive_title_index() {
     .fetch_all(&pool)
     .await
     .unwrap();
-    let details: Vec<String> = plan.iter().map(|row| row.get("detail")).collect();
+    let details: Vec<String> = plan
+        .iter()
+        .map(|row| row.try_get("detail").unwrap())
+        .collect();
     assert!(
         !details.iter().any(|detail| detail.contains("TEMP B-TREE")),
         "the first title page must not sort the library, plan was {details:?}"

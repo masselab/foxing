@@ -1,3 +1,4 @@
+use super::repository_error;
 use async_trait::async_trait;
 use chrono::Utc;
 use domain::{DomainError, PluginConfig, PluginConfigRepository};
@@ -26,12 +27,12 @@ impl PluginConfigRepository for SqlitePluginConfigRepository {
                 .bind(plugin_id)
                 .fetch_optional(&self.pool)
                 .await
-                .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+                .map_err(repository_error)?;
 
         if let Some(r) = row {
-            let enabled_int: i64 = r.get("enabled");
+            let enabled_int: i64 = r.try_get("enabled").map_err(repository_error)?;
             let enabled = enabled_int != 0;
-            let config_json: String = r.get("config_json");
+            let config_json: String = r.try_get("config_json").map_err(repository_error)?;
             let values: HashMap<String, serde_json::Value> = serde_json::from_str(&config_json)
                 .map_err(|e| {
                     DomainError::RepositoryError(format!("Failed to parse plugin config: {e}"))
@@ -68,7 +69,7 @@ impl PluginConfigRepository for SqlitePluginConfigRepository {
         .bind(now)
         .execute(&self.pool)
         .await
-        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        .map_err(repository_error)?;
 
         Ok(())
     }
@@ -78,7 +79,7 @@ impl PluginConfigRepository for SqlitePluginConfigRepository {
             .bind(plugin_id)
             .execute(&self.pool)
             .await
-            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+            .map_err(repository_error)?;
 
         Ok(())
     }

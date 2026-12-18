@@ -28,16 +28,17 @@ fn locator_from(chapter: i64, progress: f64) -> Result<ChapterLocator, DomainErr
 }
 
 fn progress_from(row: &SqliteRow) -> Result<ReadingProgress, DomainError> {
-    let chapter: Option<i64> = row.get("chapter");
-    let chapter_progress: Option<f64> = row.get("chapter_progress");
+    let chapter: Option<i64> = row.try_get("chapter").map_err(repository_error)?;
+    let chapter_progress: Option<f64> =
+        row.try_get("chapter_progress").map_err(repository_error)?;
     let locator = match (chapter, chapter_progress) {
         (Some(chapter), Some(progress)) => Some(locator_from(chapter, progress)?),
         _ => None,
     };
     Ok(ReadingProgress {
-        user_id: parse_uuid(row.get("user_id"))?,
-        file_id: parse_uuid(row.get("file_id"))?,
-        percentage: row.get("percentage"),
+        user_id: parse_uuid(row.try_get("user_id").map_err(repository_error)?)?,
+        file_id: parse_uuid(row.try_get("file_id").map_err(repository_error)?)?,
+        percentage: row.try_get("percentage").map_err(repository_error)?,
         locator,
         updated_at: timestamp(row, "updated_at")?,
     })
@@ -45,11 +46,14 @@ fn progress_from(row: &SqliteRow) -> Result<ReadingProgress, DomainError> {
 
 fn bookmark_from(row: &SqliteRow) -> Result<Bookmark, DomainError> {
     Ok(Bookmark {
-        id: parse_uuid(row.get("id"))?,
-        user_id: parse_uuid(row.get("user_id"))?,
-        file_id: parse_uuid(row.get("file_id"))?,
-        locator: locator_from(row.get("chapter"), row.get("chapter_progress"))?,
-        label: row.get("label"),
+        id: parse_uuid(row.try_get("id").map_err(repository_error)?)?,
+        user_id: parse_uuid(row.try_get("user_id").map_err(repository_error)?)?,
+        file_id: parse_uuid(row.try_get("file_id").map_err(repository_error)?)?,
+        locator: locator_from(
+            row.try_get("chapter").map_err(repository_error)?,
+            row.try_get("chapter_progress").map_err(repository_error)?,
+        )?,
+        label: row.try_get("label").map_err(repository_error)?,
         created_at: timestamp(row, "created_at")?,
     })
 }

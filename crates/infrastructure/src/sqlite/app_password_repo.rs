@@ -1,3 +1,4 @@
+use super::repository_error;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use domain::{AppPassword, AppPasswordRepository, DomainError, KoreaderKeyDigests};
@@ -16,41 +17,38 @@ impl SqliteAppPasswordRepository {
     }
 }
 
-fn database_error(error: sqlx::Error) -> DomainError {
-    DomainError::RepositoryError(error.to_string())
-}
-
 fn timestamp(seconds: i64) -> Result<DateTime<Utc>, DomainError> {
     DateTime::from_timestamp(seconds, 0)
         .ok_or_else(|| DomainError::RepositoryError(format!("Invalid timestamp: {seconds}")))
 }
 
 fn uuid_column(row: &SqliteRow, column: &str) -> Result<Uuid, DomainError> {
-    let raw: String = row.get(column);
+    let raw: String = row.try_get(column).map_err(repository_error)?;
     Uuid::parse_str(&raw).map_err(|e| DomainError::RepositoryError(format!("Invalid UUID: {e}")))
 }
 
-fn koreader_keys_from(row: &SqliteRow) -> Option<KoreaderKeyDigests> {
-    let grouped: Option<String> = row.get("koreader_key_hash");
-    let compact: Option<String> = row.get("koreader_compact_key_hash");
-    Some(KoreaderKeyDigests {
-        grouped: grouped?,
-        compact: compact?,
-    })
+fn koreader_keys_from(row: &SqliteRow) -> Result<Option<KoreaderKeyDigests>, DomainError> {
+    let grouped: Option<String> = row.try_get("koreader_key_hash").map_err(repository_error)?;
+    let compact: Option<String> = row
+        .try_get("koreader_compact_key_hash")
+        .map_err(repository_error)?;
+    Ok(grouped
+        .zip(compact)
+        .map(|(grouped, compact)| KoreaderKeyDigests { grouped, compact }))
 }
 
 const APP_PASSWORD_COLUMNS: &str = "id, user_id, label, token_hash, koreader_key_hash, \
      koreader_compact_key_hash, created_at, last_used_at";
 
 fn app_password_from(row: &SqliteRow) -> Result<AppPassword, DomainError> {
-    let last_used_at: Option<i64> = row.get("last_used_at");
+    let last_used_at: Option<i64> = row.try_get("last_used_at").map_err(repository_error)?;
     Ok(AppPassword {
         id: uuid_column(row, "id")?,
         user_id: uuid_column(row, "user_id")?,
-        label: row.get("label"),
-        token_hash: row.get("token_hash"),
-        koreader_keys: koreader_keys_from(row),
-        created_at: timestamp(row.get("created_at"))?,
+        label: row.try_get("label").map_err(repository_error)?,
+        token_hash: row.try_get("token_hash").map_err(repository_error)?,
+        koreader_keys: koreader_keys_from(row)?,
+        created_at: timestamp(row.try_get("created_at").map_err(repository_error)?)?,
         last_used_at: last_used_at.map(timestamp).transpose()?,
     })
 }
@@ -89,7 +87,7 @@ impl AppPasswordRepository for SqliteAppPasswordRepository {
         .bind(i64::from(limit))
         .execute(&self.pool)
         .await
-        .map_err(database_error)?;
+        .map_err(repository_error)?;
         Ok(result.rows_affected() == 1)
     }
 
@@ -101,7 +99,7 @@ impl AppPasswordRepository for SqliteAppPasswordRepository {
         .bind(user_id.to_string())
         .fetch_all(&self.pool)
         .await
-        .map_err(database_error)?;
+        .map_err(repository_error)?;
         rows.iter().map(app_password_from).collect()
     }
 
@@ -112,7 +110,7 @@ impl AppPasswordRepository for SqliteAppPasswordRepository {
         .bind(token_hash)
         .fetch_optional(&self.pool)
         .await
-        .map_err(database_error)?;
+        .map_err(repository_error)?;
         row.as_ref().map(app_password_from).transpose()
     }
 
@@ -128,7 +126,7 @@ impl AppPasswordRepository for SqliteAppPasswordRepository {
         .bind(key_hash)
         .fetch_optional(&self.pool)
         .await
-        .map_err(database_error)?;
+        .map_err(repository_error)?;
         row.as_ref().map(app_password_from).transpose()
     }
 
@@ -138,7 +136,7 @@ impl AppPasswordRepository for SqliteAppPasswordRepository {
             .bind(user_id.to_string())
             .execute(&self.pool)
             .await
-            .map_err(database_error)?;
+            .map_err(repository_error)?;
         Ok(result.rows_affected() == 1)
     }
 
@@ -147,7 +145,7 @@ impl AppPasswordRepository for SqliteAppPasswordRepository {
             .bind(user_id.to_string())
             .execute(&self.pool)
             .await
-            .map_err(database_error)?;
+            .map_err(repository_error)?;
         Ok(())
     }
 
@@ -166,7 +164,7 @@ impl AppPasswordRepository for SqliteAppPasswordRepository {
         .bind(unless_used_since.timestamp())
         .execute(&self.pool)
         .await
-        .map_err(database_error)?;
+        .map_err(repository_error)?;
         Ok(())
     }
 }

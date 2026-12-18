@@ -315,12 +315,14 @@ pub(crate) fn publication_from_row(row: &SqliteRow) -> Result<Publication, Domai
     let corrupt = |what: &str, error: String| {
         DomainError::RepositoryError(format!("Invalid {what}: {error}"))
     };
-    let languages: Vec<String> = serde_json::from_str(row.get("languages_json"))
-        .map_err(|e| corrupt("language list", e.to_string()))?;
-    let identifiers: Vec<(String, String)> = serde_json::from_str(row.get("identifiers_json"))
-        .map_err(|e| corrupt("identifier list", e.to_string()))?;
-    let published: Option<String> = row.get("published");
-    let publisher: Option<String> = row.get("publisher_name");
+    let languages: Vec<String> =
+        serde_json::from_str(row.try_get("languages_json").map_err(repository_error)?)
+            .map_err(|e| corrupt("language list", e.to_string()))?;
+    let identifiers: Vec<(String, String)> =
+        serde_json::from_str(row.try_get("identifiers_json").map_err(repository_error)?)
+            .map_err(|e| corrupt("identifier list", e.to_string()))?;
+    let published: Option<String> = row.try_get("published").map_err(repository_error)?;
+    let publisher: Option<String> = row.try_get("publisher_name").map_err(repository_error)?;
     Publication::new(
         publisher.as_deref(),
         published.as_deref().map(PartialDate::parse).transpose()?,

@@ -1,3 +1,4 @@
+use super::repository_error;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use domain::{DomainError, User, UserRepository, UserRole};
@@ -38,7 +39,7 @@ impl UserRepository for SqliteUserRepository {
         .bind(created_at_str)
         .execute(&self.pool)
         .await
-        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        .map_err(repository_error)?;
 
         Ok(())
     }
@@ -55,7 +56,7 @@ impl UserRepository for SqliteUserRepository {
         .bind(user.created_at.to_rfc3339())
         .execute(&self.pool)
         .await
-        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        .map_err(repository_error)?;
         Ok(result.rows_affected() == 1)
     }
 
@@ -66,17 +67,17 @@ impl UserRepository for SqliteUserRepository {
         .bind(id.to_string())
         .fetch_optional(&self.pool)
         .await
-        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        .map_err(repository_error)?;
 
         if let Some(r) = row {
-            let id_str: String = r.get("id");
+            let id_str: String = r.try_get("id").map_err(repository_error)?;
             let user_id = Uuid::parse_str(&id_str)
                 .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID: {e}")))?;
-            let username: String = r.get("username");
-            let password_hash: String = r.get("password_hash");
-            let role_str: String = r.get("role");
+            let username: String = r.try_get("username").map_err(repository_error)?;
+            let password_hash: String = r.try_get("password_hash").map_err(repository_error)?;
+            let role_str: String = r.try_get("role").map_err(repository_error)?;
             let role = UserRole::from_str(&role_str)?;
-            let created_at_str: String = r.get("created_at");
+            let created_at_str: String = r.try_get("created_at").map_err(repository_error)?;
             let created_at = DateTime::parse_from_rfc3339(&created_at_str)
                 .map_err(|e| DomainError::RepositoryError(format!("Invalid timestamp: {e}")))?
                 .with_timezone(&Utc);
@@ -100,17 +101,17 @@ impl UserRepository for SqliteUserRepository {
         .bind(username)
         .fetch_optional(&self.pool)
         .await
-        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        .map_err(repository_error)?;
 
         if let Some(r) = row {
-            let id_str: String = r.get("id");
+            let id_str: String = r.try_get("id").map_err(repository_error)?;
             let user_id = Uuid::parse_str(&id_str)
                 .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID: {e}")))?;
-            let username: String = r.get("username");
-            let password_hash: String = r.get("password_hash");
-            let role_str: String = r.get("role");
+            let username: String = r.try_get("username").map_err(repository_error)?;
+            let password_hash: String = r.try_get("password_hash").map_err(repository_error)?;
+            let role_str: String = r.try_get("role").map_err(repository_error)?;
             let role = UserRole::from_str(&role_str)?;
-            let created_at_str: String = r.get("created_at");
+            let created_at_str: String = r.try_get("created_at").map_err(repository_error)?;
             let created_at = DateTime::parse_from_rfc3339(&created_at_str)
                 .map_err(|e| DomainError::RepositoryError(format!("Invalid timestamp: {e}")))?
                 .with_timezone(&Utc);
@@ -133,18 +134,18 @@ impl UserRepository for SqliteUserRepository {
         )
         .fetch_all(&self.pool)
         .await
-        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        .map_err(repository_error)?;
 
         let mut users = Vec::with_capacity(rows.len());
         for r in rows {
-            let id_str: String = r.get("id");
+            let id_str: String = r.try_get("id").map_err(repository_error)?;
             let user_id = Uuid::parse_str(&id_str)
                 .map_err(|e| DomainError::RepositoryError(format!("Invalid UUID: {e}")))?;
-            let username: String = r.get("username");
-            let password_hash: String = r.get("password_hash");
-            let role_str: String = r.get("role");
+            let username: String = r.try_get("username").map_err(repository_error)?;
+            let password_hash: String = r.try_get("password_hash").map_err(repository_error)?;
+            let role_str: String = r.try_get("role").map_err(repository_error)?;
             let role = UserRole::from_str(&role_str)?;
-            let created_at_str: String = r.get("created_at");
+            let created_at_str: String = r.try_get("created_at").map_err(repository_error)?;
             let created_at = DateTime::parse_from_rfc3339(&created_at_str)
                 .map_err(|e| DomainError::RepositoryError(format!("Invalid timestamp: {e}")))?
                 .with_timezone(&Utc);
@@ -164,9 +165,9 @@ impl UserRepository for SqliteUserRepository {
         let row = sqlx::query("SELECT COUNT(*) as count FROM users")
             .fetch_one(&self.pool)
             .await
-            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+            .map_err(repository_error)?;
 
-        let count: i64 = row.get("count");
+        let count: i64 = row.try_get("count").map_err(repository_error)?;
         Ok(count as usize)
     }
 
@@ -180,7 +181,7 @@ impl UserRepository for SqliteUserRepository {
             .bind(id.to_string())
             .execute(&self.pool)
             .await
-            .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+            .map_err(repository_error)?;
         Ok(result.rows_affected() == 1)
     }
 
@@ -198,7 +199,7 @@ impl UserRepository for SqliteUserRepository {
         .bind(id.to_string())
         .execute(&self.pool)
         .await
-        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        .map_err(repository_error)?;
         Ok(result.rows_affected() == 1)
     }
 
@@ -210,7 +211,7 @@ impl UserRepository for SqliteUserRepository {
         .bind(id.to_string())
         .execute(&self.pool)
         .await
-        .map_err(|e| DomainError::RepositoryError(e.to_string()))?;
+        .map_err(repository_error)?;
         Ok(result.rows_affected() == 1)
     }
 }
