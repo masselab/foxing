@@ -1,6 +1,7 @@
 #![recursion_limit = "512"]
 
 pub mod assets;
+pub mod auto_import;
 pub mod bootstrap;
 pub mod components;
 pub mod delivery_limits;

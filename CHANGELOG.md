@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Library
+- **Watched folder.** Set `AUTO_IMPORT_PATH` and every EPUB or PDF put in that folder is imported like an upload once it stops changing, then deleted from the folder. A file that cannot be imported moves to `failed/` with a `.error.txt` file giving the reason.
 - **Search online** for a book's details from the book editor: Open Library and Google Books are queried with the title and authors in the form, and each answer is listed with its cover, publisher, date, ISBN and summary. **Use** fills the summary, publisher, date, languages and ISBN in the form and proposes the cover; nothing changes until **Save**, and the current cover can be kept. A service that is unreachable, too slow, answers an error or too much is named in the list. Covers are downloaded by the server and refused unless they decode as an image. `GET /api/metadata/lookup?title=&author=`, `GET /api/metadata/covers/{source}/{reference}` and `PUT /api/books/{id}/cover` (members).
 - ISO 639-2 bibliographic language codes (`fre`, `ger`, …) are accepted as languages.
 
