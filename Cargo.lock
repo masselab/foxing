@@ -93,7 +93,7 @@ dependencies = [
  "async-trait",
  "bytes",
  "chrono",
- "domain",
+ "foxing-domain",
  "futures-util",
  "percent-encoding",
  "serde",
@@ -829,23 +829,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "domain"
-version = "0.3.1"
-dependencies = [
- "async-trait",
- "bytes",
- "chrono",
- "futures-util",
- "human_name",
- "isbn",
- "isolang",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
- "uuid",
-]
-
-[[package]]
 name = "dotenvy"
 version = "0.15.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1126,6 +1109,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
+]
+
+[[package]]
+name = "foxing-domain"
+version = "0.3.1"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "chrono",
+ "futures-util",
+ "human_name",
+ "isbn",
+ "isolang",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
+ "uuid",
 ]
 
 [[package]]
@@ -1911,8 +1911,8 @@ dependencies = [
  "bytes",
  "chacha20poly1305",
  "chrono",
- "domain",
  "flate2",
+ "foxing-domain",
  "futures-util",
  "hayro",
  "hmac 0.12.1",
@@ -4820,10 +4820,10 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "chrono",
- "domain",
  "fluent-langneg",
  "fluent-templates",
  "form_urlencoded",
+ "foxing-domain",
  "futures-util",
  "governor",
  "http-body-util",

@@ -12,7 +12,7 @@ resolver = "2"
 license = "Apache-2.0"
 
 [workspace.dependencies]
-domain = { path = "crates/domain" }
+domain = { path = "crates/domain", package = "foxing-domain" }
 application = { path = "crates/application" }
 infrastructure = { path = "crates/infrastructure" }
 

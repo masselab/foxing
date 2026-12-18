@@ -6,8 +6,4 @@ ignore = [
     "RUSTSEC-2026-0543",
     "RUSTSEC-2024-0436",
     "RUSTSEC-2026-0173",
-    # Not a dependency: the advisory is for the crates.io `domain` crate and
-    # matches our workspace crate of the same name. cargo-audit 0.22, which
-    # actions-rust-lang/audit pins, checks path crates too (0.23 skips them).
-    "RUSTSEC-2026-0310",
 ]
