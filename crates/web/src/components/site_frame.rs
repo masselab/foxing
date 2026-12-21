@@ -1,7 +1,7 @@
 use crate::components::site_footer::SiteFooter;
 use crate::components::site_header::{NavSection, SiteHeader};
 use crate::i18n::Language;
-use islands::SignedInUser;
+use islands::{DeliveryToasts, SignedInUser};
 use leptos::prelude::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,6 +29,7 @@ pub fn SiteFrame(
     children: Children,
 ) -> impl IntoView {
     view! {
+        <DeliveryToasts lang=lang.island_lang() />
         <div class=width.class()>
             <SiteHeader lang=lang return_to=return_to active=active signed_in=signed_in />
             {children()}

@@ -27,6 +27,12 @@ pub fn store_value(key: &str, value: &str) {
     }
 }
 
+pub fn forget_value(key: &str) {
+    if let Some(storage) = local_storage() {
+        let _ = storage.remove_item(key);
+    }
+}
+
 pub fn alert(message: &str) {
     if let Some(window) = window() {
         let _ = window.alert_with_message(message);

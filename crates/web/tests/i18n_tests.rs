@@ -377,8 +377,8 @@ async fn delivery_email_in(language: &str) -> String {
         payload.to_string(),
     )
     .await;
-    assert_eq!(status, StatusCode::OK);
-    let messages = sink.messages();
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let messages = sink.wait_for_messages(1).await;
     assert_eq!(messages.len(), 1, "{messages:?}");
     soft_breaks_removed(&messages[0])
 }

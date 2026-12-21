@@ -46,6 +46,16 @@ impl SmtpSink {
         self.record.messages.lock().expect("sink lock").clone()
     }
 
+    pub async fn wait_for_messages(&self, count: usize) -> Vec<String> {
+        for _ in 0..60 {
+            if self.messages().len() >= count {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        self.messages()
+    }
+
     pub fn most_open_sessions(&self) -> usize {
         self.record.most_open_sessions.load(Ordering::SeqCst)
     }
@@ -67,19 +77,22 @@ async fn serve_session(stream: TcpStream, messages: &Mutex<Vec<String>>, delay: 
             "EHLO" | "HELO" => b"250-sink\r\n250 AUTH PLAIN LOGIN\r\n",
             "AUTH" => b"235 accepted\r\n",
             "DATA" => {
+                tokio::time::sleep(delay).await;
                 if writer.write_all(b"354 send it\r\n").await.is_err() {
                     return;
                 }
                 let mut data = String::new();
-                while let Ok(Some(data_line)) = lines.next_line().await {
-                    if data_line == "." {
-                        break;
+                loop {
+                    match lines.next_line().await {
+                        Ok(Some(data_line)) if data_line == "." => break,
+                        Ok(Some(data_line)) => {
+                            data.push_str(&data_line);
+                            data.push('\n');
+                        }
+                        _ => return,
                     }
-                    data.push_str(&data_line);
-                    data.push('\n');
                 }
                 messages.lock().expect("sink lock").push(data);
-                tokio::time::sleep(delay).await;
                 b"250 queued\r\n"
             }
             "QUIT" => {

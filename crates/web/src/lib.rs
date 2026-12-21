@@ -5,6 +5,7 @@ pub mod auto_import;
 pub mod bootstrap;
 pub mod components;
 pub mod delivery_limits;
+pub mod delivery_tracker;
 pub mod error;
 pub mod extract;
 pub mod i18n;

@@ -23,6 +23,10 @@ pub struct DeviceDeliverySummary {
 
 #[async_trait]
 pub trait DeviceDeliveryService: Send + Sync {
+    async fn ensure_ready(&self) -> Result<(), DomainError> {
+        Ok(())
+    }
+
     async fn send_book(
         &self,
         file_id: Uuid,

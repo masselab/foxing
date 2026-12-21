@@ -115,6 +115,20 @@ pub async fn get_json<R: DeserializeOwned>(url: &str, fallback: &str) -> Result<
     .await
 }
 
+pub async fn get_json_reporting_failure<R: DeserializeOwned>(
+    url: &str,
+    fallback: &str,
+) -> Result<R, Failure> {
+    let request = Request::get(url)
+        .build()
+        .map_err(|error| Failure::unsent(error.to_string()))?;
+    send_reporting_failure(request, fallback)
+        .await?
+        .json::<R>()
+        .await
+        .map_err(|error| Failure::unsent(error.to_string()))
+}
+
 pub async fn post_json_reporting_failure<B: Serialize>(
     url: &str,
     body: &B,

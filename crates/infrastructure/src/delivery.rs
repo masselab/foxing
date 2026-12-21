@@ -292,6 +292,14 @@ impl SmtpDeviceDeliveryService {
 
 #[async_trait]
 impl DeviceDeliveryService for SmtpDeviceDeliveryService {
+    async fn ensure_ready(&self) -> Result<(), DomainError> {
+        self.smtp_repo
+            .get_config()
+            .await?
+            .map(|_| ())
+            .ok_or(DomainError::SmtpNotConfigured)
+    }
+
     async fn send_book(
         &self,
         file_id: Uuid,
