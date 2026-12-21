@@ -304,3 +304,5 @@ opds_feed_authors_summary = Browse authors and their books
 opds_feed_series = Series
 opds_feed_series_summary = Browse series in reading order
 remove_filter_aria = Remove the “{ $value }” filter
+date_format_day = %B %-d, %Y
+date_format_day_time = %B %-d, %Y at %H:%M

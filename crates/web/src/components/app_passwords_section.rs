@@ -32,13 +32,9 @@ impl AppPasswordsPanel {
 
 #[component]
 fn AppPasswordCard(entry: AppPassword, lang: Language) -> impl IntoView {
-    let created = format!(
-        "{}{}",
-        lang.users_created_on(),
-        entry.created_at.format("%d/%m/%Y")
-    );
+    let created = format!("{}{}", lang.users_created_on(), lang.date(entry.created_at));
     let last_used = match entry.last_used_at {
-        Some(at) => format!("{}{}", lang.app_password_last_used(), at.format("%d/%m/%Y")),
+        Some(at) => format!("{}{}", lang.app_password_last_used(), lang.date(at)),
         None => lang.app_password_never_used().to_string(),
     };
     let revoke_confirm = lang.app_password_revoke_confirm(&entry.label);

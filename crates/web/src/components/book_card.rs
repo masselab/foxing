@@ -6,7 +6,7 @@ use islands::{
 };
 use leptos::prelude::*;
 
-fn card_data(book: &BookSummary, can_delete: bool) -> BookCardData {
+fn card_data(book: &BookSummary, can_delete: bool, lang: Language) -> BookCardData {
     BookCardData {
         id: book.id.to_string(),
         title: book.title.clone(),
@@ -46,7 +46,7 @@ fn card_data(book: &BookSummary, can_delete: bool) -> BookCardData {
         },
         description: book.description.clone(),
         has_cover: book.cover_path.is_some(),
-        added_on: book.created_at.format("%d/%m/%Y").to_string(),
+        added_on: lang.date(book.created_at),
         files: book
             .file_ids
             .iter()
@@ -66,5 +66,5 @@ pub fn BookCard(
     #[prop(default = Language::Fr)] lang: Language,
     #[prop(default = false)] can_delete: bool,
 ) -> impl IntoView {
-    view! { <BookCardIsland book=card_data(&book, can_delete) lang=lang.island_lang() /> }
+    view! { <BookCardIsland book=card_data(&book, can_delete, lang) lang=lang.island_lang() /> }
 }

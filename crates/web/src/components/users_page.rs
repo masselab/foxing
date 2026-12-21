@@ -48,11 +48,7 @@ fn RoleOptions(lang: Language, selected: UserRole) -> impl IntoView {
 fn UserCard(user: User, actor_id: Uuid, lang: Language) -> impl IntoView {
     let id = user.id.to_string();
     let is_self = user.id == actor_id;
-    let created = format!(
-        "{}{}",
-        lang.users_created_on(),
-        user.created_at.format("%d/%m/%Y")
-    );
+    let created = format!("{}{}", lang.users_created_on(), lang.date(user.created_at));
     let role_select_id = format!("user-role-{id}");
     let password_input_id = format!("user-password-{id}");
     let password_label = lang.users_new_password_label(&user.username);
