@@ -259,10 +259,57 @@ const scenarios = [
       await evaluate(page, "document.getElementById('btn-submit-send-device').click()");
       await waitFor(page, `${textOf("#device-picker-status")}.length > 0 && ${isDisplayed("#device-picker-status")}`, "a send status");
       await waitFor(page, `${isDisplayed("#device-picker-smtp-missing")} && /SMTP/.test(${textOf("#device-picker-smtp-missing")})`, "the no-SMTP outcome", 15000);
-      if (/Sent successfully|Envoyé avec succès/.test(await evaluate(page, textOf("#device-picker-status")))) throw new Error("the picker claims a delivery without SMTP");
+      if (await evaluate(page, "document.querySelectorAll('#delivery-toasts .toast').length")) throw new Error("a send toast appeared without SMTP");
       if (!(await evaluate(page, "!!document.querySelector('#device-picker-smtp-missing a[href=\"/settings/smtp\"]')"))) throw new Error("no link to the SMTP settings");
       await evaluate(page, "document.querySelector('#device-picker-dialog .btn-modal-close').click()");
       await waitFor(page, "!document.getElementById('device-picker-dialog').open", "the picker to close");
+    },
+  },
+  {
+    name: "a send to an e-reader is followed by a toast that survives leaving the page",
+    async run(page) {
+      await fetch(`${baseUrl}/api/devices`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: `foxing_session=${await sessionCookieFor(username, password)}` },
+        body: JSON.stringify({ name: "Toast Kindle", email: "toast@kindle.com", kind: "kindle" }),
+      });
+      const progress = { "e2e-sent": { state: "sending" }, "e2e-failed": { state: "sending" } };
+      const started = ["e2e-sent", "e2e-failed"];
+      await page.route("**/api/books/*/send-to-device", (route) =>
+        route.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify({ delivery_id: started.shift() }) }),
+      );
+      await page.route("**/api/deliveries/*", (route) =>
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(progress[route.request().url().split("/").pop()]) }),
+      );
+      const sendFromCatalog = async (title) => {
+        const card = `[...document.querySelectorAll('.book-card')].find(c => c.querySelector('.book-title').textContent.trim() === ${JSON.stringify(title)})`;
+        await evaluate(page, `${card}.querySelector('.cover-wrapper').click()`);
+        await evaluate(page, `${card}.querySelector('.btn-send-modal').click()`);
+        await waitFor(page, "document.querySelectorAll('input[name=target_device_email]').length >= 2", "the device list");
+        await evaluate(page, "document.getElementById('btn-submit-send-device').click()");
+        await waitFor(page, "!document.getElementById('device-picker-dialog').open", "the picker to close once the send started");
+        await evaluate(page, `${card}.querySelector('.btn-modal-close')?.click()`);
+      };
+      const toast = (title, phase) => `[...document.querySelectorAll('#delivery-toasts .toast-${phase}')].some(t => t.textContent.includes(${JSON.stringify(title)}))`;
+
+      await openHydrated(page, `${baseUrl}/`);
+      await sendFromCatalog("Zanzibar Chronicles");
+      await waitFor(page, toast("Zanzibar Chronicles", "sending"), "a sending toast");
+      await sendFromCatalog("Serial Saga");
+      await waitFor(page, toast("Serial Saga", "sending"), "a second sending toast");
+
+      await openHydrated(page, `${baseUrl}/settings/devices`);
+      await waitFor(page, `${toast("Zanzibar Chronicles", "sending")} && ${toast("Serial Saga", "sending")}`, "both sends still followed on another page");
+
+      progress["e2e-sent"] = { state: "sent" };
+      progress["e2e-failed"] = { state: "failed", status: 502 };
+      await waitFor(page, toast("Zanzibar Chronicles", "sent"), "the sent toast", 8000);
+      await waitFor(page, toast("Serial Saga", "failed"), "the failed toast", 8000);
+      if (!(await evaluate(page, "[...document.querySelectorAll('#delivery-toasts .toast-failed .toast-action')].length === 1"))) throw new Error("no retry on the failed send");
+
+      await openHydrated(page, `${baseUrl}/settings/devices`);
+      await page.waitForTimeout(2000);
+      if (await evaluate(page, "document.querySelectorAll('#delivery-toasts .toast').length")) throw new Error("finished sends are announced again on the next page");
     },
   },
   {

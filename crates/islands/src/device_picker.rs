@@ -1,28 +1,22 @@
 use crate::browser::{alert, open_modal, store_value, stored_value};
-use crate::bus;
-use crate::http::{get_json, post_json_reporting_failure};
+use crate::bus::{self, FollowedDelivery};
+use crate::delivery_toasts::{send_url, DeliveryStarted, SendPayload};
+use crate::http::{get_json, post_json_explaining_failure};
 use crate::icon::{Icon, IconName};
 use crate::lang::Lang;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use serde::{Deserialize, Serialize};
-use std::time::Duration;
+use serde::Deserialize;
 
 const SMTP_NOT_CONFIGURED: &str = "smtp_not_configured";
 const STORAGE_KEY: &str = "foxing-device-email";
 const CUSTOM_CHOICE: &str = "__custom__";
-const CLOSE_DELAY: Duration = Duration::from_millis(1400);
 
 #[derive(Clone, Deserialize)]
 struct DeviceEntry {
     name: String,
     email: String,
     kind: String,
-}
-
-#[derive(Serialize)]
-struct SendPayload {
-    recipient_email: String,
 }
 
 #[derive(Clone)]
@@ -35,7 +29,6 @@ enum PickerState {
 #[derive(Clone)]
 enum SendStatus {
     Sending(String),
-    Sent(String),
     Failed(String),
     SmtpMissing,
 }
@@ -136,17 +129,35 @@ pub fn DevicePicker(lang: Lang, can_send_anywhere: bool) -> impl IntoView {
         store_value(STORAGE_KEY, &email);
         status.set(Some(SendStatus::Sending(email.clone())));
         let target_file = file_id.get_untracked();
+        let recipient = state.with_untracked(|state| match state {
+            PickerState::Ready(devices) => devices
+                .iter()
+                .find(|device| device.email == email)
+                .map(|device| device.name.clone()),
+            _ => None,
+        });
         spawn_local(async move {
-            let url = format!("/api/books/{target_file}/send-to-device");
             let failure = lang.pick("Erreur lors de l'envoi", "Error while sending");
             let payload = SendPayload {
-                recipient_email: email.clone(),
+                recipient_email: &email,
             };
-            match post_json_reporting_failure(&url, &payload, failure).await {
-                Ok(()) => {
-                    bus::mark_sent(&target_file);
-                    status.set(Some(SendStatus::Sent(email)));
-                    set_timeout(close, CLOSE_DELAY);
+            match post_json_explaining_failure::<_, DeliveryStarted>(
+                &send_url(&target_file),
+                &payload,
+                failure,
+            )
+            .await
+            {
+                Ok(started) => {
+                    status.set(None);
+                    close();
+                    bus::follow_delivery(FollowedDelivery {
+                        delivery_id: started.delivery_id,
+                        file_id: target_file,
+                        book_title: book_title.get_untracked(),
+                        recipient: recipient.unwrap_or_else(|| email.clone()),
+                        recipient_email: email,
+                    });
                 }
                 Err(failure) if failure.code.as_deref() == Some(SMTP_NOT_CONFIGURED) => {
                     status.set(Some(SendStatus::SmtpMissing))
@@ -325,7 +336,6 @@ pub fn DevicePicker(lang: Lang, can_send_anywhere: bool) -> impl IntoView {
 
     let status_class = move || match status.get() {
         Some(SendStatus::Sending(_)) => "send-status status-info",
-        Some(SendStatus::Sent(_)) => "send-status status-success",
         _ => "send-status status-danger",
     };
     let status_text = move || match status.get() {
@@ -333,12 +343,6 @@ pub fn DevicePicker(lang: Lang, can_send_anywhere: bool) -> impl IntoView {
             format!(
                 "{} {email}…",
                 lang.pick("Envoi de l'ebook vers", "Sending ebook to")
-            )
-        }
-        Some(SendStatus::Sent(email)) => {
-            format!(
-                "{} {email} !",
-                lang.pick("Envoyé avec succès vers", "Sent successfully to")
             )
         }
         Some(SendStatus::Failed(message)) => {

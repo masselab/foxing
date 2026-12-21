@@ -1,4 +1,5 @@
 use crate::delivery_limits::DeliveryGate;
+use crate::delivery_tracker::DeliveryTracker;
 use crate::reader_limits::{ReaderGates, ReaderQuotas};
 use crate::reader_positions::ReaderPositions;
 use crate::security::SecurityConfig;
@@ -274,6 +275,7 @@ pub fn build_app_state(
         reader_grant_signer: Arc::new(HmacSigner::new(&config.app_secret, "reader-grant")),
         reader_gates: ReaderGates::new(&config.reader_quotas),
         delivery_gate: DeliveryGate::new(&config.security.delivery),
+        deliveries: DeliveryTracker::default(),
         reader_positions: Arc::new(ReaderPositions::default()),
         send_book_to_device_use_case: Arc::new(SendBookToDeviceUseCase::new(
             book_repo.clone(),

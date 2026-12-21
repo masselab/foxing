@@ -51,45 +51,32 @@ async fn setup_app() -> (TestApp, BookFile) {
 #[tokio::test]
 async fn test_send_book_to_device_success_flow() {
     let (test_app, book_file) = setup_app().await;
-    let app = test_app.router.clone();
 
-    let payload = serde_json::json!({
-        "recipient_email": "mon_kindle@kindle.com"
-    });
+    let (status, started) = post_json(
+        &test_app,
+        format!("/api/books/{}/send-to-device", book_file.id),
+        serde_json::json!({ "recipient_email": "mon_kindle@kindle.com" }),
+    )
+    .await;
 
-    let response = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri(format!("/api/books/{}/send-to-device", book_file.id))
-                .header("Content-Type", "application/json")
-                .body(Body::from(payload.to_string()))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::OK);
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    let res_json: Value = serde_json::from_slice(&bytes).unwrap();
-
-    assert_eq!(res_json["recipient_email"], "mon_kindle@kindle.com");
-    assert_eq!(res_json["book_title"], "Les Miserables");
-    assert_eq!(res_json["format"], "Epub");
+    assert_eq!(status, StatusCode::ACCEPTED, "{started}");
+    let finished = support::finished_delivery(&test_app.router, &started).await;
+    assert_eq!(finished["state"], "sent", "{finished}");
     let stored_size = std::fs::metadata(test_app.dir.path().join(&book_file.file_path))
         .unwrap()
         .len();
-    assert_eq!(res_json["bytes_sent"].as_u64().unwrap(), stored_size);
-
-    let outgoing_dir = test_app.dir.path().join("outgoing");
-    assert!(outgoing_dir.exists());
-    let entries: Vec<_> = std::fs::read_dir(outgoing_dir).unwrap().collect();
-    assert!(!entries.is_empty());
+    let spooled: Vec<_> = std::fs::read_dir(test_app.dir.path().join("outgoing"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "epub"))
+        .collect();
+    assert_eq!(spooled.len(), 1, "{spooled:?}");
+    assert!(spooled[0].to_string_lossy().contains("Les_Miserables"));
+    assert_eq!(std::fs::metadata(&spooled[0]).unwrap().len(), stored_size);
 }
 
 #[tokio::test]
-async fn a_stored_file_larger_than_the_delivery_limit_is_refused_even_when_its_record_says_small() {
+async fn a_stored_file_larger_than_the_delivery_limit_fails_even_when_its_record_says_small() {
     let (test_app, book_file) = setup_app().await;
     let stored_path = test_app.dir.path().join(&book_file.file_path);
     File::options()
@@ -106,14 +93,10 @@ async fn a_stored_file_larger_than_the_delivery_limit_is_refused_even_when_its_r
     )
     .await;
 
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert!(
-        body["error"]
-            .as_str()
-            .unwrap()
-            .contains("maximum email size"),
-        "{body}"
-    );
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let finished = support::finished_delivery(&test_app.router, &body).await;
+    assert_eq!(finished["state"], "failed", "{finished}");
+    assert_eq!(finished["status"], 400, "{finished}");
     let outgoing_dir = test_app.dir.path().join("outgoing");
     assert!(!outgoing_dir.exists() || std::fs::read_dir(outgoing_dir).unwrap().next().is_none());
 }

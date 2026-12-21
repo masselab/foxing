@@ -102,6 +102,7 @@ pub const ROUTE_POLICIES: &[RoutePolicy] = &[
     rule("POST", "/api/books/upload", Member),
     rule("POST", "/api/books/:file_id/compress", Member),
     rule("POST", "/api/books/:file_id/send-to-device", Member),
+    rule("GET", "/api/deliveries/:delivery_id", Member),
     rule("GET", "/api/devices", Member),
     rule("POST", "/api/shelves", Member),
     rule("PATCH", "/api/shelves/:id", Member),

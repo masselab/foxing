@@ -164,6 +164,10 @@ pub fn app_router(state: AppState) -> Router {
             "/api/books/:file_id/send-to-device",
             post(books::send_book_to_device),
         )
+        .route(
+            "/api/deliveries/:delivery_id",
+            get(books::delivery_progress),
+        )
         .route("/api/covers/:book_id", get(books::get_book_cover))
         .route("/opds/covers/:book_id", get(books::get_book_cover))
         .route(

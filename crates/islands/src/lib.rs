@@ -3,6 +3,7 @@ mod book_card;
 mod browser;
 mod bus;
 mod confirm_button;
+mod delivery_toasts;
 mod device_picker;
 mod epub_reader;
 mod file_picker;
@@ -29,6 +30,7 @@ pub use book_card::{
     PublicationData, SeriesData,
 };
 pub use confirm_button::DeleteButton;
+pub use delivery_toasts::DeliveryToasts;
 pub use device_picker::DevicePicker;
 pub use epub_reader::EpubReader;
 pub use file_picker::FilePicker;

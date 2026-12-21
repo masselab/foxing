@@ -1,5 +1,6 @@
 use crate::components::catalog_nav::{CatalogScope, ShelfScope};
 use crate::components::form_notice::{UploadProblem, UploadReport};
+use crate::delivery_tracker::DeliveryProgress;
 use crate::error::{client_error_status, AppError};
 use crate::extract::Checked;
 use crate::i18n::Language;
@@ -8,7 +9,7 @@ use crate::routes::file_response::{book_file_response, Disposition};
 use crate::routes::paging::{page_request, stale_anchor_redirect};
 use crate::security::{prefers_html, CurrentUser};
 use crate::state::AppState;
-use application::BookMetadataEdit;
+use application::{BookMetadataEdit, PlannedDelivery};
 use axum::body::Body;
 use axum::extract::{Multipart, Path, Query, State};
 use axum::http::header::CONTENT_TYPE;
@@ -19,8 +20,8 @@ use axum::response::{IntoResponse, Response};
 use axum::Extension;
 use axum::Json;
 use domain::{
-    BookFilter, BookFormat, BookSortOrder, BookSummary, DomainError, LanguageCode, PageRequest,
-    User,
+    BookFilter, BookFormat, BookSortOrder, BookSummary, DomainError, LanguageCode, MessageLocale,
+    PageRequest, User,
 };
 use futures_util::{StreamExt, TryStreamExt};
 use infrastructure::text::html_to_plain_text;
@@ -485,6 +486,11 @@ pub struct SendToDeviceRequest {
     pub recipient_email: String,
 }
 
+#[derive(Debug, serde::Serialize)]
+pub struct DeliveryStarted {
+    pub delivery_id: Uuid,
+}
+
 pub async fn send_book_to_device(
     State(state): State<AppState>,
     Extension(CurrentUser(viewer)): Extension<CurrentUser>,
@@ -494,15 +500,31 @@ pub async fn send_book_to_device(
 ) -> Result<impl IntoResponse, AppError> {
     let sender = viewer
         .ok_or_else(|| DomainError::AuthenticationError("Authentication required".to_string()))?;
-    let delivery = &state.send_book_to_device_use_case;
-    let planned = delivery
+    let planned = state
+        .send_book_to_device_use_case
         .plan(file_id, &payload.recipient_email, &sender)
         .await?;
     state.delivery_gate.admit(sender.id)?;
-    let _hold = state
-        .delivery_gate
-        .hold(planned.size_bytes, &state.reader_gates.memory)
-        .await?;
+    let delivery_id = state.deliveries.start(sender.id);
+    tokio::spawn(deliver(
+        state,
+        delivery_id,
+        sender.id,
+        planned,
+        lang.message_locale(),
+    ));
+    Ok((StatusCode::ACCEPTED, Json(DeliveryStarted { delivery_id })))
+}
+
+async fn deliver(
+    state: AppState,
+    delivery_id: Uuid,
+    sender: Uuid,
+    planned: PlannedDelivery,
+    locale: MessageLocale,
+) {
+    let file_id = planned.file_id;
+    let size_bytes = planned.size_bytes;
     let recipient_domain = planned
         .recipient
         .as_str()
@@ -510,17 +532,50 @@ pub async fn send_book_to_device(
         .next()
         .unwrap_or_default()
         .to_string();
-    let size_bytes = planned.size_bytes;
-    let sent = delivery.send(planned, lang.message_locale()).await;
+    let sent = match state
+        .delivery_gate
+        .hold(size_bytes, &state.reader_gates.memory)
+        .await
+    {
+        Ok(_hold) => state
+            .send_book_to_device_use_case
+            .send(planned, locale)
+            .await
+            .map(|_| ()),
+        Err(busy) => Err(busy),
+    };
     tracing::info!(
-        account = %sender.id,
+        account = %sender,
         file = %file_id,
         recipient_domain = %recipient_domain,
         size_bytes,
         delivered = sent.is_ok(),
         "book sent by email"
     );
-    Ok(Json(sent?))
+    let progress = match sent {
+        Ok(()) => DeliveryProgress::Sent,
+        Err(failure) => {
+            tracing::warn!(account = %sender, file = %file_id, "book delivery failed: {failure}");
+            DeliveryProgress::Failed {
+                status: AppError(failure).into_response().status().as_u16(),
+            }
+        }
+    };
+    state.deliveries.finish(delivery_id, sender, progress);
+}
+
+pub async fn delivery_progress(
+    State(state): State<AppState>,
+    Extension(CurrentUser(viewer)): Extension<CurrentUser>,
+    Checked(Path(delivery_id)): Checked<Path<Uuid>>,
+) -> Result<Json<DeliveryProgress>, AppError> {
+    let viewer = viewer
+        .ok_or_else(|| DomainError::AuthenticationError("Authentication required".to_string()))?;
+    state
+        .deliveries
+        .progress_seen_by(delivery_id, viewer.id)
+        .map(Json)
+        .ok_or_else(|| AppError(DomainError::NotFound("Delivery not found".to_string())))
 }
 
 async fn remove_book_and_caches(state: &AppState, book_id: Uuid) -> Result<(), DomainError> {

@@ -389,3 +389,40 @@ impl Client<'_> {
         (status, String::from_utf8_lossy(&bytes).into_owned())
     }
 }
+
+pub async fn delivery_progress(
+    router: &Router,
+    delivery_id: &str,
+) -> (axum::http::StatusCode, serde_json::Value) {
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+    let response = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/deliveries/{delivery_id}"))
+                .header(axum::http::header::ACCEPT, "application/json")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&bytes).unwrap_or_default())
+}
+
+pub async fn finished_delivery(router: &Router, started: &serde_json::Value) -> serde_json::Value {
+    let delivery_id = started["delivery_id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no delivery id in {started}"));
+    for _ in 0..100 {
+        let (status, progress) = delivery_progress(router, delivery_id).await;
+        assert_eq!(status, axum::http::StatusCode::OK, "{progress}");
+        if progress["state"] != "sending" {
+            return progress;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("delivery {delivery_id} never finished");
+}

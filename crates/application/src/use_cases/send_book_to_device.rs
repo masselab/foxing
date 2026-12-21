@@ -73,6 +73,7 @@ impl SendBookToDeviceUseCase {
     ) -> Result<PlannedDelivery, DomainError> {
         let recipient = EmailAddress::parse(recipient_email)?;
         self.ensure_sender_may_reach(sender, &recipient).await?;
+        self.delivery_service.ensure_ready().await?;
 
         let book_file = self
             .book_file_repo

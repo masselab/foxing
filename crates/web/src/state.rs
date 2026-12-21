@@ -1,4 +1,5 @@
 use crate::delivery_limits::DeliveryGate;
+use crate::delivery_tracker::DeliveryTracker;
 use crate::reader_limits::ReaderGates;
 use crate::reader_positions::ReaderPositions;
 use crate::security::SecurityConfig;
@@ -77,5 +78,6 @@ pub struct AppState {
     pub reader_grant_signer: Arc<dyn MessageSigner>,
     pub reader_gates: ReaderGates,
     pub delivery_gate: DeliveryGate,
+    pub deliveries: DeliveryTracker,
     pub reader_positions: Arc<ReaderPositions>,
 }
