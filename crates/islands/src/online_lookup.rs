@@ -128,7 +128,10 @@ fn CandidateRow(candidate: Candidate, lang: Lang, on_pick: Callback<Candidate>) 
     let authors = candidate.authors.join(" & ");
     let details = candidate.details_line();
     let description = candidate.description.clone();
-    let use_label = format!("{} « {} »", lang.pick("Utiliser", "Use"), candidate.title);
+    let use_label = match lang {
+        Lang::Fr => format!("Utiliser « {} »", candidate.title),
+        Lang::En => format!("Use “{}”", candidate.title),
+    };
     let title = candidate.title.clone();
     view! {
         <li class="lookup-candidate">

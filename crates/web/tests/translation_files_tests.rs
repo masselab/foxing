@@ -66,3 +66,12 @@ fn accept_language_follows_the_quality_values() {
     assert_eq!(Language::preferred_in("de, es"), Language::Fr);
     assert_eq!(Language::preferred_in(""), Language::Fr);
 }
+
+#[test]
+fn dates_are_written_the_way_each_language_writes_them() {
+    let at = chrono::TimeZone::with_ymd_and_hms(&chrono::Utc, 2026, 5, 4, 9, 7, 0).unwrap();
+    assert_eq!(Language::Fr.date(at), "4 mai 2026");
+    assert_eq!(Language::En.date(at), "May 4, 2026");
+    assert_eq!(Language::Fr.date_time(at), "4 mai 2026 à 09:07");
+    assert_eq!(Language::En.date_time(at), "May 4, 2026 at 09:07");
+}

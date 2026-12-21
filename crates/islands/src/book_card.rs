@@ -99,6 +99,10 @@ fn series_number(lang: Lang, index: f64) -> String {
     } else {
         index.to_string()
     };
+    with_decimal_separator(lang, number)
+}
+
+fn with_decimal_separator(lang: Lang, number: String) -> String {
     match lang {
         Lang::Fr => number.replace('.', ","),
         Lang::En => number,
@@ -289,13 +293,19 @@ fn non_blank(text: Option<String>) -> Option<String> {
     text.filter(|value| !value.trim().is_empty())
 }
 
-fn human_size(bytes: u64) -> String {
+fn human_size(bytes: u64, lang: Lang) -> String {
     if bytes > 1_048_576 {
-        format!("{:.1} MB", bytes as f64 / 1_048_576.0)
+        let megabytes = format!("{:.1}", bytes as f64 / 1_048_576.0);
+        format!(
+            "{} {}",
+            with_decimal_separator(lang, megabytes),
+            lang.pick("Mo", "MB")
+        )
     } else if bytes > 1024 {
-        format!("{} KB", (bytes as f64 / 1024.0).round() as u64)
+        let kilobytes = (bytes as f64 / 1024.0).round() as u64;
+        format!("{kilobytes} {}", lang.pick("Ko", "KB"))
     } else {
-        format!("{bytes} B")
+        format!("{bytes} {}", lang.pick("o", "B"))
     }
 }
 
@@ -318,7 +328,7 @@ fn FileActionRow(file: BookFileData, title: RwSignal<String>, lang: Lang) -> imp
                 let failure = lang.pick("Erreur lors de la compression", "Compression failed");
                 match post_empty::<CompressionSummary>(&url, failure).await {
                     Ok(summary) => {
-                        compress.set(CompressState::Done(human_size(summary.bytes_saved)))
+                        compress.set(CompressState::Done(human_size(summary.bytes_saved, lang)))
                     }
                     Err(message) => {
                         compress.set(CompressState::Idle);
@@ -426,6 +436,13 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
     let edit_series_index = RwSignal::new(String::new());
     let edit_tags = RwSignal::new(String::new());
     let publication = RwSignal::new(book.publication.clone());
+    let content_lang = move || {
+        publication
+            .get()
+            .languages
+            .first()
+            .map(|language| language.code.clone())
+    };
     let edit_publisher = RwSignal::new(String::new());
     let edit_published = RwSignal::new(String::new());
     let edit_languages = RwSignal::new(String::new());
@@ -666,8 +683,10 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
             />
         </Show>
     };
-    let modal_cover_alt =
-        move || format!("{} {}", lang.pick("Couverture de", "Cover of"), title.get());
+    let modal_cover_alt = move || match lang {
+        Lang::Fr => format!("Couverture de {}", title.get()),
+        Lang::En => format!("Cover of {}", title.get()),
+    };
     let keep_current_cover = move |_| pending_cover.set(None);
     let pending_cover_view = move || {
         pending_cover.get().map(|(source, reference)| {
@@ -719,7 +738,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
         Some(text) => view! {
             <div class="modal-synopsis">
                 <h4>{lang.pick("Résumé", "Summary")}</h4>
-                <p class="synopsis-text">{text}</p>
+                <p class="synopsis-text" lang=content_lang>{text}</p>
             </div>
         }
         .into_any(),
@@ -870,7 +889,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
             <div class="book-details">
                 <h3 class="book-title" title=move || title.get()>
                     <button type="button" class="book-title-button" on:click=open_details>
-                        <span class="book-title-text">{move || title.get()}</span>
+                        <span class="book-title-text" lang=content_lang>{move || title.get()}</span>
                     </button>
                 </h3>
                 <p class="book-author">{move || author.get()}</p>
@@ -880,7 +899,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
             <dialog id=modal_id class="book-modal-dialog" aria-labelledby=modal_title_id.clone() node_ref=dialog on:click=close_on_backdrop on:close=on_dialog_close>
                 <div class="modal-card">
                     <div class="modal-header">
-                        <h3 id=modal_title_id.clone() class="modal-title">{move || title.get()}</h3>
+                        <h3 id=modal_title_id.clone() class="modal-title" lang=content_lang>{move || title.get()}</h3>
                         <div class="modal-header-actions">
                             <button
                                 type="button"
@@ -1061,5 +1080,27 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                 </div>
             </dialog>
         </article>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_use_each_language_units_and_decimal_separator() {
+        assert_eq!(human_size(1_572_864, Lang::Fr), "1,5 Mo");
+        assert_eq!(human_size(1_572_864, Lang::En), "1.5 MB");
+        assert_eq!(human_size(20_480, Lang::Fr), "20 Ko");
+        assert_eq!(human_size(20_480, Lang::En), "20 KB");
+        assert_eq!(human_size(512, Lang::Fr), "512 o");
+        assert_eq!(human_size(512, Lang::En), "512 B");
+    }
+
+    #[test]
+    fn series_numbers_use_the_decimal_separator_of_the_language() {
+        assert_eq!(series_number(Lang::Fr, 2.5), "2,5");
+        assert_eq!(series_number(Lang::En, 2.5), "2.5");
+        assert_eq!(series_number(Lang::Fr, 3.0), "3");
     }
 }

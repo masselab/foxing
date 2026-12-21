@@ -94,7 +94,7 @@ pub fn DevicesPage(
                     DeviceKind::Generic => "badge-generic",
                 };
                 let kind_label = device.kind.to_string();
-                let formatted_date = device.created_at.format("%d/%m/%Y").to_string();
+                let formatted_date = lang.date(device.created_at);
 
                 view! {
                     <div class="device-card" data-device-id={id.clone()}>

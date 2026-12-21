@@ -3,6 +3,7 @@ use crate::routes::kosync::KOSYNC_PATH;
 use axum::extract::FromRequestParts;
 use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
 use axum::http::request::Parts;
+use chrono::{DateTime, Locale, Utc};
 use domain::{MAX_AUTHOR_BYLINE_CHARS, MAX_BOOK_DESCRIPTION_CHARS, MAX_BOOK_TITLE_CHARS};
 use fluent_langneg::{negotiate_languages, NegotiationStrategy};
 use fluent_templates::fluent_bundle::FluentValue;
@@ -358,11 +359,25 @@ impl Language {
         )
     }
 
+    pub fn date(&self, at: DateTime<Utc>) -> String {
+        at.format_localized(self.date_format_day(), self.chrono_locale())
+            .to_string()
+    }
+
+    pub fn date_time(&self, at: DateTime<Utc>) -> String {
+        at.format_localized(self.date_format_day_time(), self.chrono_locale())
+            .to_string()
+    }
+
+    fn chrono_locale(&self) -> Locale {
+        match self {
+            Self::Fr => Locale::fr_FR,
+            Self::En => Locale::en_US,
+        }
+    }
+
     pub fn hardcover_last_sync(&self, report: &domain::HardcoverSyncReport) -> String {
-        let date = report
-            .at
-            .map(|at| at.format("%d/%m/%Y %H:%M").to_string())
-            .unwrap_or_default();
+        let date = report.at.map(|at| self.date_time(at)).unwrap_or_default();
         self.text_with(
             "hardcover_last_sync",
             &[
@@ -463,6 +478,8 @@ macro_rules! texts {
 }
 
 texts! {
+    date_format_day,
+    date_format_day_time,
     filter_author,
     filter_series,
     filter_tag,
