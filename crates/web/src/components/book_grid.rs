@@ -34,11 +34,14 @@ pub fn BookGrid(
         }
         .into_any()
     } else if books.is_empty() {
-        let searched = [&scope.query, &scope.series, &scope.tag]
-            .into_iter()
-            .flatten()
-            .find(|value| !value.trim().is_empty())
-            .cloned();
+        let searched = scope
+            .query
+            .clone()
+            .filter(|text| !text.trim().is_empty())
+            .or_else(|| {
+                let (_, value, _) = scope.active_filters().into_iter().next()?;
+                Some(value)
+            });
         if let Some(q) = searched {
             let desc = format!(
                 "{}{}{}",

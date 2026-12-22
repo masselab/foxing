@@ -1,4 +1,6 @@
-use axum::http::Uri;
+use crate::components::form_notice::CatalogNotice;
+use axum::http::header::REFERER;
+use axum::http::{HeaderMap, Uri};
 use axum::response::{IntoResponse, Redirect, Response};
 use domain::{DomainError, PageAnchor, PageRequest};
 use uuid::Uuid;
@@ -59,6 +61,23 @@ pub fn relocated_page_location(uri: &Uri, page: u32) -> String {
         "page" => Some(format!("page={page}")),
         _ => Some(pair.to_string()),
     })
+}
+
+fn is_notice_param(pair: &str) -> bool {
+    matches!(param_name(pair), "status" | "uploaded" | "upload_error")
+}
+
+pub fn catalog_location_with_notice(headers: &HeaderMap, notice: CatalogNotice) -> String {
+    let origin_view = headers
+        .get(REFERER)
+        .and_then(|referer| Uri::try_from(referer.as_bytes()).ok())
+        .filter(|uri| uri.path() == "/")
+        .unwrap_or_else(|| Uri::from_static("/"));
+    let view = located_query(&origin_view, |pair| {
+        (!is_anchor_param(pair) && !is_notice_param(pair)).then(|| pair.to_string())
+    });
+    let separator = if view.contains('?') { '&' } else { '?' };
+    format!("{view}{separator}status={}", notice.code())
 }
 
 pub fn stale_anchor_redirect(
