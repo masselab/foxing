@@ -153,7 +153,15 @@ fn mark_searching(searching: bool) {
 }
 
 #[island]
-pub fn SearchBar(initial_query: Option<String>, lang: Lang) -> impl IntoView {
+pub fn SearchBar(
+    initial_query: Option<String>,
+    kept_params: Vec<(String, String)>,
+    lang: Lang,
+) -> impl IntoView {
+    let kept_fields = kept_params
+        .into_iter()
+        .map(|(name, value)| view! { <input type="hidden" name=name value=value /> })
+        .collect_view();
     let initial = initial_query.unwrap_or_default();
     let query = RwSignal::new(initial.clone());
     let initial_value = initial;
@@ -288,6 +296,7 @@ pub fn SearchBar(initial_query: Option<String>, lang: Lang) -> impl IntoView {
                 >
                     <Icon name=IconName::Close />
                 </button>
+                {kept_fields}
                 <button type="submit" class="btn-search" aria-label=submit_aria title=submit_aria>
                     <kbd class="kbd-hint">"↵"</kbd>
                 </button>

@@ -135,6 +135,13 @@ pub fn AppLayout(
         "Foxing • Library"
     };
 
+    let kept_params = scope
+        .with_query(None)
+        .params()
+        .into_iter()
+        .map(|(name, value)| (name.to_string(), value))
+        .collect::<Vec<_>>();
+
     view! {
         <PageShell lang=lang title=page_title.to_string()>
                 <UploadDropzone lang=lang.island_lang() />
@@ -143,7 +150,7 @@ pub fn AppLayout(
                     <h1 class="page-title catalog-title">{lang.brand()}</h1>
                     <div class="catalog-toolbar">
                         <div class="catalog-search">
-                            <SearchBar initial_query=scope.query.clone() lang=lang.island_lang() />
+                            <SearchBar initial_query=scope.query.clone() kept_params=kept_params lang=lang.island_lang() />
                         </div>
                         <AddBookButton
                             lang=lang.island_lang()
