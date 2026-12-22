@@ -308,11 +308,11 @@ Build the bundle after changing `crates/islands`:
 ./scripts/build_islands.sh --clippy # lints the WASM build
 ```
 
-Real-browser check of every island with [Playwright Test](https://playwright.dev) (needs Chrome, Node 22 with npm and `zip`; builds everything, starts a throwaway server and drives headless Chrome; on failure a trace is kept in `e2e/test-results/`):
+Real-browser checks with [Playwright Test](https://playwright.dev) (needs Chrome, Node 22 with npm and `zip`): one script builds everything, starts two throwaway servers, seeds them and runs the island scenarios (project `islands`) and the UI check from 320 to 1280 px (project `ui-check`). On failure a trace is kept in `e2e/test-results/`.
 
 ```sh
-./scripts/islands_e2e.sh                            # ISLANDS_E2E_CHROME=/path/to/chrome to override the binary
-./scripts/islands_e2e.sh -g "live search"          # any Playwright Test option: --headed, --ui, --debug
+./scripts/browser_e2e.sh                                  # E2E_CHROME=/path/to/chrome to use another browser
+./scripts/browser_e2e.sh --project islands -g "live search" # any Playwright Test option: --headed, --ui, --debug
 ```
 
 To build, test and contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).

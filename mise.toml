@@ -28,7 +28,7 @@ run = ["cargo test --workspace", "rust-analyzer diagnostics ."]
 
 [tasks.browser]
 depends = ["node-deps"]
-run = ["scripts/build_islands.sh --clippy", "scripts/islands_e2e.sh", "scripts/eval_ui_harmony.sh"]
+run = ["scripts/build_islands.sh --clippy", "scripts/browser_e2e.sh"]
 
 [tasks.smoke]
 run = "scripts/smoke_compose.sh"

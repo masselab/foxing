@@ -1,4 +1,4 @@
-import { buildEpub, uploadEpub } from "../scripts/lib/epub.mjs";
+import { buildEpub, uploadEpub } from "./epub.mjs";
 import { baseUrl, evaluate, openHydrated, password, readSeededFiles, seededBooks, sessionCookieFor, signedInTest as test, username, waitFor } from "./fixtures.mjs";
 
 const DIALOG_TIMEOUT = 5000;
