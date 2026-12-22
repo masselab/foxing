@@ -515,3 +515,103 @@ async fn non_admin_cannot_delete_a_book_or_see_the_delete_control() {
     assert!(book.file_path.exists());
     assert!(book.cover_path.exists());
 }
+
+async fn delete_from(app: &TestApp, book: &UploadedBook, referer: &str) -> String {
+    let response = app
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/books/{}/delete", book.book_id))
+                .header(header::ACCEPT, BROWSER_ACCEPT)
+                .header(header::HOST, "library.example")
+                .header(header::REFERER, referer)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::SEE_OTHER, "{referer}");
+    response.headers()[header::LOCATION]
+        .to_str()
+        .unwrap()
+        .to_string()
+}
+
+#[tokio::test]
+async fn form_delete_returns_to_the_catalog_view_it_was_sent_from() {
+    let app = TestApp::builder().file_database().build().await;
+    let anchor = Uuid::new_v4();
+    for (index, (view, expected)) in [
+        (
+            "/?q=caf%C3%A9+noir&format=epub&sort=title_asc&tag=a%26b".to_string(),
+            "/?q=caf%C3%A9+noir&format=epub&sort=title_asc&tag=a%26b&status=deleted",
+        ),
+        (
+            format!("/?sort=author_asc&page=2&after={anchor}&per_page=5"),
+            "/?sort=author_asc&page=2&per_page=5&status=deleted",
+        ),
+        (
+            "/?status=deleted&uploaded=3&upload_error=type&sort=title_desc".to_string(),
+            "/?sort=title_desc&status=deleted",
+        ),
+        ("/".to_string(), "/?status=deleted"),
+        ("/account?sort=title_asc".to_string(), "/?status=deleted"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let title = format!("Doomed {index}");
+        let book = upload_fixture(&app, epub_with_cover(&title, "Sole Author", &title)).await;
+        let location = delete_from(&app, &book, &format!("http://library.example{view}")).await;
+        assert_eq!(location, expected, "{view}");
+    }
+}
+
+#[tokio::test]
+async fn deleting_the_only_book_of_the_last_page_shows_the_page_before_it() {
+    let app = TestApp::builder().file_database().build().await;
+    let mut books = Vec::new();
+    for title in ["Alpha", "Beta", "Gamma"] {
+        books.push(upload_fixture(&app, epub_with_cover(title, "Sole Author", title)).await);
+    }
+    let referer = "http://library.example/?sort=title_asc&page=3&per_page=1";
+    let location = delete_from(&app, &books[2], referer).await;
+
+    let moved = app
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(&location)
+                .header(header::ACCEPT, BROWSER_ACCEPT)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(moved.status(), StatusCode::SEE_OTHER);
+    let last_page = moved.headers()[header::LOCATION].to_str().unwrap();
+    assert_eq!(
+        last_page,
+        "/?sort=title_asc&page=2&per_page=1&status=deleted"
+    );
+    let (status, html) = app.get_text(last_page).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(html.contains("alert-success"));
+    assert!(html.contains("Beta"));
+}
+
+#[tokio::test]
+async fn deleting_the_last_book_of_a_filter_does_not_claim_the_library_is_empty() {
+    let app = TestApp::builder().file_database().build().await;
+    upload_fixture(&app, epub_with_cover("Kept", "Other Author", "Kept")).await;
+    let book = upload_fixture(&app, epub_with_cover("Solo", "Sole Author", "Solo")).await;
+    let referer = "http://library.example/?author=Sole+Author";
+    let location = delete_from(&app, &book, referer).await;
+    let (status, html) = app.get_text(&location).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(html.contains("Aucun résultat trouvé"));
+    assert!(!html.contains("Votre bibliothèque est vide"));
+}

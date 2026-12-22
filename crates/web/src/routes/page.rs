@@ -6,12 +6,12 @@ use crate::error::AppError;
 use crate::extract::Checked;
 use crate::i18n::Language;
 use crate::routes::books::SearchQuery;
-use crate::routes::paging::stale_anchor_redirect;
+use crate::routes::paging::{relocated_page_location, stale_anchor_redirect};
 use crate::security::CurrentUser;
 use crate::state::AppState;
 use axum::extract::{Query, State};
 use axum::http::Uri;
-use axum::response::{Html, IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::Extension;
 use domain::{BookSummary, User, UserRole};
 use islands::SignedInUser;
@@ -74,6 +74,11 @@ pub async fn render_index_page(
         CatalogPage::Listed(books, pager) => (books, *pager),
         CatalogPage::Moved(redirect) => return Ok(redirect),
     };
+    let catalog_notice = notice.status.as_deref().and_then(CatalogNotice::from_code);
+    if catalog_notice == Some(CatalogNotice::BookDeleted) && pager.is_past_the_end() {
+        let last_page = relocated_page_location(&uri, pager.page_count);
+        return Ok(Redirect::to(&last_page).into_response());
+    }
     let can_delete = viewer
         .as_ref()
         .is_some_and(|user| user.role == UserRole::Admin);
@@ -90,7 +95,7 @@ pub async fn render_index_page(
             pager=Some(pager)
             return_to=return_target(&uri)
             upload_report=UploadReport::from_query(notice.uploaded, notice.upload_error.as_deref())
-            catalog_notice=notice.status.as_deref().and_then(CatalogNotice::from_code)
+            catalog_notice=catalog_notice
             can_delete=can_delete
             signed_in=viewer.map(|user| SignedInUser {
                 username: user.username,

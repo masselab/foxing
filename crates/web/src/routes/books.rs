@@ -1,12 +1,12 @@
 use crate::components::catalog_nav::{CatalogScope, ShelfScope};
-use crate::components::form_notice::{UploadProblem, UploadReport};
+use crate::components::form_notice::{CatalogNotice, UploadProblem, UploadReport};
 use crate::delivery_tracker::DeliveryProgress;
 use crate::error::{client_error_status, AppError};
 use crate::extract::Checked;
 use crate::i18n::Language;
 use crate::reader_limits::{deadline_body, detached_chunks, ReaderClient};
 use crate::routes::file_response::{book_file_response, Disposition};
-use crate::routes::paging::{page_request, stale_anchor_redirect};
+use crate::routes::paging::{catalog_location_with_notice, page_request, stale_anchor_redirect};
 use crate::security::{prefers_html, CurrentUser};
 use crate::state::AppState;
 use application::{BookMetadataEdit, PlannedDelivery};
@@ -603,7 +603,8 @@ pub async fn delete_book_form(
 ) -> Result<Response, AppError> {
     remove_book_and_caches(&state, book_id).await?;
     if prefers_html(&headers) {
-        Ok(Redirect::to("/?status=deleted").into_response())
+        let location = catalog_location_with_notice(&headers, CatalogNotice::BookDeleted);
+        Ok(Redirect::to(&location).into_response())
     } else {
         Ok(StatusCode::NO_CONTENT.into_response())
     }

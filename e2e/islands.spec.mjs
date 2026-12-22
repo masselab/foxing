@@ -884,11 +884,13 @@ const scenarios = [
     },
   },
   {
-    name: "book details dialog confirms before deleting a book and returns to the catalog with a notice",
+    name: "book details dialog confirms before deleting a book and returns to the same catalog view with a notice",
     async run(page) {
       const cookie = await sessionCookieFor(username, password);
       await uploadEpub(baseUrl, cookie, "Disposable Volume", "Sam Reed");
-      await openHydrated(page, `${baseUrl}/`);
+      await openHydrated(page, `${baseUrl}/?sort=title_asc`);
+      await evaluate(page, typeInto("search-input", "disposable"));
+      await waitFor(page, `location.search === '?sort=title_asc&q=disposable' && ${bookTitles}.length === 1`, "the sorted catalog narrowed by the search");
       const byTitle = `[...document.querySelectorAll('.book-card')].find(c => c.querySelector('.book-title').textContent.trim() === 'Disposable Volume')`;
       await waitFor(page, `!!(${byTitle})`, "the Disposable Volume card");
       const bookId = await evaluate(page, `${byTitle}.dataset.bookId`);
@@ -924,7 +926,7 @@ const scenarios = [
       await evaluate(page, `${card}.querySelector('.btn-delete-book').click()`);
       await waitFor(page, `${card}.querySelector('.modal-delete-disclosure').open`, "delete confirmation before submitting");
       await evaluate(page, `${card}.querySelector('.btn-confirm-delete').click()`);
-      await waitFor(page, "location.search === '?status=deleted' && document.documentElement.dataset.islands === 'ready'", "redirect to catalog with deleted status", 10000);
+      await waitFor(page, "location.search === '?sort=title_asc&q=disposable&status=deleted' && document.documentElement.dataset.islands === 'ready'", "redirect to the same catalog view with deleted status", 10000);
 
       const notice = await evaluate(page, textOf(".alert-success"));
       if (!/Book removed from the library|Le livre a été supprimé/.test(notice)) {
