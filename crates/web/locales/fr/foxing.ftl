@@ -176,12 +176,12 @@ app_password_label_rules = Donnez un nom de 1 à 50 caractères.
 app_password_limit_reached = Limite atteinte : révoquez un mot de passe d'application avant d'en créer un autre.
 app_password_gone = Ce mot de passe d'application n'existe plus.
 hardcover_title = Hardcover
-hardcover_intro = Envoyez vos statuts de lecture (à lire, en cours, lu, abandonné) vers votre compte Hardcover. Seuls les livres qui ont un ISBN y sont retrouvés.
+hardcover_intro = Synchronisez vos statuts de lecture (à lire, en cours, lu, abandonné) avec votre compte Hardcover, dans les deux sens : vos statuts de Foxing y sont envoyés, et ceux de Hardcover sont repris pour les livres de la bibliothèque. Les livres sont retrouvés par leur ISBN.
 hardcover_connect_btn = Connecter Hardcover
 hardcover_code_intro = Ouvrez cette adresse sur n'importe quel appareil connecté à votre compte Hardcover et saisissez ce code :
 hardcover_code_wait = Cette page se met à jour toute seule dès que vous avez accepté.
 hardcover_cancel_btn = Annuler
-hardcover_never_synced = Rien n'a encore été envoyé.
+hardcover_never_synced = Aucune synchronisation pour l'instant.
 hardcover_sync_interrupted = Hardcover n'a pas tout accepté : le reste sera renvoyé au prochain passage.
 hardcover_sync_btn = Synchroniser maintenant
 hardcover_disconnect_btn = Déconnecter
@@ -278,7 +278,10 @@ app_password_issued = Mot de passe créé pour « { $label } ». Copiez-le maint
 app_password_issued_hint = Dans l'application, saisissez l'utilisateur « { $username } » et ce mot de passe (avec ou sans les tirets).
 app_password_revoke_confirm = Révoquer « { $label } » ? L'appareil n'aura plus accès au catalogue.
 hardcover_connected_as = Connecté en tant que @{ $username }.
-hardcover_last_sync = Dernier envoi le { $date } : { $sent } { $sent ->
+hardcover_last_sync = Dernière synchronisation le { $date } : { $received } { $received ->
+    [one] statut repris
+   *[other] statuts repris
+} de Hardcover, { $sent } { $sent ->
     [one] livre envoyé
    *[other] livres envoyés
 }, { $without_isbn } sans ISBN, { $not_found } { $not_found ->

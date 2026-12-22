@@ -176,12 +176,12 @@ app_password_label_rules = Use a name of 1 to 50 characters.
 app_password_limit_reached = Limit reached: revoke an app password before creating another one.
 app_password_gone = This app password no longer exists.
 hardcover_title = Hardcover
-hardcover_intro = Send your reading statuses (want to read, reading, read, abandoned) to your Hardcover account. Only books with an ISBN can be found there.
+hardcover_intro = Sync your reading statuses (want to read, reading, read, abandoned) with your Hardcover account both ways: your Foxing statuses are sent there, and Hardcover's are brought back for the books in the library. Books are matched by ISBN.
 hardcover_connect_btn = Connect Hardcover
 hardcover_code_intro = Open this address on any device signed in to your Hardcover account and enter this code:
 hardcover_code_wait = This page updates by itself once you have accepted.
 hardcover_cancel_btn = Cancel
-hardcover_never_synced = Nothing has been sent yet.
+hardcover_never_synced = No sync yet.
 hardcover_sync_interrupted = Hardcover did not accept everything: the rest will be sent next time.
 hardcover_sync_btn = Sync now
 hardcover_disconnect_btn = Disconnect
@@ -278,7 +278,10 @@ app_password_issued = Password created for “{ $label }”. Copy it now: it wil
 app_password_issued_hint = In the app, enter the username “{ $username }” and this password (with or without the dashes).
 app_password_revoke_confirm = Revoke “{ $label }”? The device will lose access to the catalog.
 hardcover_connected_as = Connected as @{ $username }.
-hardcover_last_sync = Last sent on { $date }: { $sent } { $sent ->
+hardcover_last_sync = Last sync on { $date }: { $received } { $received ->
+    [one] status
+   *[other] statuses
+} received from Hardcover, { $sent } { $sent ->
     [one] book
    *[other] books
 } sent, { $without_isbn } without an ISBN, { $not_found } not found on Hardcover.

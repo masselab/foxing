@@ -2,9 +2,10 @@ mod graphql;
 mod oauth;
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use domain::{
     DeviceAuthorization, DomainError, HardcoverEdition, HardcoverGateway, HardcoverProfile,
-    HardcoverTokens,
+    HardcoverTokens, LibraryEntry,
 };
 use graphql::GraphqlClient;
 use oauth::HardcoverOauth;
@@ -82,6 +83,36 @@ struct EditionRow {
 struct UserBooksData {
     user_books: Vec<Identified>,
 }
+
+#[derive(Deserialize)]
+struct LibraryData {
+    user_books: Vec<LibraryRow>,
+}
+
+#[derive(Deserialize)]
+struct LibraryRow {
+    id: i64,
+    book_id: i64,
+    edition_id: Option<i64>,
+    status_id: i64,
+    updated_at: DateTime<Utc>,
+    book: LibraryBook,
+}
+
+#[derive(Deserialize)]
+struct LibraryBook {
+    editions: Vec<IsbnRow>,
+}
+
+#[derive(Deserialize)]
+struct IsbnRow {
+    isbn_13: Option<String>,
+}
+
+const LIBRARY_CHANGES: &str = "query LibraryChanges($user: Int!, $since: timestamptz!, $isbns: [String!]!, $limit: Int!) { \
+user_books(where: {user_id: {_eq: $user}, updated_at: {_gt: $since}, book: {editions: {isbn_13: {_in: $isbns}}}}, \
+order_by: [{updated_at: asc}, {id: asc}], limit: $limit) { \
+id book_id edition_id status_id updated_at book { editions(where: {isbn_13: {_in: $isbns}}) { isbn_13 } } } }";
 
 #[derive(Deserialize)]
 struct UserBookChange {
@@ -231,5 +262,42 @@ impl HardcoverGateway for HttpHardcoverGateway {
             )
             .await?;
         changed_id(data.update_user_book, "status update").map(|_| ())
+    }
+
+    async fn library_changes(
+        &self,
+        access_token: &str,
+        user_id: i64,
+        since: Option<DateTime<Utc>>,
+        isbns: &[String],
+        limit: usize,
+    ) -> Result<Vec<LibraryEntry>, DomainError> {
+        let since = since.unwrap_or(DateTime::UNIX_EPOCH);
+        let data: LibraryData = self
+            .graphql
+            .run(
+                access_token,
+                "LibraryChanges",
+                LIBRARY_CHANGES,
+                json!({ "user": user_id, "since": since.to_rfc3339(), "isbns": isbns, "limit": limit }),
+            )
+            .await?;
+        Ok(data
+            .user_books
+            .into_iter()
+            .map(|row| LibraryEntry {
+                user_book_id: row.id,
+                book_id: row.book_id,
+                edition_id: row.edition_id,
+                status_id: row.status_id,
+                updated_at: row.updated_at,
+                isbns: row
+                    .book
+                    .editions
+                    .into_iter()
+                    .filter_map(|edition| edition.isbn_13)
+                    .collect(),
+            })
+            .collect())
     }
 }

@@ -382,6 +382,7 @@ impl Language {
             "hardcover_last_sync",
             &[
                 ("date", date.into()),
+                ("received", report.received.into()),
                 ("sent", report.sent.into()),
                 ("without_isbn", report.without_isbn.into()),
                 ("not_found", report.not_found.into()),

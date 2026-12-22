@@ -113,11 +113,12 @@ Create `./auto-import` before starting and make it writable by the container use
 
 ### Syncing with Hardcover
 
-Each account can send its reading statuses (want to read, reading, read, abandoned) to its own [Hardcover](https://hardcover.app) library. Foxing only sends: it never reads your Hardcover library back.
+Each account can sync its reading statuses (want to read, reading, read, abandoned) with its own [Hardcover](https://hardcover.app) library, both ways.
 
 1. On hardcover.app, under **Developer Apps**, register a **public** app with **Device Authorization Grant** turned on and the scopes `read:me:content`, `read:catalog`, `read:library` and `write:library`. Set `HARDCOVER_CLIENT_ID` to its client ID.
 2. Each person opens **My account → Hardcover → Connect Hardcover**, then enters the code shown at hardcover.app/link. No Hardcover password or token goes through Foxing; the sign-in it receives is stored encrypted with `APP_SECRET`.
 3. Statuses go out every 5 minutes, at most 20 books per account at a time, or at once with **Sync now**. Books are found on Hardcover by ISBN; a book without one, or one Hardcover doesn't know, stays local and is counted as such on the account page. Clearing a status in Foxing leaves the book in your Hardcover library.
+4. Each sync first reads the changes made on Hardcover since the last one (up to 500 entries a run) and applies them to the books of the library that share an ISBN with the Hardcover book. When a book was changed on both sides, the latest change wins. Hardcover's *paused* and *ignored* shelves have no match in Foxing and are left alone, as are books removed from the Hardcover library. A book read on Hardcover but absent from Foxing is not added.
 <!-- ANCHOR_END: install -->
 
 <!-- ANCHOR: sharing -->

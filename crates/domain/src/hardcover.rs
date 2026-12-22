@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 pub const HARDCOVER_SYNC_BATCH: usize = 20;
+pub const HARDCOVER_PULL_PAGE: usize = 100;
+pub const HARDCOVER_PULL_PAGES: usize = 5;
 
 pub fn hardcover_status_id(status: ReadingStatus) -> i64 {
     match status {
@@ -13,6 +15,16 @@ pub fn hardcover_status_id(status: ReadingStatus) -> i64 {
         ReadingStatus::Reading => 2,
         ReadingStatus::Read => 3,
         ReadingStatus::Abandoned => 5,
+    }
+}
+
+pub fn reading_status_from_hardcover(status_id: i64) -> Option<ReadingStatus> {
+    match status_id {
+        1 => Some(ReadingStatus::WantToRead),
+        2 => Some(ReadingStatus::Reading),
+        3 => Some(ReadingStatus::Read),
+        5 => Some(ReadingStatus::Abandoned),
+        _ => None,
     }
 }
 
@@ -53,11 +65,13 @@ pub struct HardcoverAccount {
     pub tokens: HardcoverTokens,
     pub connected_at: DateTime<Utc>,
     pub last_sync: Option<HardcoverSyncReport>,
+    pub pulled_through: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HardcoverSyncReport {
     pub at: Option<DateTime<Utc>>,
+    pub received: u32,
     pub sent: u32,
     pub without_isbn: u32,
     pub not_found: u32,
@@ -87,6 +101,23 @@ pub struct PendingStatus {
     pub isbn: Option<String>,
     pub edition: Option<HardcoverEdition>,
     pub user_book_id: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LibraryEntry {
+    pub user_book_id: i64,
+    pub book_id: i64,
+    pub edition_id: Option<i64>,
+    pub status_id: i64,
+    pub updated_at: DateTime<Utc>,
+    pub isbns: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalStatus {
+    pub book_id: Uuid,
+    pub status: Option<ReadingStatus>,
+    pub updated_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -132,6 +163,14 @@ pub trait HardcoverGateway: Send + Sync {
         user_book_id: i64,
         status_id: i64,
     ) -> Result<(), DomainError>;
+    async fn library_changes(
+        &self,
+        access_token: &str,
+        user_id: i64,
+        since: Option<DateTime<Utc>>,
+        isbns: &[String],
+        limit: usize,
+    ) -> Result<Vec<LibraryEntry>, DomainError>;
 }
 
 #[async_trait]
@@ -158,4 +197,18 @@ pub trait HardcoverAccountRepository: Send + Sync {
         user_id: Uuid,
         report: &HardcoverSyncReport,
     ) -> Result<(), DomainError>;
+    async fn library_isbns(&self) -> Result<Vec<String>, DomainError>;
+    async fn local_statuses(
+        &self,
+        user_id: Uuid,
+        isbns: &[String],
+    ) -> Result<Vec<LocalStatus>, DomainError>;
+    async fn apply_remote_status(
+        &self,
+        user_id: Uuid,
+        book_id: Uuid,
+        status: ReadingStatus,
+        entry: &LibraryEntry,
+    ) -> Result<(), DomainError>;
+    async fn record_pull(&self, user_id: Uuid, through: DateTime<Utc>) -> Result<(), DomainError>;
 }

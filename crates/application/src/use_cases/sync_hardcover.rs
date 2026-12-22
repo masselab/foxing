@@ -1,8 +1,9 @@
 use chrono::Utc;
 use domain::{
-    hardcover_status_id, DeviceAuthorization, DomainError, HardcoverAccount,
-    HardcoverAccountRepository, HardcoverGateway, HardcoverSyncReport, HardcoverTokens,
-    PendingStatus, StatusDelivery, User, HARDCOVER_SYNC_BATCH,
+    hardcover_status_id, reading_status_from_hardcover, DeviceAuthorization, DomainError,
+    HardcoverAccount, HardcoverAccountRepository, HardcoverGateway, HardcoverSyncReport,
+    HardcoverTokens, LibraryEntry, PendingStatus, StatusDelivery, User, HARDCOVER_PULL_PAGE,
+    HARDCOVER_PULL_PAGES, HARDCOVER_SYNC_BATCH,
 };
 use std::sync::Arc;
 use uuid::Uuid;
@@ -41,6 +42,7 @@ impl SyncHardcoverUseCase {
             tokens,
             connected_at: Utc::now(),
             last_sync: None,
+            pulled_through: None,
         };
         self.accounts.save(&account).await?;
         Ok(account)
@@ -78,6 +80,10 @@ impl SyncHardcoverUseCase {
             at: Some(Utc::now()),
             ..HardcoverSyncReport::default()
         };
+        if let Err(error) = self.pull(&account, &tokens, &mut report).await {
+            tracing::warn!("Reading the Hardcover library failed: {error}");
+            report.failed += 1;
+        }
         for pending in self
             .accounts
             .pending_statuses(user_id, HARDCOVER_SYNC_BATCH)
@@ -106,6 +112,67 @@ impl SyncHardcoverUseCase {
         }
         self.accounts.record_sync(user_id, &report).await?;
         Ok(report)
+    }
+
+    async fn pull(
+        &self,
+        account: &HardcoverAccount,
+        tokens: &HardcoverTokens,
+        report: &mut HardcoverSyncReport,
+    ) -> Result<(), DomainError> {
+        let isbns = self.accounts.library_isbns().await?;
+        if isbns.is_empty() {
+            return Ok(());
+        }
+        let mut since = account.pulled_through;
+        for _ in 0..HARDCOVER_PULL_PAGES {
+            let entries = self
+                .gateway
+                .library_changes(
+                    &tokens.access_token,
+                    account.profile.id,
+                    since,
+                    &isbns,
+                    HARDCOVER_PULL_PAGE,
+                )
+                .await?;
+            for entry in &entries {
+                report.received += self.receive(account.user_id, entry).await?;
+            }
+            let Some(last) = entries.last() else {
+                break;
+            };
+            since = Some(last.updated_at);
+            self.accounts
+                .record_pull(account.user_id, last.updated_at)
+                .await?;
+            if entries.len() < HARDCOVER_PULL_PAGE {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    async fn receive(&self, user_id: Uuid, entry: &LibraryEntry) -> Result<u32, DomainError> {
+        let Some(status) = reading_status_from_hardcover(entry.status_id) else {
+            return Ok(0);
+        };
+        let mut changed = 0;
+        for local in self.accounts.local_statuses(user_id, &entry.isbns).await? {
+            if local
+                .updated_at
+                .is_some_and(|updated_at| updated_at >= entry.updated_at)
+            {
+                continue;
+            }
+            self.accounts
+                .apply_remote_status(user_id, local.book_id, status, entry)
+                .await?;
+            if local.status != Some(status) {
+                changed += 1;
+            }
+        }
+        Ok(changed)
     }
 
     async fn fresh_tokens(
