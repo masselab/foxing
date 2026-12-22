@@ -1,8 +1,15 @@
 {
-  "plugins": ["stylelint-declaration-strict-value"],
+  "plugins": [
+    "stylelint-declaration-strict-value"
+  ],
   "rules": {
     "scale-unlimited/declaration-strict-value": [
-      ["/color$/", "fill", "stroke", "font-size"],
+      [
+        "/color$/",
+        "fill",
+        "stroke",
+        "font-size"
+      ],
       {
         "expandShorthand": true,
         "ignoreFunctions": false,
@@ -19,8 +26,24 @@
       }
     ],
     "declaration-property-value-disallowed-list": [
-      { "object-fit": ["cover"] },
-      { "message": "object-fit: cover crops book covers, whose ratios vary: use contain" }
+      {
+        "object-fit": [
+          "cover"
+        ]
+      },
+      {
+        "message": "object-fit: cover crops book covers, whose ratios vary: use contain"
+      }
+    ],
+    "declaration-property-value-allowed-list": [
+      {
+        "/^((padding|margin)(-(top|right|bottom|left|inline|block)(-(start|end))?)?|(row-|column-)?gap)$/": [
+          "/^((var\\(--space-[1-8]\\)|calc\\(.+\\)|0|auto|-?[12]px)( |$))+$/"
+        ]
+      },
+      {
+        "message": "Spacing uses the scale --space-1 to --space-8 (0, auto, 1px and 2px stay allowed)"
+      }
     ]
   }
 }
