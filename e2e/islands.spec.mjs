@@ -74,6 +74,19 @@ const scenarios = [
     },
   },
   {
+    name: "pressing Enter in the search keeps the sort and filters",
+    async run(page) {
+      await openHydrated(page, `${baseUrl}/?format=epub&sort=title_asc`);
+      await evaluate(page, typeInto("search-input", "quokka"));
+      await page.focus("#search-input");
+      await page.keyboard.press("Enter");
+      await page.waitForURL((url) => url.searchParams.get("q") === "quokka");
+      await waitFor(page, `document.documentElement.dataset.islands === 'ready' && ${bookTitles}.length === 1`, "the submitted search results");
+      const params = await evaluate(page, "JSON.stringify(Object.fromEntries(new URLSearchParams(location.search)))");
+      if (params !== '{"q":"quokka","format":"epub","sort":"title_asc"}') throw new Error(`the submitted search changed the view: ${params}`);
+    },
+  },
+  {
     name: "clearing right after typing cancels the pending debounced search",
     async run(page) {
       await openHydrated(page, `${baseUrl}/`);

@@ -253,3 +253,28 @@ async fn a_skip_link_before_the_cards_leads_to_the_pager() {
         );
     }
 }
+
+#[tokio::test]
+async fn submitting_the_search_form_keeps_the_sort_and_filters() {
+    let app = TestApp::new().await;
+    seed_books(&app, 1).await;
+
+    let (_, html) = app
+        .get_text("/?q=old&format=epub&sort=title_asc&tag=a%26b&page=1")
+        .await;
+    let start = html.find("class=\"search-form\"").unwrap();
+    let form = &html[start..start + html[start..].find("</form>").unwrap()];
+    for (name, value) in [
+        ("format", "epub"),
+        ("sort", "title_asc"),
+        ("tag", "a&amp;b"),
+    ] {
+        assert!(
+            form.contains(&format!(
+                "<input type=\"hidden\" name=\"{name}\" value=\"{value}\""
+            )),
+            "{name}: {form}"
+        );
+    }
+    assert_eq!(form.matches("type=\"hidden\"").count(), 3, "{form}");
+}

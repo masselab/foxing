@@ -6,7 +6,7 @@
 - **Watched folder.** Set `AUTO_IMPORT_PATH` and every EPUB or PDF put in that folder is imported like an upload once it stops changing, then deleted from the folder. A file that cannot be imported moves to `failed/` with a `.error.txt` file giving the reason.
 - **Search online** for a book's details from the book editor: Open Library and Google Books are queried with the title and first author in the form (Google Books needs `GOOGLE_BOOKS_API_KEY`), and each answer is listed with its cover, publisher, date, ISBN and summary. **Use** fills the summary, publisher, date, languages and ISBN in the form and proposes the cover; nothing changes until **Save**, and the current cover can be kept. A service that is unreachable, too slow, answers an error or too much is named in the list. Covers are downloaded by the server and refused unless they decode as an image. `GET /api/metadata/lookup?title=&author=`, `GET /api/metadata/covers/{source}/{reference}` and `PUT /api/books/{id}/cover` (members).
 - Covers are shown whole in the library grid, the book editor and the online search results. They were cropped to fit a 2:3 frame, so a wider or squarer cover lost its sides or its top and bottom.
-- Deleting a book returns to the catalog as it was: the sort, filters, search and page are kept. Before, they were all reset.
+- Deleting a book returns to the catalog as it was: the sort, filters, search and page are kept. Before, they were all reset. Pressing Enter in the search field keeps the sort and filters too.
 - ISO 639-2 bibliographic language codes (`fre`, `ger`, …) are accepted as languages.
 
 ### Reader

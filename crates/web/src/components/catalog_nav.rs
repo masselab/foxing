@@ -39,6 +39,13 @@ impl CatalogScope {
         self.anchored_url(base, page, None, None)
     }
 
+    pub fn with_query(&self, query: Option<&str>) -> Self {
+        Self {
+            query: query.map(str::to_string),
+            ..self.clone()
+        }
+    }
+
     pub fn with_format(&self, format: Option<&str>) -> Self {
         Self {
             format: format.map(str::to_string),
@@ -101,15 +108,9 @@ impl CatalogScope {
         cleared
     }
 
-    fn anchored_url(
-        &self,
-        base: &str,
-        page: u32,
-        anchor: Option<PageAnchor>,
-        per_page: Option<u32>,
-    ) -> String {
+    pub fn params(&self) -> Vec<(&'static str, String)> {
         let shelf_id = self.shelf.as_ref().map(|shelf| shelf.id.to_string());
-        let defaults = [
+        [
             ("q", self.query.as_deref(), ""),
             ("format", self.format.as_deref(), "all"),
             ("sort", self.sort.as_deref(), "recent"),
@@ -119,16 +120,29 @@ impl CatalogScope {
             ("language", self.language.as_deref(), ""),
             ("publisher", self.publisher.as_deref(), ""),
             ("shelf", shelf_id.as_deref(), ""),
-        ];
-        let mut params = defaults
+        ]
+        .into_iter()
+        .filter_map(|(key, value, default)| {
+            let value = value.map(str::trim).filter(|value| !value.is_empty())?;
+            (value != default).then(|| (key, value.to_string()))
+        })
+        .collect()
+    }
+
+    fn anchored_url(
+        &self,
+        base: &str,
+        page: u32,
+        anchor: Option<PageAnchor>,
+        per_page: Option<u32>,
+    ) -> String {
+        let mut params = self
+            .params()
             .into_iter()
-            .filter_map(|(key, value, default)| {
-                let value = value.map(str::trim).filter(|value| !value.is_empty())?;
-                (value != default).then(|| {
-                    form_urlencoded::Serializer::new(String::new())
-                        .append_pair(key, value)
-                        .finish()
-                })
+            .map(|(key, value)| {
+                form_urlencoded::Serializer::new(String::new())
+                    .append_pair(key, &value)
+                    .finish()
             })
             .collect::<Vec<_>>();
         if page > 1 {
