@@ -39,6 +39,30 @@ async fn set_status(client: &Client<'_>, book_id: Uuid, code: &str) {
     assert_eq!(status, StatusCode::OK, "{body}");
 }
 
+async fn reading_status(client: &Client<'_>, book_id: Uuid) -> Value {
+    let (status, body) = client
+        .send("GET", &format!("/api/books/{book_id}/reading-status"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    serde_json::from_str::<Value>(&body).unwrap()["status"].clone()
+}
+
+async fn connect(client: &Client<'_>) {
+    let (status, _) = client
+        .send("POST", "/account/hardcover/connect", None)
+        .await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    let mut state = link_state(client).await;
+    for _ in 0..50 {
+        if state != "waiting" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        state = link_state(client).await;
+    }
+    assert_eq!(state, "connected");
+}
+
 async fn link_state(client: &Client<'_>) -> String {
     let (status, body) = client.send("GET", "/api/hardcover/link", None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -172,4 +196,52 @@ async fn each_account_links_its_own_hardcover_profile() {
     assert_eq!(link_state(&other).await, "none");
     let (status, _) = other.send("POST", "/account/hardcover/sync", None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_book_marked_read_on_hardcover_is_read_in_foxing_without_echo() {
+    let hardcover = HardcoverStandIn::start().await;
+    hardcover.shelve(3, "2026-01-02T10:00:00.123456+00:00");
+    let app = TestApp::builder()
+        .file_database()
+        .hardcover(hardcover.config.clone())
+        .build()
+        .await;
+    let reader = Client {
+        app: &app,
+        session: app.session_of_new_user("rincewind", UserRole::Member).await,
+    };
+    let known = book(&app, "The Colour of Magic", Some(KNOWN_ISBN)).await;
+    let other = book(&app, "Unlisted Tome", Some("9780000000002")).await;
+
+    connect(&reader).await;
+
+    assert_eq!(reading_status(&reader, known).await, json!("read"));
+    assert_eq!(reading_status(&reader, other).await, Value::Null);
+    let pulls = hardcover.calls("LibraryChanges");
+    assert_eq!(pulls[0].variables["user"], json!(42));
+    assert_eq!(
+        pulls[0].variables["isbns"],
+        json!(["9780000000002", KNOWN_ISBN])
+    );
+    let page = account_page(&reader).await;
+    assert!(page.contains("1 statut repris de Hardcover"), "{page}");
+
+    let (status, _) = reader.send("POST", "/account/hardcover/sync", None).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert!(hardcover.calls("AddToLibrary").is_empty());
+    assert!(hardcover.calls("SetStatus").is_empty());
+    let pulls = hardcover.calls("LibraryChanges");
+    assert_eq!(
+        pulls.last().unwrap().variables["since"],
+        json!("2026-01-02T10:00:00.123456+00:00")
+    );
+
+    set_status(&reader, known, "abandoned").await;
+    hardcover.shelve(2, "2026-06-01T09:00:00+00:00");
+    reader.send("POST", "/account/hardcover/sync", None).await;
+    assert_eq!(reading_status(&reader, known).await, json!("abandoned"));
+    let updates = hardcover.calls("SetStatus");
+    assert_eq!(updates.len(), 1);
+    assert_eq!(updates[0].variables, json!({ "id": 900, "status": 5 }));
 }

@@ -8,6 +8,10 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 
+fn parse_time(raw: &str) -> chrono::DateTime<chrono::FixedOffset> {
+    chrono::DateTime::parse_from_rfc3339(raw).unwrap()
+}
+
 pub const KNOWN_ISBN: &str = "9780441013593";
 pub const HARDCOVER_USERNAME: &str = "lecteur";
 
@@ -23,6 +27,7 @@ pub struct Recorded {
     pub token_polls: usize,
     pub calls: Vec<GraphqlCall>,
     pub revoked: Vec<String>,
+    pub library: Vec<Value>,
 }
 
 #[derive(Clone, Default)]
@@ -31,6 +36,23 @@ struct StandIn {
 }
 
 impl StandIn {
+    fn library_changes(&self, variables: &Value) -> Vec<Value> {
+        let since = variables["since"].as_str().map(parse_time);
+        let asks_for_known = variables["isbns"]
+            .as_array()
+            .is_some_and(|isbns| isbns.iter().any(|isbn| isbn == KNOWN_ISBN));
+        self.recorded
+            .lock()
+            .unwrap()
+            .library
+            .iter()
+            .filter(|entry| {
+                asks_for_known && Some(parse_time(entry["updated_at"].as_str().unwrap())) > since
+            })
+            .cloned()
+            .collect()
+    }
+
     fn count_token_poll(&self) -> usize {
         let mut recorded = self.recorded.lock().unwrap();
         recorded.token_polls += 1;
@@ -74,6 +96,17 @@ impl HardcoverStandIn {
             .filter(|call| call.operation == operation)
             .cloned()
             .collect()
+    }
+
+    pub fn shelve(&self, status_id: i64, updated_at: &str) {
+        self.recorded.lock().unwrap().library.push(json!({
+            "id": 900,
+            "book_id": 70,
+            "edition_id": 7,
+            "status_id": status_id,
+            "updated_at": updated_at,
+            "book": { "editions": [{ "isbn_13": KNOWN_ISBN }] }
+        }));
     }
 
     pub fn revoked(&self) -> Vec<String> {
@@ -164,6 +197,7 @@ async fn graphql(
         variables: variables.clone(),
         authorization,
     });
+    let library = stand_in.library_changes(&variables);
     let data = match operation.as_str() {
         "Me" => json!({ "me": [{ "id": 42, "username": HARDCOVER_USERNAME }] }),
         "EditionByIsbn" if variables["isbn"] == KNOWN_ISBN => {
@@ -173,6 +207,7 @@ async fn graphql(
         "LibraryEntry" if added_before => json!({ "user_books": [] }),
         "LibraryEntry" => json!({ "user_books": [{ "id": 900 }] }),
         "AddToLibrary" => json!({ "insert_user_book": { "id": 900, "error": null } }),
+        "LibraryChanges" => json!({ "user_books": library }),
         "SetStatus" => json!({ "update_user_book": { "id": variables["id"], "error": null } }),
         other => panic!("unexpected Hardcover operation {other}"),
     };

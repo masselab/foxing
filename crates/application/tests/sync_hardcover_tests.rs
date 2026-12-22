@@ -1,10 +1,10 @@
 use application::SyncHardcoverUseCase;
 use async_trait::async_trait;
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, Utc};
 use domain::{
     DeviceAuthorization, DomainError, HardcoverAccount, HardcoverAccountRepository,
     HardcoverEdition, HardcoverGateway, HardcoverProfile, HardcoverSyncReport, HardcoverTokens,
-    PendingStatus, ReadingStatus, StatusDelivery, User, UserRole,
+    LibraryEntry, LocalStatus, PendingStatus, ReadingStatus, StatusDelivery, User, UserRole,
 };
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
@@ -13,6 +13,7 @@ use uuid::Uuid;
 struct Gateway {
     calls: Mutex<Vec<String>>,
     stale_entries: bool,
+    library: Vec<LibraryEntry>,
 }
 
 impl Gateway {
@@ -85,12 +86,40 @@ impl HardcoverGateway for Gateway {
             Ok(())
         }
     }
+    async fn library_changes(
+        &self,
+        _: &str,
+        user_id: i64,
+        since: Option<DateTime<Utc>>,
+        isbns: &[String],
+        limit: usize,
+    ) -> Result<Vec<LibraryEntry>, DomainError> {
+        self.record(format!(
+            "library of {user_id} since {since:?} for {}",
+            isbns.join(",")
+        ));
+        Ok(self
+            .library
+            .iter()
+            .filter(|entry| since.is_none_or(|since| entry.updated_at > since))
+            .take(limit)
+            .cloned()
+            .collect())
+    }
+}
+
+#[derive(Default)]
+struct Library {
+    isbns: Vec<String>,
+    locals: Vec<LocalStatus>,
+    applied: Mutex<Vec<(Uuid, ReadingStatus)>>,
 }
 
 struct Accounts {
     account: Mutex<HardcoverAccount>,
     pending: Vec<PendingStatus>,
     delivered: Mutex<Vec<StatusDelivery>>,
+    library: Library,
 }
 
 #[async_trait]
@@ -126,6 +155,31 @@ impl HardcoverAccountRepository for Accounts {
     async fn record_sync(&self, _: Uuid, _: &HardcoverSyncReport) -> Result<(), DomainError> {
         Ok(())
     }
+    async fn library_isbns(&self) -> Result<Vec<String>, DomainError> {
+        Ok(self.library.isbns.clone())
+    }
+    async fn local_statuses(
+        &self,
+        _: Uuid,
+        isbns: &[String],
+    ) -> Result<Vec<LocalStatus>, DomainError> {
+        assert_eq!(isbns, ["9780441013593".to_string()]);
+        Ok(self.library.locals.clone())
+    }
+    async fn apply_remote_status(
+        &self,
+        _: Uuid,
+        book_id: Uuid,
+        status: ReadingStatus,
+        _: &LibraryEntry,
+    ) -> Result<(), DomainError> {
+        self.library.applied.lock().unwrap().push((book_id, status));
+        Ok(())
+    }
+    async fn record_pull(&self, _: Uuid, through: DateTime<Utc>) -> Result<(), DomainError> {
+        self.account.lock().unwrap().pulled_through = Some(through);
+        Ok(())
+    }
 }
 
 fn setup(
@@ -133,6 +187,16 @@ fn setup(
     expires_in: Duration,
     pending: Vec<PendingStatus>,
     gateway: Gateway,
+) -> (SyncHardcoverUseCase, Arc<Gateway>, Arc<Accounts>) {
+    setup_with_library(user, expires_in, pending, gateway, Library::default())
+}
+
+fn setup_with_library(
+    user: &User,
+    expires_in: Duration,
+    pending: Vec<PendingStatus>,
+    gateway: Gateway,
+    library: Library,
 ) -> (SyncHardcoverUseCase, Arc<Gateway>, Arc<Accounts>) {
     let gateway = Arc::new(gateway);
     let accounts = Arc::new(Accounts {
@@ -145,9 +209,11 @@ fn setup(
             tokens: tokens("first", expires_in),
             connected_at: Utc::now(),
             last_sync: None,
+            pulled_through: None,
         }),
         pending,
         delivered: Mutex::default(),
+        library,
     });
     (
         SyncHardcoverUseCase::new(gateway.clone(), accounts.clone()),
@@ -233,4 +299,123 @@ async fn an_entry_removed_on_hardcover_is_added_again() {
             user_book_id: 901
         }
     );
+}
+
+fn remote(status_id: i64, updated_at: DateTime<Utc>) -> LibraryEntry {
+    LibraryEntry {
+        user_book_id: 900,
+        book_id: 70,
+        edition_id: Some(7),
+        status_id,
+        updated_at,
+        isbns: vec!["9780441013593".to_string()],
+    }
+}
+
+fn local(status: Option<ReadingStatus>, updated_at: Option<DateTime<Utc>>) -> LocalStatus {
+    LocalStatus {
+        book_id: Uuid::new_v4(),
+        status,
+        updated_at,
+    }
+}
+
+#[tokio::test]
+async fn a_status_changed_on_hardcover_reaches_the_books_where_it_is_newer() {
+    let user = User::new("reader", "hash", UserRole::Member).unwrap();
+    let changed_on_hardcover = Utc::now() - Duration::minutes(10);
+    let unmarked = local(None, None);
+    let older = local(
+        Some(ReadingStatus::WantToRead),
+        Some(changed_on_hardcover - Duration::hours(1)),
+    );
+    let same = local(
+        Some(ReadingStatus::Read),
+        Some(changed_on_hardcover - Duration::hours(1)),
+    );
+    let newer = local(Some(ReadingStatus::Abandoned), Some(Utc::now()));
+    let (sync, gateway, accounts) = setup_with_library(
+        &user,
+        Duration::days(6),
+        Vec::new(),
+        Gateway {
+            library: vec![remote(3, changed_on_hardcover)],
+            ..Gateway::default()
+        },
+        Library {
+            isbns: vec!["9780441013593".to_string()],
+            locals: vec![unmarked.clone(), older.clone(), same.clone(), newer],
+            ..Library::default()
+        },
+    );
+    let report = sync.sync(&user).await.unwrap();
+    assert_eq!(report.received, 2);
+    assert_eq!(
+        *accounts.library.applied.lock().unwrap(),
+        vec![
+            (unmarked.book_id, ReadingStatus::Read),
+            (older.book_id, ReadingStatus::Read),
+            (same.book_id, ReadingStatus::Read),
+        ]
+    );
+    assert_eq!(
+        accounts.account.lock().unwrap().pulled_through,
+        Some(changed_on_hardcover)
+    );
+    sync.sync(&user).await.unwrap();
+    let calls = gateway.calls();
+    assert_eq!(
+        calls,
+        vec![
+            "library of 42 since None for 9780441013593".to_string(),
+            format!(
+                "library of 42 since {:?} for 9780441013593",
+                Some(changed_on_hardcover)
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn paused_and_ignored_books_on_hardcover_change_nothing() {
+    let user = User::new("reader", "hash", UserRole::Member).unwrap();
+    let at = Utc::now() - Duration::minutes(10);
+    let (sync, _, accounts) = setup_with_library(
+        &user,
+        Duration::days(6),
+        Vec::new(),
+        Gateway {
+            library: vec![remote(4, at), remote(6, at + Duration::seconds(1))],
+            ..Gateway::default()
+        },
+        Library {
+            isbns: vec!["9780441013593".to_string()],
+            locals: vec![local(None, None)],
+            ..Library::default()
+        },
+    );
+    let report = sync.sync(&user).await.unwrap();
+    assert_eq!(report.received, 0);
+    assert!(accounts.library.applied.lock().unwrap().is_empty());
+    assert_eq!(
+        accounts.account.lock().unwrap().pulled_through,
+        Some(at + Duration::seconds(1))
+    );
+}
+
+#[tokio::test]
+async fn a_library_without_isbns_asks_hardcover_nothing() {
+    let user = User::new("reader", "hash", UserRole::Member).unwrap();
+    let (sync, gateway, _) = setup(
+        &user,
+        Duration::days(6),
+        Vec::new(),
+        Gateway {
+            library: vec![remote(3, Utc::now())],
+            ..Gateway::default()
+        },
+    );
+    let report = sync.sync(&user).await.unwrap();
+    assert_eq!(report.received, 0);
+    assert!(gateway.calls().is_empty());
 }
