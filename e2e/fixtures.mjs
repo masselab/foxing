@@ -2,13 +2,15 @@ import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 
-export const baseUrl = process.env.ISLANDS_E2E_BASE_URL ?? `http://127.0.0.1:${process.env.ISLANDS_E2E_PORT ?? "3111"}`;
-export const username = process.env.ISLANDS_E2E_USERNAME ?? process.env.ADMIN_USERNAME;
-export const password = process.env.ISLANDS_E2E_PASSWORD ?? process.env.ADMIN_PASSWORD;
+const local = (port) => `http://127.0.0.1:${port}`;
+export const islandsServer = { name: "islands", url: local(3111), username: "admin", password: "islands-pass-123" };
+export const uiCheckServer = { name: "ui-check", url: local(3911), username: "ui_check", password: "ui-check-pass-123" };
+export const metadataStandInUrl = local(3912);
+export const { url: baseUrl, username, password } = islandsServer;
 export const seededFilesPath = join(import.meta.dirname, "test-results", "seeded-files.json");
 
-export async function sessionCookieFor(user, pass) {
-  const response = await fetch(`${baseUrl}/api/auth/login`, {
+export async function sessionCookieFor(user, pass, serverUrl = baseUrl) {
+  const response = await fetch(`${serverUrl}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ username: user, password: pass }),
@@ -40,7 +42,7 @@ export const waitFor = (page, expression, description, timeout = 8000) =>
     })
     .toBe(true);
 
-export function browserOptions(chromePath) {
+export function browserOptions(chromePath = process.env.E2E_CHROME) {
   return {
     channel: chromePath ? undefined : "chrome",
     launchOptions: {

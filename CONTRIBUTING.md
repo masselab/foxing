@@ -55,7 +55,7 @@ mise run check    # all three
 mise run smoke    # builds the image, uploads and downloads an EPUB, compares SHA-256
 ```
 
-They need `python3`, `openssl`, `curl`, `zip`, and Chrome or Chromium (`UI_CHECK_CHROME` and `ISLANDS_E2E_CHROME` point to it, `CHROME_EXTRA_ARGS` adds flags such as `--no-sandbox`). A few memory tests read `/proc/self/status`, so they need Linux. Tool versions live in `rust-toolchain.toml` (installed by `rustup`) and `mise.toml` (`mise install`); the `wasm-bindgen` CLI must match the version in `Cargo.lock`.
+They need `python3`, `openssl`, `curl`, `zip`, and Chrome or Chromium (installed Google Chrome by default, `E2E_CHROME` points to another binary, `CHROME_EXTRA_ARGS` adds flags such as `--no-sandbox`). A few memory tests read `/proc/self/status`, so they need Linux. Tool versions live in `rust-toolchain.toml` (installed by `rustup`) and `mise.toml` (`mise install`); the `wasm-bindgen` CLI must match the version in `Cargo.lock`.
 
 CI runs on GitHub-hosted runners with standard actions (`.github/actions/setup`: rustup, [mise-action](https://github.com/jdx/mise-action), [rust-cache](https://github.com/Swatinem/rust-cache)); [paths-filter](https://github.com/dorny/paths-filter) picks the jobs a change needs. Pushes to `main` save the cargo cache, pull requests only restore it.
 

@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { evaluate, waitFor } from "./fixtures.mjs";
+import { evaluate, sessionCookieFor, uiCheckServer, waitFor } from "./fixtures.mjs";
+import { longDeviceName, longPublisher, longSeries, longTag, longTitle, readUiCheckFixtures } from "./ui-check-fixtures.mjs";
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { buildInsetProbe, describeInsetProblem } from "../scripts/inset_probe.mjs";
-import { compareShell, expectedActiveLinks, shellPages, shellProbe, spacingProblems } from "../scripts/shell_probe.mjs";
+import { buildInsetProbe, describeInsetProblem } from "./inset-probe.mjs";
+import { compareShell, expectedActiveLinks, shellPages, shellProbe, spacingProblems } from "./shell-probe.mjs";
 
-const insetBaselinePath = process.env.UI_CHECK_INSET_BASELINE ?? new URL("../scripts/inset_baseline.json", import.meta.url);
+const insetBaselinePath = new URL("./inset-baseline.json", import.meta.url);
 const enforcedInsetKinds = new Set(["inset", "gap"]);
 const insetFindings = new Map();
 
@@ -28,9 +29,8 @@ function settleInsetFindings(failures) {
   }
 }
 
-const baseUrl = process.env.UI_CHECK_BASE_URL;
-const sessionCookie = process.env.UI_CHECK_SESSION;
-const readerFileId = process.env.UI_CHECK_READER_FILE_ID;
+const baseUrl = uiCheckServer.url;
+let sessionCookie;
 
 const sleep = (page, ms) => page.waitForTimeout(ms);
 
@@ -43,8 +43,6 @@ const themes = ["dark", "light", "black"];
 const languages = ["en", "fr"];
 const errorPages = ["/?page=abc", "/reader/not-a-book", "/does-not-exist"];
 const pagedCatalog = "/?per_page=1";
-const longSeries = process.env.UI_CHECK_LONG_SERIES ?? "";
-const longTag = process.env.UI_CHECK_LONG_TAG ?? "";
 const seriesCatalog = `/?${new URLSearchParams({ sort: "series", series: longSeries, tag: longTag })}`;
 const pages = ["/", "/?status=deleted", pagedCatalog, "/?q=Fixture", seriesCatalog, "/login", "/settings/devices", "/settings/smtp", "/settings/import", "/settings/plugins", "/kindle", "/opds/portal", ...errorPages];
 const viewports = [
@@ -217,8 +215,8 @@ const modalAudit = (viewportWidth) => `(() => {
   return findings;
 })()`;
 
-const seriesProbe = `(() => Array.from(document.querySelectorAll(".modal-view-pane")).some((pane) => Array.from(pane.querySelectorAll("a.meta-link")).some((link) => link.textContent.includes(${JSON.stringify(process.env.UI_CHECK_LONG_SERIES ?? "")})) && pane.querySelectorAll(".tag-list a.chip:not([lang])").length === 3 && pane.querySelectorAll(".tag-list a.chip[lang]").length === 3 && Array.from(pane.querySelectorAll("a.meta-link")).some((link) => link.textContent.includes(${JSON.stringify(process.env.UI_CHECK_LONG_PUBLISHER ?? "")}))))()`;
-const longTitleProbe = `(() => Array.from(document.querySelectorAll(".modal-title")).some((el) => el.textContent.includes(${JSON.stringify(process.env.UI_CHECK_LONG_TITLE ?? "")})))()`;
+const seriesProbe = `(() => Array.from(document.querySelectorAll(".modal-view-pane")).some((pane) => Array.from(pane.querySelectorAll("a.meta-link")).some((link) => link.textContent.includes(${JSON.stringify(longSeries)})) && pane.querySelectorAll(".tag-list a.chip:not([lang])").length === 3 && pane.querySelectorAll(".tag-list a.chip[lang]").length === 3 && Array.from(pane.querySelectorAll("a.meta-link")).some((link) => link.textContent.includes(${JSON.stringify(longPublisher)}))))()`;
+const longTitleProbe = `(() => Array.from(document.querySelectorAll(".modal-title")).some((el) => el.textContent.includes(${JSON.stringify(longTitle)})))()`;
 
 function recordReport(report, where, results, entry, failures) {
   results.push({ ...entry, ...report });
@@ -257,10 +255,10 @@ async function auditModals(page, scope, results, failures) {
     }
     if (!m.named) failures.push(`${where}: book modal "${m.title}" has no accessible name (aria-labelledby)`);
   });
-  if (process.env.UI_CHECK_LONG_TITLE && !(await evaluate(page, longTitleProbe))) {
+  if (!(await evaluate(page, longTitleProbe))) {
     failures.push(`${where}: long-title fixture is missing from the catalog`);
   }
-  if (longSeries && !(await evaluate(page, seriesProbe))) {
+  if (!(await evaluate(page, seriesProbe))) {
     failures.push(`${where}: the book modal shows no series, publisher, language or tag links for the series fixture`);
   }
   const hasDeleteDisclosure = await evaluate(
@@ -278,7 +276,6 @@ async function auditModals(page, scope, results, failures) {
   );
 }
 
-const longDeviceName = process.env.UI_CHECK_LONG_DEVICE_NAME ?? "";
 const pickerReady = `(() => {
   const dialog = document.getElementById("device-picker-dialog");
   return !!dialog?.open && !!dialog.querySelector(".picker-options");
@@ -305,7 +302,7 @@ async function auditDevicePicker(page, scope, results, failures) {
     failures.push(`${where}: the device list never appears`);
     return;
   }
-  if (longDeviceName && !(await evaluate(page, longDeviceProbe))) {
+  if (!(await evaluate(page, longDeviceProbe))) {
     failures.push(`${where}: long device name fixture is missing`);
   }
   const card = await evaluate(page, pickerCardWidths);
@@ -350,7 +347,7 @@ async function auditOnlineLookup(page, scope, results, failures) {
 }
 
 async function auditDevicesFixture(page, scope, failures) {
-  if (longDeviceName && !(await evaluate(page, longDeviceProbe))) {
+  if (!(await evaluate(page, longDeviceProbe))) {
     failures.push(`${scope.lang} ${scope.viewport.name} /settings/devices: long device name fixture is missing`);
   }
 }
@@ -695,7 +692,8 @@ async function auditLanguage(browser, lang, readerPath, results, failures, reade
 }
 
 test("pages hold together in every language, viewport and theme", async ({ browser }) => {
-  test.skip(!baseUrl || !sessionCookie, "UI_CHECK_BASE_URL and UI_CHECK_SESSION are required");
+  sessionCookie = await sessionCookieFor(uiCheckServer.username, uiCheckServer.password, baseUrl);
+  const { readerFileId } = readUiCheckFixtures();
   const failures = [];
   const results = [];
   const readerResponses = [];

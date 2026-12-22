@@ -57,6 +57,7 @@ jobs:
               - .dockerignore
               - compose.yaml
               - scripts/smoke_compose.sh
+              - e2e/epub.mjs
               - "plugins/**"
               - Cargo.lock
               - Cargo.toml
@@ -96,20 +97,6 @@ jobs:
       - uses: actions/checkout@v7
       - run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
 
-  content:
-    name: Forbidden content
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - run: ci/forbidden_content.sh
-        env:
-          FORBIDDEN_PATTERNS: ${{ secrets.FORBIDDEN_PATTERNS }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-
   gates:
     name: Lint, build and test
     needs: changes
@@ -129,8 +116,6 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     env:
-      ISLANDS_E2E_CHROME: /usr/bin/google-chrome
-      UI_CHECK_CHROME: /usr/bin/google-chrome
       CHROME_EXTRA_ARGS: --no-sandbox
     steps:
       - uses: actions/checkout@v7

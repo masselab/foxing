@@ -52,7 +52,7 @@ first_file_id() {
     fi
 }
 
-for tool in docker curl zip openssl; do
+for tool in docker curl zip openssl node; do
     if ! command -v "$tool" > /dev/null 2>&1; then
         echo "Missing required tool: ${tool}" >&2
         exit 1
@@ -70,64 +70,7 @@ COOKIE_SECURE=false
 ENVEOF
 
 echo "Generating a minimal EPUB at ${EPUB_PATH}"
-BOOK_ID="urn:uuid:$(openssl rand -hex 16)"
-EPUB_SRC="${WORK_DIR}/epub"
-mkdir -p "${EPUB_SRC}/META-INF" "${EPUB_SRC}/OEBPS"
-printf '%s' 'application/epub+zip' > "${EPUB_SRC}/mimetype"
-cat > "${EPUB_SRC}/META-INF/container.xml" <<'XMLEOF'
-<?xml version="1.0" encoding="UTF-8"?>
-<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
-  <rootfiles>
-    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
-  </rootfiles>
-</container>
-XMLEOF
-cat > "${EPUB_SRC}/OEBPS/content.opf" <<XMLEOF
-<?xml version="1.0" encoding="UTF-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="BookId">
-  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
-    <dc:title>Smoke Test Book</dc:title>
-    <dc:creator opf:role="aut">Smoke Tester</dc:creator>
-    <dc:language>en</dc:language>
-    <dc:identifier id="BookId">${BOOK_ID}</dc:identifier>
-  </metadata>
-  <manifest>
-    <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
-    <item id="chapter1" href="chapter1.xhtml" media-type="application/xhtml+xml"/>
-  </manifest>
-  <spine toc="ncx">
-    <itemref idref="chapter1"/>
-  </spine>
-</package>
-XMLEOF
-cat > "${EPUB_SRC}/OEBPS/toc.ncx" <<XMLEOF
-<?xml version="1.0" encoding="UTF-8"?>
-<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
-  <head>
-    <meta name="dtb:uid" content="${BOOK_ID}"/>
-  </head>
-  <docTitle><text>Smoke Test Book</text></docTitle>
-  <navMap>
-    <navPoint id="chapter1" playOrder="1">
-      <navLabel><text>Chapter 1</text></navLabel>
-      <content src="chapter1.xhtml"/>
-    </navPoint>
-  </navMap>
-</ncx>
-XMLEOF
-cat > "${EPUB_SRC}/OEBPS/chapter1.xhtml" <<'XMLEOF'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
-<html xmlns="http://www.w3.org/1999/xhtml">
-  <head><title>Chapter 1</title></head>
-  <body><h1>Chapter 1</h1><p>Smoke test content.</p></body>
-</html>
-XMLEOF
-(
-    cd "$EPUB_SRC"
-    zip -X0q "$EPUB_PATH" mimetype
-    zip -X9rq "$EPUB_PATH" META-INF OEBPS
-)
+node --input-type=module -e 'import { buildEpub } from "./e2e/epub.mjs"; process.stdout.write(buildEpub("Smoke Test Book", "Smoke Tester"))' > "$EPUB_PATH"
 
 if [ "${SMOKE_PREBUILT_IMAGE:-0}" = 1 ]; then
     echo "Starting the stack with the prebuilt image ${FOXING_IMAGE:?FOXING_IMAGE names the prebuilt image} (project ${COMPOSE_PROJECT_NAME}, port ${SMOKE_PORT})..."
