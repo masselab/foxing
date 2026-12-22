@@ -508,9 +508,6 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
             }
         }
     };
-    let on_dialog_close = move |_: leptos::ev::Event| {
-        close_delete_confirm();
-    };
     let cancel_delete = move |_: leptos::ev::MouseEvent| {
         close_delete_confirm();
     };
@@ -896,7 +893,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                 {card_series}
                 <p class="book-formats">{formats_line}</p>
             </div>
-            <dialog id=modal_id class="book-modal-dialog" aria-labelledby=modal_title_id.clone() node_ref=dialog on:click=close_on_backdrop on:close=on_dialog_close>
+            <dialog id=modal_id class="book-modal-dialog" aria-labelledby=modal_title_id.clone() node_ref=dialog on:click=close_on_backdrop>
                 <div class="modal-card">
                     <div class="modal-header">
                         <h3 id=modal_title_id.clone() class="modal-title" lang=content_lang>{move || title.get()}</h3>

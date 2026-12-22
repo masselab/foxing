@@ -936,6 +936,15 @@ const scenarios = [
         throw new Error("delete confirmation stayed open after closing and reopening the modal");
       }
 
+      const openAfterQuickReopen = await evaluate(page, `new Promise((resolve) => {
+        const card = ${card};
+        const press = (selector) => card.querySelector(selector).click();
+        card.querySelector('dialog').addEventListener('close', () => resolve(card.querySelector('.modal-delete-disclosure').open), { once: true });
+        ['.btn-modal-close', '.cover-wrapper', '.btn-delete-book'].forEach(press);
+      })`);
+      if (!openAfterQuickReopen) throw new Error("closing the modal collapsed the delete confirmation opened after it reopened");
+      await evaluate(page, `${card}.querySelector('.btn-cancel-delete').click()`);
+
       await evaluate(page, `${card}.querySelector('.btn-delete-book').click()`);
       await waitFor(page, `${card}.querySelector('.modal-delete-disclosure').open`, "delete confirmation before submitting");
       await evaluate(page, `${card}.querySelector('.btn-confirm-delete').click()`);
