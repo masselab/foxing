@@ -52,6 +52,16 @@ fn bibliographic_to_terminology(code: &str) -> Option<&'static str> {
         .map(|(_, terminology)| *terminology)
 }
 
+fn language_named(raw: &str) -> Option<Language> {
+    let wanted = raw.trim().to_lowercase();
+    let wanted_autonym = wanted.clone();
+    Language::match_names(move |name| name.to_lowercase() == wanted)
+        .next()
+        .or_else(|| {
+            Language::match_autonyms(move |name| name.to_lowercase() == wanted_autonym).next()
+        })
+}
+
 impl LanguageCode {
     pub fn parse(raw: &str) -> Result<Self, DomainError> {
         let primary = raw
@@ -64,14 +74,18 @@ impl LanguageCode {
             return Err(refused(InputField::Language, InputProblem::Empty));
         }
         let primary = bibliographic_to_terminology(&primary).unwrap_or(&primary);
-        Language::from_str(primary).map(Self).map_err(|_| {
-            refused(
-                InputField::Language,
-                InputProblem::Malformed {
-                    reason: "is not an ISO 639 language code",
-                },
-            )
-        })
+        Language::from_str(primary)
+            .ok()
+            .or_else(|| language_named(raw))
+            .map(Self)
+            .ok_or_else(|| {
+                refused(
+                    InputField::Language,
+                    InputProblem::Malformed {
+                        reason: "is not an ISO 639 language code",
+                    },
+                )
+            })
     }
 
     pub fn code(self) -> &'static str {

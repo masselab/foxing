@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 pub const MAX_CONTRIBUTORS_PER_BOOK: usize = 64;
+pub const UNCREDITED_DIRECTORY: &str = "uncredited";
 pub const BYLINE_SEPARATOR: &str = " & ";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -203,12 +204,6 @@ impl ContributorList {
                 unique.push(contributor);
             }
         }
-        if unique.is_empty() {
-            return Err(DomainError::InvalidInput(InvalidInput::new(
-                InputField::Author,
-                InputProblem::Empty,
-            )));
-        }
         if unique.len() > MAX_CONTRIBUTORS_PER_BOOK {
             return Err(DomainError::InvalidInput(InvalidInput::new(
                 InputField::Author,
@@ -225,6 +220,12 @@ impl ContributorList {
             .into_iter()
             .map(ContributorName::author)
             .collect::<Result<Vec<_>, _>>()?;
+        if authors.is_empty() {
+            return Err(DomainError::InvalidInput(InvalidInput::new(
+                InputField::Author,
+                InputProblem::Empty,
+            )));
+        }
         Self::new(authors)
     }
 
@@ -250,12 +251,13 @@ impl ContributorList {
         self.0
     }
 
-    pub fn first_credited_name(&self) -> &str {
+    pub fn directory_name(&self) -> &str {
         self.0
             .iter()
             .find(|contributor| contributor.role == ContributorRole::Author)
-            .unwrap_or(&self.0[0])
-            .name
-            .as_str()
+            .or(self.0.first())
+            .map_or(UNCREDITED_DIRECTORY, |contributor| {
+                contributor.name.as_str()
+            })
     }
 }

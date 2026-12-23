@@ -2,12 +2,11 @@ mod synthetic_pdf;
 
 use domain::{BookFormat, DomainError, FormatExtractor};
 use infrastructure::extractors::pdf_extractor::{
-    scan_pdf_metadata, EmbeddedPdfMetadata, PDF_SCAN_BUFFER_BYTES, PDF_SCAN_STRIDE_BYTES,
+    scan_pdf_metadata, ScannedPdfMetadata, PDF_SCAN_BUFFER_BYTES, PDF_SCAN_STRIDE_BYTES,
 };
 use infrastructure::extractors::PdfExtractor;
 use synthetic_pdf::{Part, SyntheticPdf};
 use tempfile::tempdir;
-use uuid::Uuid;
 
 #[tokio::test]
 async fn test_pdf_extractor_with_literal_strings() {
@@ -26,7 +25,10 @@ async fn test_pdf_extractor_with_literal_strings() {
         .extract_from_path(&file_path)
         .await
         .expect("Extract metadata");
-    assert_eq!(metadata.title, "The Rust Programming Language");
+    assert_eq!(
+        metadata.title.as_deref(),
+        Some("The Rust Programming Language")
+    );
     assert_eq!(metadata.contributors[0].name, "Steve Klabnik");
     assert_eq!(
         metadata.description.as_deref(),
@@ -70,7 +72,7 @@ async fn test_pdf_extractor_with_utf16be_hex_strings() {
         .extract_from_path(&file_path)
         .await
         .expect("Extract hex metadata");
-    assert_eq!(metadata.title, "Clean Code");
+    assert_eq!(metadata.title.as_deref(), Some("Clean Code"));
     assert_eq!(metadata.contributors[0].name, "Robert Martin");
 }
 
@@ -89,54 +91,12 @@ async fn test_pdf_extractor_with_xmp_metadata() {
         .extract_from_path(&file_path)
         .await
         .expect("Extract XMP metadata");
-    assert_eq!(metadata.title, "Design Patterns");
+    assert_eq!(metadata.title.as_deref(), Some("Design Patterns"));
     assert_eq!(metadata.contributors[0].name, "Gang of Four");
     assert_eq!(
         metadata.description.as_deref(),
         Some("Elements of Reusable Object-Oriented Software")
     );
-}
-
-#[tokio::test]
-async fn test_pdf_extractor_fallback_to_filename() {
-    let dir = tempdir().expect("Create temp dir");
-    let file_path = dir
-        .path()
-        .join("Arthur Conan Doyle - A Study in Scarlet.pdf");
-
-    let pdf_content = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF";
-    tokio::fs::write(&file_path, pdf_content)
-        .await
-        .expect("Write test PDF");
-
-    let extractor = PdfExtractor::new();
-    let metadata = extractor
-        .extract_from_path(&file_path)
-        .await
-        .expect("Extract from filename");
-    assert_eq!(metadata.title, "A Study in Scarlet");
-    assert_eq!(metadata.contributors[0].name, "Arthur Conan Doyle");
-}
-
-#[tokio::test]
-async fn test_pdf_extractor_fallback_with_uuid_prefix() {
-    let dir = tempdir().expect("Create temp dir");
-    let uuid_prefix = Uuid::new_v4();
-    let filename = format!("{uuid_prefix}_Leo Tolstoy - War and Peace.pdf");
-    let file_path = dir.path().join(filename);
-
-    let pdf_content = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF";
-    tokio::fs::write(&file_path, pdf_content)
-        .await
-        .expect("Write test PDF");
-
-    let extractor = PdfExtractor::new();
-    let metadata = extractor
-        .extract_from_path(&file_path)
-        .await
-        .expect("Extract from UUID prefixed filename");
-    assert_eq!(metadata.title, "War and Peace");
-    assert_eq!(metadata.contributors[0].name, "Leo Tolstoy");
 }
 
 #[tokio::test]
@@ -187,27 +147,77 @@ async fn test_pdf_extractor_empty_file_fails() {
 }
 
 #[tokio::test]
-async fn test_pdf_extractor_missing_metadata_and_invalid_filename_fails() {
-    let dir = tempdir().expect("Create temp dir");
-    let file_path = dir.path().join("unnamed_document.pdf");
-
-    let pdf_content = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF";
-    tokio::fs::write(&file_path, pdf_content)
+async fn a_pdf_without_embedded_metadata_is_read_without_title_or_author() {
+    let dir = tempdir().unwrap();
+    let file_path = dir.path().join("bare.pdf");
+    tokio::fs::write(&file_path, b"%PDF-1.4\ntrailer\n<< >>\n%%EOF")
         .await
-        .expect("Write test PDF");
+        .unwrap();
 
-    let extractor = PdfExtractor::new();
-    let result = extractor.extract_from_path(&file_path).await;
+    let metadata = PdfExtractor::new()
+        .extract_from_path(&file_path)
+        .await
+        .unwrap();
 
-    match result {
-        Err(DomainError::ExtractionError(msg)) => {
-            assert!(
-                msg.contains("no title or no author") && !msg.contains(".pdf"),
-                "{msg}"
-            );
-        }
-        other => panic!("Expected ExtractionError, got {other:?}"),
+    assert_eq!(metadata.title, None);
+    assert!(metadata.contributors.is_empty());
+}
+
+fn indexed_pdf(objects: &[&str], trailer: &str) -> Vec<u8> {
+    let mut pdf = b"%PDF-1.4\n".to_vec();
+    let mut offsets = Vec::new();
+    for (position, object) in objects.iter().enumerate() {
+        offsets.push(pdf.len());
+        pdf.extend(format!("{} 0 obj\n{object}\nendobj\n", position + 1).into_bytes());
     }
+    let table = pdf.len();
+    let size = objects.len() + 1;
+    pdf.extend(format!("xref\n0 {size}\n0000000000 65535 f \n").into_bytes());
+    for offset in offsets {
+        pdf.extend(format!("{offset:010} 00000 n \n").into_bytes());
+    }
+    pdf.extend(
+        format!("trailer\n<< /Size {size} /Root 1 0 R {trailer} >>\nstartxref\n{table}\n%%EOF")
+            .into_bytes(),
+    );
+    pdf
+}
+
+async fn extract_outlined(info: &str, trailer: &str) -> domain::ExtractedMetadata {
+    let dir = tempdir().unwrap();
+    let file_path = dir.path().join("outlined.pdf");
+    let pdf = indexed_pdf(
+        &[
+            "<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>",
+            info,
+            "<< /Type /Outlines /First 6 0 R /Last 6 0 R /Count 1 >>",
+            "<< /Title (Index) /Parent 5 0 R /Dest [3 0 R /Fit] >>",
+        ],
+        trailer,
+    );
+    tokio::fs::write(&file_path, pdf).await.unwrap();
+    PdfExtractor::new()
+        .extract_from_path(&file_path)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn the_title_comes_from_the_info_dictionary_and_not_from_a_bookmark() {
+    let metadata =
+        extract_outlined("<< /Title (Dune) /Author (Frank Herbert) >>", "/Info 4 0 R").await;
+
+    assert_eq!(metadata.title.as_deref(), Some("Dune"));
+    assert_eq!(metadata.contributors[0].name, "Frank Herbert");
+}
+
+#[tokio::test]
+async fn a_bookmark_is_never_the_title_of_a_pdf_without_an_info_dictionary() {
+    let metadata = extract_outlined("<< /Unused true >>", "").await;
+
+    assert_eq!(metadata.title, None);
 }
 
 const HEADER: &[u8] = b"%PDF-1.6\n";
@@ -216,7 +226,7 @@ fn scan_with_marker_at(
     offset: u64,
     marker: &[u8],
     trailing_filler: u64,
-) -> (EmbeddedPdfMetadata, SyntheticPdf) {
+) -> (ScannedPdfMetadata, SyntheticPdf) {
     let mut source = SyntheticPdf::new(vec![
         Part::Bytes(HEADER.to_vec()),
         Part::Filler(offset - HEADER.len() as u64),
@@ -237,12 +247,12 @@ fn info_key_split_across_scan_windows_is_found() {
             stride,
         );
         assert_eq!(
-            metadata.title.as_deref(),
+            metadata.info.title.as_deref(),
             Some("Straddling Title"),
             "key at {key_start}"
         );
         assert_eq!(
-            metadata.author.as_deref(),
+            metadata.info.author.as_deref(),
             Some("Straddling Author"),
             "key at {key_start}"
         );
@@ -256,7 +266,10 @@ fn info_value_split_across_scan_windows_is_read_whole() {
     let stride = PDF_SCAN_STRIDE_BYTES as u64;
     let marker = b"/Subject <FEFF0053007000610063006500200053007500620074006900740075006C0065>";
     let (metadata, _) = scan_with_marker_at(stride - 20, marker, 64);
-    assert_eq!(metadata.description.as_deref(), Some("Space Subtitule"));
+    assert_eq!(
+        metadata.info.description.as_deref(),
+        Some("Space Subtitule")
+    );
 }
 
 #[test]
@@ -264,8 +277,8 @@ fn xmp_open_tag_split_across_scan_windows_is_found() {
     let stride = PDF_SCAN_STRIDE_BYTES as u64;
     let marker = b"<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Packet Title</rdf:li></rdf:Alt></dc:title><dc:creator>Packet Creator</dc:creator>";
     let (metadata, _) = scan_with_marker_at(stride - 5, marker, stride / 2);
-    assert_eq!(metadata.title.as_deref(), Some("Packet Title"));
-    assert_eq!(metadata.author.as_deref(), Some("Packet Creator"));
+    assert_eq!(metadata.xmp.title.as_deref(), Some("Packet Title"));
+    assert_eq!(metadata.xmp.author.as_deref(), Some("Packet Creator"));
 }
 
 #[test]
@@ -279,8 +292,11 @@ fn later_info_entries_win_and_a_key_inside_its_own_value_is_skipped() {
         Part::Filler(stride / 3),
     ]);
     let metadata = scan_pdf_metadata(&mut source).expect("scan synthetic pdf");
-    assert_eq!(metadata.title.as_deref(), Some("Revised /Title (Nested)"));
-    assert_eq!(metadata.author.as_deref(), Some("First Author"));
+    assert_eq!(
+        metadata.info.title.as_deref(),
+        Some("Revised /Title (Nested)")
+    );
+    assert_eq!(metadata.info.author.as_deref(), Some("First Author"));
 }
 
 #[test]

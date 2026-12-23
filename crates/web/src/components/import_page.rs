@@ -53,6 +53,7 @@ pub fn ImportPage(
         let error_items = rep
             .errors
             .into_iter()
+            .chain(rep.warnings)
             .map(|err| {
                 view! {
                     <li class="error-item">{err}</li>

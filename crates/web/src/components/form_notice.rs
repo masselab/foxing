@@ -1,8 +1,10 @@
 use crate::error::input_problem;
 use crate::i18n::Language;
 use domain::DomainError;
-use islands::{Icon, IconName};
+use islands::{Icon, IconName, InputField};
 use leptos::prelude::*;
+use serde::Deserialize;
+use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UploadProblem {
@@ -59,16 +61,51 @@ impl UploadProblem {
 pub struct UploadReport {
     pub added: Option<usize>,
     pub refused: Vec<UploadProblem>,
+    pub to_check: Vec<InputField>,
+}
+
+fn field_code(field: InputField) -> Option<String> {
+    serde_json::to_value(field)
+        .ok()
+        .and_then(|code| code.as_str().map(str::to_string))
+}
+
+fn field_from_code(code: &str) -> Option<InputField> {
+    InputField::deserialize(Value::from(code)).ok()
+}
+
+pub fn distinct_fields(fields: impl Iterator<Item = InputField>) -> Vec<InputField> {
+    let mut distinct = Vec::new();
+    for field in fields {
+        if !distinct.contains(&field) {
+            distinct.push(field);
+        }
+    }
+    distinct
 }
 
 impl UploadReport {
-    pub fn from_query(added: Option<usize>, refused: Option<&str>) -> Option<Self> {
+    pub fn from_query(
+        added: Option<usize>,
+        refused: Option<&str>,
+        to_check: Option<&str>,
+    ) -> Option<Self> {
         let refused: Vec<UploadProblem> = refused
             .unwrap_or_default()
             .split(',')
             .filter_map(UploadProblem::from_code)
             .collect();
-        (added.is_some() || !refused.is_empty()).then_some(Self { added, refused })
+        let to_check = distinct_fields(
+            to_check
+                .unwrap_or_default()
+                .split(',')
+                .filter_map(field_from_code),
+        );
+        (added.is_some() || !refused.is_empty()).then_some(Self {
+            added,
+            refused,
+            to_check,
+        })
     }
 
     pub fn query(&self) -> String {
@@ -77,9 +114,19 @@ impl UploadReport {
             let codes: Vec<&str> = self.refused.iter().map(|problem| problem.code()).collect();
             format!("upload_error={}", codes.join(","))
         });
+        let to_check = (!self.to_check.is_empty()).then(|| {
+            let codes: Vec<String> = self
+                .to_check
+                .iter()
+                .copied()
+                .filter_map(field_code)
+                .collect();
+            format!("to_check={}", codes.join(","))
+        });
         added
             .into_iter()
             .chain(refused)
+            .chain(to_check)
             .collect::<Vec<_>>()
             .join("&")
     }
@@ -172,6 +219,16 @@ impl CatalogNotice {
 pub fn ErrorNotice(message: String, #[prop(optional)] id: Option<&'static str>) -> impl IntoView {
     view! {
         <div class="alert alert-error" role="alert" id=id>
+            <Icon name=IconName::Warning />
+            <span>{message}</span>
+        </div>
+    }
+}
+
+#[component]
+pub fn WarningNotice(message: String) -> impl IntoView {
+    view! {
+        <div class="alert alert-warning" role="status">
             <Icon name=IconName::Warning />
             <span>{message}</span>
         </div>

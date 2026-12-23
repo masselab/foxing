@@ -35,8 +35,8 @@ impl ErrorResponse {
     }
 }
 
-pub fn input_problem(invalid: InvalidInput) -> islands::InvalidInput {
-    let field = match invalid.field {
+pub fn input_field(field: InputField) -> islands::InputField {
+    match field {
         InputField::BookTitle => islands::InputField::BookTitle,
         InputField::Author => islands::InputField::Author,
         InputField::BookDescription => islands::InputField::BookDescription,
@@ -55,14 +55,20 @@ pub fn input_problem(invalid: InvalidInput) -> islands::InvalidInput {
         InputField::Language => islands::InputField::Language,
         InputField::Identifier => islands::InputField::Identifier,
         InputField::ShelfName => islands::InputField::ShelfName,
-    };
+    }
+}
+
+pub fn input_problem(invalid: InvalidInput) -> islands::InvalidInput {
     let problem = match invalid.problem {
         InputProblem::Empty => islands::InputProblem::Empty,
         InputProblem::TooLong { max_chars } => islands::InputProblem::TooLong { limit: max_chars },
         InputProblem::ControlCharacters => islands::InputProblem::ControlCharacters,
         InputProblem::Malformed { .. } => islands::InputProblem::Malformed,
     };
-    islands::InvalidInput { field, problem }
+    islands::InvalidInput {
+        field: input_field(invalid.field),
+        problem,
+    }
 }
 
 pub struct AppError(pub DomainError);

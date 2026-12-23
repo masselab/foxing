@@ -34,6 +34,17 @@ fn language_codes_accept_iso_639_1_and_3_and_region_tags() {
 }
 
 #[test]
+fn languages_written_out_in_english_or_in_their_own_language_are_accepted() {
+    for (written, code) in [("English", "eng"), ("french", "fra"), ("Français", "fra")] {
+        assert_eq!(
+            LanguageCode::parse(written).unwrap().code(),
+            code,
+            "{written}"
+        );
+    }
+}
+
+#[test]
 fn language_codes_accept_iso_639_2_bibliographic_codes() {
     for (bibliographic, terminology) in [
         ("fre", "fra"),

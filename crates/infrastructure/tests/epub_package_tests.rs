@@ -51,7 +51,7 @@ fn extraction_message(outcome: Result<ExtractedMetadata, DomainError>) -> String
         }
         Err(other) => panic!("expected an extraction error, got {other:?}"),
         Ok(metadata) => panic!(
-            "expected an extraction error, got the book '{}'",
+            "expected an extraction error, got the book {:?}",
             metadata.title
         ),
     }
@@ -70,7 +70,7 @@ async fn epub3_cover_image_property_names_the_cover_without_a_cover_meta() {
         .await
         .unwrap();
 
-    assert_eq!(metadata.title, "Third Edition");
+    assert_eq!(metadata.title.as_deref(), Some("Third Edition"));
     assert_eq!(metadata.contributors[0].name, "Ada Lovelace");
     let cover = metadata.cover_image.expect("cover-image item is the cover");
     assert_eq!(cover.data, PNG_COVER);
@@ -89,7 +89,7 @@ async fn epub3_keeps_every_creator_in_order_and_cleans_the_description() {
 
     let metadata = extract(&opf, &[]).await.unwrap();
 
-    assert_eq!(metadata.title, "Shared Work");
+    assert_eq!(metadata.title.as_deref(), Some("Shared Work"));
     let names: Vec<&str> = metadata
         .contributors
         .iter()
@@ -265,16 +265,20 @@ async fn a_cover_meta_naming_no_manifest_item_adds_the_book_without_a_cover() {
 }
 
 #[tokio::test]
-async fn missing_or_blank_title_and_creator_are_refused() {
+async fn missing_or_blank_title_and_creator_are_left_out() {
     let without_creator = package("3.0", "<dc:title>Lonely</dc:title>", "", SPINE);
-    assert!(extraction_message(extract(&without_creator, &[]).await).contains("'creator'"));
+    let lonely = extract(&without_creator, &[]).await.unwrap();
+    assert_eq!(lonely.title.as_deref(), Some("Lonely"));
+    assert!(lonely.contributors.is_empty());
     let blank_title = package(
         "3.0",
         "<dc:title>   </dc:title><dc:creator>Someone</dc:creator>",
         "",
         SPINE,
     );
-    assert!(extraction_message(extract(&blank_title, &[]).await).contains("'title'"));
+    let untitled = extract(&blank_title, &[]).await.unwrap();
+    assert_eq!(untitled.title, None);
+    assert_eq!(untitled.contributors[0].name, "Someone");
 }
 
 #[tokio::test]
@@ -427,7 +431,11 @@ async fn package_documents_whose_doctype_has_only_an_external_id_are_read() {
     ];
     for doctype in doctypes {
         let metadata = extract(&with_doctype(doctype), &[]).await.unwrap();
-        assert_eq!(metadata.title, "Doctype Probe", "{doctype}");
+        assert_eq!(
+            metadata.title.as_deref(),
+            Some("Doctype Probe"),
+            "{doctype}"
+        );
     }
 }
 
@@ -494,7 +502,7 @@ async fn attribute_values_are_measured_after_unescaping() {
 
     let extracted = extract(&at_the_limit, &[]).await.unwrap();
 
-    assert_eq!(extracted.title, "Escaped Attribute");
+    assert_eq!(extracted.title.as_deref(), Some("Escaped Attribute"));
 }
 
 fn parameter_entity_doctype(depth: usize) -> String {
@@ -584,7 +592,7 @@ async fn utf8_and_utf16_package_documents_with_a_byte_order_mark_are_read() {
         utf8_with_bom,
     ] {
         let metadata = extract_encoded(&encoded).await.unwrap();
-        assert_eq!(metadata.title, "Encod\u{e9} \u{1d11e}");
+        assert_eq!(metadata.title.as_deref(), Some("Encod\u{e9} \u{1d11e}"));
         assert_eq!(metadata.contributors[0].name, "\u{c9}crivain");
     }
 }
@@ -629,8 +637,8 @@ async fn predefined_html_character_entities_and_character_references_are_resolve
         .await
         .unwrap();
     assert_eq!(
-        metadata.title,
-        "Tom & Jerry \u{2014} <\u{e9}> \"' A\u{a0}B \u{a9}\u{2014}\u{e9}"
+        metadata.title.as_deref(),
+        Some("Tom & Jerry \u{2014} <\u{e9}> \"' A\u{a0}B \u{a9}\u{2014}\u{e9}")
     );
     assert_eq!(metadata.contributors[0].name, "Fran\u{e7}ois M\u{fc}ller");
     assert_eq!(
@@ -717,7 +725,7 @@ async fn latin1_and_windows_1252_package_documents_are_decoded() {
         let metadata = extract_encoded(&single_byte_encoded(&declared_package(encoding, title)))
             .await
             .unwrap();
-        assert_eq!(metadata.title, title, "{encoding}");
+        assert_eq!(metadata.title.as_deref(), Some(title), "{encoding}");
         assert_eq!(metadata.contributors[0].name, "Fran\u{e7}ois", "{encoding}");
     }
 }
@@ -738,7 +746,7 @@ async fn other_declared_encodings_are_refused_with_their_name() {
     let utf8_declared = extract_encoded(declared_package("UTF-8", "D\u{e9}j\u{e0}").as_bytes())
         .await
         .unwrap();
-    assert_eq!(utf8_declared.title, "D\u{e9}j\u{e0}");
+    assert_eq!(utf8_declared.title.as_deref(), Some("D\u{e9}j\u{e0}"));
 }
 
 #[tokio::test]
@@ -757,7 +765,7 @@ async fn metadata_padded_with_whitespace_or_markup_beyond_its_limit_is_kept() {
         .await
         .unwrap();
 
-    assert_eq!(extracted.title, "Padded Title");
+    assert_eq!(extracted.title.as_deref(), Some("Padded Title"));
     assert_eq!(extracted.contributors[0].name, "Padded Author");
     let description = extracted.description.unwrap();
     assert!(description.starts_with("Short note."), "{description}");

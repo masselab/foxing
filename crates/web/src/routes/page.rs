@@ -59,6 +59,7 @@ async fn catalog_page(
 pub struct CatalogNoticeQuery {
     pub upload_error: Option<String>,
     pub uploaded: Option<usize>,
+    pub to_check: Option<String>,
     pub status: Option<String>,
 }
 
@@ -94,7 +95,11 @@ pub async fn render_index_page(
             lang=lang
             pager=Some(pager)
             return_to=return_target(&uri)
-            upload_report=UploadReport::from_query(notice.uploaded, notice.upload_error.as_deref())
+            upload_report=UploadReport::from_query(
+                notice.uploaded,
+                notice.upload_error.as_deref(),
+                notice.to_check.as_deref(),
+            )
             catalog_notice=catalog_notice
             can_delete=can_delete
             signed_in=viewer.map(|user| SignedInUser {

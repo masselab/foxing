@@ -11,7 +11,7 @@ Documentation: <https://masselab.github.io/foxing/>
 <!-- ANCHOR: features -->
 ## Features
 
-- **Library**: upload EPUB and PDF by drag and drop; metadata is read from the file (EPUB OPF, PDF Info and XMP); duplicates are detected by SHA-256; several authors per book with their sort names, plus translators, illustrators and editors; series with their number, tags, publisher, publication date, languages and ISBN, read from Calibre and EPUB files, with catalog filters; edit title, authors, series, tags, publication details and description, or fill the description, publication details and cover from Open Library or Google Books. Shared shelves (managed by admins) and private shelves per account, with an OPDS feed per shelf. Browse by author or series from the book cards and from OPDS navigation feeds.
+- **Library**: upload EPUB and PDF by drag and drop; metadata is read from the file (EPUB OPF, PDF Info and XMP), and a book with missing or invalid details is added anyway, with a list of what to check; duplicates are detected by SHA-256; several authors per book with their sort names, plus translators, illustrators and editors; series with their number, tags, publisher, publication date, languages and ISBN, read from Calibre and EPUB files, with catalog filters; edit title, authors, series, tags, publication details and description, or fill the description, publication details and cover from Open Library or Google Books. Shared shelves (managed by admins) and private shelves per account, with an OPDS feed per shelf. Browse by author or series from the book cards and from OPDS navigation feeds.
 - **Catalog**: server-rendered grid with live search, sort, format filter and paging; works without JavaScript, from 320 px phones to desktop; dark, light and black themes; English and French, following the browser's language (English when it asks for neither).
 - **Reader**: in-browser EPUB reader with sandboxed book content.
 - **E-readers**: OPDS 1.2 catalog for reading apps, KOReader reading-progress sync, a browser portal with a Kindle guide, and send-to-device by email.
@@ -89,7 +89,7 @@ Boolean variables accept `1`, `true`, `yes` or `on`, and `0`, `false`, `no`, `of
 
 Put (or symlink) your Calibre library under `./calibre-import/` next to `compose.yaml`. It is mounted read-only at `/import` and server-side import paths must stay inside that directory (for example `/import/Foxing Library`).
 
-Importing the same library again is safe. A book whose files are already in Foxing (same SHA-256) is updated from Calibre instead of added twice: its title, authors, series, tags, publication details, description and Calibre added date are replaced by Calibre's, so edits made in Foxing to those fields are lost. This also repairs books imported by Foxing 0.3 or earlier, which stored several authors as one ("A, B"). A book whose files carry another Calibre book's identity is skipped with a reason.
+Importing the same library again is safe. A book whose files are already in Foxing (same SHA-256) is updated from Calibre instead of added twice: its title, authors, series, tags, publication details, description and Calibre added date are replaced by Calibre's, so edits made in Foxing to those fields are lost. This also repairs books imported by Foxing 0.3 or earlier, which stored several authors as one ("A, B"). A book whose files carry another Calibre book's identity is skipped with a reason. A detail Foxing cannot use (an ISBN with a wrong check digit, an unknown language) is left out and listed in the import report; the book is still imported.
 
 ### Importing books dropped into a folder
 
@@ -108,7 +108,7 @@ Create `./auto-import` before starting and make it writable by the container use
 
 - A file is imported once its size and modification time have stayed the same for a few seconds, so a copy still in progress is left alone. Files whose name starts with `.` and files with another extension (`book.epub.part`, `notes.txt`) are ignored.
 - An imported file is deleted from the folder; the library keeps its own copy.
-- A file that cannot be imported (already in the library, unreadable, unsupported content) is moved to `failed/` inside the folder, with the reason in a `<name>.error.txt` file next to it. Foxing never looks inside `failed/`: fix the file and move it back to import it again.
+- A file that cannot be imported (already in the library, unreadable, a title over the length limit) is moved to `failed/` inside the folder, with the reason in a `<name>.error.txt` file next to it. Foxing never looks inside `failed/`: fix the file and move it back to import it again.
 - Only the top level of the folder is watched. Files already there when Foxing starts are imported too. The folder is also checked every minute, for network shares that do not report new files.
 
 ### Syncing with Hardcover

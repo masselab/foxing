@@ -146,7 +146,7 @@ async fn rejected_pdf_upload_reports_no_server_path() {
         ),
         (
             "Some Author - Some Title.pdf",
-            b"%PDF-1.4\n%%EOF\n".to_vec(),
+            format!("%PDF-1.4\n<< /Title ({}) >>\n%%EOF\n", "T".repeat(600)).into_bytes(),
         ),
     ] {
         let response = app

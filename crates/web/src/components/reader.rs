@@ -3,7 +3,9 @@ use crate::components::page_shell::PageShell;
 use crate::i18n::Language;
 use application::PDF_PAGE_WIDTHS;
 use domain::{BookFile, BookSummary, PdfPageSize, TocEntry};
-use islands::{BookmarkItem, EpubReader, Icon, IconName, PdfOutline, ReadingPlace, TocItem};
+use islands::{
+    author_or_none, BookmarkItem, EpubReader, Icon, IconName, PdfOutline, ReadingPlace, TocItem,
+};
 use leptos::prelude::*;
 
 #[derive(Clone, Default)]
@@ -27,7 +29,7 @@ pub fn ReaderPage(
     let memory = memory.unwrap_or_default();
     let language_href = language_switch_href(lang, &return_to);
     let title = book.title.clone();
-    let author = book.byline();
+    let author = author_or_none(lang.island_lang(), &book.byline()).to_string();
     let file_id = file.id;
     let stream_url = format!("/api/books/{file_id}/stream");
     let download_url = format!("/api/books/{file_id}/download");

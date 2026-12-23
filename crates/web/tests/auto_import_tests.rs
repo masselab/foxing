@@ -43,7 +43,9 @@ async fn an_imported_file_joins_the_library_and_leaves_the_folder() {
         .import_file(&path, BookFormat::Epub)
         .await;
 
-    assert!(matches!(outcome, DroppedFileOutcome::Imported(ref book) if book.title == "Dune"));
+    assert!(
+        matches!(outcome, DroppedFileOutcome::Imported(ref imported) if imported.book.title == "Dune")
+    );
     assert!(!path.exists());
     assert_eq!(titles(&app).await, vec!["Dune".to_string()]);
 }

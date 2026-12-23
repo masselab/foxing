@@ -200,6 +200,7 @@ impl EpubPackage {
         }
         Some(ExtractedSeries {
             name,
+            sort_name: None,
             index: position.and_then(|raw| raw.trim().parse::<f64>().ok()),
         })
     }

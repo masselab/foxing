@@ -37,8 +37,13 @@ impl MetadataExtractorService for MetadataExtractorRegistry {
             .ok_or_else(|| DomainError::UnsupportedFormat(format.to_string()))?;
 
         let mut metadata = extractor.extract_from_path(file_path).await?;
-        metadata.title =
-            validated_title(&single_line_text(&metadata.title)).map_err(unusable_metadata)?;
+        metadata.title = metadata
+            .title
+            .map(|title| single_line_text(&title))
+            .filter(|title| !title.trim().is_empty())
+            .map(|title| validated_title(&title))
+            .transpose()
+            .map_err(unusable_metadata)?;
         metadata.contributors = metadata
             .contributors
             .into_iter()
@@ -60,11 +65,6 @@ impl MetadataExtractorService for MetadataExtractorRegistry {
             })
             .collect::<Result<Vec<_>, _>>()
             .map_err(unusable_metadata)?;
-        if metadata.contributors.is_empty() {
-            return Err(DomainError::ExtractionError(
-                "The book's embedded metadata names no author".to_string(),
-            ));
-        }
         metadata.description = normalized_description(
             metadata
                 .description

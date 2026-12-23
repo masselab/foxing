@@ -1,10 +1,12 @@
+use crate::pdf_pages::PdfPageLimits;
 use async_trait::async_trait;
 use domain::{
     split_byline, BookFormat, DomainError, ExtractedContributor, ExtractedMetadata, FormatExtractor,
 };
+use hayro::hayro_syntax::Pdf;
 use std::io::Read;
 use std::path::Path;
-use uuid::Uuid;
+use std::sync::{Mutex, PoisonError};
 
 pub struct PdfExtractor;
 
@@ -282,6 +284,22 @@ pub struct EmbeddedPdfMetadata {
     pub description: Option<String>,
 }
 
+impl EmbeddedPdfMetadata {
+    fn or(self, other: Self) -> Self {
+        Self {
+            title: self.title.or(other.title),
+            author: self.author.or(other.author),
+            description: self.description.or(other.description),
+        }
+    }
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct ScannedPdfMetadata {
+    pub info: EmbeddedPdfMetadata,
+    pub xmp: EmbeddedPdfMetadata,
+}
+
 fn fill_window(reader: &mut impl Read, window: &mut Vec<u8>) -> std::io::Result<bool> {
     let mut filled = window.len();
     window.resize(PDF_SCAN_BUFFER_BYTES, 0);
@@ -314,7 +332,7 @@ pub enum PdfScanError {
     Read(std::io::Error),
 }
 
-pub fn scan_pdf_metadata(mut reader: impl Read) -> Result<EmbeddedPdfMetadata, PdfScanError> {
+pub fn scan_pdf_metadata(mut reader: impl Read) -> Result<ScannedPdfMetadata, PdfScanError> {
     let mut info_entries = [
         InfoEntryScan::new(b"/Title"),
         InfoEntryScan::new(b"/Author"),
@@ -352,37 +370,18 @@ pub fn scan_pdf_metadata(mut reader: impl Read) -> Result<EmbeddedPdfMetadata, P
     }
     let [title, author, subject] = info_entries.map(|entry| entry.last_value);
     let [xmp_title, xmp_creator, xmp_description] = xmp_fields.map(XmpFieldScan::into_value);
-    Ok(EmbeddedPdfMetadata {
-        title: title.or(xmp_title),
-        author: author.or(xmp_creator),
-        description: subject.or(xmp_description),
+    Ok(ScannedPdfMetadata {
+        info: EmbeddedPdfMetadata {
+            title,
+            author,
+            description: subject,
+        },
+        xmp: EmbeddedPdfMetadata {
+            title: xmp_title,
+            author: xmp_creator,
+            description: xmp_description,
+        },
     })
-}
-
-fn parse_filename_metadata(file_path: &Path) -> (Option<String>, Option<String>) {
-    let file_stem = match file_path.file_stem().and_then(|s| s.to_str()) {
-        Some(s) => s.trim(),
-        None => return (None, None),
-    };
-
-    let cleaned_stem = if file_stem.len() > 37
-        && (file_stem.as_bytes()[36] == b'_' || file_stem.as_bytes()[36] == b'-')
-        && Uuid::parse_str(&file_stem[..36]).is_ok()
-    {
-        &file_stem[37..]
-    } else {
-        file_stem
-    };
-
-    if let Some((author, title)) = cleaned_stem.split_once(" - ") {
-        let a = author.trim();
-        let t = title.trim();
-        if !a.is_empty() && !t.is_empty() {
-            return (Some(a.to_string()), Some(t.to_string()));
-        }
-    }
-
-    (None, None)
 }
 
 #[async_trait]
@@ -401,43 +400,57 @@ impl FormatExtractor for PdfExtractor {
     }
 }
 
+fn info_text(value: &Option<Box<[u8]>>) -> Option<String> {
+    value.as_deref().and_then(decode_pdf_bytes)
+}
+
+static ONE_PARSED_PDF: Mutex<()> = Mutex::new(());
+
+fn document_info(file_path: &Path, size_bytes: u64) -> Option<EmbeddedPdfMetadata> {
+    if size_bytes > PdfPageLimits::DEFAULT.max_pdf_bytes {
+        return None;
+    }
+    let _parsing = ONE_PARSED_PDF
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let pdf = Pdf::new(std::fs::read(file_path).ok()?).ok()?;
+    let info = pdf.metadata();
+    Some(EmbeddedPdfMetadata {
+        title: info_text(&info.title),
+        author: info_text(&info.author),
+        description: info_text(&info.subject),
+    })
+}
+
 fn extract_pdf_metadata(file_path: &Path) -> Result<ExtractedMetadata, DomainError> {
     let read_failed = |e: std::io::Error| {
         DomainError::ExtractionError(format!("Failed to read the PDF file: {e}"))
     };
     let file = std::fs::File::open(file_path).map_err(read_failed)?;
-    let embedded = scan_pdf_metadata(file).map_err(|error| match error {
+    let size_bytes = file.metadata().map_err(read_failed)?.len();
+    let scanned = scan_pdf_metadata(file).map_err(|error| match error {
         PdfScanError::Read(e) => read_failed(e),
         PdfScanError::MissingHeader => DomainError::ExtractionError(
             "The file is not a valid PDF: it has no '%PDF-' header".to_string(),
         ),
     })?;
-    let (fn_author, fn_title) = parse_filename_metadata(file_path);
-
-    let title = embedded.title.or(fn_title).filter(|s| !s.trim().is_empty());
-
-    let contributors: Vec<ExtractedContributor> = embedded
-        .author
-        .or(fn_author)
-        .map(|author| {
-            split_byline(&author.replace(';', "&"))
-                .into_iter()
-                .map(ExtractedContributor::author)
-                .collect()
-        })
-        .unwrap_or_default();
-
-    let description = embedded.description.filter(|s| !s.trim().is_empty());
-
-    match title {
-        Some(title) if !contributors.is_empty() => Ok(ExtractedMetadata {
-            title,
-            contributors,
-            description,
-            ..ExtractedMetadata::default()
-        }),
-        _ => Err(DomainError::ExtractionError(
-            "The PDF has no title or no author in its embedded metadata".to_string(),
-        )),
-    }
+    let embedded = match document_info(file_path, size_bytes) {
+        Some(info) => info.or(scanned.xmp),
+        None => scanned.info.or(scanned.xmp),
+    };
+    let filled = |text: &String| !text.trim().is_empty();
+    Ok(ExtractedMetadata {
+        title: embedded.title.filter(filled),
+        contributors: embedded
+            .author
+            .map(|author| {
+                split_byline(&author.replace(';', "&"))
+                    .into_iter()
+                    .map(ExtractedContributor::author)
+                    .collect()
+            })
+            .unwrap_or_default(),
+        description: embedded.description.filter(filled),
+        ..ExtractedMetadata::default()
+    })
 }

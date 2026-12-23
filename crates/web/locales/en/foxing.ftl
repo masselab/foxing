@@ -239,6 +239,7 @@ upload_books_added = { $count ->
     [one] { $count } book added to the library.
    *[other] { $count } books added to the library.
 }
+upload_details_to_check = Details missing or unusable in the file: { $fields }. Fill them in from the book's details.
 upload_files_refused = { $count ->
     [one] { $count } file refused: { $reason }.
    *[other] { $count } files refused: { $reason }.

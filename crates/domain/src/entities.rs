@@ -97,13 +97,6 @@ pub struct Book {
     pub created_at: DateTime<Utc>,
 }
 
-fn require_contributors(contributors: &[Contributor]) -> Result<(), DomainError> {
-    if contributors.is_empty() {
-        return Err(invalid(InputField::Author, InputProblem::Empty));
-    }
-    Ok(())
-}
-
 impl Book {
     pub fn new(
         title: impl Into<String>,
@@ -111,7 +104,6 @@ impl Book {
         description: Option<String>,
         cover_path: Option<String>,
     ) -> Result<Self, DomainError> {
-        require_contributors(&contributors)?;
         let title = validated_title(&title.into())?;
         Ok(Self {
             id: Uuid::new_v4(),
@@ -149,15 +141,6 @@ impl Book {
             Some(sort) => validated_title(sort)?,
             None => self.title.clone(),
         };
-        Ok(())
-    }
-
-    pub fn replace_contributors(
-        &mut self,
-        contributors: Vec<Contributor>,
-    ) -> Result<(), DomainError> {
-        require_contributors(&contributors)?;
-        self.contributors = contributors;
         Ok(())
     }
 

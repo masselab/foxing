@@ -4,7 +4,7 @@ use crate::components::site_frame::{FrameWidth, SiteFrame};
 use crate::components::site_header::NavSection;
 use crate::i18n::Language;
 use domain::BookSummary;
-use islands::{Icon, IconName, KindleAddress, OpdsFeedUrl};
+use islands::{author_or_none, Icon, IconName, KindleAddress, OpdsFeedUrl};
 use leptos::prelude::*;
 
 #[component]
@@ -19,7 +19,7 @@ pub fn OpdsPortalPage(
         .into_iter()
         .map(|book| {
             let title = book.title.clone();
-            let author = book.byline();
+            let author = author_or_none(lang.island_lang(), &book.byline()).to_string();
             let dl_buttons = book
                 .file_ids
                 .iter()

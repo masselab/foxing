@@ -481,6 +481,11 @@ main:focus-visible {
     color: var(--success);
     border: 1px solid var(--success-border);
 }
+.alert-warning {
+    background: var(--warning-subtle);
+    color: var(--warning);
+    border: 1px solid var(--warning-border);
+}
 .alert-error {
     background: var(--danger-subtle);
     color: var(--danger);

@@ -40,7 +40,7 @@ pub use hardcover_link::HardcoverLinkWatcher;
 pub use icon::{Icon, IconName};
 pub use lang::Lang;
 pub use opds::{KindleAddress, OpdsFeedUrl};
-pub use problem::{refusal_for_status, InputField, InputProblem, InvalidInput};
+pub use problem::{author_or_none, refusal_for_status, InputField, InputProblem, InvalidInput};
 pub use reader_bookmarks::{BookmarkItem, ReadingPlace};
 pub use reader_contents::{PdfOutline, TocItem};
 pub use rehydrate::is_swappable_island;

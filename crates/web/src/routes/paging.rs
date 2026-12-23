@@ -64,7 +64,10 @@ pub fn relocated_page_location(uri: &Uri, page: u32) -> String {
 }
 
 fn is_notice_param(pair: &str) -> bool {
-    matches!(param_name(pair), "status" | "uploaded" | "upload_error")
+    matches!(
+        param_name(pair),
+        "status" | "uploaded" | "upload_error" | "to_check"
+    )
 }
 
 pub fn catalog_location_with_notice(headers: &HeaderMap, notice: CatalogNotice) -> String {
