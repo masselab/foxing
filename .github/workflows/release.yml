@@ -117,3 +117,23 @@ jobs:
           for digest in *; do sources+=("${{ env.IMAGE }}@sha256:$digest"); done
           docker buildx imagetools create "${tags[@]}" "${sources[@]}"
       - run: docker buildx imagetools inspect "${{ env.IMAGE }}:${{ steps.meta.outputs.version }}"
+
+  github-release:
+    name: Create the GitHub Release
+    runs-on: ubuntu-24.04
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' && startsWith(github.ref, 'refs/tags/v') }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create the release from the changelog section
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          awk -v heading="## ${version%%-*} " '/^## /{ found = index($0, heading) == 1; next } found' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          options=()
+          if [[ "$version" == *-* ]]; then options+=(--prerelease); fi
+          gh release create "$TAG" --verify-tag --title "Foxing $version" --notes-file "$RUNNER_TEMP/notes.md" "${options[@]}"

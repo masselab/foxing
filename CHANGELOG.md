@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 — 2026-12-23
 
 ### Library
 - **Imperfect metadata no longer refuses a book.** An invalid ISBN, a date such as "May 2011", an unknown language, a tag or a series number that cannot be used is left out and the book is added, whether it is uploaded, dropped in the watched folder or imported from Calibre. A book without an author is listed as "No author", and a file without a title takes its file name (`Author - Title.pdf` gives both). The catalog says which details to check after an upload, the upload API lists them in `fields_to_check`, the server log names them for the watched folder, and the Calibre report lists them in `warnings`. Titles, authors and descriptions over the length limits are still refused.
@@ -27,6 +27,7 @@
 - English is the default language when the browser asks for neither English nor French. It was French.
 
 ### Deployment
+- Each stable or pre-release version gets a GitHub Release with its changelog section.
 - `compose.yaml` passes every variable of `.env` to the server. Before, only the ones it listed got through, so `DELIVERY_SENDS_PER_HOUR`, `RUST_LOG` and the online metadata URLs set in `.env` were ignored.
 
 ## 0.3.1 — 2026-12-16
