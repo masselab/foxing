@@ -4,6 +4,7 @@ use crate::http::{patch_json, post_empty, put_json};
 use crate::icon::{Icon, IconName};
 use crate::lang::Lang;
 use crate::online_lookup::{cover_preview_url, Candidate, OnlineLookup};
+use crate::problem::author_or_none;
 use crate::reading_status::{load_reading_status, ReadingStatusChips, StatusLoad};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -423,6 +424,7 @@ fn FileActionRow(file: BookFileData, title: RwSignal<String>, lang: Lang) -> imp
 pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
     let title = RwSignal::new(book.title.clone());
     let author = RwSignal::new(book.author.clone());
+    let shown_author = move || author.with(|author| author_or_none(lang, author).to_string());
     let author_names = RwSignal::new(book.author_names.clone());
     let description = RwSignal::new(non_blank(book.description.clone()));
     let editing = RwSignal::new(false);
@@ -575,7 +577,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
             ));
             return;
         }
-        if new_author.is_empty() {
+        if new_author.is_empty() && !author.with_untracked(String::is_empty) {
             alert(lang.pick(
                 "L'auteur ne peut pas être vide.",
                 "The author cannot be empty.",
@@ -666,7 +668,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
             fallback=move || view! {
                 <span class="placeholder-cover">
                     <span class="placeholder-title">{move || title.get()}</span>
-                    <span class="placeholder-author">{move || author.get()}</span>
+                    <span class="placeholder-author">{shown_author}</span>
                 </span>
             }
         >
@@ -710,7 +712,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
             fallback=move || view! {
                 <div class="modal-placeholder-cover">
                     <span class="placeholder-title">{move || title.get()}</span>
-                    <span class="placeholder-author">{move || author.get()}</span>
+                    <span class="placeholder-author">{shown_author}</span>
                 </div>
             }
         >
@@ -889,7 +891,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                         <span class="book-title-text" lang=content_lang>{move || title.get()}</span>
                     </button>
                 </h3>
-                <p class="book-author">{move || author.get()}</p>
+                <p class="book-author">{shown_author}</p>
                 {card_series}
                 <p class="book-formats">{formats_line}</p>
             </div>
@@ -934,7 +936,12 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                                             lang.pick("Auteur : ", "Author: ")
                                         }}
                                     </span>
-                                    <span class="meta-value">{author_links}</span>
+                                    <span class="meta-value">
+                                        {author_links}
+                                        <Show when=move || author_names.with(Vec::is_empty)>
+                                            {lang.pick("Sans auteur", "No author")}
+                                        </Show>
+                                    </span>
                                 </p>
                                 {credit_rows}
                                 {series_row}
@@ -977,7 +984,7 @@ pub fn BookCardIsland(book: BookCardData, lang: Lang) -> impl IntoView {
                                     id=author_field_id
                                     label=lang.pick("Auteurs :", "Authors:")
                                     value=edit_author
-                                    required=true
+                                    required=!book.author.is_empty()
                                     hint=lang.pick(
                                         "Séparez plusieurs auteurs par « & ».",
                                         "Separate several authors with \"&\".",

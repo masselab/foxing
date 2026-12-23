@@ -109,7 +109,12 @@ impl UpdateBookMetadataUseCase {
 
         let classification = edit.classification()?;
         book.publication = edit.publication(&book.publication)?;
-        let requested = ContributorList::authors_from_byline(&edit.authors)?;
+        let still_uncredited = book.contributors.is_empty() && edit.authors.trim().is_empty();
+        let requested = if still_uncredited {
+            ContributorList::new(Vec::new())?
+        } else {
+            ContributorList::authors_from_byline(&edit.authors)?
+        };
         let unchanged = requested
             .items()
             .iter()

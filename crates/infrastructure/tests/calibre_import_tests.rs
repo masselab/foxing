@@ -1095,12 +1095,10 @@ async fn calibre_import_keeps_series_numbers_and_tags_and_drops_them_with_their_
 
     let report = importer.import_from_path(calibre_dir.path()).await.unwrap();
 
-    assert_eq!(report.books_imported, 3, "{:?}", report.errors);
-    assert_eq!(report.books_skipped, 1);
+    assert_eq!(report.books_imported, 4, "{:?}", report.errors);
     assert!(
-        report.errors[0].contains("Book ID 4") && !report.errors[0].contains(&long_tag),
-        "{:?}",
-        report.errors
+        report.warnings[0].contains("Book ID 4") && !report.warnings[0].contains(&long_tag),
+        "{report:?}"
     );
     let in_series = book_repo
         .search_with_filter(
@@ -1207,12 +1205,12 @@ async fn calibre_import_keeps_publisher_date_languages_identifiers_and_sort_titl
 
     let report = importer.import_from_path(calibre_dir.path()).await.unwrap();
 
-    assert_eq!(report.books_imported, 2, "{:?}", report.errors);
-    assert_eq!(report.books_skipped, 1);
+    assert_eq!(report.books_imported, 3, "{:?}", report.errors);
+    assert_eq!(report.books_skipped, 0);
+    assert_eq!(report.warnings.len(), 1, "{report:?}");
     assert!(
-        report.errors[0].contains("Book ID 3"),
-        "{:?}",
-        report.errors
+        report.warnings[0].starts_with("Book ID 3 ('Broken') was imported without: Identifier"),
+        "{report:?}"
     );
     let in_french = book_repo
         .search_with_filter(
@@ -1379,7 +1377,7 @@ async fn reimporting_repairs_an_old_import_matched_by_file_content() {
 }
 
 #[tokio::test]
-async fn an_unreadable_calibre_added_date_skips_the_book_with_a_reason() {
+async fn an_unreadable_calibre_added_date_is_left_out_with_a_warning() {
     let app_pool = init_sqlite_pool("sqlite::memory:").await.unwrap();
     let storage_dir = tempdir().unwrap();
     let calibre_dir = tempdir().unwrap();
@@ -1388,18 +1386,22 @@ async fn an_unreadable_calibre_added_date_skips_the_book_with_a_reason() {
         "INSERT INTO authors (id, name) VALUES (1, 'Someone')",
         "INSERT INTO books (id, title, path, timestamp) VALUES (1, 'Dated', 'S/Dated (1)', 'yesterday')",
         "INSERT INTO books_authors_link (book, author) VALUES (1, 1)",
+        "INSERT INTO data (book, format, uncompressed_size, name) VALUES (1, 'EPUB', 1, 'Dated')",
     ] {
         sqlx::query(statement).execute(&calibre_pool).await.unwrap();
     }
+    let book_dir = calibre_dir.path().join("S/Dated (1)");
+    std::fs::create_dir_all(&book_dir).unwrap();
+    std::fs::write(book_dir.join("Dated.epub"), package_epub("Dated", 0)).unwrap();
 
     let report = importer_for(&app_pool, storage_dir.path())
         .import_from_path(calibre_dir.path())
         .await
         .unwrap();
 
-    assert_eq!(report.books_skipped, 1);
-    assert!(
-        report.errors[0].contains("Book ID 1 ('Dated'): its added date 'yesterday'"),
-        "{report:?}"
+    assert_eq!(report.books_imported, 1, "{report:?}");
+    assert_eq!(
+        report.warnings,
+        ["Book ID 1 ('Dated') was imported without: Added date 'yesterday' cannot be read"]
     );
 }

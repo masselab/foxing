@@ -75,4 +75,4 @@ pub use sync_koreader_progress::{KoreaderProgressUpdate, SyncKoreaderProgressUse
 pub use track_reading::TrackReadingUseCase;
 pub use track_reading_status::TrackReadingStatusUseCase;
 pub use update_book_metadata::{BookMetadataEdit, UpdateBookMetadataUseCase};
-pub use upload_book::UploadBookUseCase;
+pub use upload_book::{UploadBookUseCase, UploadedBook};

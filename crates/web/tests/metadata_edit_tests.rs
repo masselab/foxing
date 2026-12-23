@@ -423,7 +423,7 @@ async fn publication_details_set_in_the_editor_filter_the_catalog_and_reach_the_
         .get_text("/fragments/books?publisher=l%27atalante")
         .await;
     assert!(by_publisher.contains("Mort") && !by_publisher.contains("Nation"));
-    let (status, _) = app.get_text("/?language=klingon").await;
+    let (status, _) = app.get_text("/?language=gibberish").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
     let (status, feed) = app.get_text("/opds/books").await;

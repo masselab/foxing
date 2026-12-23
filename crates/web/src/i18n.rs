@@ -72,6 +72,17 @@ impl Language {
         self.text_with("upload_books_added", &[("count", count.into())])
     }
 
+    pub fn details_to_check(&self, fields: &[islands::InputField]) -> String {
+        let names: Vec<&str> = fields
+            .iter()
+            .map(|field| field.name(self.island_lang()))
+            .collect();
+        self.text_with(
+            "upload_details_to_check",
+            &[("fields", names.join(", ").into())],
+        )
+    }
+
     pub fn files_refused(
         &self,
         count: usize,

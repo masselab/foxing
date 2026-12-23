@@ -1,12 +1,13 @@
 use crate::plugins::PluginRegistry;
 use crate::stored_bytes::read_prefix;
 use domain::{
-    BookFileRepository, BookFormat, BookPreprocessorResult, BookRegistration, BookSummary,
-    ByteStream, Classification, ContributorList, ContributorName, DomainError, FileStorage,
-    Identifier, LanguageCode, LibraryUnitOfWork, MetadataExtractorService, NewBookFile,
-    PartialDate, PluginConfig, PluginConfigRepository, Publication, SeriesIndex, SeriesPlacement,
-    TagList,
+    author_and_title_from_file_name, title_from_file_name, BookFileRepository, BookFormat,
+    BookPreprocessorResult, BookRegistration, BookSummary, ByteStream, ContributorList,
+    ContributorName, DomainError, ExtractedContributor, FileStorage, InputField, InputProblem,
+    InvalidInput, LibraryUnitOfWork, MetadataExtractorService, NewBookFile, PluginConfig,
+    PluginConfigRepository, UsableDetails,
 };
+use serde::Serialize;
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -16,6 +17,14 @@ enum StagedPath {
     File(String),
     Directory(String),
     SharedDirectory(String),
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UploadedBook {
+    #[serde(flatten)]
+    pub book: BookSummary,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fields_to_check: Vec<InputField>,
 }
 
 pub struct UploadBookUseCase {
@@ -54,12 +63,13 @@ impl UploadBookUseCase {
     pub async fn execute(
         &self,
         format: BookFormat,
+        file_name: &str,
         stream: ByteStream<'_>,
-    ) -> Result<BookSummary, DomainError> {
+    ) -> Result<UploadedBook, DomainError> {
         let mut staged = Vec::new();
-        let outcome = self.ingest(format, stream, &mut staged).await;
+        let outcome = self.ingest(format, file_name, stream, &mut staged).await;
         match outcome {
-            Ok(summary) => Ok(summary),
+            Ok(uploaded) => Ok(uploaded),
             Err(error) => {
                 self.discard(staged).await;
                 Err(error)
@@ -70,9 +80,10 @@ impl UploadBookUseCase {
     async fn ingest(
         &self,
         format: BookFormat,
+        file_name: &str,
         stream: ByteStream<'_>,
         staged: &mut Vec<StagedPath>,
-    ) -> Result<BookSummary, DomainError> {
+    ) -> Result<UploadedBook, DomainError> {
         let temp_path = format!("tmp/{}.{}", Uuid::new_v4(), format.extension());
         staged.push(StagedPath::File(temp_path.clone()));
         if self.file_storage.save_file(&temp_path, stream).await? == 0 {
@@ -100,9 +111,31 @@ impl UploadBookUseCase {
             .extractor_service
             .extract(format, &local_temp_path)
             .await?;
+        let mut fields_to_check = Vec::new();
+        if metadata.title.is_none() {
+            fields_to_check.push(InputField::BookTitle);
+        }
+        if metadata.contributors.is_empty() {
+            fields_to_check.push(InputField::Author);
+        }
+        let named_by_file = author_and_title_from_file_name(file_name)
+            .filter(|_| metadata.title.is_none() && metadata.contributors.is_empty());
+        let (title, credited) = match named_by_file {
+            Some((author, title)) => (title, vec![ExtractedContributor::author(author)]),
+            None => (
+                metadata
+                    .title
+                    .clone()
+                    .or_else(|| title_from_file_name(file_name))
+                    .ok_or(DomainError::InvalidInput(InvalidInput::new(
+                        InputField::BookTitle,
+                        InputProblem::Empty,
+                    )))?,
+                metadata.contributors.clone(),
+            ),
+        };
         let contributors = ContributorList::new(
-            metadata
-                .contributors
+            credited
                 .iter()
                 .map(|contributor| {
                     ContributorName::new(
@@ -113,39 +146,12 @@ impl UploadBookUseCase {
                 })
                 .collect::<Result<Vec<_>, _>>()?,
         )?;
-        let classification = Classification {
-            series: metadata
-                .series
-                .as_ref()
-                .map(|series| {
-                    SeriesIndex::new(series.index.unwrap_or(1.0))
-                        .and_then(|index| SeriesPlacement::new(&series.name, index))
-                })
-                .transpose()?,
-            tags: TagList::new(&metadata.tags)?,
-        };
-        let publication = Publication::new(
-            metadata.publisher.as_deref(),
-            metadata
-                .published
-                .as_deref()
-                .map(PartialDate::parse)
-                .transpose()?,
-            metadata
-                .languages
-                .iter()
-                .map(|code| LanguageCode::parse(code))
-                .collect::<Result<_, _>>()?,
-            metadata
-                .identifiers
-                .iter()
-                .map(|(scheme, value)| Identifier::new(scheme, value))
-                .collect::<Result<_, _>>()?,
-        )?;
+        let details = UsableDetails::of(&metadata)?;
+        fields_to_check.extend(details.fields_left_out());
         let author_dir = self
             .file_storage
-            .sanitize_path_component(contributors.first_credited_name())?;
-        let title_file = self.file_storage.sanitize_path_component(&metadata.title)?;
+            .sanitize_path_component(contributors.directory_name())?;
+        let title_file = self.file_storage.sanitize_path_component(&title)?;
 
         let author_path = format!("library/{author_dir}");
         staged.push(StagedPath::SharedDirectory(author_path.clone()));
@@ -175,9 +181,9 @@ impl UploadBookUseCase {
             .catalog
             .register_book(BookRegistration {
                 contributors,
-                classification,
-                publication,
-                title: metadata.title,
+                classification: details.classification,
+                publication: details.publication,
+                title,
                 title_sort: metadata.title_sort,
                 added_at: None,
                 description: metadata.description,
@@ -191,7 +197,7 @@ impl UploadBookUseCase {
             })
             .await?;
 
-        Ok(BookSummary {
+        let book = BookSummary {
             id: registered.book.id,
             title: registered.book.title,
             contributors: registered.book.contributors,
@@ -203,6 +209,10 @@ impl UploadBookUseCase {
             formats: registered.files.iter().map(|f| f.format).collect(),
             file_ids: registered.files.iter().map(|f| f.id).collect(),
             created_at: registered.book.created_at,
+        };
+        Ok(UploadedBook {
+            book,
+            fields_to_check,
         })
     }
 

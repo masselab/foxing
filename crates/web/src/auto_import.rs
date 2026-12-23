@@ -1,5 +1,6 @@
-use application::UploadBookUseCase;
-use domain::{BookFormat, BookSummary, DomainError};
+use crate::error::input_field;
+use application::{UploadBookUseCase, UploadedBook};
+use domain::{BookFormat, DomainError};
 use futures_util::StreamExt;
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::HashMap;
@@ -25,7 +26,7 @@ type Sightings = HashMap<PathBuf, FileSignature>;
 
 #[derive(Debug)]
 pub enum DroppedFileOutcome {
-    Imported(Box<BookSummary>),
+    Imported(Box<UploadedBook>),
     Failed {
         reason: DomainError,
         kept_at: Option<PathBuf>,
@@ -157,8 +158,24 @@ impl AutoImport {
 
     async fn import_settled(&self, path: &Path, format: BookFormat) {
         match self.import_file(path, format).await {
-            DroppedFileOutcome::Imported(book) => {
-                tracing::info!("Imported '{}' from '{}'.", book.title, path.display())
+            DroppedFileOutcome::Imported(imported) => {
+                tracing::info!(
+                    "Imported '{}' from '{}'.",
+                    imported.book.title,
+                    path.display()
+                );
+                if !imported.fields_to_check.is_empty() {
+                    tracing::warn!(
+                        "'{}' was imported with details to check, missing or unusable in the file: {}.",
+                        imported.book.title,
+                        imported
+                            .fields_to_check
+                            .iter()
+                            .map(|field| input_field(*field).name(islands::Lang::En))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    );
+                }
             }
             DroppedFileOutcome::Failed { reason, kept_at } => tracing::warn!(
                 "Cannot import '{}': {reason}. The file is now at '{}'.",
@@ -171,22 +188,26 @@ impl AutoImport {
     pub async fn import_file(&self, path: &Path, format: BookFormat) -> DroppedFileOutcome {
         let imported = match tokio::fs::File::open(path).await {
             Ok(file) => {
+                let file_name = path
+                    .file_name()
+                    .map(|name| name.to_string_lossy())
+                    .unwrap_or_default();
                 self.upload
-                    .execute(format, ReaderStream::new(file).boxed())
+                    .execute(format, &file_name, ReaderStream::new(file).boxed())
                     .await
             }
             Err(error) => Err(DomainError::StorageError(error.to_string())),
         };
         match imported {
-            Ok(book) => {
+            Ok(imported) => {
                 if let Err(error) = tokio::fs::remove_file(path).await {
                     tracing::warn!(
                         "Imported '{}' but cannot remove '{}' from the watched folder: {error}",
-                        book.title,
+                        imported.book.title,
                         path.display()
                     );
                 }
-                DroppedFileOutcome::Imported(Box::new(book))
+                DroppedFileOutcome::Imported(Box::new(imported))
             }
             Err(reason) => {
                 let kept_at = match self.set_aside(path, &reason).await {

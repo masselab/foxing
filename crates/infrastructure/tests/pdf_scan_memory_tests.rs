@@ -46,9 +46,9 @@ fn scanning_a_large_pdf_keeps_heap_growth_under_a_fixed_ceiling() {
     let metadata = scan_pdf_metadata(&mut source).expect("scan synthetic pdf");
     let heap_growth = PEAK_BYTES.load(Ordering::SeqCst) - baseline;
 
-    assert_eq!(metadata.title.as_deref(), Some("Tail Title"));
-    assert_eq!(metadata.author.as_deref(), Some("Tail Author"));
-    assert_eq!(metadata.description.as_deref(), Some("Tail Subject"));
+    assert_eq!(metadata.info.title.as_deref(), Some("Tail Title"));
+    assert_eq!(metadata.info.author.as_deref(), Some("Tail Author"));
+    assert_eq!(metadata.info.description.as_deref(), Some("Tail Subject"));
     assert_eq!(source.bytes_served, expected_len);
     assert!(source.largest_read_request <= PDF_SCAN_BUFFER_BYTES);
     assert!(

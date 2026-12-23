@@ -443,10 +443,11 @@ impl MetadataExtractorService for MockMetadataExtractor {
         _path: &Path,
     ) -> Result<ExtractedMetadata, DomainError> {
         Ok(ExtractedMetadata {
-            title: "Dune".to_string(),
+            title: Some("Dune".to_string()),
             contributors: vec![ExtractedContributor::author("Frank Herbert")],
             series: Some(ExtractedSeries {
                 name: "Dune".to_string(),
+                sort_name: None,
                 index: None,
             }),
             tags: vec!["SF".to_string(), "sf".to_string(), "Classique".to_string()],
@@ -568,7 +569,7 @@ impl LibraryUnitOfWork for MockCatalog {
         classification: Classification,
     ) -> Result<Book, DomainError> {
         let contributors = self.resolve(&contributors).await?;
-        book.replace_contributors(contributors)?;
+        book.contributors = contributors;
         (book.series, book.tags) = classified(&classification);
         self.books.update(&book).await?;
         Ok(book)
@@ -674,9 +675,10 @@ async fn test_upload_and_download_flow() {
 
     let summary = fixture
         .use_case
-        .execute(BookFormat::Epub, byte_stream(content))
+        .execute(BookFormat::Epub, "book.epub", byte_stream(content))
         .await
-        .expect("Upload success");
+        .expect("Upload success")
+        .book;
     assert_eq!(summary.title, "Dune");
     assert_eq!(summary.byline(), "Frank Herbert");
     assert_eq!(summary.file_ids.len(), 1);
@@ -724,7 +726,7 @@ async fn test_upload_empty_file_fails_validation_and_cleans_up() {
     let empty_stream = stream::empty::<Result<Bytes, std::io::Error>>().boxed();
     let result = fixture
         .use_case
-        .execute(BookFormat::Epub, empty_stream)
+        .execute(BookFormat::Epub, "book.epub", empty_stream)
         .await;
 
     match result {
@@ -744,7 +746,7 @@ async fn test_upload_stream_error_cleans_up_storage() {
 
     let result = fixture
         .use_case
-        .execute(BookFormat::Epub, error_stream)
+        .execute(BookFormat::Epub, "book.epub", error_stream)
         .await;
 
     match result {
@@ -769,6 +771,7 @@ async fn test_upload_rolls_back_every_staged_file_when_the_catalog_transaction_f
         .use_case
         .execute(
             BookFormat::Epub,
+            "book.epub",
             byte_stream(b"Valid content that will fail in the catalog"),
         )
         .await;
@@ -789,14 +792,14 @@ async fn test_upload_of_identical_content_is_rejected_without_leftovers() {
     let fixture = upload_fixture(None);
     fixture
         .use_case
-        .execute(BookFormat::Epub, byte_stream(b"same bytes"))
+        .execute(BookFormat::Epub, "book.epub", byte_stream(b"same bytes"))
         .await
         .unwrap();
     let files_after_first = fixture.storage.files.lock().unwrap().len();
 
     let duplicate = fixture
         .use_case
-        .execute(BookFormat::Epub, byte_stream(b"same bytes"))
+        .execute(BookFormat::Epub, "book.epub", byte_stream(b"same bytes"))
         .await;
 
     assert!(
@@ -815,14 +818,20 @@ async fn test_same_title_with_different_content_gets_its_own_directory() {
     let fixture = upload_fixture(None);
     let first = fixture
         .use_case
-        .execute(BookFormat::Epub, byte_stream(b"first edition"))
+        .execute(BookFormat::Epub, "book.epub", byte_stream(b"first edition"))
         .await
-        .unwrap();
+        .unwrap()
+        .book;
     let second = fixture
         .use_case
-        .execute(BookFormat::Epub, byte_stream(b"second edition"))
+        .execute(
+            BookFormat::Epub,
+            "book.epub",
+            byte_stream(b"second edition"),
+        )
         .await
-        .unwrap();
+        .unwrap()
+        .book;
 
     let first_path = fixture.files.files.lock().unwrap()[&first.file_ids[0]]
         .file_path
@@ -1494,6 +1503,7 @@ async fn test_import_calibre_use_case() {
         authors_imported: 3,
         files_imported: 4,
         books_skipped: 1,
+        warnings: Vec::new(),
         errors: vec!["Book skipped due to missing author".into()],
     };
     let importer = Arc::new(MockCalibreImporter::returning(mock_report.clone()));

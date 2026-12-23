@@ -1,7 +1,7 @@
 use crate::components::catalog_nav::{CatalogScope, ShelfScope};
-use crate::components::form_notice::{CatalogNotice, UploadProblem, UploadReport};
+use crate::components::form_notice::{distinct_fields, CatalogNotice, UploadProblem, UploadReport};
 use crate::delivery_tracker::DeliveryProgress;
-use crate::error::{client_error_status, AppError};
+use crate::error::{client_error_status, input_field, AppError};
 use crate::extract::Checked;
 use crate::i18n::Language;
 use crate::reader_limits::{deadline_body, detached_chunks, ReaderClient};
@@ -9,7 +9,7 @@ use crate::routes::file_response::{book_file_response, Disposition};
 use crate::routes::paging::{catalog_location_with_notice, page_request, stale_anchor_redirect};
 use crate::security::{prefers_html, CurrentUser};
 use crate::state::AppState;
-use application::{BookMetadataEdit, PlannedDelivery};
+use application::{BookMetadataEdit, PlannedDelivery, UploadedBook};
 use axum::body::Body;
 use axum::extract::{Multipart, Path, Query, State};
 use axum::http::header::CONTENT_TYPE;
@@ -20,8 +20,8 @@ use axum::response::{IntoResponse, Response};
 use axum::Extension;
 use axum::Json;
 use domain::{
-    BookFilter, BookFormat, BookSortOrder, BookSummary, DomainError, LanguageCode, MessageLocale,
-    PageRequest, User,
+    BookFilter, BookFormat, BookSortOrder, DomainError, LanguageCode, MessageLocale, PageRequest,
+    User,
 };
 use futures_util::{StreamExt, TryStreamExt};
 use infrastructure::text::html_to_plain_text;
@@ -152,7 +152,7 @@ pub async fn list_or_search_books(
 
 struct FileUpload {
     file_name: String,
-    outcome: Result<BookSummary, DomainError>,
+    outcome: Result<UploadedBook, DomainError>,
 }
 
 #[derive(serde::Serialize)]
@@ -160,7 +160,7 @@ struct FileUploadResult {
     file_name: String,
     status: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    book: Option<BookSummary>,
+    book: Option<UploadedBook>,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
 }
@@ -204,6 +204,13 @@ fn browser_upload_report(uploads: &[FileUpload]) -> UploadReport {
             .filter_map(|upload| upload.outcome.as_ref().err())
             .map(UploadProblem::of_file)
             .collect(),
+        to_check: distinct_fields(
+            uploads
+                .iter()
+                .filter_map(|upload| upload.outcome.as_ref().ok())
+                .flat_map(|uploaded| uploaded.fields_to_check.iter().copied())
+                .map(input_field),
+        ),
     }
 }
 
@@ -224,12 +231,11 @@ pub async fn upload_book(
     }
     let single = uploads.pop().ok_or_else(no_file_uploaded)?;
     match single.outcome {
-        Ok(summary) if !is_browser_form => Ok((StatusCode::CREATED, Json(summary)).into_response()),
+        Ok(uploaded) if !is_browser_form => {
+            Ok((StatusCode::CREATED, Json(uploaded)).into_response())
+        }
         Ok(_) => {
-            let report = UploadReport {
-                added: Some(1),
-                refused: Vec::new(),
-            };
+            let report = browser_upload_report(std::slice::from_ref(&single));
             Ok(Redirect::to(&format!("/?{}", report.query())).into_response())
         }
         Err(error) => match UploadProblem::from_error(&error).filter(|_| is_browser_form) {
@@ -237,6 +243,7 @@ pub async fn upload_book(
                 let report = UploadReport {
                     added: None,
                     refused: vec![problem],
+                    to_check: Vec::new(),
                 };
                 Ok(Redirect::to(&format!("/?{}", report.query())).into_response())
             }
@@ -281,7 +288,7 @@ async fn store_uploads(
 async fn store_file(
     state: &AppState,
     field: axum::extract::multipart::Field<'_>,
-) -> Result<BookSummary, DomainError> {
+) -> Result<UploadedBook, DomainError> {
     let filename = field
         .file_name()
         .map(|s| s.to_string())
@@ -303,7 +310,10 @@ async fn store_file(
         .map_err(|e| io::Error::new(io::ErrorKind::ConnectionAborted, e.to_string()))
         .boxed();
 
-    state.upload_use_case.execute(format, byte_stream).await
+    state
+        .upload_use_case
+        .execute(format, &filename, byte_stream)
+        .await
 }
 
 pub async fn download_book_file(

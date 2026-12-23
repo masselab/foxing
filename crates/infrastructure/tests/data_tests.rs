@@ -103,9 +103,7 @@ async fn test_sqlite_repositories_full_flow() {
     updated_book
         .update_metadata("Germinal", Some("Roman naturaliste".to_string()))
         .expect("Update valid");
-    updated_book
-        .replace_contributors(vec![Contributor::author(author_zola.clone())])
-        .expect("Replace author");
+    updated_book.contributors = vec![Contributor::author(author_zola.clone())];
     book_repo
         .update(&updated_book)
         .await

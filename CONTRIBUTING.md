@@ -35,7 +35,7 @@ The documentation site (<https://masselab.github.io/foxing/>) is an [mdBook](htt
 ## Code rules
 
 - **No comments** in Rust or SQL. Names and types carry the meaning.
-- **Fail fast**: constructors return `Result` and refuse empty or invalid values. No silent fallbacks such as "Unknown Author".
+- **Fail fast**: constructors return `Result` and refuse empty or invalid values. No silent fallbacks such as "Unknown Author": details read from a book file that are missing or invalid are left out and reported (`UsableDetails`, `fields_to_check`), never invented, and do not refuse the book.
 - **One shared page chrome**: the header comes from the `SiteHeader` component only.
 - **Design tokens**: CSS spacing uses `--space-1` to `--space-8`; colours and font sizes use the tokens of the theme blocks in `app.css`, the only place for hex values.
 - **Tests on the real path**: file-backed SQLite, the real local storage and HTTP requests through the app. A fix comes with a test that fails without it.

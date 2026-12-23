@@ -24,8 +24,16 @@ pub enum InputField {
     ShelfName,
 }
 
+pub fn author_or_none(lang: Lang, author: &str) -> &str {
+    if author.is_empty() {
+        lang.pick("Sans auteur", "No author")
+    } else {
+        author
+    }
+}
+
 impl InputField {
-    fn name(self, lang: Lang) -> &'static str {
+    pub fn name(self, lang: Lang) -> &'static str {
         match self {
             Self::BookTitle => lang.pick("titre", "title"),
             Self::Author => lang.pick("auteur", "author"),

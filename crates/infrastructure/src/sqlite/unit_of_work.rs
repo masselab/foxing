@@ -93,8 +93,7 @@ impl LibraryUnitOfWork for SqliteLibraryUnitOfWork {
             .map_err(repository_error)?;
         let previous_links = book_links(&mut transaction, book.id).await?;
         let mut revised = book;
-        let resolved = resolve_contributors(&mut transaction, &contributors).await?;
-        revised.replace_contributors(resolved)?;
+        revised.contributors = resolve_contributors(&mut transaction, &contributors).await?;
         (revised.series, revised.tags) =
             resolve_classification(&mut transaction, &classification).await?;
         let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM books WHERE id = ?")

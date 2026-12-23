@@ -7,11 +7,12 @@ use chrono::{DateTime, Utc};
 use domain::{
     validated_title, BookFileRepository, BookFormat, BookRegistration, BookRepository, ByteStream,
     CalibreImportReport, CalibreLibraryImporter, Classification, ContributorList, ContributorName,
-    ContributorRole, DomainError, FileFingerprint, FileStorage, Identifier, LanguageCode,
-    LibraryUnitOfWork, NewBookFile, PartialDate, Publication, SeriesIndex, SeriesPlacement,
-    TagList, BYLINE_SEPARATOR, MAX_COVER_BYTES, MAX_READER_DOCUMENT_BYTES,
+    ContributorRole, DomainError, ExtractedMetadata, ExtractedSeries, FileFingerprint, FileStorage,
+    LibraryUnitOfWork, NewBookFile, Publication, UsableDetails, BYLINE_SEPARATOR, MAX_COVER_BYTES,
+    MAX_READER_DOCUMENT_BYTES,
 };
 use futures_util::{StreamExt, TryStreamExt};
+use serde::de::DeserializeOwned;
 use sqlx::sqlite::SqliteRow;
 use sqlx::Row;
 use std::collections::HashSet;
@@ -164,56 +165,36 @@ fn readable(error: DomainError) -> String {
     }
 }
 
-fn calibre_added_at(timestamp: Option<&str>) -> Result<Option<DateTime<Utc>>, String> {
-    timestamp
-        .map(|timestamp| {
-            DateTime::parse_from_str(timestamp, "%Y-%m-%d %H:%M:%S%.f%:z")
-                .or_else(|_| DateTime::parse_from_rfc3339(timestamp))
-                .map(|added_at| added_at.with_timezone(&Utc))
-                .map_err(|_| format!("its added date '{timestamp}' cannot be read"))
-        })
-        .transpose()
+fn calibre_added_at(timestamp: &str) -> Option<DateTime<Utc>> {
+    DateTime::parse_from_str(timestamp, "%Y-%m-%d %H:%M:%S%.f%:z")
+        .or_else(|_| DateTime::parse_from_rfc3339(timestamp))
+        .map(|added_at| added_at.with_timezone(&Utc))
+        .ok()
+}
+
+fn json_list<T: DeserializeOwned>(json: &str, list: &str) -> Result<Vec<T>, String> {
+    serde_json::from_str(json).map_err(|_| format!("its {list} list cannot be read"))
+}
+
+fn calibre_text(text: &str) -> String {
+    text.replace('|', ",")
 }
 
 fn calibre_contributors(authors_json: &str) -> Result<ContributorList, String> {
-    let authors: Vec<(String, Option<String>)> = serde_json::from_str(authors_json)
-        .map_err(|_| "its author list cannot be read".to_string())?;
+    let authors: Vec<(String, Option<String>)> = json_list(authors_json, "author")?;
     let contributors = authors
         .iter()
+        .filter(|(name, _)| !name.trim().is_empty())
         .map(|(name, sort_name)| {
             ContributorName::new(
-                &name.replace('|', ","),
-                sort_name
-                    .as_deref()
-                    .map(|sort| sort.replace('|', ","))
-                    .as_deref(),
+                &calibre_text(name),
+                sort_name.as_deref().map(calibre_text).as_deref(),
                 ContributorRole::Author,
             )
         })
         .collect::<Result<Vec<_>, _>>()
         .map_err(readable)?;
-    ContributorList::new(contributors).map_err(|_| "missing or empty author".to_string())
-}
-
-fn calibre_classification(
-    series: Option<(String, Option<String>)>,
-    series_index: Option<f64>,
-    tags_json: &str,
-) -> Result<Classification, String> {
-    let tags: Vec<String> =
-        serde_json::from_str(tags_json).map_err(|_| "its tag list cannot be read".to_string())?;
-    let series = series
-        .map(|(name, sort_name)| {
-            SeriesIndex::new(series_index.unwrap_or(1.0))
-                .and_then(|index| SeriesPlacement::new(&name.replace('|', ","), index))
-                .and_then(|placement| placement.with_sort_name(sort_name.as_deref()))
-        })
-        .transpose()
-        .map_err(readable)?;
-    Ok(Classification {
-        series,
-        tags: TagList::new(tags.iter().map(|tag| tag.replace('|', ","))).map_err(readable)?,
-    })
+    ContributorList::new(contributors).map_err(readable)
 }
 
 const CALIBRE_UNDEFINED_DATE: &str = "0101-01-01";
@@ -225,48 +206,6 @@ fn single_existing_book(located: &[LocatedFile]) -> Option<Uuid> {
         .iter()
         .all(|file| file.existing_book == Some(first))
         .then_some(first)
-}
-
-struct CalibrePublication {
-    publisher: Option<String>,
-    pubdate: Option<String>,
-    languages_json: String,
-    identifiers_json: String,
-    uuid: Option<String>,
-}
-
-impl CalibrePublication {
-    fn publication(&self) -> Result<Publication, String> {
-        let languages: Vec<String> = serde_json::from_str(&self.languages_json)
-            .map_err(|_| "its language list cannot be read".to_string())?;
-        let identifiers: Vec<(String, String)> = serde_json::from_str(&self.identifiers_json)
-            .map_err(|_| "its identifier list cannot be read".to_string())?;
-        let published = self
-            .pubdate
-            .as_deref()
-            .filter(|date| !date.starts_with(CALIBRE_UNDEFINED_DATE))
-            .map(PartialDate::parse)
-            .transpose()
-            .map_err(readable)?;
-        let identifiers = identifiers
-            .iter()
-            .map(|(scheme, value)| (scheme.as_str(), value.as_str()))
-            .chain(self.uuid.as_deref().map(|uuid| (CALIBRE_UUID_SCHEME, uuid)))
-            .map(|(scheme, value)| Identifier::new(scheme, value))
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(readable)?;
-        Publication::new(
-            self.publisher.as_deref(),
-            published,
-            languages
-                .iter()
-                .map(|code| LanguageCode::parse(code))
-                .collect::<Result<_, _>>()
-                .map_err(readable)?,
-            identifiers,
-        )
-        .map_err(readable)
-    }
 }
 
 pub struct SqliteCalibreImporter {
@@ -286,6 +225,7 @@ struct CalibreBookRow {
     title_sort: Option<String>,
     description: Option<String>,
     added_at: Option<DateTime<Utc>>,
+    left_out: Vec<String>,
 }
 
 fn column_label(column: &str) -> String {
@@ -344,35 +284,73 @@ impl CalibreBookRow {
         let series_name: Option<String> = cell(row, "series_name").map_err(about)?;
         let comment_text: Option<String> = cell(row, "comment_text").map_err(about)?;
         let series = match series_name {
-            Some(name) => Some((name, cell(row, "series_sort").map_err(about)?)),
+            Some(name) => Some(ExtractedSeries {
+                name: calibre_text(&name),
+                sort_name: cell(row, "series_sort").map_err(about)?,
+                index: cell(row, "series_index").map_err(about)?,
+            }),
             None => None,
         };
+        let tags: Vec<String> =
+            json_list(required_cell(row, "tags_json").map_err(about)?, "tag").map_err(about)?;
+        let languages = json_list(
+            required_cell(row, "languages_json").map_err(about)?,
+            "language",
+        )
+        .map_err(about)?;
+        let mut identifiers: Vec<(String, String)> = json_list(
+            required_cell(row, "identifiers_json").map_err(about)?,
+            "identifier",
+        )
+        .map_err(about)?;
+        let uuid: Option<String> = cell(row, "uuid").map_err(about)?;
+        identifiers.splice(
+            0..0,
+            uuid.map(|uuid| (CALIBRE_UUID_SCHEME.to_string(), uuid)),
+        );
+        let published: Option<String> = cell(row, "pubdate").map_err(about)?;
+        let details = UsableDetails::of(&ExtractedMetadata {
+            series,
+            tags: tags.iter().map(|tag| calibre_text(tag)).collect(),
+            publisher: cell(row, "publisher_name").map_err(about)?,
+            published: published.filter(|date| !date.starts_with(CALIBRE_UNDEFINED_DATE)),
+            languages,
+            identifiers,
+            ..ExtractedMetadata::default()
+        })
+        .map_err(readable)
+        .map_err(about)?;
+        let mut left_out: Vec<String> = details.left_out.iter().map(ToString::to_string).collect();
+        let timestamp: Option<String> = cell(row, "timestamp").map_err(about)?;
+        let added_at = timestamp.as_deref().and_then(calibre_added_at);
+        if let Some(timestamp) = timestamp.filter(|_| added_at.is_none()) {
+            left_out.push(format!("Added date '{timestamp}' cannot be read"));
+        }
         Ok(Self {
             calibre_id,
             relative_dir: required_cell(row, "path").map_err(about)?,
             contributors: calibre_contributors(required_cell(row, "authors_json").map_err(about)?)
                 .map_err(about)?,
-            classification: calibre_classification(
-                series,
-                cell(row, "series_index").map_err(about)?,
-                required_cell(row, "tags_json").map_err(about)?,
-            )
-            .map_err(about)?,
-            publication: CalibrePublication {
-                publisher: cell(row, "publisher_name").map_err(about)?,
-                pubdate: cell(row, "pubdate").map_err(about)?,
-                languages_json: required_cell(row, "languages_json").map_err(about)?,
-                identifiers_json: required_cell(row, "identifiers_json").map_err(about)?,
-                uuid: cell(row, "uuid").map_err(about)?,
-            }
-            .publication()
-            .map_err(about)?,
-            added_at: calibre_added_at(cell(row, "timestamp").map_err(about)?).map_err(about)?,
+            classification: details.classification,
+            publication: details.publication,
+            added_at,
+            left_out,
             title_sort: cell(row, "title_sort").map_err(about)?,
             description: comment_text
                 .map(|c| spaces_for_control_characters(&html_to_plain_text(&c)))
                 .filter(|c| !c.is_empty()),
             title,
+        })
+    }
+
+    fn left_out_warning(&self) -> Option<String> {
+        (!self.left_out.is_empty()).then(|| {
+            format!(
+                "Book ID {} ('{}') was imported without: {}",
+                self.calibre_id,
+                self.title,
+                self.left_out.join("; ")
+            )
         })
     }
 }
@@ -414,6 +392,9 @@ impl SqliteCalibreImporter {
     }
 
     async fn is_already_imported(&self, row: &CalibreBookRow) -> Result<bool, DomainError> {
+        if row.contributors.items().is_empty() {
+            return Ok(false);
+        }
         let byline = row
             .contributors
             .items()
@@ -667,7 +648,7 @@ impl SqliteCalibreImporter {
         }
         let author_dir = self
             .file_storage
-            .sanitize_path_component(row.contributors.first_credited_name())?;
+            .sanitize_path_component(row.contributors.directory_name())?;
         let title_file = self.file_storage.sanitize_path_component(&row.title)?;
         let author_path = format!("library/{author_dir}");
         let book_dir = match self
@@ -924,6 +905,7 @@ impl SqliteCalibreImporter {
             };
             let calibre_id = row.calibre_id;
             let title = row.title.clone();
+            let left_out_warning = row.left_out_warning();
 
             match self.import_book(&pool, &library, row).await {
                 Ok(BookOutcome::Imported {
@@ -932,10 +914,12 @@ impl SqliteCalibreImporter {
                 }) => {
                     report.books_imported += 1;
                     report.files_imported += files;
+                    report.warnings.extend(left_out_warning);
                     imported_authors.extend(author_names);
                 }
                 Ok(BookOutcome::Updated) => {
                     report.books_updated += 1;
+                    report.warnings.extend(left_out_warning);
                 }
                 Ok(BookOutcome::Skipped(reason)) => {
                     report.books_skipped += 1;

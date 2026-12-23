@@ -1,6 +1,8 @@
 use crate::components::book_grid::BookGrid;
 use crate::components::catalog_nav::{CatalogScope, PagerState, ScopeFilter, ShelfScope};
-use crate::components::form_notice::{CatalogNotice, ErrorNotice, SuccessNotice, UploadReport};
+use crate::components::form_notice::{
+    CatalogNotice, ErrorNotice, SuccessNotice, UploadReport, WarningNotice,
+};
 use crate::components::page_shell::PageShell;
 use crate::components::site_frame::{FrameWidth, SiteFrame};
 use crate::components::site_header::NavSection;
@@ -200,5 +202,7 @@ fn upload_report_notices(lang: Language, report: UploadReport) -> impl IntoView 
             |(problem, count)| view! { <ErrorNotice message=lang.files_refused(count, problem) /> },
         )
         .collect::<Vec<_>>();
-    view! { {added} {refused} }.into_any()
+    let to_check = (!report.to_check.is_empty())
+        .then(|| view! { <WarningNotice message=lang.details_to_check(&report.to_check) /> });
+    view! { {added} {to_check} {refused} }.into_any()
 }

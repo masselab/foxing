@@ -11,6 +11,8 @@ pub struct CalibreImportReport {
     pub files_imported: usize,
     pub books_skipped: usize,
     pub errors: Vec<String>,
+    #[serde(default)]
+    pub warnings: Vec<String>,
 }
 
 #[async_trait]

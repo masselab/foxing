@@ -148,17 +148,17 @@ async fn control_characters_in_an_embedded_title_or_author_become_spaces_on_uplo
 }
 
 #[tokio::test]
-async fn upload_whose_embedded_title_is_only_control_characters_is_rejected() {
+async fn upload_whose_embedded_title_is_only_control_characters_takes_its_file_name() {
     let app = TestApp::new().await;
 
     let (status, body) = upload_pdf(&app, &pdf_titled(b"\x01\x02")).await;
 
-    assert!(status.is_client_error(), "{status} {body}");
-    let books: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM books")
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let title: String = sqlx::query_scalar("SELECT title FROM books")
         .fetch_one(&app.pool)
         .await
         .unwrap();
-    assert_eq!(books, 0);
+    assert_eq!(title, "control");
 }
 
 #[tokio::test]
