@@ -88,7 +88,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
 name = "application"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1123,7 +1123,7 @@ dependencies = [
 
 [[package]]
 name = "foxing-domain"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1935,7 +1935,7 @@ dependencies = [
 
 [[package]]
 name = "infrastructure"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "argon2",
  "async-trait",
@@ -2055,7 +2055,7 @@ dependencies = [
 
 [[package]]
 name = "islands"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "form_urlencoded",
  "gloo-net",
@@ -4978,7 +4978,7 @@ dependencies = [
 
 [[package]]
 name = "web"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "accept-language",
  "application",
