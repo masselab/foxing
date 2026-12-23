@@ -214,7 +214,7 @@ pub const CATALOG_PAGER_ID: &str = "catalog-pager";
 #[component]
 pub fn CatalogPager(
     state: PagerState,
-    #[prop(default = Language::Fr)] lang: Language,
+    #[prop(default = Language::default())] lang: Language,
 ) -> impl IntoView {
     if state.page_count <= 1 {
         return ().into_any();

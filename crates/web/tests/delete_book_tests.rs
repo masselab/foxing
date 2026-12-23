@@ -605,7 +605,11 @@ async fn deleting_the_only_book_of_the_last_page_shows_the_page_before_it() {
 
 #[tokio::test]
 async fn deleting_the_last_book_of_a_filter_does_not_claim_the_library_is_empty() {
-    let app = TestApp::builder().file_database().build().await;
+    let app = TestApp::builder()
+        .language("fr")
+        .file_database()
+        .build()
+        .await;
     upload_fixture(&app, epub_with_cover("Kept", "Other Author", "Kept")).await;
     let book = upload_fixture(&app, epub_with_cover("Solo", "Sole Author", "Solo")).await;
     let referer = "http://library.example/?author=Sole+Author";

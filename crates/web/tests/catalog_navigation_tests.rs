@@ -47,7 +47,11 @@ fn hrefs_with_prefix<'a>(feed: &'a str, prefix: &str) -> Vec<&'a str> {
 
 #[tokio::test]
 async fn authors_and_series_have_catalog_filters_and_opds_navigation_feeds() {
-    let app = TestApp::builder().file_database().build().await;
+    let app = TestApp::builder()
+        .language("fr")
+        .file_database()
+        .build()
+        .await;
     let mort = upload(&app, "Mort", "Terry Pratchett").await;
     let omens = upload(&app, "Good Omens", "Terry Pratchett").await;
     let sourcery = upload(&app, "Sourcery", "Terry Pratchett").await;

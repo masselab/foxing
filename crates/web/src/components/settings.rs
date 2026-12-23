@@ -9,7 +9,7 @@ use leptos::prelude::*;
 #[component]
 pub fn SettingsPage(
     plugins: Vec<PluginSummary>,
-    #[prop(default = Language::Fr)] lang: Language,
+    #[prop(default = Language::default())] lang: Language,
     #[prop(default = "/settings/plugins".to_string())] return_to: String,
     #[prop(default = None)] status: Option<String>,
     #[prop(default = false)] upload_allowed: bool,

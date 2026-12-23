@@ -20,6 +20,9 @@
 - **Send progress.** Sending a book to an e-reader closes the dialog at once and a notification in the corner follows the send: it says when the book has gone, or why it failed with a **Retry** button. The notification follows you to other pages, and the send now goes on even when you leave the page. Before, leaving the page before the mail server had accepted the message cancelled the send without a word. `POST /api/books/{file_id}/send-to-device` answers `202` with a `delivery_id`, and `GET /api/deliveries/{delivery_id}` gives its state (`sending`, `sent` or `failed` with the HTTP status of the failure) to the account that sent it, for 24 hours.
 - **KOReader progress sync.** Foxing serves KOReader's progress sync protocol under `/kosync`: set it as the custom sync server in KOReader's Progress sync menu and log in with your username and an app password, and your KOReader devices resume each other's position. Registration from KOReader is refused (accounts are made in Foxing), and app passwords created before this release must be created again to log in to the sync.
 
+### Interface
+- English is the default language when the browser asks for neither English nor French. It was French.
+
 ### Deployment
 - `compose.yaml` passes every variable of `.env` to the server. Before, only the ones it listed got through, so `DELIVERY_SENDS_PER_HOUR`, `RUST_LOG` and the online metadata URLs set in `.env` were ignored.
 

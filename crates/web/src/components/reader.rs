@@ -19,7 +19,7 @@ pub fn ReaderPage(
     epub_chapters: Option<usize>,
     #[prop(default = None)] pdf_pages: Option<Vec<PdfPageSize>>,
     #[prop(default = Vec::new())] contents: Vec<TocEntry>,
-    #[prop(default = Language::Fr)] lang: Language,
+    #[prop(default = Language::default())] lang: Language,
     #[prop(default = "/".to_string())] return_to: String,
     #[prop(default = None)] memory: Option<ReaderMemory>,
 ) -> impl IntoView {

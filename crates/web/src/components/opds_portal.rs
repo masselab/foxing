@@ -11,7 +11,7 @@ use leptos::prelude::*;
 pub fn OpdsPortalPage(
     books: Vec<BookSummary>,
     #[prop(default = None)] pager: Option<PagerState>,
-    #[prop(default = Language::Fr)] lang: Language,
+    #[prop(default = Language::default())] lang: Language,
     #[prop(default = "/kindle".to_string())] return_to: String,
     kindle_address: String,
 ) -> impl IntoView {

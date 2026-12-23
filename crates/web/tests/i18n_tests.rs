@@ -32,7 +32,7 @@ fn test_language_enum_helpers() {
     assert_eq!(Language::Fr.toggle_label(), "EN");
     assert_eq!(Language::En.toggle_label(), "FR");
 
-    assert_eq!(Language::default(), Language::Fr);
+    assert_eq!(Language::default(), Language::En);
 }
 
 #[test]

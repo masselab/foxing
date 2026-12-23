@@ -25,7 +25,7 @@ pub enum DeviceField {
 #[component]
 pub fn DevicesPage(
     devices: Vec<Device>,
-    #[prop(default = Language::Fr)] lang: Language,
+    #[prop(default = Language::default())] lang: Language,
     #[prop(default = DEVICES_SETTINGS_PATH.to_string())] return_to: String,
     #[prop(default = None)] error: Option<FormRefusal<DeviceField>>,
     #[prop(default = DeviceDraft::default())] draft: DeviceDraft,

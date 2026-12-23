@@ -63,7 +63,7 @@ fn card_data(book: &BookSummary, can_delete: bool, lang: Language) -> BookCardDa
 #[component]
 pub fn BookCard(
     book: BookSummary,
-    #[prop(default = Language::Fr)] lang: Language,
+    #[prop(default = Language::default())] lang: Language,
     #[prop(default = false)] can_delete: bool,
 ) -> impl IntoView {
     view! { <BookCardIsland book=card_data(&book, can_delete, lang) lang=lang.island_lang() /> }

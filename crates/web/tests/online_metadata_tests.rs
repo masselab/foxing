@@ -144,7 +144,7 @@ async fn only_the_title_and_author_leave_the_server() {
         searches
             .iter()
             .any(|request| request.starts_with("/search.json?fields=")
-                && request.ends_with("&lang=fr&limit=5&q=Dune Frank Herbert")),
+                && request.ends_with("&lang=en&limit=5&q=Dune Frank Herbert")),
         "{searches:?}"
     );
     assert!(

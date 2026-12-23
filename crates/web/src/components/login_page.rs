@@ -17,7 +17,7 @@ pub enum LoginField {
 
 #[component]
 pub fn LoginPage(
-    #[prop(default = Language::Fr)] lang: Language,
+    #[prop(default = Language::default())] lang: Language,
     next: String,
     error: Option<FormRefusal<LoginField>>,
     #[prop(default = String::new())] username: String,

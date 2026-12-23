@@ -9,7 +9,7 @@ use leptos::prelude::*;
 pub fn BookGrid(
     books: Vec<BookSummary>,
     #[prop(default = CatalogScope::default())] scope: CatalogScope,
-    #[prop(default = Language::Fr)] lang: Language,
+    #[prop(default = Language::default())] lang: Language,
     #[prop(default = None)] pager: Option<PagerState>,
     #[prop(default = false)] can_delete: bool,
 ) -> impl IntoView {

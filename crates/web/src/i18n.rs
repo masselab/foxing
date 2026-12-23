@@ -25,8 +25,8 @@ pub enum ImportProblem {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Language {
-    #[default]
     Fr,
+    #[default]
     En,
 }
 
@@ -272,7 +272,7 @@ where
             return Ok(Self::preferred_in(accept));
         }
 
-        Ok(Self::Fr)
+        Ok(Self::default())
     }
 }
 
@@ -401,7 +401,7 @@ impl Language {
 fluent_templates::static_loader! {
     static LOCALES = {
         locales: "./locales",
-        fallback_language: "fr",
+        fallback_language: "en",
         customise: |bundle| bundle.set_use_isolating(false),
     };
 }
@@ -445,7 +445,7 @@ impl Language {
             .filter_map(|tag| tag.parse().ok())
             .collect();
         let available = Self::ALL.map(|language| language.identifier());
-        let fallback = Self::Fr.identifier();
+        let fallback = Self::default().identifier();
         negotiate_languages(
             &requested,
             &available,
@@ -454,7 +454,7 @@ impl Language {
         )
         .first()
         .and_then(|chosen| Self::from_code(&chosen.to_string()))
-        .unwrap_or(Self::Fr)
+        .unwrap_or_default()
     }
 
     pub fn has_text(&self, key: &str) -> bool {

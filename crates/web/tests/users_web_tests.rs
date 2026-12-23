@@ -79,7 +79,7 @@ async fn session_is_alive(app: &TestApp, token: &str) -> bool {
 
 #[tokio::test]
 async fn admin_creates_a_member_who_can_sign_in() {
-    let app = TestApp::new().await;
+    let app = TestApp::builder().language("fr").build().await;
 
     let created = send(
         &app.router,
@@ -116,7 +116,7 @@ async fn admin_creates_a_member_who_can_sign_in() {
 
 #[tokio::test]
 async fn creation_refusals_name_the_field_and_keep_the_draft() {
-    let app = TestApp::new().await;
+    let app = TestApp::builder().language("fr").build().await;
 
     let duplicate = send(
         &app.router,
@@ -159,7 +159,7 @@ async fn creation_refusals_name_the_field_and_keep_the_draft() {
 
 #[tokio::test]
 async fn members_cannot_manage_users_but_reach_their_account() {
-    let app = TestApp::new().await;
+    let app = TestApp::builder().language("fr").build().await;
     send(
         &app.router,
         post_form(
@@ -194,7 +194,7 @@ async fn members_cannot_manage_users_but_reach_their_account() {
 
 #[tokio::test]
 async fn admin_changes_role_resets_password_and_deletes_a_member() {
-    let app = TestApp::new().await;
+    let app = TestApp::builder().language("fr").build().await;
     send(
         &app.router,
         post_form(
@@ -280,7 +280,7 @@ async fn admin_changes_role_resets_password_and_deletes_a_member() {
 
 #[tokio::test]
 async fn admin_cannot_demote_or_delete_their_own_account_from_the_list() {
-    let app = TestApp::new().await;
+    let app = TestApp::builder().language("fr").build().await;
     let admin_id = user_id(&app, TEST_ADMIN_USERNAME).await;
 
     for (action, form) in [
@@ -308,7 +308,7 @@ async fn admin_cannot_demote_or_delete_their_own_account_from_the_list() {
 
 #[tokio::test]
 async fn members_change_their_own_password_and_close_their_other_sessions() {
-    let app = TestApp::new().await;
+    let app = TestApp::builder().language("fr").build().await;
     send(
         &app.router,
         post_form(

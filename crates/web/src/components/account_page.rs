@@ -23,7 +23,7 @@ pub enum AccountField {
 #[component]
 pub fn AccountPage(
     user: User,
-    #[prop(default = Language::Fr)] lang: Language,
+    #[prop(default = Language::default())] lang: Language,
     #[prop(default = ACCOUNT_PATH.to_string())] return_to: String,
     #[prop(default = false)] password_changed: bool,
     #[prop(default = None)] error: Option<FormRefusal<AccountField>>,
