@@ -170,7 +170,7 @@ async fn framework_rejections_use_the_json_error_shape_and_400() {
 
 #[tokio::test]
 async fn auth_menu_server_render_shows_the_signed_in_user() {
-    let app = TestApp::new().await;
+    let app = TestApp::builder().language("fr").build().await;
     let (status, _, page) = send(
         &app,
         Request::builder().uri("/").body(Body::empty()).unwrap(),
@@ -203,7 +203,7 @@ async fn auth_menu_server_render_shows_the_signed_in_user() {
 
 #[tokio::test]
 async fn auth_menu_server_render_stays_signed_out_without_a_session() {
-    let app = TestApp::new().await;
+    let app = TestApp::builder().language("fr").build().await;
     let response = app
         .anonymous_router
         .clone()

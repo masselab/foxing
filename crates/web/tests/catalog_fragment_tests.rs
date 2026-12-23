@@ -21,7 +21,7 @@ async fn seed_books(app: &TestApp, count: u32) {
 
 #[tokio::test]
 async fn fragment_returns_server_rendered_page_with_pager() {
-    let app = TestApp::new().await;
+    let app = TestApp::builder().language("fr").build().await;
     seed_books(&app, CATALOG_PAGE_SIZE + 2).await;
 
     let (status, first) = app.get_text("/fragments/books?sort=title_asc").await;

@@ -9,7 +9,7 @@ use tower::ServiceExt;
 
 #[tokio::test]
 async fn test_devices_api_and_settings_page_lifecycle() {
-    let app = TestApp::new().await;
+    let app = TestApp::builder().language("fr").build().await;
 
     let res_empty_page = app
         .router

@@ -12,7 +12,7 @@ Documentation: <https://masselab.github.io/foxing/>
 ## Features
 
 - **Library**: upload EPUB and PDF by drag and drop; metadata is read from the file (EPUB OPF, PDF Info and XMP); duplicates are detected by SHA-256; several authors per book with their sort names, plus translators, illustrators and editors; series with their number, tags, publisher, publication date, languages and ISBN, read from Calibre and EPUB files, with catalog filters; edit title, authors, series, tags, publication details and description, or fill the description, publication details and cover from Open Library or Google Books. Shared shelves (managed by admins) and private shelves per account, with an OPDS feed per shelf. Browse by author or series from the book cards and from OPDS navigation feeds.
-- **Catalog**: server-rendered grid with live search, sort, format filter and paging; works without JavaScript, from 320 px phones to desktop; dark, light and black themes; English and French.
+- **Catalog**: server-rendered grid with live search, sort, format filter and paging; works without JavaScript, from 320 px phones to desktop; dark, light and black themes; English and French, following the browser's language (English when it asks for neither).
 - **Reader**: in-browser EPUB reader with sandboxed book content.
 - **E-readers**: OPDS 1.2 catalog for reading apps, KOReader reading-progress sync, a browser portal with a Kindle guide, and send-to-device by email.
 - **Calibre import**: from a `metadata.db` upload, a zipped library or a folder on the server.

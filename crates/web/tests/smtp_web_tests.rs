@@ -9,7 +9,7 @@ use tower::ServiceExt;
 
 #[tokio::test]
 async fn test_smtp_settings_page_and_api_lifecycle() {
-    let test_app = TestApp::new().await;
+    let test_app = TestApp::builder().language("fr").build().await;
     let app = test_app.router.clone();
 
     let res = app

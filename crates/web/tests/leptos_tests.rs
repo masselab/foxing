@@ -5,6 +5,7 @@ use uuid::Uuid;
 use web::assets::APP_CSS;
 use web::components::catalog_nav::CatalogScope;
 use web::components::AppLayout;
+use web::i18n::Language;
 
 #[test]
 fn test_leptos_app_layout_ssr_rendering() {
@@ -28,7 +29,7 @@ fn test_leptos_app_layout_ssr_rendering() {
     };
 
     let html = view! {
-        <AppLayout books=vec![book] />
+        <AppLayout lang=Language::Fr books=vec![book] />
     }
     .to_html();
 
@@ -64,7 +65,7 @@ fn test_leptos_app_layout_ssr_rendering() {
 #[test]
 fn test_leptos_empty_state_rendering() {
     let html = view! {
-        <AppLayout books=vec![] />
+        <AppLayout lang=Language::Fr books=vec![] />
     }
     .to_html();
 
@@ -79,7 +80,7 @@ fn test_leptos_empty_state_rendering() {
 #[test]
 fn test_leptos_search_empty_state_rendering() {
     let html = view! {
-        <AppLayout books=vec![] scope=CatalogScope { query: Some("Fondation".to_string()), ..CatalogScope::default() } />
+        <AppLayout lang=Language::Fr books=vec![] scope=CatalogScope { query: Some("Fondation".to_string()), ..CatalogScope::default() } />
     }
     .to_html();
 
@@ -113,7 +114,7 @@ fn test_leptos_placeholder_cover_rendering() {
     };
 
     let html = view! {
-        <AppLayout books=vec![book] />
+        <AppLayout lang=Language::Fr books=vec![book] />
     }
     .to_html();
 
@@ -145,6 +146,7 @@ fn test_leptos_catalog_controls_and_modal_rendering() {
 
     let html = view! {
         <AppLayout
+            lang=Language::Fr
             books=vec![book]
             scope=CatalogScope {
                 query: Some("Dune".to_string()),
@@ -174,7 +176,7 @@ fn test_leptos_catalog_controls_and_modal_rendering() {
 #[test]
 fn test_leptos_format_empty_state_rendering() {
     let html = view! {
-        <AppLayout books=vec![] scope=CatalogScope { format: Some("pdf".to_string()), ..CatalogScope::default() } />
+        <AppLayout lang=Language::Fr books=vec![] scope=CatalogScope { format: Some("pdf".to_string()), ..CatalogScope::default() } />
     }
     .to_html();
 
@@ -201,7 +203,7 @@ fn carries_hidden_attribute(markup: &str) -> bool {
 #[test]
 fn test_leptos_live_search_markup_rendering() {
     let html_empty = view! {
-        <AppLayout books=vec![] />
+        <AppLayout lang=Language::Fr books=vec![] />
     }
     .to_html();
 
@@ -216,7 +218,7 @@ fn test_leptos_live_search_markup_rendering() {
     );
 
     let html_with_query = view! {
-        <AppLayout books=vec![] scope=CatalogScope { query: Some("test".to_string()), ..CatalogScope::default() } />
+        <AppLayout lang=Language::Fr books=vec![] scope=CatalogScope { query: Some("test".to_string()), ..CatalogScope::default() } />
     }
     .to_html();
 
@@ -250,7 +252,7 @@ fn test_leptos_book_card_balanced_layout() {
     };
 
     let html = view! {
-        <AppLayout books=vec![book] />
+        <AppLayout lang=Language::Fr books=vec![book] />
     }
     .to_html();
 

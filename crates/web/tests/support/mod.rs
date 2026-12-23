@@ -9,7 +9,7 @@ pub mod smtp_sink;
 
 use application::PluginRegistry;
 use axum::body::Body;
-use axum::http::header::{COOKIE, HOST};
+use axum::http::header::{ACCEPT_LANGUAGE, COOKIE, HOST};
 use axum::http::{HeaderValue, Request};
 use axum::middleware::map_request;
 use axum::Router;
@@ -82,6 +82,16 @@ fn with_default_host(router: Router) -> Router {
     }))
 }
 
+fn with_accepted_language(router: Router, code: &'static str) -> Router {
+    router.layer(map_request(move |mut request: Request<Body>| async move {
+        request
+            .headers_mut()
+            .entry(ACCEPT_LANGUAGE)
+            .or_insert(HeaderValue::from_static(code));
+        request
+    }))
+}
+
 pub const TEST_ADMIN_USERNAME: &str = "test_admin";
 pub const TEST_ADMIN_PASSWORD: &str = "test-admin-password";
 
@@ -89,6 +99,7 @@ pub const TEST_ADMIN_PASSWORD: &str = "test-admin-password";
 pub struct TestAppBuilder {
     plugin_registry: Option<PluginRegistry>,
     file_database: bool,
+    language: Option<&'static str>,
     without_admin: bool,
     security: Option<SecurityConfig>,
     smtp_delivery: bool,
@@ -139,6 +150,11 @@ impl TestAppBuilder {
         self
     }
 
+    pub fn language(mut self, code: &'static str) -> Self {
+        self.language = Some(code);
+        self
+    }
+
     pub fn file_database(mut self) -> Self {
         self.file_database = true;
         self
@@ -178,6 +194,10 @@ impl TestAppBuilder {
             self.plugin_registry.unwrap_or_default(),
         );
         let anonymous_router = with_default_host(app_router(state.clone()));
+        let anonymous_router = match self.language {
+            Some(code) => with_accepted_language(anonymous_router, code),
+            None => anonymous_router,
+        };
         let admin_session = if self.without_admin {
             None
         } else {

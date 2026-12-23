@@ -120,7 +120,7 @@ fn UserCard(user: User, actor_id: Uuid, lang: Language) -> impl IntoView {
 pub fn UsersPage(
     users: Vec<User>,
     actor_id: Uuid,
-    #[prop(default = Language::Fr)] lang: Language,
+    #[prop(default = Language::default())] lang: Language,
     #[prop(default = USERS_SETTINGS_PATH.to_string())] return_to: String,
     #[prop(default = None)] status: Option<String>,
     #[prop(default = None)] error: Option<FormRefusal<UserField>>,

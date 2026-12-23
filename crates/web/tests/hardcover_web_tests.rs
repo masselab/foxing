@@ -96,6 +96,7 @@ async fn without_a_client_id_the_account_page_offers_no_hardcover_sync() {
 async fn a_linked_account_sends_reading_statuses_to_hardcover() {
     let hardcover = HardcoverStandIn::start().await;
     let app = TestApp::builder()
+        .language("fr")
         .file_database()
         .hardcover(hardcover.config.clone())
         .build()
@@ -203,6 +204,7 @@ async fn a_book_marked_read_on_hardcover_is_read_in_foxing_without_echo() {
     let hardcover = HardcoverStandIn::start().await;
     hardcover.shelve(3, "2026-01-02T10:00:00.123456+00:00");
     let app = TestApp::builder()
+        .language("fr")
         .file_database()
         .hardcover(hardcover.config.clone())
         .build()

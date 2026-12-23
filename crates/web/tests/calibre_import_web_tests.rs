@@ -80,7 +80,7 @@ async fn create_mock_calibre_library(dir: &std::path::Path) -> std::path::PathBu
 
 #[tokio::test]
 async fn test_render_import_page_ssr() {
-    let app = TestApp::new().await;
+    let app = TestApp::builder().language("fr").build().await;
 
     let req_fr = Request::builder()
         .uri("/settings/import")
@@ -129,6 +129,7 @@ async fn test_import_from_path_json_and_html() {
     let calibre_tmp = tempdir().unwrap();
     create_mock_calibre_library(calibre_tmp.path()).await;
     let app = TestApp::builder()
+        .language("fr")
         .security(SecurityConfig {
             import_root: Some(calibre_tmp.path().to_path_buf()),
             ..SecurityConfig::default()

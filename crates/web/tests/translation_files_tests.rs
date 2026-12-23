@@ -63,8 +63,8 @@ fn accept_language_follows_the_quality_values() {
         Language::En
     );
     assert_eq!(Language::preferred_in("fr;q=0.4, en;q=0.9"), Language::En);
-    assert_eq!(Language::preferred_in("de, es"), Language::Fr);
-    assert_eq!(Language::preferred_in(""), Language::Fr);
+    assert_eq!(Language::preferred_in("de, es"), Language::En);
+    assert_eq!(Language::preferred_in(""), Language::En);
 }
 
 #[test]

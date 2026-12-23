@@ -15,7 +15,7 @@ use leptos::prelude::*;
 pub fn AppLayout(
     books: Vec<BookSummary>,
     #[prop(default = CatalogScope::default())] scope: CatalogScope,
-    #[prop(default = Language::Fr)] lang: Language,
+    #[prop(default = Language::default())] lang: Language,
     #[prop(default = None)] pager: Option<PagerState>,
     #[prop(default = "/".to_string())] return_to: String,
     #[prop(default = None)] signed_in: Option<SignedInUser>,

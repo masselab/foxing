@@ -45,7 +45,11 @@ async fn book(app: &TestApp, title: &str) -> Uuid {
 
 #[tokio::test]
 async fn shared_and_private_shelves_keep_to_their_owners_and_filter_the_catalog() {
-    let app = TestApp::builder().file_database().build().await;
+    let app = TestApp::builder()
+        .language("fr")
+        .file_database()
+        .build()
+        .await;
     let admin = Client {
         app: &app,
         session: app.admin_session.clone().unwrap(),

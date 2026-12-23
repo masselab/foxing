@@ -12,7 +12,7 @@ use tower::ServiceExt;
 
 #[tokio::test]
 async fn test_opds_root_feed() {
-    let test_app = TestApp::new().await;
+    let test_app = TestApp::builder().language("fr").build().await;
     let app = test_app.router.clone();
 
     let response = app
@@ -222,7 +222,7 @@ async fn test_opds_basic_auth_protection() {
 
 #[tokio::test]
 async fn test_opds_html_portal_and_content_negotiation() {
-    let test_app = TestApp::new().await;
+    let test_app = TestApp::builder().language("fr").build().await;
     let author_repo = test_app.author_repo.clone();
     let app = test_app.router.clone();
 

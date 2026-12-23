@@ -68,6 +68,7 @@ async fn setup_test_app_with(security: SecurityConfig) -> TestApp {
         .register_preprocessor(sample_tagger_plugin())
         .unwrap();
     TestApp::builder()
+        .language("fr")
         .plugin_registry(plugin_registry)
         .security(security)
         .file_database()

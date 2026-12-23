@@ -281,7 +281,11 @@ async fn an_edit_with_several_authors_keeps_their_order_and_shows_each_in_the_op
 
 #[tokio::test]
 async fn series_and_tags_set_in_the_editor_filter_and_order_the_catalog() {
-    let app = TestApp::builder().file_database().build().await;
+    let app = TestApp::builder()
+        .language("fr")
+        .file_database()
+        .build()
+        .await;
     let mut book_ids = Vec::new();
     for title in ["Mort", "Sourcery", "Nation"] {
         let file_id = upload_epub(
@@ -373,7 +377,11 @@ async fn series_and_tags_set_in_the_editor_filter_and_order_the_catalog() {
 
 #[tokio::test]
 async fn publication_details_set_in_the_editor_filter_the_catalog_and_reach_the_opds_feed() {
-    let app = TestApp::builder().file_database().build().await;
+    let app = TestApp::builder()
+        .language("fr")
+        .file_database()
+        .build()
+        .await;
     let mut book_ids = Vec::new();
     for title in ["Mort", "Nation"] {
         let file_id = upload_epub(

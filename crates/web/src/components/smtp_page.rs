@@ -76,7 +76,7 @@ pub enum SmtpField {
 pub fn SmtpPage(
     config: Option<SmtpConfig>,
     saved: bool,
-    #[prop(default = Language::Fr)] lang: Language,
+    #[prop(default = Language::default())] lang: Language,
     #[prop(default = "/settings/smtp".to_string())] return_to: String,
     #[prop(default = None)] error: Option<FormRefusal<SmtpField>>,
     #[prop(default = None)] draft: Option<SmtpDraft>,
