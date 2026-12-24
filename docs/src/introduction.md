@@ -6,6 +6,8 @@ Run it with Docker Compose in a few minutes: see [Install and configure](install
 
 {{#include ../../README.md:features}}
 
+{{#include ../../README.md:ai}}
+
 ## License
 
 Foxing is licensed under the [Apache License, Version 2.0](https://github.com/masselab/foxing/blob/main/LICENSE).
