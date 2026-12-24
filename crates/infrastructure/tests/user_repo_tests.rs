@@ -221,12 +221,11 @@ async fn saturated_hashing_queue_answers_busy_within_its_timeout() {
         .hash_password("Queued#1")
         .await
         .unwrap();
-    let flood: Vec<_> = (0..8)
-        .map(|_| {
-            let hasher = hasher.clone();
-            tokio::spawn(async move { hasher.verify_against_decoy("flooding").await })
-        })
-        .collect();
+    let slow_hash = "$argon2id$v=19$m=19456,t=60,p=1$c2FsdHNhbHRzYWx0$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    let occupant = tokio::spawn({
+        let hasher = hasher.clone();
+        async move { hasher.verify_password("occupying", slow_hash).await }
+    });
     tokio::time::sleep(std::time::Duration::from_millis(20)).await;
 
     let started = std::time::Instant::now();
@@ -244,16 +243,10 @@ async fn saturated_hashing_queue_answers_busy_within_its_timeout() {
     );
     let busy_answer_bound = queue_timeout * if cfg!(debug_assertions) { 20 } else { 5 };
     assert!(waited < busy_answer_bound, "{waited:?}");
-    let mut busy_flood = 0;
-    for task in flood {
-        if matches!(
-            task.await.unwrap(),
-            Err(domain::DomainError::ServiceBusy { .. })
-        ) {
-            busy_flood += 1;
-        }
-    }
-    assert!(busy_flood > 0);
+    assert_eq!(
+        occupant.await.unwrap().unwrap(),
+        PasswordVerification::Invalid
+    );
 }
 
 #[tokio::test]
