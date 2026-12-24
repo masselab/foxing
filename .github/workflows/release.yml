@@ -25,6 +25,7 @@ jobs:
     name: Release checks
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - name: Check the tag against the version and the changelog
@@ -44,6 +45,7 @@ jobs:
     needs: audit
     if: ${{ !cancelled() && (needs.audit.result == 'success' || needs.audit.result == 'skipped') }}
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     strategy:
       fail-fast: true
       matrix:
@@ -84,6 +86,7 @@ jobs:
   publish:
     name: Publish manifest
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     needs: build
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     steps:
@@ -121,6 +124,7 @@ jobs:
   github-release:
     name: Create the GitHub Release
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     needs: publish
     if: ${{ !cancelled() && needs.publish.result == 'success' && startsWith(github.ref, 'refs/tags/v') }}
     permissions:
