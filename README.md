@@ -319,6 +319,16 @@ Real-browser checks with [Playwright Test](https://playwright.dev) (needs Chrome
 To build, test and contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 <!-- ANCHOR_END: development -->
 
+<!-- ANCHOR: ai -->
+## How AI is used
+
+Most of Foxing's code, tests and documentation is written with [Claude Code](https://claude.com/claude-code), an AI coding agent. As of 0.4.0, about nine commits in ten credit Claude as author or co-author; the commit trailers show which ones (`git log --grep "Co-Authored-By: Claude"`).
+
+Code changes go through the same automated checks whoever or whatever wrote them: strict lints, tests on real files and a real SQLite database, scenarios in a real browser, and a smoke test when the Docker image is affected. Dependencies are audited for known vulnerabilities every day. None of this is an independent security audit: read the [security notes](https://masselab.github.io/foxing/security.html) before exposing an instance to the internet.
+
+Foxing itself has no AI feature and calls no AI service.
+<!-- ANCHOR_END: ai -->
+
 ## License
 
 Foxing is licensed under the [Apache License, Version 2.0](LICENSE).
