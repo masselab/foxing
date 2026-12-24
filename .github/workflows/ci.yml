@@ -112,6 +112,20 @@ jobs:
       - run: mise run lint
       - run: mise run test
 
+  analyze:
+    name: rust-analyzer diagnostics
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          cache-key: gates
+          cache-save: "false"
+      - run: mise run analyze
+
   browser:
     name: Islands and browser checks
     needs: changes

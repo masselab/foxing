@@ -24,7 +24,7 @@ image="${IMAGE_CHANGED:-true}"
 if [ "$GITHUB_EVENT_NAME" = push ]; then
     if [ "$code" = true ]; then image=true; fi
     if [ "$image" = true ] && merged_tree_already_passed "$GITHUB_SHA" "Docker Compose smoke test"; then image=false; fi
-    if [ "$code" = true ] && merged_tree_already_passed "$GITHUB_SHA" "Lint, build and test" "Islands and browser checks"; then code=false; fi
+    if [ "$code" = true ] && merged_tree_already_passed "$GITHUB_SHA" "Lint, build and test" "rust-analyzer diagnostics" "Islands and browser checks"; then code=false; fi
     if [ "${TARGET_CACHES_SAVED:-true}" != true ]; then code=true; fi
 fi
 echo "code=$code"

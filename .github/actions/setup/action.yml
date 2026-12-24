@@ -5,6 +5,9 @@ inputs:
   cache-key:
     description: Name of the cargo cache (the rust-cache shared key), or empty for none.
     default: ""
+  cache-save:
+    description: Whether a push to main may save the cargo cache. Only one job per cache key should.
+    default: "true"
   lookup-only:
     description: Only check whether the cargo cache exists, without installing the mise tools or restoring the cache.
     default: "false"
@@ -30,4 +33,4 @@ runs:
         shared-key: ${{ inputs.cache-key }}
         cache-bin: "false"
         lookup-only: ${{ inputs.lookup-only }}
-        save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.lookup-only != 'true' }}
+        save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.cache-save == 'true' && inputs.lookup-only != 'true' }}
