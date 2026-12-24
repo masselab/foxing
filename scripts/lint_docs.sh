@@ -7,6 +7,7 @@ python3 - << 'PYEOF'
 import pathlib
 import re
 import sys
+import tomllib
 
 INCLUDE = re.compile(r'\{\{#include\s+([^}:\s]+)(?::([A-Za-z0-9_-]+))?\s*\}\}')
 SKIPPED_SECTIONS = {"License"}
@@ -70,8 +71,13 @@ for name, origin in sorted(documented_env):
     if name not in BUILD_ONLY_ENV and f"`{name}" not in readme_text:
         errors.append(f"{origin}: environment variable {name} is not documented in README.md")
 
+version = tomllib.loads(pathlib.Path("Cargo.toml").read_text())["workspace"]["package"]["version"]
+heading = f"## {version.split('-')[0]} "
+if not any(line.startswith(heading) for line in pathlib.Path("CHANGELOG.md").read_text().splitlines()):
+    errors.append(f"CHANGELOG.md: no '{heading.strip()}' section for the version in Cargo.toml")
+
 if errors:
     print("\n".join(errors), file=sys.stderr)
     sys.exit(1)
-print("Documentation includes and environment variables are consistent.")
+print("Documentation includes, environment variables and changelog are consistent.")
 PYEOF
