@@ -3,7 +3,6 @@ name: Release image
 on:
   push:
     branches: [main]
-    tags: ["v*"]
     paths-ignore:
       - "docs/**"
       - "**.md"
@@ -15,35 +14,58 @@ permissions:
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
+  cancel-in-progress: false
 
 env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/foxing
 
 jobs:
-  audit:
-    name: Release checks
-    if: startsWith(github.ref, 'refs/tags/v')
+  plan:
+    name: Look for an unreleased version
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.version.outputs.release }}
     steps:
       - uses: actions/checkout@v7
-      - name: Check the tag against the version and the changelog
+      - name: Compare the workspace version with the GitHub Releases
+        id: version
         env:
-          VERSION: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          version="${VERSION#v}"
-          grep -qx "version = \"$version\"" Cargo.toml || { echo "::error::Cargo.toml [workspace.package] version is not $version"; exit 1; }
-          grep -q "^## ${version%%-*} " CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## ${version%%-*}' section"; exit 1; }
+          version="$(yq -p toml -oy '.workspace.package.version' Cargo.toml)"
+          releases="$(gh release list --limit 1000 --json tagName --jq '.[].tagName')"
+          release=false
+          if [ "$GITHUB_REF" = refs/heads/main ] && ! grep -qxF "v$version" <<< "$releases"; then release=true; fi
+          printf 'version=%s\nrelease=%s\n' "$version" "$release" | tee -a "$GITHUB_OUTPUT"
+
+  checks:
+    name: Release checks
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    steps:
+      - uses: actions/checkout@v7
       - uses: actions-rust-lang/audit@v1
         with:
           denyWarnings: "true"
           createIssues: "false"
+      - name: Wait for CI to pass on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run="$(gh run list --workflow ci.yml --branch main --commit "$GITHUB_SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+          [ -n "$run" ] || { echo "::error::CI has no run for $GITHUB_SHA"; exit 1; }
+          gh run watch "$run" --exit-status --interval 30
 
   build:
     name: Build ${{ matrix.platform }}
-    needs: audit
-    if: ${{ !cancelled() && (needs.audit.result == 'success' || needs.audit.result == 'skipped') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     strategy:
@@ -87,8 +109,8 @@ jobs:
     name: Publish manifest
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    needs: build
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    needs: [plan, checks, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.checks.result == 'success' || (needs.plan.result == 'success' && needs.plan.outputs.release == 'false')) }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -107,11 +129,11 @@ jobs:
           images: ${{ env.IMAGE }}
           flavor: latest=auto
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}},enable=${{ !startsWith(github.ref, 'refs/tags/v0.') }}
+            type=semver,pattern={{version}},value=${{ needs.plan.outputs.version }},enable=${{ needs.plan.outputs.release == 'true' }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.plan.outputs.version }},enable=${{ needs.plan.outputs.release == 'true' }}
+            type=semver,pattern={{major}},value=${{ needs.plan.outputs.version }},enable=${{ needs.plan.outputs.release == 'true' && !startsWith(needs.plan.outputs.version, '0.') }}
             type=edge,branch=main
-            type=sha,enable=${{ !startsWith(github.ref, 'refs/tags/v') }}
+            type=sha
       - name: Create and push the multi-arch manifest
         working-directory: ${{ runner.temp }}/digests
         run: |
@@ -125,19 +147,18 @@ jobs:
     name: Create the GitHub Release
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    needs: publish
-    if: ${{ !cancelled() && needs.publish.result == 'success' && startsWith(github.ref, 'refs/tags/v') }}
+    needs: [plan, publish]
+    if: needs.plan.outputs.release == 'true'
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
-      - name: Create the release from the changelog section
+      - name: Create the tag and the release from the changelog section
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.plan.outputs.version }}
         run: |
-          version="${TAG#v}"
-          awk -v heading="## ${version%%-*} " '/^## /{ found = index($0, heading) == 1; next } found' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          awk -v heading="## ${VERSION%%-*} " '/^## /{ found = index($0, heading) == 1; next } found' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
           options=()
-          if [[ "$version" == *-* ]]; then options+=(--prerelease); fi
-          gh release create "$TAG" --verify-tag --title "Foxing $version" --notes-file "$RUNNER_TEMP/notes.md" "${options[@]}"
+          if [[ "$VERSION" == *-* ]]; then options+=(--prerelease); fi
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Foxing $VERSION" --notes-file "$RUNNER_TEMP/notes.md" "${options[@]}"
