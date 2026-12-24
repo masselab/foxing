@@ -1,7 +1,7 @@
 [tools]
 node = "22"
-"cargo:wasm-bindgen-cli" = "0.2.127"
-"cargo:cargo-shear" = "1.14.1"
+"github:wasm-bindgen/wasm-bindgen" = "0.2.127"
+"github:Boshen/cargo-shear" = "1.14.1"
 
 [tasks.node-deps]
 dir = "e2e"

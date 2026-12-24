@@ -22,7 +22,7 @@ runs:
     - if: inputs.lookup-only != 'true'
       uses: jdx/mise-action@v5
       with:
-        cache_save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        cache: "false"
     - id: cargo
       if: inputs.cache-key != ''
       uses: Swatinem/rust-cache@v2
