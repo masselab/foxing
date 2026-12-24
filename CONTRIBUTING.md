@@ -49,9 +49,10 @@ The tasks live in `mise.toml`, and CI runs the same ones:
 
 ```sh
 mise run lint     # rustfmt, no comments (ast-grep), cargo-shear, page chrome, Stylelint, docs, clippy
-mise run test     # cargo test, rust-analyzer diagnostics
+mise run test     # cargo test
+mise run analyze  # rust-analyzer diagnostics
 mise run browser  # WASM clippy, islands and keyboard checks, UI check from 320 to 1280 px
-mise run check    # all three
+mise run check    # all four
 mise run smoke    # builds the image, uploads and downloads an EPUB, compares SHA-256
 ```
 

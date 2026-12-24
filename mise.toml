@@ -23,7 +23,10 @@ run = [
 ]
 
 [tasks.test]
-run = ["cargo test --workspace", "rust-analyzer diagnostics ."]
+run = "cargo test --workspace"
+
+[tasks.analyze]
+run = "rust-analyzer diagnostics ."
 
 [tasks.browser]
 depends = ["node-deps"]
@@ -33,4 +36,4 @@ run = ["scripts/build_islands.sh --clippy", "scripts/browser_e2e.sh"]
 run = "scripts/smoke_compose.sh"
 
 [tasks.check]
-depends = ["lint", "test", "browser"]
+depends = ["lint", "test", "analyze", "browser"]
