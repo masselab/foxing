@@ -1,5 +1,6 @@
 #![cfg(target_os = "linux")]
 
+#[allow(dead_code)]
 mod support;
 
 use axum::body::Body;
@@ -10,12 +11,14 @@ use std::future::Future;
 use std::time::{Duration, Instant};
 use support::calibre_library::{calibre_library_zip, calibre_upload_request, CalibreBook};
 use support::hostile_packages::{
-    attribute_entity_epub, entity_filled_epub, namespace_epub, parameter_entity_epub,
-    text_entity_epub, windows_1252_overlong_field_then_broken_epub,
+    attribute_entity_epub, described_epub, namespace_epub, package_document, parameter_entity_epub,
+    text_entity_epub, windows_1252_bytes,
 };
+use support::reader_fixtures::epub_with_extra;
 use support::reader_fixtures::replace_stored_book;
 use support::{minimal_epub, upload_epub, TestApp};
 use tower::ServiceExt;
+use zip::CompressionMethod;
 
 const PEAK_GROWTH_CEILING_KIB: u64 = 32 * 1024;
 const REFUSAL_DEADLINE: Duration = if cfg!(debug_assertions) {
@@ -230,4 +233,30 @@ async fn an_overlong_metadata_field_is_refused_before_the_rest_of_the_package_is
         assert!(body.contains(refusal), "{element}: {body}");
         assert!(!body.contains("undeclared"), "{element}: {body}");
     }
+}
+
+fn entity_filled_epub(document_bytes: usize) -> Vec<u8> {
+    let empty = package_document("", "", "Entity Filled", "");
+    let references = (document_bytes - empty.len() - "<dc:description></dc:description>".len())
+        / "&nbsp;x".len();
+    described_epub("Entity Filled", &"&nbsp;x".repeat(references))
+}
+
+fn windows_1252_overlong_field_then_broken_epub(element: &str, euro_signs: usize) -> Vec<u8> {
+    let overlong = format!(
+        "<dc:{element}>{}&undeclared;</dc:{element}>",
+        "\u{20ac}".repeat(euro_signs)
+    );
+    let opf = package_document("", "", "Overlong Field", "")
+        .replacen(
+            r#"<?xml version="1.0"?>"#,
+            r#"<?xml version="1.0" encoding="windows-1252"?>"#,
+            1,
+        )
+        .replacen("<dc:title>", &format!("{overlong}<dc:title>"), 1);
+    epub_with_extra(&[(
+        "OEBPS/content.opf",
+        CompressionMethod::Deflated,
+        &windows_1252_bytes(&opf),
+    )])
 }

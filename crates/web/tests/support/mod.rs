@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 pub mod calibre_library;
 pub mod hardcover_service;
 pub mod hostile_packages;

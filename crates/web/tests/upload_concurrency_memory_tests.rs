@@ -1,13 +1,16 @@
 #![cfg(target_os = "linux")]
 
+#[allow(dead_code)]
 mod support;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use support::hostile_packages::windows_1252_title_filled_epub;
+use support::hostile_packages::{package_document, windows_1252_bytes};
+use support::reader_fixtures::epub_with_extra;
 use support::TestApp;
 use tokio::task::JoinSet;
 use tower::ServiceExt;
+use zip::CompressionMethod;
 
 const CONCURRENT_UPLOADS: usize = 64;
 const PEAK_GROWTH_CEILING_KIB: u64 = 768 * 1024;
@@ -72,4 +75,23 @@ async fn concurrent_uploads_of_an_inflating_windows_1252_package_keep_peak_memor
         "{CONCURRENT_UPLOADS} concurrent uploads raised peak resident memory by {} MiB",
         growth / 1024
     );
+}
+
+fn windows_1252_title_filled_epub(document_bytes: usize) -> Vec<u8> {
+    let empty = package_document("", "", "", "").replacen(
+        r#"<?xml version="1.0"?>"#,
+        r#"<?xml version="1.0" encoding="windows-1252"?>"#,
+        1,
+    );
+    let title = "\u{20ac}".repeat(document_bytes - empty.len());
+    let opf = empty.replacen(
+        "<dc:title></dc:title>",
+        &format!("<dc:title>{title}</dc:title>"),
+        1,
+    );
+    epub_with_extra(&[(
+        "OEBPS/content.opf",
+        CompressionMethod::Deflated,
+        &windows_1252_bytes(&opf),
+    )])
 }
