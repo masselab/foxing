@@ -3,6 +3,7 @@ name = "web"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+autotests = false
 
 [dependencies]
 domain = { workspace = true }
@@ -51,3 +52,31 @@ sha2 = { workspace = true }
 zip = { version = "9.0", default-features = false, features = ["deflate"] }
 sqlx = { workspace = true }
 md-5 = "0.10"
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+
+[[test]]
+name = "login_queue_tests"
+path = "tests/login_queue_tests.rs"
+
+[[test]]
+name = "package_parser_bounds_tests"
+path = "tests/package_parser_bounds_tests.rs"
+
+[[test]]
+name = "reader_fairness_tests"
+path = "tests/reader_fairness_tests.rs"
+
+[[test]]
+name = "reader_package_cache_memory_tests"
+path = "tests/reader_package_cache_memory_tests.rs"
+
+[[test]]
+name = "upload_concurrency_memory_tests"
+path = "tests/upload_concurrency_memory_tests.rs"
+
+[[test]]
+name = "upload_memory_tests"
+path = "tests/upload_memory_tests.rs"

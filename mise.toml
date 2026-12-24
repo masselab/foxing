@@ -14,7 +14,7 @@ run = [
   "cargo fmt --all --check",
   "e2e/node_modules/.bin/ast-grep scan --rule scripts/no-comments.yml crates",
   "! git grep -nE -- '--|/\\*' migrations",
-  "cargo shear",
+  "cargo shear --deny-warnings",
   "scripts/lint_ui_structure.sh",
   "e2e/node_modules/.bin/stylelint --config-basedir e2e crates/web/src/assets/app.css",
   "scripts/lint_docs.sh",

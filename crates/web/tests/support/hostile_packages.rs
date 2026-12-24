@@ -1,7 +1,12 @@
 use super::reader_fixtures::epub_with_extra;
 use zip::CompressionMethod;
 
-fn package_document(prolog: &str, root_attributes: &str, title: &str, body_extra: &str) -> String {
+pub fn package_document(
+    prolog: &str,
+    root_attributes: &str,
+    title: &str,
+    body_extra: &str,
+) -> String {
     format!(
         r#"<?xml version="1.0"?>{prolog}<package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"{root_attributes}><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>{title}</dc:title><dc:creator>Hostile Author</dc:creator><dc:identifier id="id">hostile</dc:identifier></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch1"/></spine>{body_extra}</package>"#
     )
@@ -105,13 +110,6 @@ pub fn described_epub(title: &str, description: &str) -> Vec<u8> {
     epub_with_package(&opf)
 }
 
-pub fn entity_filled_epub(document_bytes: usize) -> Vec<u8> {
-    let empty = package_document("", "", "Entity Filled", "");
-    let references = (document_bytes - empty.len() - "<dc:description></dc:description>".len())
-        / "&nbsp;x".len();
-    described_epub("Entity Filled", &"&nbsp;x".repeat(references))
-}
-
 pub fn single_byte_package_epub(encoding: &str, title: &str) -> Vec<u8> {
     let opf = package_document("", "", title, "").replacen(
         r#"<?xml version="1.0"?>"#,
@@ -125,7 +123,7 @@ pub fn single_byte_package_epub(encoding: &str, title: &str) -> Vec<u8> {
     )])
 }
 
-fn windows_1252_bytes(text: &str) -> Vec<u8> {
+pub fn windows_1252_bytes(text: &str) -> Vec<u8> {
     text.chars()
         .map(|character| match character {
             '\u{20ac}' => 0x80,
@@ -135,25 +133,6 @@ fn windows_1252_bytes(text: &str) -> Vec<u8> {
                 .expect("the fixture uses only single-byte characters"),
         })
         .collect()
-}
-
-pub fn windows_1252_overlong_field_then_broken_epub(element: &str, euro_signs: usize) -> Vec<u8> {
-    let overlong = format!(
-        "<dc:{element}>{}&undeclared;</dc:{element}>",
-        "\u{20ac}".repeat(euro_signs)
-    );
-    let opf = package_document("", "", "Overlong Field", "")
-        .replacen(
-            r#"<?xml version="1.0"?>"#,
-            r#"<?xml version="1.0" encoding="windows-1252"?>"#,
-            1,
-        )
-        .replacen("<dc:title>", &format!("{overlong}<dc:title>"), 1);
-    epub_with_extra(&[(
-        "OEBPS/content.opf",
-        CompressionMethod::Deflated,
-        &windows_1252_bytes(&opf),
-    )])
 }
 
 pub fn calibre_custom_column_epub(title: &str, note_paragraphs: usize) -> Vec<u8> {
@@ -169,23 +148,4 @@ pub fn calibre_custom_column_epub(title: &str, note_paragraphs: usize) -> Vec<u8
         1,
     );
     epub_with_package(&opf)
-}
-
-pub fn windows_1252_title_filled_epub(document_bytes: usize) -> Vec<u8> {
-    let empty = package_document("", "", "", "").replacen(
-        r#"<?xml version="1.0"?>"#,
-        r#"<?xml version="1.0" encoding="windows-1252"?>"#,
-        1,
-    );
-    let title = "\u{20ac}".repeat(document_bytes - empty.len());
-    let opf = empty.replacen(
-        "<dc:title></dc:title>",
-        &format!("<dc:title>{title}</dc:title>"),
-        1,
-    );
-    epub_with_extra(&[(
-        "OEBPS/content.opf",
-        CompressionMethod::Deflated,
-        &windows_1252_bytes(&opf),
-    )])
 }
